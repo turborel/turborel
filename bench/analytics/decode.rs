@@ -1,10 +1,10 @@
 //! How fast a column store table's chunks are decoded (RULES.md D352,
-//! D353): of DC, of 400,000 rows frozen, the sum of a column of prices,
-//! decimals of two digits (ALP), of one of integers in a frame of
-//! reference of 21 bits, of one whose 1,024 values are a dictionary, and
-//! of one of runs; a count by a condition on a dictionary of texts, and
-//! on texts coded by a table of symbols, so every row of each is decoded
-//! (RULES.md R-BENCH-1).
+//! D353). DC holds 400,000 rows frozen. The cases sum a column of prices,
+//! decimals of two digits (ALP), a column of integers in a frame of
+//! reference of 21 bits, one whose 1,024 values are a dictionary, and one
+//! of runs. They count by a condition on a dictionary of texts and on texts
+//! coded by a table of symbols. Every row of each is decoded (RULES.md
+//! R-BENCH-1).
 
 use super::harness::{Bench, Case};
 use turborel::db::{Database, Session};
@@ -18,9 +18,9 @@ const PER_INSERT: u64 = 1_000;
 /// be measured apart from the host's other work.
 const REPEATS: u64 = 20;
 
-/// Schema B with DC, in the column store: K its key; P a price of two
-/// digits; F an integer of 21 bits; D one of 1,024 values far apart; R
-/// runs of 5,000 rows; T a text of 300 values; U a text of each row,
+/// Schema B with DC, in the column store. K is its key, P a price of two
+/// digits, F an integer of 21 bits, D one of 1,024 values far apart, and R
+/// runs of 5,000 rows. T is a text of 300 values and U a text of each row,
 /// alike in its parts. Background work runs only when asked (JOBS.POLICY
 /// MANUAL), so no freeze or collection runs while a case is measured.
 fn database() -> Database {

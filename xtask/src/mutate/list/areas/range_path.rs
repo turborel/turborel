@@ -1,8 +1,8 @@
 //! The mutations of the range path (RULES.md R-TEST-9, D785, D786, D787,
-//! D821): a grouping by no column made as its one group, a decoded key
-//! kept only once its bytes repeat, a projection of ascending columns made
-//! in the row it is given, and a row's key compared with its entry's as
-//! the bytes the index holds.
+//! D821) cover a grouping by no column made as its one group, a decoded
+//! key kept only once its bytes repeat, a projection of ascending columns
+//! made in the row it is given, and a row's key compared with its entry's
+//! as the bytes the index holds.
 
 use super::super::{Mutation, Package};
 
@@ -71,7 +71,7 @@ pub const RANGE_PATH: [Mutation; 8] = [
     Mutation {
         name: "range-path-encoded-search-counted",
         package: Package::Core,
-        breaks: "a scan whose keys are compared as bytes counts no search and no entry as the index's",
+        breaks: "a scan whose keys are compared as bytes counts no entry it gives as the index's",
         file: "src/exec/scan/encoded.rs",
         original: "        using.gave(1);",
         replacement: "        using.gave(0);",

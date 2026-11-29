@@ -1,6 +1,6 @@
 //! The mutations of what keeps a server's requests off each other's cache
-//! lines (RULES.md R-TEST-9, D815): a worker's permit kept while none
-//! waits, the server's stage read from its byte, and whether a
+//! lines (RULES.md R-TEST-9, D815) cover a worker's permit kept while
+//! none waits, the server's stage read from its byte, and whether a
 //! connection's user is one asked again once a snapshot is published.
 
 use super::super::{Mutation, Package};

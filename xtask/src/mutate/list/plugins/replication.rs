@@ -1,6 +1,6 @@
-//! The mutations of replication's and the archive's host kinds
-//! (RULES.md R-TEST-9, D270 to D274): a part's failure kept, a journal's
-//! naming checked, a transfer's chunks checked and its staging cleared, a
+//! The mutations of replication's and the archive's host kinds (RULES.md
+//! R-TEST-9, D270 to D274) cover a part's failure kept, a journal's naming
+//! checked, a transfer's chunks checked and its staging cleared, a
 //! consensus's failure halting the driver, a transport's frames taken, the
 //! node stopped, a host archive's errors and its scheme, and the SDK's
 //! digest.

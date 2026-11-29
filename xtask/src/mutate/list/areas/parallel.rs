@@ -1,16 +1,15 @@
 //! The mutations of parallel queries and work grants (RULES.md R-TEST-9,
-//! D290 to D298): a part marked whatever its rows, a filter's step lost,
-//! groups given out of their first rows' order or merged out of morsel
-//! order, a sort's ties taken from the later run, a probe's matches out of
-//! build order, a set operation's place left on its rows, a window's
-//! partitions not merged by their keys, a row lost at each morsel's
-//! start, an index range's last part lost, a grant of the whole free
-//! budget, a part's operators reserving the budget again, a column
-//! store's scan by batch run in parallel, a hash join's operand built
-//! of rows where it gives batches, one of the column store kept off the
+//! D290 to D298) cover a part marked whatever its rows, a filter's step
+//! lost, groups given out of their first rows' order or merged out of
+//! morsel order, a sort's ties taken from the later run, a probe's matches
+//! out of build order, a set operation's place left on its rows, a
+//! window's partitions not merged by their keys, a row lost at each
+//! morsel's start, an index range's last part lost, a grant of the whole
+//! free budget, a part's operators reserving the budget again, a column
+//! store's scan by batch run in parallel, a hash join's operand built of
+//! rows where it gives batches, one of the column store kept off the
 //! workers, a morsel's tree rows read of zones not judged, and a built
-//! operand's datetimes joined whatever their types or without their
-//! nulls.
+//! operand's datetimes joined whatever their types or without their nulls.
 
 use super::super::{Mutation, Package};
 
@@ -141,7 +140,7 @@ pub const PARALLEL: [Mutation; 27] = [
     Mutation {
         name: "grant-whole-free-budget",
         package: Package::Core,
-        breaks: "a work grant takes all the free budget, leaving none for the grants after it",
+        breaks: "a work grant takes all of the grants' half of the free budget, leaving none for the grants after it",
         file: "src/spill/grant.rs",
         original: "ceiling.min(share.saturating_sub(held) >> 1_u32)",
         replacement: "ceiling.min(share.saturating_sub(held))",

@@ -1,10 +1,10 @@
-//! Mutations of the XML indexes: the ORDPATH's odd components, a value's
-//! cut, the numbers' order and their unordered candidates, the steps'
-//! axes and the dictionary's prefixes, the bounds, the entries of a value
-//! held as a large object taken back unread, the check's steps, order
-//! and filters, the primary's parent join, descendants, versions and
+//! Mutations of the XML indexes cover the ORDPATH's odd components, a
+//! value's cut, the numbers' order and their unordered candidates, the
+//! steps' axes and the dictionary's prefixes, the bounds, the entries of a
+//! value held as a large object taken back unread, the check's steps,
+//! order and filters, the primary's parent join, descendants, versions and
 //! values cut, the values of no one document node a column of
-//! XML(SEQUENCE) holds, and queries of several filters: their lookups, the
+//! XML(SEQUENCE) holds, and queries of several filters, their lookups, the
 //! anchors fixed, the rows each lookup of a probe gives or any gives, and
 //! the answer of a node of several anchors; and a relation of an element
 //! to a node, by ORDPATHs and as the events come (RULES.md R-TEST-9,

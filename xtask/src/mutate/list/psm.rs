@@ -1,9 +1,9 @@
-//! The mutations of SQL/PSM (RULES.md R-TEST-9): the handler chosen and
-//! where the flow goes after it, what UNDO and a failed statement undo,
-//! LEAVE, WHILE, REPEAT and FOR, a block's cursors, completion conditions
-//! and 45000 of SIGNAL, the stacked diagnostics area, scopes, data access
-//! of nested statements, and where a function that possibly modifies
-//! SQL-data is run and refused.
+//! The mutations of SQL/PSM (RULES.md R-TEST-9) cover the handler chosen
+//! and where the flow goes after it, what UNDO and a failed statement
+//! undo, LEAVE, WHILE, REPEAT and FOR, a block's cursors, completion
+//! conditions and 45000 of SIGNAL, the stacked diagnostics area, scopes,
+//! data access of nested statements, and where a function that possibly
+//! modifies SQL-data is run and refused.
 
 use super::{Mutation, Package};
 

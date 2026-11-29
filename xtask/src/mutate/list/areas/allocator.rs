@@ -1,6 +1,6 @@
-//! The mutations of the jemalloc allocator (RULES.md R-TEST-9, D765): an
-//! alignment asked of jemalloc for a size smaller than it, the alignment
-//! asked as its logarithm, and zeroed memory asked zeroed.
+//! The mutations of the jemalloc allocator (RULES.md R-TEST-9, D765)
+//! cover an alignment asked of jemalloc for a size smaller than it, the
+//! alignment asked as its logarithm, and zeroed memory asked zeroed.
 
 use super::super::{Mutation, Package};
 

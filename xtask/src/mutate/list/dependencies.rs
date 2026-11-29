@@ -1,11 +1,11 @@
-//! The mutations of functional dependencies (RULES.md R-TEST-9): a
+//! The mutations of functional dependencies (RULES.md R-TEST-9) cover a
 //! deferrable or nullable key taken, an outer join's extended operand or a
 //! UNION kept whole, a WHERE equality dropped, a collation or a COALESCE
 //! misjudged, grouping sets checked of one set, a dependent column's
 //! nullability or its constraint's refusal lost, and groups of no rows
 //! taken as rows; and of candidate keys, a product's or a condition's keys
-//! misjudged, a UNIQUE, grouping columns or an ordinality column not
-//! keys, EXCEPT forgetting, the left-most rule or minimality broken, and
+//! misjudged, a UNIQUE, grouping columns or an ordinality column not keys,
+//! EXCEPT forgetting, the left-most rule or minimality broken, and
 //! KEY_MEMBER unset; and of what depends on a constraint dropped, a view,
 //! a CHECK, a domain constraint or an assertion that needs it kept, a
 //! CHECK refused but not dropped with CASCADE, or one that bound neither

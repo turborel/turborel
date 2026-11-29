@@ -5,8 +5,8 @@
 
 use super::super::{Mutation, Package};
 
-/// Each fix of issue 72's view changes under load and wedged replicas, taken back, which its
-/// test must then fail.
+/// Each mechanism of a replica's liveness taken away, which its test must
+/// then fail.
 pub const LIVENESS: [Mutation; 4] = [
     Mutation {
         name: "frames-before-every-tick",

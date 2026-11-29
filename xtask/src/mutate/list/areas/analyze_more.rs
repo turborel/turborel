@@ -1,9 +1,9 @@
 //! The mutations of what EXPLAIN ANALYZE shows beside an operator's rows
-//! and of its data change statements (RULES.md R-TEST-9, D620 to D622): a
-//! spill area not noted, a pass noted at every read, batches, leaf pages
-//! or fetches not noted, a pull that leaves the thread's notes unset, a
-//! data change's plan not counted or its access run uncounted, and a data
-//! change refused after EXPLAIN ANALYZE.
+//! and of its data change statements (RULES.md R-TEST-9, D620 to D622)
+//! cover a spill area not noted, a pass noted at every read, batches,
+//! leaf pages or fetches not noted, a pull that leaves the thread's notes
+//! unset, a data change's plan not counted or its access run uncounted,
+//! and a data change refused after EXPLAIN ANALYZE.
 
 use super::super::{Mutation, Package};
 

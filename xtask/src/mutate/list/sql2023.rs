@@ -1,13 +1,14 @@
-//! The mutations of what SQL:2023 adds to SQL-92 (RULES.md R-TEST-9, D32):
-//! BOOLEAN's truth values read as values and conditions, the set functions
-//! of truth values, an index on a BOOLEAN probed, and a dynamic parameter
-//! counted once however often the parser reads it; underscores in numeric
-//! literals; binary strings, their literals, keys, assignment and CAST;
-//! decimal floating point, its rounding, range, keys and comparison;
-//! varying strings of no written maximum length; a simple CASE's lists
-//! of WHEN operands, and predicates among them; GREATEST and LEAST;
-//! trims and pads; CAST with FORMAT; lengths in octets; the greatest time
-//! zone displacement. Regular expressions' are in `regex.rs`.
+//! The mutations of what SQL:2023 adds to SQL-92 (RULES.md R-TEST-9, D32)
+//! cover BOOLEAN's truth values read as values and conditions, the set
+//! functions of truth values, an index on a BOOLEAN probed, and a dynamic
+//! parameter counted once however often the parser reads it; underscores
+//! in numeric literals; binary strings, their literals, keys, assignment
+//! and CAST; decimal floating point, its rounding, range, keys and
+//! comparison; varying strings of no written maximum length; a simple
+//! CASE's lists of WHEN operands, and predicates among them; GREATEST and
+//! LEAST; trims and pads; CAST with FORMAT; lengths in octets; the
+//! greatest time zone displacement. Regular expressions' are in
+//! `regex.rs`.
 
 use super::{Mutation, Package};
 

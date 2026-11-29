@@ -1,12 +1,11 @@
-//! The mutations of the first rows FETCH FIRST asks for, read alone
-//! (RULES.md R-TEST-9): a sort of only those giving up an earlier equal
-//! row for a later, no peer, or no row given up as a peer; its rows past
-//! the work area losing one held; the count asked for leaving OFFSET out;
-//! a scan told of WITH TIES; a projection that can raise passed through;
+//! The mutations of the first rows FETCH FIRST asks for, read alone (RULES.md R-TEST-9)
+//! cover a sort of only those giving up an earlier equal row for a later, no peer, or no row
+//! given up as a peer; its rows past the work area losing one held; the count asked for
+//! leaving OFFSET out; a scan told of WITH TIES; a projection that can raise passed through;
 //! an input that can raise not read to its end, or not asked to be; a column store's ordered
-//! read keeping one row fewer; and the bound of a sort's first key judged
-//! of each row by the scan, a sort of its first rows run as a part, its
-//! morsels' late columns and the bound they share (D1241).
+//! read keeping one row fewer; and the bound of a sort's first key judged of each row by the
+//! scan, a sort of its first rows run as a part, its morsels' late columns and the bound
+//! they share (D1241).
 
 use super::{Mutation, Package};
 
@@ -188,7 +187,7 @@ pub const BOUNDED_FETCH: [Mutation; 17] = [
     Mutation {
         name: "shared-bound-keeps-the-last",
         package: Package::Core,
-        breaks: "a bound shared by a sort's morsels counts the last first keys offered, not the first (RULES.md D1241)",
+        breaks: "a bound shared by a sort's morsels counts the first keys that sort last, not those that sort first (RULES.md D1241)",
         file: "src/storage/condition/threshold.rs",
         original: "is_some_and(|last| offered < *last)",
         replacement: "is_some_and(|last| offered > *last)",

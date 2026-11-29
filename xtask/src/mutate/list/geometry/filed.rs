@@ -1,6 +1,6 @@
 //! The mutations of a prepared polygon's filed edges (RULES.md R-TEST-9,
-//! D85): a polygon inside the prepared one, its edges meeting none, taken
-//! as apart.
+//! D85) cover a polygon inside the prepared one, its edges meeting none,
+//! taken as apart.
 
 use super::{Mutation, Package};
 

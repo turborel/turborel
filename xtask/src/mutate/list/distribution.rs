@@ -1,11 +1,11 @@
 //! The mutations of the inverse distribution functions (RULES.md
-//! R-TEST-9): ROW0 and ROW1 swapped, PERCENTILE_DISC a row late, the
+//! R-TEST-9) cover ROW0 and ROW1 swapped, PERCENTILE_DISC a row late, the
 //! key's direction ignored, nulls kept by a grouping and by a window, a
 //! fraction out of range taken, the empty group's fraction not looked at,
 //! the fraction aggregated, SR8d's window ordering taken; and of both
 //! ordered set functions, one of outer sort keys kept by its own query,
-//! one of a local key too given to the enclosing query, and the
-//! enclosing query's place for it not looked at.
+//! one of a local key too given to the enclosing query, and the enclosing
+//! query's place for it not looked at.
 
 use super::{Mutation, Package};
 

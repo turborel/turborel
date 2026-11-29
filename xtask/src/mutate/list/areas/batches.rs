@@ -1,9 +1,9 @@
 //! The mutations of the batch's shape and its kernels (RULES.md R-TEST-9,
-//! D354, D355): an exact constant folded to a column's scale, a filter's
-//! selections chained, a null word read once a word, a mask's bits past
-//! its length cleared, a chunk's bitmap joined to a mask at its offset, a
-//! morsel's groups numbered by their first rows, a grouping of many
-//! groups kept serial, and an IN list of exact constants folded to a
+//! D354, D355) cover an exact constant folded to a column's scale, a
+//! filter's selections chained, a null word read once a word, a mask's
+//! bits past its length cleared, a chunk's bitmap joined to a mask at its
+//! offset, a morsel's groups numbered by their first rows, a grouping of
+//! many groups kept serial, and an IN list of exact constants folded to a
 //! vector's scale (D1295).
 
 use super::super::{Mutation, Package};
@@ -11,8 +11,8 @@ use super::super::{Mutation, Package};
 /// The filters of datetimes, truth values and ORs, by batch and by rows.
 const FILTERS: &str = "batch_kinds::datetimes_truth_values_and_ors_filter_as_rows_do";
 
-/// An IN list folded to a scale, and its tests: the list alone, a scan's
-/// and a filter's.
+/// An IN list folded to a scale, and its tests of the list alone, of a
+/// scan's and of a filter's.
 const LISTED: &str = "src/storage/batch/listed.rs";
 const LIST_FINDS: &str = "storage::batch::listed::tests::a_list_finds_the_units_equal_to_a_constant";
 const LIST_FOLDS: &str = "storage::batch::listed::tests::constants_fold_to_the_scale_or_equal_nothing";

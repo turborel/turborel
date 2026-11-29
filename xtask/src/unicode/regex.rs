@@ -1,11 +1,11 @@
 //! The table XQuery regular expressions read, `src/regex/unicode13.bin`,
 //! made from Unicode 13.0's `UnicodeData.txt`, `Blocks.txt` and
-//! `SpecialCasing.txt` (RULES.md D3, D61): each code point's General
-//! Category, each block's range and normalized name, and each character's
-//! case variants.
+//! `SpecialCasing.txt` (RULES.md D3, D61). It holds each code point's
+//! General Category, each block's range and normalized name, and each
+//! character's case variants.
 //!
-//! The layout is the one `src/regex/unicode.rs` reads: a magic, the count
-//! of each section's records, then the sections. Categories are runs, each
+//! The layout is the one `src/regex/unicode.rs` reads. It is a magic, the
+//! count of each section's records, then the sections. Categories are runs, each
 //! its first code point and its category, covering every code point.
 //! Blocks are their first and last code points, and where their names lie
 //! in the names, which are ASCII. Variants are pairs of code points, sorted.
@@ -49,7 +49,7 @@ const LOWER_FIELD: usize = 13;
 const RANGE_FIRST: &str = ", First>";
 const RANGE_LAST: &str = ", Last>";
 
-/// What the files hold: each code point's category, the blocks, and each
+/// What the files hold, each code point's category, the blocks, and each
 /// character's full lower and upper case.
 pub(super) struct Data {
     pub(super) categories: Vec<u8>,
@@ -90,7 +90,7 @@ fn category(name: &str) -> Result<u8> {
     u8::try_from(at).map_err(|e| Error::new(format!("category {at}: {e}")))
 }
 
-/// Each code point's category, from `UnicodeData.txt`: a range's first and
+/// Each code point's category, from `UnicodeData.txt`, a range's first and
 /// last lines giving every code point between them theirs.
 fn categories(text: &str) -> Result<Vec<u8>> {
     let mut out = vec![category(UNASSIGNED)?; usize::try_from(CODE_POINTS).unwrap_or_default()];
@@ -109,8 +109,8 @@ fn categories(text: &str) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// The normalized name of the block `name` [XSD 1.1 Part 2 §G.4.2.3]: its
-/// white space and underbars stripped, its hyphens and case kept.
+/// The normalized name of the block `name` [XSD 1.1 Part 2 §G.4.2.3], its
+/// white space and underbars stripped and its hyphens and case kept.
 fn normalized(name: &str) -> String {
     name.chars().filter(|c| !c.is_whitespace() && *c != '_').collect()
 }
@@ -134,9 +134,9 @@ fn mapping(field: &str) -> Result<Vec<u32>> {
     field.split_whitespace().map(hex).collect()
 }
 
-/// `data` with each character's full lower and upper case: the simple
-/// mappings of `UnicodeData.txt`, then SpecialCasing's unconditional ones
-/// over them, those a context or language governs left out.
+/// `data` with each character's full lower and upper case. These are the
+/// simple mappings of `UnicodeData.txt`, then SpecialCasing's unconditional
+/// ones over them, those a context or language governs left out.
 pub(super) fn cased(mut data: Data, unicode_data: &str, special: &str) -> Result<Data> {
     if special.lines().next() != Some(SPECIAL_CASING_VERSION) {
         return Err(Error::new(format!("{SPECIAL_CASING} is not of Unicode 13.0")));
@@ -163,7 +163,7 @@ pub(super) fn cased(mut data: Data, unicode_data: &str, special: &str) -> Result
     Ok(data)
 }
 
-/// Each character's case variants [F&O 3.1 §5.6.2]: the other characters
+/// Each character's case variants [F&O 3.1 §5.6.2], the other characters
 /// whose full lower case, or whose full upper case, is the same as its.
 fn variants(data: &Data) -> BTreeSet<(u32, u32)> {
     let mut characters: BTreeSet<u32> = data.lower.keys().chain(data.upper.keys()).copied().collect();
@@ -252,7 +252,7 @@ mod tests {
     }
 
     /// Verifies: [TOOL] R-TOOL-2 case variants are the characters of the
-    /// same full lower or upper case: K, k and the Kelvin sign each of the
+    /// same full lower or upper case. K, k and the Kelvin sign are each of the
     /// others; sharp s and capital sharp s, by their lower case; dotted
     /// capital I, of full lower case two characters, of none; a condition
     /// leaves a special casing out.

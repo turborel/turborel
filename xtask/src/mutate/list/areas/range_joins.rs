@@ -1,5 +1,5 @@
-//! The mutations of range joins (RULES.md R-TEST-9, D580-D581): an open
-//! bound searched as closed, a left row's matches left in the sorted
+//! The mutations of range joins (RULES.md R-TEST-9, D580-D581) cover an
+//! open bound searched as closed, a left row's matches left in the sorted
 //! order, the pruning tree keeping the least where it needs the greatest,
 //! an unmatched LEFT row lost, of the operands in memory or parted, a
 //! condition that can raise searched, and the overlap of two periods read

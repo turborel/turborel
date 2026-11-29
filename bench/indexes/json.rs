@@ -1,7 +1,7 @@
 //! How fast a json index (`index/json.rs`) answers JSON_EXISTS beside a
-//! scan of the same rows: documents of a few members, a filter of a value
-//! that holds for one in a hundred, asked of a table with the index and of
-//! one without, on one and several threads (RULES.md R-BENCH-1).
+//! scan of the same rows. Documents have a few members, and a filter of a
+//! value holds for one in a hundred. It is asked of a table with the index
+//! and of one without, on one and several threads (RULES.md R-BENCH-1).
 
 use std::hint::black_box;
 use std::sync::{Barrier, Mutex};

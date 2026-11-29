@@ -1,13 +1,13 @@
-//! The mutations of the executor's table of groups (RULES.md R-TEST-9, D356, D357): texts equal
-//! without their trailing spaces, exact numbers hashed alike at any scale, the keyed hash past the
-//! probe bound, a table kept to its first groups, the columns of states fed as their accumulators,
-//! a grouping run in parallel numbered and ordered by its groups' first rows, its morsels of few
-//! groups merged on the statement's thread, of the column store too, grouped by runs, its exchange
-//! weighed by the optimizer's groups; and EXCEPT and INTERSECT counted in a table (D358, D359); a
-//! grouping's partitions held in the spill past its grant, written and read back as they were
-//! (D1226); a partition's groups adopted where they lie (D1300); and integers compared by their
-//! words, a null told apart from the zero in its place (D1274); exact numbers of scale 0 hashed as
-//! they are, and units within 64 bits normalized in 64 bits (D1351).
+//! The mutations of the executor's table of groups (RULES.md R-TEST-9, D356, D357) cover texts
+//! equal without their trailing spaces, exact numbers hashed alike at any scale, the keyed hash
+//! past the probe bound, a table kept to its first groups, the columns of states fed as their
+//! accumulators, a grouping run in parallel numbered and ordered by its groups' first rows, its
+//! morsels of few groups merged on the statement's thread, of the column store too, grouped by
+//! runs, its exchange weighed by the optimizer's groups; and EXCEPT and INTERSECT counted in a
+//! table (D358, D359); a grouping's partitions held in the spill past its grant, written and read
+//! back as they were (D1226); a partition's groups adopted where they lie (D1300); and integers
+//! compared by their words, a null told apart from the zero in its place (D1274); exact numbers of
+//! scale 0 hashed as they are, and units within 64 bits normalized in 64 bits (D1351).
 
 use super::super::{Mutation, Package};
 
@@ -448,7 +448,7 @@ pub const GROUP_TABLE: [Mutation; 53] = [
     Mutation {
         name: "partition-never-wide",
         package: Package::Core,
-        breaks: "a partition's table never goes wide, however many groups it holds (RULES.md D1300)",
+        breaks: "a partition's table past the bound never goes wide, only one a sample sends early",
         file: "src/exec/parallel/grouped/waves/wide.rs",
         original: "if table.len() <= past {",
         replacement: "if table.len() <= past.max(usize::MAX) {",

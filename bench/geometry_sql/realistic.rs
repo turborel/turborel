@@ -1,8 +1,9 @@
 //! Complete queries over realistic shapes (`shapes.rs`), with p50 and p99
-//! latency: a join of large inputs on both sides, parcels against roads;
-//! window filters over parcels of many vertices and distance filters over
-//! roads; the same filters in a database on disk whose buffer pool is a
-//! small share of its data; and filters while writers move parcels.
+//! latency. A join of large inputs on both sides sets parcels against
+//! roads. Window filters run over parcels of many vertices and distance
+//! filters over roads. The same filters run in a database on disk whose
+//! buffer pool is a small share of its data, and while writers move
+//! parcels.
 
 use std::hint::black_box;
 use std::sync::{Arc, Barrier, Mutex};

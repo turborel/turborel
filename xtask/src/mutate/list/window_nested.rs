@@ -1,7 +1,7 @@
-//! The mutations of nested window functions (RULES.md R-TEST-9): the row
-//! of each marker, the offset's sign, the default past the partition, the
-//! row a value expression is read at, which arguments are computed once,
-//! the frame of the row before reused, SR1 in a set function of the
+//! The mutations of nested window functions (RULES.md R-TEST-9) cover the
+//! row of each marker, the offset's sign, the default past the partition,
+//! the row a value expression is read at, which arguments are computed
+//! once, the frame of the row before reused, SR1 in a set function of the
 //! groups, SR4, a `?` default's type, and the words read so only in
 //! context.
 

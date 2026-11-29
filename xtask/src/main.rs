@@ -57,15 +57,20 @@ const SIMULATE_ARGS: [&str; 9] =
     ["run", "--quiet", "--release", "--package", "turborel-test-support", "--features", "replication", "--bin", "simulate"];
 /// The tracked directory of git hooks.
 const HOOKS_DIR: &str = ".githooks";
-/// Builds and runs every test target. Not `--all-targets`, which would run
-/// the benchmarks too, unoptimized: they measure, they do not test (D6).
+/// Builds and runs every test target. It is not `--all-targets`, which
+/// would run the benchmarks too, unoptimized, and they measure and do not
+/// test (D6).
 const TEST_ARGS: [&str; 8] = ["test", "--workspace", "--features", SIMULATOR, "--lib", "--bins", "--tests", "--quiet"];
+/// Runs the doc tests of every member of the workspace that has a library,
+/// so a crate added to the workspace has its doc tests run with no list
+/// to keep. Coverage measures fewer crates (`coverage::PACKAGES`).
+const DOC_TEST_ARGS: [&str; 6] = ["test", "--workspace", "--features", SIMULATOR, "--doc", "--quiet"];
 /// Builds the examples, which `TEST_ARGS` leaves out, before the tests
-/// run: the plug-in tests start the example plug-in as a program of its
-/// own, from the build directory.
+/// run, because the plug-in tests start the example plug-in as a program
+/// of its own, from the build directory.
 const EXAMPLE_ARGS: [&str; 6] = ["build", "--workspace", "--features", SIMULATOR, "--examples", "--quiet"];
 /// The support crate's simulator, a feature of its own so the core's own
-/// tests may use the crate without it: built and linted with the
+/// tests may use the crate without it. It is built and linted with the
 /// workspace, its `simulate` binary among them (RULES.md D57).
 const SIMULATOR: &str = "turborel-test-support/replication";
 /// The features of `turboreld` that each build it on an allocator of its
@@ -173,11 +178,7 @@ fn verify(root: &Path, with_coverage: bool) -> Result<()> {
     command::cargo(root, &EXAMPLE_ARGS, NO_ENV)?;
     command::cargo(root, &TEST_ARGS, NO_ENV)?;
     step("doc tests (R-TEST-1)");
-    let mut doc_tests = vec!["test", "--doc", "--quiet"];
-    for package in coverage::PACKAGES {
-        doc_tests.extend(["--package", package]);
-    }
-    command::cargo(root, &doc_tests, NO_ENV)?;
+    command::cargo(root, &DOC_TEST_ARGS, NO_ENV)?;
     if with_coverage {
         step("coverage (R-COV)");
         coverage::run(root)?;

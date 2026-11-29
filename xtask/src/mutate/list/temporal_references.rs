@@ -1,5 +1,5 @@
 //! The mutations of foreign keys of a period and of RESTRICT (RULES.md
-//! R-TEST-9): of a foreign key of a period, a gap or a short cover taken,
+//! R-TEST-9). Of a foreign key of a period, a gap or a short cover taken,
 //! a stale entry or a row of the key taken for its period, a period's
 //! change not judged, its rules and its record lost; and of RESTRICT, the
 //! rows as they are taken for those before the statement, a row passed

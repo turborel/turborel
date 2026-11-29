@@ -1,8 +1,8 @@
-//! A sysbench-style case: the ten tables loaded anew for each script and
-//! thread count, as the measurement box restores them for each, and the
-//! script's terminals run on the harness. Beside the rate of events go
-//! their cost, the failures by SQLCODE, and each statement's rows, as the
-//! database's statement statistics count them.
+//! A scripted workload's case. The ten tables are loaded anew for each
+//! script and thread count, as the measurement box restores them for each,
+//! and the script's terminals run on the harness. Beside the rate of events
+//! go their cost, the failures by SQLCODE, and each statement's rows, as
+//! the database's statement statistics count them.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -55,5 +55,5 @@ pub fn measure<K: Connect>(bench: &Bench, connect: &K, (script, threads, rows, s
     statement_rows("rows a statement, every run counted:", &before, &after);
 }
 
-/// The statements whose statistics are reported: those on the tables.
+/// The statements whose statistics are reported, those on the tables.
 const TABLES: &str = "%SBTEST%";

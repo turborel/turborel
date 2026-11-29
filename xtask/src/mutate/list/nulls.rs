@@ -1,7 +1,7 @@
 //! The mutations of the `<unique null treatment>` (RULES.md R-TEST-9,
-//! D66): NULLS NOT DISTINCT read, described, kept and checked, its index
-//! holding the keys with a null, and found again by recovery; the UNIQUE
-//! predicate's; and the unique constraints ALTER TABLE adds.
+//! D66) cover NULLS NOT DISTINCT read, described, kept and checked, its
+//! index holding the keys with a null, and found again by recovery; the
+//! UNIQUE predicate's; and the unique constraints ALTER TABLE adds.
 
 use super::{Mutation, Package};
 
@@ -104,7 +104,7 @@ pub const NULLS: [Mutation; 27] = [
     Mutation {
         name: "nulls-index-any",
         package: Package::Core,
-        breaks: "an index on the columns of a key of NULLS NOT DISTINCT holds nulls though it is not the key's",
+        breaks: "an index not unique and not a B-tree's, on the columns of a key of NULLS NOT DISTINCT, holds nulls though it is not the key's",
         file: "src/db/collations.rs",
         original: "        let nulls = ix.unique && table.nulls_not_distinct(&ix.columns);",
         replacement: "        let nulls = table.nulls_not_distinct(&ix.columns);",

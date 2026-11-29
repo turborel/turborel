@@ -1,10 +1,10 @@
-//! How fast the pager reads and writes pages (RULES.md D30): writes and
-//! reads of default-size pages, in order and scattered, on one and on
-//! several threads; contents that overflow one page; writes each
-//! followed by a sync; and, with `UNCACHED_VAR` set, scattered reads of
-//! pages the system's cache does not hold, of a file larger than the
-//! machine's memory, written first. Run with `cargo xtask bench`, on the
-//! harness (RULES.md R-BENCH-1).
+//! How fast the pager reads and writes pages (RULES.md D30). Default-size
+//! pages are written and read, in order and scattered, on one and on
+//! several threads. Contents overflow one page, and writes are each
+//! followed by a sync. With `UNCACHED_VAR` set, pages the system's cache
+//! does not hold are read scattered, of a file larger than the machine's
+//! memory, written first. Run with `cargo xtask bench`, on the harness
+//! (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -23,7 +23,7 @@ use harness::{Bench, Case, on_threads, scatter};
 use turborel::disk::io::Durability;
 use turborel::disk::pager::{DEFAULT_PAGE_SIZE, PageId, Pager};
 
-/// Pages in the file: 256 MiB of default-size pages.
+/// Pages in the file, 256 MiB of default-size pages.
 const PAGES: u64 = 32 * 1024;
 /// Thread counts.
 const THREADS: [usize; 2] = [1, 4];
@@ -98,12 +98,12 @@ fn main() {
     uncached(&bench);
 }
 
-/// \[DESIGN\] Scattered reads of pages the system's cache does not hold
-/// (RULES.md D35: the cost of a fetch read from a disk), with no `unsafe`
-/// (R-SAFE-1) to drop the cache: a file of `UNCACHED_VAR` GiB, more than
-/// the machine's memory, written in order, then read scattered in its
-/// first quarter, which the three after have pushed out of the cache; each
-/// run, and the warm-up, of pages of its own.
+/// \[DESIGN\] Scattered reads of pages the system's cache does not hold,
+/// the cost of a fetch read from a disk (RULES.md D35). No `unsafe`
+/// (R-SAFE-1) drops the cache. A file of `UNCACHED_VAR` GiB, more than the
+/// machine's memory, is written in order. Its first quarter is then read
+/// scattered, after the three after it have pushed it out of the cache.
+/// Each run, and the warm-up, reads pages of its own.
 fn uncached(bench: &Bench) {
     let Some(gib) = std::env::var(UNCACHED_VAR).ok().and_then(|v| v.parse::<u64>().ok()) else { return };
     let pager = bench.pager("uncached");
@@ -128,8 +128,8 @@ fn uncached(bench: &Bench) {
     });
 }
 
-/// Runs `workload` over every page once, split between `threads` threads;
-/// the pages read or written.
+/// Runs `workload` over every page once, split between `threads` threads,
+/// and gives the pages read or written.
 fn pass(pager: &Pager, threads: usize, workload: Workload) -> u64 {
     on_threads(threads, |t| {
         let mut payload = vec![7_u8; pager.inline_capacity()];

@@ -1,8 +1,8 @@
 //! The mutations of expressions over vectors (RULES.md R-TEST-9, D362,
-//! D363, D1320): the flag of a batch's integer arithmetic, its rows null,
-//! the runs a result keeps, three-valued OR, the bits of a null truth
-//! value, the rows a CASE's WHEN leaves to the next, and the fields and
-//! casts of a vector of datetimes.
+//! D363, D1320) cover the flag of a batch's integer arithmetic, its rows
+//! null, the runs a result keeps, three-valued OR, the bits of a null
+//! truth value, the rows a CASE's WHEN leaves to the next, and the fields
+//! and casts of a vector of datetimes.
 
 use super::super::{Mutation, Package};
 

@@ -1,7 +1,7 @@
 //! The mutations of the buffer pool's and pager's I/O path (RULES.md
-//! R-TEST-9, D591): the pages in use read with no lock, as the free list
-//! holds them through allocation, freeing, the free list's record and
-//! open; and the free runs kept by size (D1122).
+//! R-TEST-9, D591) cover the pages in use read with no lock, as the free
+//! list holds them through allocation, freeing, the free list's record
+//! and open; and the free runs kept by size (D1122).
 
 use super::super::{Mutation, Package};
 

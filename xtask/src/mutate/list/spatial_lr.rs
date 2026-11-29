@@ -1,6 +1,6 @@
-//! Mutations of linear referencing (RULES.md R-TEST-9): locating a
-//! position along an element and the catalog of its methods
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15, §21].
+//! Mutations of linear referencing (RULES.md R-TEST-9) cover locating a
+//! position along an element and the catalog of its methods [ISO/IEC
+//! 13249-3:2016 (DIS, SC32 N2593) §15, §21].
 
 use super::{Mutation, Package};
 
@@ -100,7 +100,7 @@ pub const SPATIAL_LR: [Mutation; 10] = [
     Mutation {
         name: "lr-forward-spatial-operation",
         package: Package::Core,
-        breaks: "a geometry function wrapped with the routines of its name loses its spatial operation, so its R-tree plan",
+        breaks: "a geometry function wrapped with the routines of its name loses its spatial operation, and so its R-tree plan",
         file: "src/spatial/lr/sql/dispatch.rs",
         original: "self.fallback.as_ref().and_then(|f| f.spatial_operation())",
         replacement: "None",

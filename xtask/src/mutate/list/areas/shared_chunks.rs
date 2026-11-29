@@ -1,7 +1,7 @@
 //! The mutations of a wave's merge with its texts shared (RULES.md
-//! R-TEST-9, D1411): a chunk kept shared only where the partitions take
-//! half of it, judged by the octets every partition took, and the texts
-//! of every other copied out where their groups' spans tell.
+//! R-TEST-9, D1411) cover a chunk kept shared only where the partitions
+//! take half of it, judged by the octets every partition took, and the
+//! texts of every other copied out where their groups' spans tell.
 
 use super::super::{Mutation, Package};
 
@@ -43,7 +43,7 @@ pub const SHARED_CHUNKS: [Mutation; 3] = [
     Mutation {
         name: "settled-spans-not-rewritten",
         package: Package::Core,
-        breaks: "a text copied out of a chunk let go is not where its group's span tells, so the group reads the empty chunk (RULES.md D1411)",
+        breaks: "a text copied out of a chunk let go keeps its old place in the chunk it moved to, so its group reads another text there (RULES.md D1411)",
         file: "src/exec/table/keys/texts.rs",
         original: "*slot = moved;",
         replacement: "*slot = Span { chunk: moved.chunk, ..span };",

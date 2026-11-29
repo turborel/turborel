@@ -1,6 +1,6 @@
-//! The mutations of rekeying (RULES.md R-TEST-9): the formats set at
-//! once told, the log, catalog and pages written in them, and the sweep
-//! that writes again each page behind them.
+//! The mutations of rekeying (RULES.md R-TEST-9) cover the formats set
+//! at once told, the log, catalog and pages written in them, and the
+//! sweep that writes again each page behind them.
 
 use super::{Mutation, Package};
 

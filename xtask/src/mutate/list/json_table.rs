@@ -1,8 +1,8 @@
-//! The mutations of JSON_TABLE (RULES.md R-TEST-9): a parent's row kept
-//! or dropped of no child rows, siblings' union and product, the ordinal,
-//! the table's error behavior, a column's DEFAULT, a nested item of no
-//! JSON text, a LEFT join's padding, the implicit column path, and the
-//! Syntax Rules of names and plans.
+//! The mutations of JSON_TABLE (RULES.md R-TEST-9) cover a parent's row
+//! kept or dropped of no child rows, siblings' union and product, the
+//! ordinal, the table's error behavior, a column's DEFAULT, a nested item
+//! of no JSON text, a LEFT join's padding, the implicit column path, and
+//! the Syntax Rules of names and plans.
 
 use super::{Mutation, Package};
 
@@ -51,7 +51,7 @@ pub const JSON_TABLE: [Mutation; 12] = [
     Mutation {
         name: "json-table-ordinal-from-zero",
         package: Package::Core,
-        breaks: "an ordinality column counts from 0 [§7.11 GR1e ii 1]",
+        breaks: "an ordinality column is 0 of every row [§7.11 GR1e ii 1]",
         file: "src/json/table/rows.rs",
         original: "        self.ordinal = self.ordinal.saturating_add(1);\n",
         replacement: "        let _ = self.ordinal.saturating_add(1);\n",

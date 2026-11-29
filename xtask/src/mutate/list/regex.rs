@@ -1,7 +1,7 @@
-//! The mutations of XQuery regular expressions (RULES.md R-TEST-9, D61):
-//! the matcher's newlines, case variants, back-references and limits;
-//! LIKE_REGEX; and the functions that count, find, take and replace
-//! matches, in characters or octets.
+//! The mutations of XQuery regular expressions (RULES.md R-TEST-9, D61)
+//! cover the matcher's newlines, case variants, back-references and
+//! limits; LIKE_REGEX; and the functions that count, find, take and
+//! replace matches, in characters or octets.
 
 use super::{Mutation, Package};
 
@@ -156,7 +156,7 @@ pub const REGEX: [Mutation; 55] = [
     Mutation {
         name: "like-regex-null-false",
         package: Package::Core,
-        breaks: "LIKE_REGEX of a null operand is false, not unknown",
+        breaks: "LIKE_REGEX of a null pattern or flag is false, not unknown",
         file: "src/functions/regex.rs",
         original: "else { return Ok(Value::Null) };",
         replacement: "else { return Ok(Value::Bool(false)) };",

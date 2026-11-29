@@ -1,6 +1,6 @@
-//! RULES.md R-DOC-5: code never cites the work list. An item there moves,
+//! Code never cites the work list (RULES.md R-DOC-5). An item there moves,
 //! or goes, when its work is done, so a citation of it would soon point
-//! nowhere; code cites the standards, RULES.md's decisions, or
+//! nowhere. Code cites the standards, RULES.md's decisions, or
 //! CONFORMANCE.md instead.
 
 use std::path::Path;

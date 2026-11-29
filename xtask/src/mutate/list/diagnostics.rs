@@ -1,8 +1,8 @@
 //! The mutations of what ISO/IEC 9075-2:2023 §23.1 adds to GET
-//! DIAGNOSTICS (RULES.md R-TEST-9): targets of another type (F122), ALL
-//! (F123), the transaction counts (T511), the statement codes, CONDITION
-//! in EXCEPTION's place, and the assignability of numbers and truth
-//! values F122 relies on.
+//! DIAGNOSTICS (RULES.md R-TEST-9) cover targets of another type (F122),
+//! ALL (F123), the transaction counts (T511), the statement codes,
+//! CONDITION in EXCEPTION's place, and the assignability of numbers and
+//! truth values F122 relies on.
 
 use super::{Mutation, Package};
 

@@ -1,9 +1,10 @@
 //! The mutations of a group's tables of symbols (RULES.md R-TEST-9,
-//! D1342): the octet that says a chunk is coded by its group's table,
-//! which table a chunk is read by, what a chunk so coded is priced at,
-//! which columns a group holds a table of, the header's layout bits and
-//! its tables' section, the table counted once in memory and in a
-//! column's bytes, and a LIKE's steps kept by the group's table itself.
+//! D1342) cover the octet that says a chunk is coded by its group's
+//! table, which table a chunk is read by, what a chunk so coded is
+//! priced at, which columns a group holds a table of, the header's
+//! layout bits and its tables' section, the table counted once in
+//! memory and in a column's bytes, and a LIKE's steps kept by the
+//! group's table itself.
 
 use super::super::{Mutation, Package};
 

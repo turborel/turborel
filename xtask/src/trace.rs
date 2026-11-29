@@ -1,4 +1,4 @@
-//! RULES.md R-TRACE: every test names the requirements it verifies, in a
+//! Every test names the requirements it verifies (RULES.md R-TRACE), in a
 //! `/// Verifies:` doc paragraph above it that starts with an allowed tag.
 //!
 //! The scan reads source text line by line. It does not expand macros, so a
@@ -55,7 +55,7 @@ fn collect(root: &Path) -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// Whether a `Verifies:` paragraph traces its test: it starts with an allowed tag.
+/// Whether a `Verifies:` paragraph traces its test, by starting with an allowed tag.
 fn traced(verifies: Option<&str>) -> bool {
     verifies.is_some_and(|v| ALLOWED_TAGS.iter().any(|tag| v.starts_with(tag)))
 }
@@ -70,8 +70,8 @@ fn untraced(entries: &[Entry]) -> Result<()> {
     }
 }
 
-/// Whether `text` mentions `filter` as a whole token: "§8.1" is mentioned by
-/// "§8.1 GR2" and "§8.1," but not by "§8.10" or "§8.1.2".
+/// Whether `text` mentions `filter` as a whole token. "§8.1" is mentioned
+/// by "§8.1 GR2" and "§8.1," but not by "§8.10" or "§8.1.2".
 fn mentions(text: &str, filter: &str) -> bool {
     filter.is_empty()
         || text.match_indices(filter).any(|(at, _)| {
@@ -80,8 +80,8 @@ fn mentions(text: &str, filter: &str) -> bool {
         })
 }
 
-/// Whether `rest` continues a number that ends just before it: a digit, or a
-/// `.` followed by a digit.
+/// Whether `rest` continues a number that ends just before it, with a
+/// digit or with a `.` followed by a digit.
 fn continues_number(rest: &str) -> bool {
     let mut chars = rest.chars();
     let (first, second) = (chars.next(), chars.next());
@@ -233,8 +233,9 @@ mod tests {
     /// Verifies: [TOOL] R-TRACE-2 a clause filter matches the clause, not a longer
     /// number that starts with it.
     ///
-    /// Decision `digit || ('.' && digit)`. MC/DC: "§8.1 " (F, F F) matches;
-    /// "§8.10" (T) does not; "§8.1.2" (F, T T) does not; "§8.1." (F, T F) matches.
+    /// The decision is `digit || ('.' && digit)`. For MC/DC, "§8.1 " (F, F F)
+    /// matches, "§8.10" (T) does not, "§8.1.2" (F, T T) does not, and "§8.1."
+    /// (F, T F) matches.
     #[test]
     fn filters_match_whole_clauses() {
         assert!(mentions("[X3.135-1986 §8.1 GR1]", "§8.1"));

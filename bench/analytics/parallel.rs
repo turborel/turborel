@@ -1,16 +1,16 @@
 //! How much faster queries run by morsels on several threads than on one
 //! (RULES.md D290 to D297), and how much faster an operator granted more
-//! of the memory budget runs than one held to 4 MiB (RULES.md D298), on
-//! P, a row store table of 2,000,000 rows, and PC, a column store one of
-//! the same rows: a count by a filter, groupings of 1,000 and of 200,000
-//! groups, DISTINCT, a sort read whole and its first rows, a hash join with
-//! Q, a table of 100,000 rows, window functions of 1,000 partitions,
-//! EXCEPT, and a count of half the rows by an index's range. Each runs at
-//! EXECUTOR.DEGREE 1 and at the system's threads, the harness's speedup
-//! the A/B of the two; the groupings, the sort and the join run at
-//! EXECUTOR.DEGREE 1 with MEMORY.WORK_BYTES of 4 MiB too. Run with `cargo
-//! xtask bench`, on the harness (RULES.md R-BENCH-1); with `ONLY_VAR` of
-//! `analytics.rs` set to `parallel`, these alone.
+//! of the memory budget runs than one held to 4 MiB (RULES.md D298). P is
+//! a row store table of 2,000,000 rows and PC a column store one of the
+//! same rows. The cases are a count by a filter, groupings of 1,000 and of
+//! 200,000 groups, DISTINCT, a sort read whole and its first rows, a hash
+//! join with Q, a table of 100,000 rows, window functions of 1,000
+//! partitions, EXCEPT, and a count of half the rows by an index's range.
+//! Each runs at EXECUTOR.DEGREE 1 and at the system's threads, and the
+//! harness compares the two. The groupings, the sort and the join also run
+//! at EXECUTOR.DEGREE 1 with MEMORY.WORK_BYTES of 4 MiB. Run with `cargo
+//! xtask bench`, on the harness (RULES.md R-BENCH-1), or with `ONLY_VAR` of
+//! `analytics.rs` set to `parallel` for these alone.
 
 use super::harness::{Bench, Case};
 use turborel::db::{Database, Session};
@@ -36,7 +36,7 @@ const QUERIES: [(&str, &str); 10] = [
     ("COUNT of half the rows by an index's range", "SELECT COUNT(*), SUM(A) FROM {t} WHERE K BETWEEN 500000 AND 1499999"),
 ];
 
-/// Schema B: P, PC and Q, filled.
+/// Schema B with P, PC and Q, filled.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.schema(

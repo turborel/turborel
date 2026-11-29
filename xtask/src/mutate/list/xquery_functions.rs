@@ -1,7 +1,7 @@
-//! Mutations of the library of XQuery 1.0 Functions and Operators: its
-//! decimals and roundings, the promotion of numbers, the casts and
+//! Mutations of the library of XQuery 1.0 Functions and Operators cover
+//! its decimals and roundings, the promotion of numbers, the casts and
 //! equality of atomic values it rests on, the resolution of URIs, the
-//! effective boolean value, and its strings: positions, collations,
+//! effective boolean value, and its strings, positions, collations,
 //! normalization, escaping and XQuery 1.0's regular expressions; dates
 //! in the implicit time zone and their arithmetic, fn:deep-equal, the
 //! functions on sequences and their bounds; the built-in functions and

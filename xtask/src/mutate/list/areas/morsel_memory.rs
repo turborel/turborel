@@ -1,10 +1,9 @@
-//! The mutations of a morsel's memory (RULES.md R-TEST-9, D1150, D1151,
-//! D1153 to D1155): a morsel charged to its part's grant as it is gathered, one
-//! past it read on from where its thread left it, never read again, its
-//! rows made as they are read, a
-//! probe's pairs made a batch at a time, a stream's rows ahead of its
-//! reader held to what its morsels scan, and a probe of streams stopped
-//! at a batch of pairs made (D1154).
+//! The mutations of a morsel's memory (RULES.md R-TEST-9, D1150, D1151, D1153
+//! to D1155) cover a morsel charged to its part's grant as it is gathered, one
+//! past it read on from where its thread left it, never read again, its rows
+//! made as they are read, a probe's pairs made a batch at a time, a stream's
+//! rows ahead of its reader held to what its morsels scan, and a probe of
+//! streams stopped at a batch of pairs made (D1154).
 
 use super::super::{Mutation, Package};
 

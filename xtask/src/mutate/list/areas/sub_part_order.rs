@@ -1,6 +1,7 @@
 //! The mutations of a morsel's groups handed on by sub-part (RULES.md
-//! R-TEST-9, D1405): each partition's groups of a grouping that may go
-//! wide put in the order of the sub-parts the hash bits below it name.
+//! R-TEST-9, D1405) cover each partition's groups of a grouping that
+//! may go wide put in the order of the sub-parts the hash bits below it
+//! name.
 
 use super::super::{Mutation, Package};
 

@@ -1,11 +1,10 @@
-//! The mutations of multisets (RULES.md R-TEST-9, D80): equality false
-//! of a pairing whose nulls exactly cover what the classes leave;
-//! SUBMULTISET of more elements; a row holding a null paired only if equal; the matching never
-//! augmented; distinctness of the counts not compared; EXCEPT DISTINCT
-//! keeping what the other has; INTERSECTION's limit one early; MEMBER of
-//! an empty multiset unknown; the grouped elements not refused; a
-//! constraint's UNION ALL of strings refused; INTERSECT bound as loosely
-//! as UNION; and ORDER BY in a constructor by query taken.
+//! The mutations of multisets (RULES.md R-TEST-9, D80) cover equality false of a pairing whose
+//! nulls exactly cover what the classes leave; SUBMULTISET of more elements; a row holding a
+//! null paired only if equal; the matching never augmented; distinctness of the counts not
+//! compared; EXCEPT DISTINCT keeping what the other has; INTERSECTION's limit one early;
+//! MEMBER of an empty multiset unknown; the grouped elements not refused; a constraint's UNION
+//! ALL of strings refused; INTERSECT bound as loosely as UNION; and ORDER BY in a constructor
+//! by query taken.
 
 use super::{Mutation, Package};
 

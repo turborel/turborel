@@ -1,9 +1,9 @@
-//! The TPROC-C-style procedures of the `new` set that differ from the
-//! `old`: NEWORD prices every line by one join of the items to ITEM and
-//! changes every stock row by one MERGE, DELIVERY deletes, updates and
-//! credits all ten districts by set statements, and SLEV reads the
-//! district within its join. PAYMENT and OSTAT are the `old` set's. The
-//! text is exactly what the newer driver installs.
+//! The order-entry procedures of the `new` set that differ from the `old`.
+//! NEWORD prices every line by one join of the items to ITEM and changes
+//! every stock row by one MERGE. DELIVERY deletes, updates and credits all
+//! ten districts by set statements. SLEV reads the district within its
+//! join. PAYMENT and OSTAT are the `old` set's. The text is exactly what
+//! the newer driver installs.
 
 /// NEW ORDER of the `new` set.
 pub const NEWORD: &str = r"CREATE PROCEDURE NEWORD (

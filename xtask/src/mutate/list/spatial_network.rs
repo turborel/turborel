@@ -1,6 +1,6 @@
 //! Mutations of topology-networks and shortest paths (RULES.md R-TEST-9).
-//! None of them can make a search run without end: each search pushes a
-//! node only on a strict decrease and walks simple paths only.
+//! None of them can make a search run without end, because each search
+//! pushes a node only on a strict decrease and walks simple paths only.
 
 use super::{Mutation, Package};
 

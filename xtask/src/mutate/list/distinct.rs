@@ -1,6 +1,6 @@
-//! The mutations of distinct types (RULES.md R-TEST-9, D69): their
-//! comparability, assignment to and from the source type, the record of
-//! a type, the choice of a function and EXECUTE on it, ARRAY[] of a type of
+//! The mutations of distinct types (RULES.md R-TEST-9, D69) cover their
+//! comparability, assignment to and from the source type, the record of a
+//! type, the choice of a function and EXECUTE on it, ARRAY[] of a type of
 //! an array source, the default of a column, DROP TYPE's RESTRICT, and a
 //! revoke's abandoned columns and tables left a column.
 
@@ -57,7 +57,7 @@ pub const DISTINCT: [Mutation; 11] = [
     Mutation {
         name: "distinct-record-source-lost",
         package: Package::Core,
-        breaks: "a distinct type's record drops its source type, read back as of no type",
+        breaks: "a distinct type's record writes BOOLEAN as its source type, so it is read back of the wrong source",
         file: "src/value/types/distinct.rs",
         original: "            out.put_str(&d.name);\n            tags::put_type(out, &d.source);",
         replacement: "            out.put_str(&d.name);\n            tags::put_type(out, &DataType::Boolean);",
@@ -67,7 +67,7 @@ pub const DISTINCT: [Mutation; 11] = [
     Mutation {
         name: "distinct-execute-unchecked",
         package: Package::Core,
-        breaks: "a function is invoked by one who holds no EXECUTE on it",
+        breaks: "a distinct type's cast function is invoked by one who holds no EXECUTE on it",
         file: "src/binder/invocation/candidates.rs",
         original: "Candidate::Cast(t, which) => t.execute_of(*which, who, owner_of(&*db.catalog, &t.name.auth)).0,",
         replacement: "Candidate::Cast(t, which) => { let _ = (t, which, db, who); true }",

@@ -1,10 +1,10 @@
-//! The mutations of polymorphic table functions (RULES.md R-TEST-9): the
-//! partitions a virtual processor is run for, pruned, kept, co-partitioned
-//! and ordered; an empty table of row semantics; the status variable and
-//! the private variables of the component procedures; the pass-through
-//! surrogate; PIPE ROW outside a component; the describe component's
-//! statement and its descriptor targets; and the rules an invocation
-//! keeps.
+//! The mutations of polymorphic table functions (RULES.md R-TEST-9) cover
+//! the partitions a virtual processor is run for, pruned, kept,
+//! co-partitioned and ordered; an empty table of row semantics; the status
+//! variable and the private variables of the component procedures; the
+//! pass-through surrogate; PIPE ROW outside a component; the describe
+//! component's statement and its descriptor targets; and the rules an
+//! invocation keeps.
 
 use super::{Mutation, Package};
 

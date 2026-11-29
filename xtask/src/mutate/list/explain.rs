@@ -1,7 +1,7 @@
 //! The mutations of EXPLAIN and of a statement's first word (RULES.md
-//! R-TEST-9): EXPLAIN not read as the statement, its query's errors
-//! placed as though EXPLAIN were not written, and a first word that
-//! begins no statement refused as a table's name.
+//! R-TEST-9) cover EXPLAIN not read as the statement, its query's
+//! errors placed as though EXPLAIN were not written, and a first word
+//! that begins no statement refused as a table's name.
 
 use super::{Mutation, Package};
 

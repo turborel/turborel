@@ -1,8 +1,8 @@
-//! The mutations of predicate transfer (RULES.md R-TEST-9, D665-D668): a
-//! chain that can raise given a phase, a chain under a limit of no sort
-//! given one, a LEFT join's key transferred back to its preserved operand,
-//! a step kept of more keys than half the values it judges, and a filter
-//! told the wrong column of the leaf it judges.
+//! The mutations of predicate transfer (RULES.md R-TEST-9, D665-D668)
+//! cover a chain that can raise given a phase, a chain under a limit of no
+//! sort given one, a LEFT join's key transferred back to its preserved
+//! operand, a step kept of more keys than half the values it judges, and a
+//! filter told the wrong column of the leaf it judges.
 
 use super::super::{Mutation, Package};
 

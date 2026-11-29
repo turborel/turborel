@@ -1,7 +1,7 @@
-//! How fast DISTINCT set functions run (RULES.md D340-D342): COUNT with
-//! DISTINCT of 10, 977 and 200,000 values of F and FC, of 997 values in
-//! each of 10 groups, of two arguments in one query, and with functions
-//! without DISTINCT beside it. Run alone with `ONLY_VAR` set to
+//! How fast DISTINCT set functions run (RULES.md D340-D342). COUNT with
+//! DISTINCT runs on 10, 977 and 200,000 values of F and FC, on 997 values
+//! in each of 10 groups, on two arguments in one query, and beside
+//! functions without DISTINCT. Run alone with `ONLY_VAR` set to
 //! `distinct`.
 
 use crate::harness::{Bench, Case};

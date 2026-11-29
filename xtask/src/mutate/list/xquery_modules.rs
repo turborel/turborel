@@ -1,10 +1,10 @@
-//! Mutations of XQuery's Module Feature: the modules a module import
+//! Mutations of XQuery's Module Feature cover the modules a module import
 //! finds, each module's own static context, a module analysed once into a
 //! query, the depth imports nest to, the static errors of library
-//! modules, the catalog's, and registered XQuery modules: their names,
-//! the modules they may import, what depends on them, USAGE on them,
-//! the modules a definition keeps, and the cycles of imports ALTER
-//! XQUERY MODULE makes (RULES.md R-TEST-9, D106).
+//! modules, the catalog's, and registered XQuery modules, their names,
+//! the modules they may import, what depends on them, USAGE on them, the
+//! modules a definition keeps, and the cycles of imports ALTER XQUERY
+//! MODULE makes (RULES.md R-TEST-9, D106).
 
 use super::{Mutation, Package};
 

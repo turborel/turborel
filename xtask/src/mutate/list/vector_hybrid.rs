@@ -1,10 +1,10 @@
 //! Mutations of hybrid search and of the inverted index's approximate
-//! search (RULES.md R-TEST-9, D94, D99, D100, D85): the sparse candidates'
-//! distances, radius and metric, the hybrid index's two parts, the
-//! planner's position of a column in its key, RANK's index, CONTAINS of
-//! the text part, a sparse radius in WHERE, HYBRID_SEARCH's fusion,
-//! dynamic parameters and best chunk, and an index embedding its text by
-//! a MODEL, and its QUERY_TEXT.
+//! search (RULES.md R-TEST-9, D94, D99, D100, D85) cover the sparse
+//! candidates' distances, radius and metric, the hybrid index's two parts,
+//! the planner's position of a column in its key, RANK's index, CONTAINS
+//! of the text part, a sparse radius in WHERE, HYBRID_SEARCH's fusion,
+//! dynamic parameters and best chunk, and an index embedding its text by a
+//! MODEL, and its QUERY_TEXT.
 
 use super::{Mutation, Package};
 

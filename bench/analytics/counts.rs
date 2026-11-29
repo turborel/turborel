@@ -1,8 +1,8 @@
 //! How fast a row-store table of 200,000 rows is counted and summed
-//! (RULES.md D350, D351): COUNT(*) of its zones settled, each counted
-//! from its zone, and of every zone unsettled by a change left open, its
-//! rows read in place; SUM of a column, read in place either way
-//! (RULES.md R-BENCH-1).
+//! (RULES.md D350, D351). COUNT(*) runs with the zones settled, each
+//! counted from its zone, and with every zone unsettled by a change left
+//! open, its rows read in place. SUM of a column reads in place either
+//! way (RULES.md R-BENCH-1).
 
 use super::harness::{Bench, Case};
 use turborel::db::{Database, Session};

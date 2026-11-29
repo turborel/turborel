@@ -1,5 +1,5 @@
 //! The mutations of a procedure's parameter defaults (RULES.md R-TEST-9,
-//! D979): a default read and kept, refused with a parameter in it,
+//! D979) cover a default read and kept, refused with a parameter in it,
 //! checked and its names kept as the procedure is defined, a CALL's
 //! arguments placed with defaults past them, the procedure of fewest
 //! parameters invoked, DEFAULT taking the default of an IN or INOUT

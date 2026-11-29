@@ -1,9 +1,9 @@
 //! The vector index methods "diskann", "hnsw" and "ivf" through `Index`,
 //! apart from SQL. Each is built of the same clustered vectors one insert
 //! at a time, as CREATE INDEX fills one while writers go on, then searched
-//! approximately with a sweep of each method's knob: DiskANN's search
-//! list L and beam width W, HNSW's efSearch, IVF's NPROBE. Each sweep
-//! point reports its queries a second and, as a note, its recall@10
+//! approximately with a sweep of each method's knob. These are DiskANN's
+//! search list L and beam width W, HNSW's efSearch and IVF's NPROBE. Each
+//! sweep point reports its queries a second and, as a note, its recall@10
 //! against the exact ten nearest by COSINE. Set TURBOREL_VECTOR_ROWS for
 //! scale (default 20000) and TURBOREL_VECTOR_METHOD to one method. The
 //! build's time includes the maintenance due as it goes.
@@ -15,6 +15,7 @@ use std::time::Instant;
 
 use super::harness::{self, Bench, Case};
 use turborel::functions::ScalarFunction;
+use turborel::hash::xxhash::xxh3_64_words;
 use turborel::index::{Approximation, DiskAnnMethod, FilterHint, HnswMethod, Index, IndexMethod, IvfMethod, Key, NearestQuery};
 use turborel::memory::MemoryBudget;
 use turborel::value::{DataType, Decimal, Value};
@@ -153,15 +154,13 @@ fn cosine_distance(a: &[f32], b: &[f32]) -> f32 {
     if norms > 0.0 { 1.0 - dot / norms } else { 1.0 }
 }
 
-/// SplitMix64's finalizer: the same numbers each run, no RNG.
-fn unit(mut n: u64) -> f32 {
-    n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    n ^= n >> 31_u32;
+/// XXH3-64 of `n` as a fraction of 1, the same numbers each run.
+fn unit(n: u64) -> f32 {
+    let n = xxh3_64_words(&[n], 0);
     ((n >> 11) as f64 / (1_u64 << 53) as f64) as f32
 }
 
-/// Vector `n`: near one of `CENTRES` centres, as embeddings cluster.
+/// Vector `n`, near one of `CENTRES` centres, as embeddings cluster.
 fn vector_of(n: u64) -> Vec<f32> {
     let centre = n % CENTRES;
     (0..DIMS as u64).map(|d| unit(centre * 1_000_003 + d) * 2.0 - 1.0 + (unit(n * 7919 + d + 17) - 0.5) * 0.6).collect()

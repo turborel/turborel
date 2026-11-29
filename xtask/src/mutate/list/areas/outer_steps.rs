@@ -1,6 +1,6 @@
 //! The mutations of a LEFT outer join's probe as a step of a pipeline
-//! (RULES.md R-TEST-9, D1076): the nulls of a row none matches, by batch
-//! and row by row, and the joins that are steps.
+//! (RULES.md R-TEST-9, D1076) cover the nulls of a row none matches, by
+//! batch and row by row, and the joins that are steps.
 
 use super::super::{Mutation, Package};
 

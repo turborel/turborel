@@ -1,7 +1,7 @@
-//! Every case a run measures, in order: the TPROC-C-style workload with
-//! each procedure set named, then each sysbench-style script named, each at
-//! each thread count, each on a database of its own, loaded anew, as the
-//! measurement box restores its data for each run, and removed after.
+//! Every case a run measures, in order. The order-entry workload runs with
+//! each procedure set named, then each scripted workload named. Each runs
+//! at each thread count, each on a database of its own, loaded anew, as
+//! the measurement box restores its data for each run, and removed after.
 
 use std::path::Path;
 use std::time::Instant;
@@ -13,7 +13,7 @@ use crate::harness::{Bench, note};
 use crate::settings::Settings;
 use crate::{sysbench, sysbench_run, tpcc_run};
 
-/// How the terminals reach a database: in this process, or through a server.
+/// How the terminals reach a database, in this process or through a server.
 pub trait Serve {
     /// What makes their clients, kept while the case runs.
     type Served: Connect;

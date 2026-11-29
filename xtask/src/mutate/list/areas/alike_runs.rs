@@ -1,5 +1,5 @@
 //! The mutations of the runs of rows of one key a grouping finds before
-//! it looks any up (RULES.md R-TEST-9, D1323): what makes two rows
+//! it looks any up (RULES.md R-TEST-9, D1323) cover what makes two rows
 //! alike, which row of a run is hashed, which rows its group takes, and
 //! the hash of an integer lane's value by its word, and where the runs
 //! end of the rows marked (D1436).

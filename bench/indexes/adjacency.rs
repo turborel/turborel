@@ -1,10 +1,10 @@
 //! How fast an adjacency index (`index/adjacency.rs`) is built and
-//! followed beside a btree on the source column: a million edges among a
-//! hundred thousand vertices, inserted through the `Index` trait, the
-//! adjacency index then compacted (`Index::maintain`), and made by
-//! CREATE INDEX of a table of them, a bulk load; and a vertex's
-//! steps (`Adjacency::steps`) read of its compacted adjacency, of its
-//! tree alone, and as the btree's entries of an equality of the source
+//! followed beside a btree on the source column. A million edges among a
+//! hundred thousand vertices are inserted through the `Index` trait, the
+//! adjacency index then compacted (`Index::maintain`), and made by CREATE
+//! INDEX of a table of them, a bulk load. A vertex's steps
+//! (`Adjacency::steps`) are read of its compacted adjacency, of its tree
+//! alone, and as the btree's entries of an equality of the source
 //! (RULES.md R-BENCH-1).
 
 use std::hint::black_box;
@@ -20,16 +20,16 @@ use turborel::value::CompOp;
 
 /// Edges indexed.
 const EDGES: u64 = 1_000_000;
-/// Vertices they join: ten edges each way of a vertex, on average.
+/// Vertices they join, ten edges each way of a vertex on average.
 const VERTICES: u64 = 100_000;
 /// Vertices whose steps a run reads.
 const LOOKUPS: u64 = 100_000;
-/// Frames: enough for either index.
+/// Frames enough for either index.
 const FRAMES: usize = 98_304;
 /// The memory budget of a compacted adjacency.
 const BUDGET: usize = 1 << 32;
 
-/// Edge `n`: its source and destination, scattered.
+/// Edge `n`, its source and destination, scattered.
 fn edge(n: u64) -> (u64, u64) {
     (scatter(n, VERTICES), scatter(n.wrapping_mul(7).wrapping_add(3), VERTICES))
 }
@@ -62,7 +62,7 @@ fn fill(index: &dyn Index, source: bool) -> u64 {
     EDGES
 }
 
-/// The steps of `LOOKUPS` vertices: each one's edges counted.
+/// The steps of `LOOKUPS` vertices, each one's edges counted.
 fn steps(adjacency: &dyn Adjacency) -> u64 {
     let mut out = Vec::new();
     for n in 0..LOOKUPS {
@@ -117,7 +117,7 @@ fn created(bench: &Bench, db: &Database, method: &str, columns: &str) {
     );
 }
 
-/// The workloads: building each index, then reading each.
+/// The workloads, building each index, then reading each.
 pub fn workloads(bench: &Bench) {
     let db = table();
     created(bench, &db, "adjacency", "SRC, DST");

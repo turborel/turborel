@@ -6,9 +6,9 @@
 //! the scripts each such byte holds. A character's group is the one its
 //! weight in CLDR's root begins with, and a primary of UNICODE's is in the
 //! group of the characters that have it. The groups before the letters are
-//! told apart as CLDR's reorder codes tell them: digits by CLDR's own
-//! group, then spaces, punctuation, currency and other symbols by general
-//! category. Each primary up to the next group's is in the group before,
+//! told apart as CLDR's reorder codes tell them. Digits are told by CLDR's
+//! own group, then spaces, punctuation, currency and other symbols by
+//! general category. Each primary up to the next group's is in the group before,
 //! the last letter group runs to the reserved weight before the unified
 //! ideographs, and from there the ideographs' group runs to the end of
 //! their implicit weights.
@@ -155,8 +155,8 @@ fn ranges(primaries: &BTreeMap<u32, String>) -> Result<Vec<Range>> {
     Ok(out)
 }
 
-/// The groups' file: a line for each range, its first and last primary
-/// and the codes of its group.
+/// The groups' file, a line for each range, with its first and last
+/// primary and the codes of its group.
 pub fn text(header: &str, fractional: &str, weights: &Weights, data: &str) -> Result<String> {
     let lines: Vec<String> =
         ranges(&primaries(fractional, weights, data)?)?.iter().map(|r| format!("{:04X} {:04X} {}\n", r.first, r.last, r.group)).collect();
@@ -183,9 +183,9 @@ mod tests {
     /// `[last regular]`, and a script split in two is refused, though a
     /// special group may be. Lines of no character's own weight are passed
     /// over. MC/DC of passing one over, a contraction, an option, or an
-    /// implicit or ignorable weight: `0061 0300`, `[first`, `4E00` and
+    /// implicit or ignorable weight, is `0061 0300`, `[first`, `4E00` and
     /// `0300` against `0061`. MC/DC of a split refused, of a script and
-    /// split: Latin against punctuation (script), and Latin split against
+    /// split, is Latin against punctuation (script), and Latin split against
     /// whole (split).
     #[test]
     fn primaries_fall_in_their_characters_groups() {
@@ -210,7 +210,7 @@ mod tests {
 
     /// Verifies: [TOOL] R-TOOL-2 a primary two characters share is in the
     /// letters' group if one is a letter, else in the first's. MC/DC of
-    /// taking the later, a letter or the first seen: `$` then `b` (letter)
+    /// taking the later, a letter or the first seen, is `$` then `b` (letter)
     /// against `!` then `"` (neither), and `!` alone (first seen).
     #[test]
     fn a_shared_primary_is_the_letters() {

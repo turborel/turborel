@@ -1,6 +1,6 @@
-//! Mutations of the read of a table below the guard its raising
-//! conjuncts are moved over: the guard left out of the read, and the read
-//! not below it (RULES.md R-TEST-9, D15).
+//! Mutations of the read of a table below the guard its raising conjuncts
+//! are moved over cover the guard left out of the read, and the read not
+//! below it (RULES.md R-TEST-9, D15).
 
 use super::{Mutation, Package};
 

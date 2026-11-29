@@ -1,10 +1,10 @@
 //! The mutations of a table's text key lanes held in chunks (RULES.md
-//! R-TEST-9, D1255): a chunk never grown, the room a chunk is made with
-//! and counted at, a text longer than a chunk alone in one, groups put in
-//! another order with their texts where they are, texts given as one
-//! buffer in their groups' order, and texts read back from a spill each
-//! from its own place in the run written, and a null taken from another
-//! lane told.
+//! R-TEST-9, D1255) cover a chunk never grown, the room a chunk is made
+//! with and counted at, a text longer than a chunk alone in one, groups
+//! put in another order with their texts where they are, texts given as
+//! one buffer in their groups' order, and texts read back from a spill
+//! each from its own place in the run written, and a null taken from
+//! another lane told.
 
 use super::super::{Mutation, Package};
 

@@ -1,21 +1,23 @@
-//! RULES.md R-COV: structural coverage of the product's crates (the
-//! library, the wire protocol, the client, the server and its program, the
-//! command-line client, the LZ4 and AES-256-GCM plug-ins, and replication) by their
-//! tests, measured with rustc's
-//! source-based coverage (`-C instrument-coverage`) and the LLVM tools of the
-//! pinned toolchain.
+//! Structural coverage of the product's crates by their tests (RULES.md
+//! R-COV). The crates are those of `PACKAGES`. They are the library, the
+//! wire protocol, the plug-in SDK, the client, the server and its program,
+//! the command-line client, the LZ4 and AES-256-GCM plug-ins, replication
+//! and the vector kernels. Coverage is measured with rustc's source-based
+//! coverage (`-C instrument-coverage`) and the LLVM tools of the pinned
+//! toolchain.
 //!
 //! What is measured is the code under each crate's `src`, named to
 //! `llvm-cov` as the source directories, so the location of the checkout
-//! does not matter; the test support crate is not the product, and is not
-//! measured. The programs, `turboreld` and `turborel`, run by their tests,
-//! write profiles too, as the test processes do, and so does the example
+//! does not matter. The test support crate is not the product and is not
+//! measured. The programs, `turboreld` and `turborel`, write profiles when
+//! their tests run them, as the test processes do. So does the example
 //! plug-in the extension tests start, which is given the profile's path.
-//! Two limits of the stable toolchain apply. Doc tests are not run under
-//! coverage, because collecting their profiles needs a nightly rustdoc flag.
-//! Unit-test modules inside `src` count as covered code, because excluding them
-//! needs the unstable `coverage` attribute. Branch coverage needs a nightly
-//! compiler, and stable rustc has no MC/DC; see RULES.md D22.
+//!
+//! The stable toolchain sets three limits. Doc tests are not run under
+//! coverage, because collecting their profiles needs a nightly rustdoc
+//! flag. Unit-test modules inside `src` count as covered code, because
+//! excluding them needs the unstable `coverage` attribute. Branch coverage
+//! needs a nightly compiler, and stable rustc has no MC/DC (RULES.md D22).
 
 use std::env;
 use std::fs;
@@ -25,6 +27,7 @@ use crate::baseline::{COVERAGE_FLOOR_LINES, COVERAGE_FLOOR_REGIONS};
 use crate::command::{self, RUSTFLAGS_VAR, TARGET_DIR_VAR};
 use crate::error::{Error, Result};
 use crate::files;
+use crate::json::{self, Json};
 
 /// The packages whose coverage is measured.
 pub const PACKAGES: [&str; 11] = [
@@ -76,7 +79,7 @@ const RUSTC: &str = "rustc";
 const HOST_PREFIX: &str = "host: ";
 const LLVM_PROFDATA: &str = "llvm-profdata";
 const LLVM_COV: &str = "llvm-cov";
-/// Where the LLVM tools are, below the sysroot: `lib/rustlib/<host>/bin`.
+/// Where the LLVM tools are below the sysroot, `lib/rustlib/<host>/bin`.
 const SYSROOT_LIB: &str = "lib";
 const RUSTLIB: &str = "rustlib";
 const TOOLS_BIN: &str = "bin";
@@ -84,8 +87,8 @@ const TOOLS_BIN: &str = "bin";
 const TOTAL_LABEL: &str = "TOTAL";
 const REGION_COVER_COLUMN: usize = 3;
 const LINE_COVER_COLUMN: usize = 9;
-/// Where cargo's JSON messages name a built executable.
-const EXECUTABLE_KEY: &str = "\"executable\":\"";
+/// The field of cargo's JSON messages that names a built executable.
+const EXECUTABLE_KEY: &str = "executable";
 
 /// Builds the measured crates with coverage, runs their tests, writes an
 /// HTML report and fails if coverage is below the floors in `baseline`.
@@ -188,27 +191,10 @@ fn profile_files(dir: &Path) -> Result<Vec<PathBuf>> {
 
 /// The test and program executables in cargo's JSON messages.
 fn executables(json: &str) -> Vec<String> {
-    json.lines().filter_map(|line| line.split_once(EXECUTABLE_KEY)).filter_map(|(_, rest)| json_string(rest)).collect()
-}
-
-/// The JSON string whose text starts `rest` (just after its opening quote),
-/// unescaped; `None` if it does not end. Paths use the escapes `\\` and `\"`.
-fn json_string(rest: &str) -> Option<String> {
-    let mut text = String::new();
-    let mut escaped = false;
-    for c in rest.chars() {
-        if escaped {
-            text.push(c);
-            escaped = false;
-        } else if c == '\\' {
-            escaped = true;
-        } else if c == '"' {
-            return Some(text);
-        } else {
-            text.push(c);
-        }
-    }
-    None
+    json.lines()
+        .filter_map(|line| json::parse(line).ok())
+        .filter_map(|message| message.get(EXECUTABLE_KEY).and_then(Json::text).map(str::to_owned))
+        .collect()
 }
 
 /// Region and line coverage, in percent, from the `TOTAL` row of a report.
@@ -255,8 +241,8 @@ TOTAL 40 10 75.00% 8 2 75.00% 80 4 95.00%
 
     /// Verifies: [TOOL] R-COV-2 coverage fails when either measure is below its floor.
     ///
-    /// Decision `regions < floor || lines < floor`. MC/DC: (F F) passes;
-    /// (T F) and (F T) each fail alone.
+    /// The decision is `regions < floor || lines < floor`. For MC/DC, (F F)
+    /// passes, and (T F) and (F T) each fail alone.
     #[test]
     fn either_measure_below_its_floor_fails() {
         assert!(!below_floor(92.0, 94.0, 91.0, 93.0)); // F F
@@ -270,6 +256,6 @@ TOTAL 40 10 75.00% 8 2 75.00% 80 4 95.00%
     fn executables_from_cargo_json() {
         let json = "{\"executable\":\"/t/a\",\"fresh\":true}\n{\"executable\":null}\n{\"executable\":\"C:\\\\t\\\\b.exe\"}\n{\"executable\":\"/t/q\\\"x\"}";
         assert_eq!(executables(json), vec!["/t/a".to_owned(), "C:\\t\\b.exe".to_owned(), "/t/q\"x".to_owned()]);
-        assert_eq!(json_string("unterminated"), None);
+        assert_eq!(executables("{\"executable\":\"/t/a"), Vec::<String>::new());
     }
 }

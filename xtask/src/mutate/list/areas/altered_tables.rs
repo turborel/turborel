@@ -1,10 +1,10 @@
 //! The mutations of ALTER TABLE's column nullability, data type and table
-//! RENAME TO (RULES.md R-TEST-9, D399 to D402): the rows SET NOT NULL
-//! adds a constraint of left unchecked, a primary key's column let drop
-//! NOT NULL, a shorter string taken as wider, the copy firing triggers,
-//! a routine's body read only by its counting, a view that names a table
-//! renamed passed over, and the generation a rename gives left out of its
-//! log record.
+//! RENAME TO (RULES.md R-TEST-9, D399 to D402) cover the rows SET NOT
+//! NULL adds a constraint of left unchecked, a primary key's column let
+//! drop NOT NULL, a shorter string taken as wider, the copy firing
+//! triggers, a routine's body read only by its counting, a view that
+//! names a table renamed passed over, and the generation a rename gives
+//! left out of its log record.
 
 use super::super::{Mutation, Package};
 

@@ -1,6 +1,6 @@
-//! Mutations of the json index and its lookups: counted versions, the
-//! documents it cannot read, searches, bulk loads, projections, terms and
-//! the planner's lookups (RULES.md R-TEST-9).
+//! Mutations of the json index and its lookups cover counted versions,
+//! the documents it cannot read, searches, bulk loads, projections, terms
+//! and the planner's lookups (RULES.md R-TEST-9).
 
 use super::{Mutation, Package};
 
@@ -119,7 +119,7 @@ pub const JSON_INDEX: [Mutation; 12] = [
     Mutation {
         name: "json-index-lookup-gate",
         package: Package::Core,
-        breaks: "a json lookup counts as a raising conjunct, so no json index is ever probed",
+        breaks: "a json lookup that can raise counts as a raising conjunct, so no json index is probed beside it",
         file: "src/physical/access/json.rs",
         original: "c.can_raise() && !predicate::rechecked_lookup(c) && !rechecked(c, ix)",
         replacement: "c.can_raise() && !predicate::rechecked_lookup(c)",

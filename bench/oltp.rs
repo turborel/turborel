@@ -1,14 +1,14 @@
 //! OLTP workloads in seconds, deterministic, in this process, so a change's
 //! cost per transaction shows without a server, a network or a queue, and
-//! a profiler can run on one case alone. A TPROC-C-style workload of one
+//! a profiler can run on one case alone. An order-entry workload of one
 //! warehouse runs its five transactions as stored procedures, in either of
-//! two procedure sets (`oltp/tpcc.rs`), and eight sysbench-style workloads
-//! run point queries, range queries, updates, deletes and inserts on ten
-//! tables (`oltp/sysbench.rs`); each case runs on a database of its own, kept in
+//! two procedure sets (`oltp/tpcc.rs`). Eight scripted workloads run point
+//! queries, range queries, updates, deletes and inserts on ten tables
+//! (`oltp/sysbench.rs`). Each case runs on a database of its own, kept in
 //! files and durable as a server keeps it. Each reports transactions per
 //! second, on the harness (RULES.md R-BENCH-1), and the time of a
 //! transaction (`oltp/measure.rs`). The settings are environment variables
-//! (`oltp/settings.rs`): `TURBOREL_OLTP_WORKLOADS=tpcc
+//! (`oltp/settings.rs`). For example `TURBOREL_OLTP_WORKLOADS=tpcc
 //! TURBOREL_OLTP_THREADS=8 TURBOREL_OLTP_PROCEDURES=new cargo bench --bench
 //! oltp` runs one case.
 

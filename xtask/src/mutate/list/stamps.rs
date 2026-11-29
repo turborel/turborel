@@ -1,6 +1,7 @@
-//! Mutations of the creation and last-altered timestamps of Feature T011:
-//! the instant a definition is stamped with, logged with it and kept in
-//! the catalog's image, and what the views show (RULES.md R-TEST-9, D37).
+//! Mutations of the creation and last-altered timestamps of Feature T011
+//! cover the instant a definition is stamped with, logged with it and
+//! kept in the catalog's image, and what the views show (RULES.md
+//! R-TEST-9, D37).
 
 use super::{Mutation, Package};
 

@@ -1,12 +1,12 @@
 //! The mutations of the plans a kept statement or body keeps in a steady
-//! state (RULES.md R-TEST-9, D613): a slot less a constant left out of an
-//! index's probe, arithmetic of slots taken as raising, a slotted plan's
-//! estimates reading its slots by default, a hash join's extra key told
-//! apart, a probe's plan learned again at any growth or kept past any, or
-//! kept after its table's statistics are gathered, a slot less a
+//! state (RULES.md R-TEST-9, D613) cover a slot less a constant left out
+//! of an index's probe, arithmetic of slots taken as raising, a slotted
+//! plan's estimates reading its slots by default, a hash join's extra key
+//! told apart, a probe's plan learned again at any growth or kept past
+//! any, or kept after its table's statistics are gathered, a slot less a
 //! constant estimated as an unknown bound, an index prefix the inner
-//! table's filter fixes left unprobed, a FOR statement's cursor
-//! opened updatable, and the instant bound as a constant.
+//! table's filter fixes left unprobed, a FOR statement's cursor opened
+//! updatable, and the instant bound as a constant.
 
 use super::super::{Mutation, Package};
 

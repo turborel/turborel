@@ -1,9 +1,9 @@
 //! The mutations of correlated subqueries' plans kept across their runs
-//! (RULES.md R-TEST-9, D675): a null or a value of another kind filled
-//! into a kept plan, a timestamp typed as a date, a value cast to its
-//! slot's type, a plan learned and not kept, a null typing a slot, a
-//! unique probe left to learn, a plan of slots of its own kept, and a
-//! subquery decorrelated soon left to learn.
+//! (RULES.md R-TEST-9, D675) cover a null or a value of another kind
+//! filled into a kept plan, a timestamp typed as a date, a value cast
+//! to its slot's type, a plan learned and not kept, a null typing a
+//! slot, a unique probe left to learn, a plan of slots of its own kept,
+//! and a subquery decorrelated soon left to learn.
 
 use super::super::{Mutation, Package};
 

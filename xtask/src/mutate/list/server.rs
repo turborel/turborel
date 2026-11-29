@@ -1,6 +1,6 @@
-//! The mutations of the server (RULES.md R-TEST-9, D42): a stream handed
-//! to the thread that waits on it for a fast client's next request
-//! (`transport/handed.rs`), a worker's permit taken leaving room
+//! The mutations of the server (RULES.md R-TEST-9, D42) cover a stream
+//! handed to the thread that waits on it for a fast client's next
+//! request (`transport/handed.rs`), a worker's permit taken leaving room
 //! letting the next waiter in (`limit.rs`), and SERVER.WORKERS four for
 //! each processor by default (`settings.rs`).
 
@@ -26,7 +26,7 @@ pub const SERVER: [Mutation; 3] = [
     Mutation {
         name: "permit-room-untold",
         package: Package::Server,
-        breaks: "worker permits: one taken leaving room wakes no waiter, so a limit raised lets in one at a time as permits are given back",
+        breaks: "a worker permit taken leaving room wakes no waiter, so a limit raised lets in one at a time as permits are given back",
         file: "server/src/limit.rs",
         original: "        if room {",
         replacement: "        if false && room {",

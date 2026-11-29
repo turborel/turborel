@@ -1,6 +1,6 @@
 //! The curve, surface and format engines of ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593): linearizing and measuring curves, triangulating a TIN,
-//! and the well-known text and GML of a compound curve.
+//! SC32 N2593). Curves are linearized and measured, a TIN is triangulated,
+//! and a compound curve is written as well-known text and GML.
 
 use std::hint::black_box;
 

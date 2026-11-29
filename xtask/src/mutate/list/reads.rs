@@ -1,8 +1,9 @@
-//! The mutations of the core's reads (RULES.md R-TEST-9): index-only
-//! scans' zones and the index entries collection owes, ordered reads of
-//! the column store, and its columns of runs; and how the planner prices
-//! reads by the pages they miss; of D1173, a group's header read for
-//! some columns; and of D1175, text judged UTF-8 on AVX2 as it is read.
+//! The mutations of the core's reads (RULES.md R-TEST-9) cover
+//! index-only scans' zones and the index entries collection owes,
+//! ordered reads of the column store, and its columns of runs; and how
+//! the planner prices reads by the pages they miss; of D1173, a group's
+//! header read for some columns; and of D1175, text judged UTF-8 on AVX2
+//! as it is read.
 
 use super::{Mutation, Package};
 
@@ -11,7 +12,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-write-visible",
         package: Package::Core,
-        breaks: "index-only scans: a write leaves its zone marked visible to every reader",
+        breaks: "a write leaves its zone marked visible to every reader of an index-only scan",
         file: "src/engine/rows/zones.rs",
         original: "            flag.store(false, AtomicOrdering::Release);",
         replacement: "            let _ = flag;",
@@ -21,7 +22,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-recent-settled",
         package: Package::Core,
-        breaks: "index-only scans: a zone of a commit past the horizon is settled not visible, and never looked at again",
+        breaks: "a zone of a commit past the horizon is settled not visible to index-only scans, and never looked at again",
         file: "src/engine/rows/zones/visible.rs",
         original: "        if seen == Seen::Recent || self.zones.owing() {",
         replacement: "        if self.zones.owing() {",
@@ -31,7 +32,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-pending-uncollected",
         package: Package::Core,
-        breaks: "index-only scans: a zone is settled visible with superseded versions, and their entries, uncollected",
+        breaks: "a zone is settled visible to index-only scans with superseded versions, and their entries, uncollected",
         file: "src/engine/rows/zones/visible.rs",
         original: "flag.store(seen == Seen::Visible && collected, AtomicOrdering::Release);",
         replacement: "flag.store(seen == Seen::Visible || collected, AtomicOrdering::Release);",
@@ -201,7 +202,7 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "runs-grouped",
         package: Package::Core,
-        breaks: "a grouping by a column of runs feeds a run's rows past its first to no group",
+        breaks: "a grouping by batches feeds no row it takes to its set functions' states",
         file: "src/exec/table.rs",
         original: "        if !self.aggs.is_empty() {",
         replacement: "        if self.aggs.is_empty() {",

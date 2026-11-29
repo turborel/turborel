@@ -1,8 +1,8 @@
-//! How fast the buffer pool serves pages (RULES.md D30): reads of pages
-//! that fit in the pool (hits) against the same reads from the pager, and
-//! reads of more pages than the pool holds (misses and evictions), on one
-//! and on several threads. Run with `cargo xtask bench`, on the harness
-//! (RULES.md R-BENCH-1).
+//! How fast the buffer pool serves pages (RULES.md D30). Reads of pages
+//! that fit in the pool (hits) run against the same reads from the pager,
+//! and reads of more pages than the pool holds (misses and evictions) run
+//! too, on one and on several threads. Run with `cargo xtask bench`, on
+//! the harness (RULES.md R-BENCH-1).
 
 #![allow(
     clippy::unwrap_used,
@@ -57,8 +57,8 @@ fn main() {
 }
 
 /// Calls `read` `READS` times on each of `threads` threads, with numbers in
-/// a scattered order, which `read` takes modulo its page count; the reads
-/// made.
+/// a scattered order, which `read` takes modulo its page count, and gives
+/// the reads made.
 fn reads(threads: usize, read: impl Fn(u64) + Sync) -> u64 {
     on_threads(threads, |t| {
         for n in 0..READS {

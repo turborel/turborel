@@ -1,7 +1,7 @@
 //! The mutations of exact numbers of 38 digits (RULES.md R-TEST-9, D695
-//! to D699): a quotient's scale, long division and stripped zeros, the
-//! precision of a result, and the 128-bit records and keys of a wide
-//! column and how it is read.
+//! to D699) cover a quotient's scale, long division and stripped zeros,
+//! the precision of a result, and the 128-bit records and keys of a
+//! wide column and how it is read.
 
 use super::{Mutation, Package};
 
@@ -10,7 +10,7 @@ pub const WIDE_EXACT: [Mutation; 11] = [
     Mutation {
         name: "wide-quotient-no-step-back",
         package: Package::Core,
-        breaks: "a quotient whose integer digits leave fewer fractional ones than its scale is retried at the same scale, so it overflows",
+        breaks: "a quotient whose integer digits leave fewer fractional ones than its scale is retried with one fractional digit too many, so it overflows",
         file: "src/value/decimal/quotient.rs",
         original: "            self.over_at(o, wanted.checked_sub(over)?)",
         replacement: "            self.over_at(o, wanted.checked_sub(over.saturating_sub(1))?)",

@@ -1,10 +1,10 @@
 //! The mutations of the undo store's batches kept in memory (RULES.md
-//! R-TEST-9, D745, D746): a batch written kept, the bound of the budget's
-//! share, the budget's refusal, a batch gone past the bound let go, a
-//! truncation forgetting what memory holds, and a refused writer told the
-//! row's writer with no older version read (D747); and batches gathered by
-//! stripe, their pins counted by batch (D873); and a version lost reported
-//! with what the store knew (D1321).
+//! R-TEST-9, D745, D746) cover a batch written kept, the bound of the
+//! budget's share, the budget's refusal, a batch gone past the bound let
+//! go, a truncation forgetting what memory holds, and a refused writer
+//! told the row's writer with no older version read (D747); and batches
+//! gathered by stripe, their pins counted by batch (D873); and a version
+//! lost reported with what the store knew (D1321).
 
 use super::super::{Mutation, Package};
 

@@ -1,6 +1,6 @@
-//! Mutations of the adjacency index: counted versions and degrees, the
-//! delta that keeps its compacted adjacency exact, the compacted steps,
-//! bulk loads, compaction and its layout (RULES.md R-TEST-9).
+//! Mutations of the adjacency index cover counted versions and degrees,
+//! the delta that keeps its compacted adjacency exact, the compacted
+//! steps, bulk loads, compaction and its layout (RULES.md R-TEST-9).
 
 use super::{Mutation, Package};
 

@@ -1,7 +1,7 @@
-//! Mutations of SQL/XML's publishing operators: XMLELEMENT, XMLFOREST,
+//! Mutations of SQL/XML's publishing operators cover XMLELEMENT, XMLFOREST,
 //! XMLAGG, XMLCONCAT, XMLCOMMENT, XMLPI and XMLTEXT, XMLNAMESPACES, and the
-//! mappings of SQL identifiers to XML Names and back, and the functions
-//! of Feature X400 that invoke them (RULES.md R-TEST-9, D106).
+//! mappings of SQL identifiers to XML Names and back, and the functions of
+//! Feature X400 that invoke them (RULES.md R-TEST-9, D106).
 
 use super::{Mutation, Package};
 

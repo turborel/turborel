@@ -5,7 +5,7 @@
 
 use crate::error::{Error, Result};
 
-// RFC 8259 §7: a `\u` escape is four hex digits, and a character beyond the
+// [RFC 8259 §7] A `\u` escape is four hex digits, and a character beyond the
 // Basic Multilingual Plane is written as a UTF-16 surrogate pair.
 const UNICODE_ESCAPE_DIGITS: u8 = 4;
 const HEX_RADIX: u32 = 16;
@@ -19,7 +19,7 @@ const SUPPLEMENTARY_PLANES: u32 = 0x1_0000;
 /// Deepest nesting read (R-CF-6). Cargo's messages nest about six levels.
 const MAX_DEPTH: usize = 64;
 
-/// A JSON value. Numbers keep their text: the tool only compares them.
+/// A JSON value. Numbers keep their text, since the tool only compares them.
 #[derive(Debug, PartialEq)]
 pub enum Json {
     Null,

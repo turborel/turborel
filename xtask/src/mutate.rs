@@ -1,19 +1,19 @@
-//! RULES.md R-TEST-9: `cargo xtask mutate` checks the tests by mutation.
+//! `cargo xtask mutate` checks the tests by mutation (RULES.md R-TEST-9).
 //!
-//! Each mutation of `all` (`mutate/list.rs`) breaks one mechanism of
-//! the core, or of replication (`mutate/list/vr.rs`): it replaces a
-//! snippet of one source file, found there exactly once, and names the
-//! tests of its package that must then fail. The command first runs
-//! the named tests on the code as it is, where each must pass; then, one
-//! mutation at a time, it writes the mutation, builds, runs its tests, and
-//! writes the file back. It reports a mutation no test caught, a named test
-//! that passed under its mutation, and a mutation that no longer applies
-//! (its snippet changed) or does not build, and fails if there is any.
+//! Each mutation of `all` (`mutate/list.rs`) breaks one mechanism of one
+//! package of `Package`. It replaces a snippet of one source file, found
+//! there exactly once, and names the tests of its package that must then
+//! fail. The command first runs the named tests on the code as it is,
+//! where each must pass. Then, one mutation at a time, it writes the
+//! mutation, builds, runs its tests, and writes the file back. It reports a
+//! mutation no test caught, a named test that passed under its mutation,
+//! and a mutation whose snippet is gone or that does not build, and fails
+//! if there is any.
 //!
-//! The file is written back whatever happens: by `Applied::restore`, by
-//! `Applied`'s `Drop` if the command fails or panics first, and, if the
-//! process itself was stopped (Ctrl-C), at the start of the next run, from
-//! the copy kept in `BACKUP_DIR` while a mutation is in place.
+//! The file is written back whatever happens. `Applied::restore` writes it
+//! back, or `Applied`'s `Drop` if the command fails or panics first. If the
+//! process itself was stopped (Ctrl-C), the next run writes it back at its
+//! start, from the copy kept in `BACKUP_DIR` while a mutation is in place.
 
 mod list;
 
@@ -35,24 +35,24 @@ pub enum Package {
     Replication,
     /// The server, `turborel-server`.
     Server,
-    /// The client, `turborel-client`: its unit tests alone, with its
+    /// The client, `turborel-client`, its unit tests alone, with its
     /// features `tls` and `scram`. A mutation of the client caught by its
     /// tests against a server is the server's, whose integration binary
     /// holds them.
     Client,
     /// The command-line client, `turborel-cli`.
     Cli,
-    /// The plug-in SDK, `turborel-plugin`: its unit tests alone.
+    /// The plug-in SDK, `turborel-plugin`, its unit tests alone.
     Plugin,
-    /// The vector kernels, `turborel-simd`: its unit tests alone, the
+    /// The vector kernels, `turborel-simd`, its unit tests alone, the
     /// differential tests at every level the processor has (RULES.md D570).
     Simd,
-    /// The jemalloc allocator, `turborel-jemalloc`: its unit tests alone
+    /// The jemalloc allocator, `turborel-jemalloc`, its unit tests alone
     /// (RULES.md D765).
     Jemalloc,
 }
 
-/// \[TOOL\] The client's features its unit tests are built with: every
+/// \[TOOL\] The client's features its unit tests are built with, every
 /// mechanism it has.
 const CLIENT_FEATURES: &str = "tls,scram";
 
@@ -86,21 +86,23 @@ impl Package {
 /// Where the original of the file a mutation changed is kept while the
 /// mutation is in place, relative to the workspace root.
 const BACKUP_DIR: &str = "target/mutate";
-/// In `BACKUP_DIR`: the path of the file changed, relative to the root...
+/// The file in `BACKUP_DIR` that holds the path of the file changed,
+/// relative to the root.
 const BACKUP_PATH: &str = "path";
-/// ...and its original contents.
+/// The file in `BACKUP_DIR` that holds its original contents.
 const BACKUP_CONTENTS: &str = "original";
-/// How libtest reports a test, without `--quiet`: `test NAME ... ok`.
+/// How libtest reports a test without `--quiet`, as `test NAME ... ok`.
 const TEST_LINE: &str = "test ";
 const PASSED: &str = " ... ok";
 const FAILED: &str = " ... FAILED";
 /// The lines of a failed build shown.
 const BUILD_LINES: usize = 20;
 
-/// One mutation: `original`, found once in `file` of `package`, replaced
-/// by `replacement`, breaks what `breaks` says, and each test of
-/// `integration` (of the package's integration binary) and `unit` (of its
-/// library's unit tests), full paths, must fail.
+/// One mutation. `original`, found once in `file` of `package`, replaced
+/// by `replacement`, breaks what `breaks` says. Each test of `integration`
+/// (of the package's integration binary) and of `unit` (of its library's
+/// unit tests) must then fail. Each is named by its full path, since the
+/// tests run with `--exact`.
 #[derive(Clone, Copy)]
 pub struct Mutation {
     pub name: &'static str,
@@ -151,7 +153,7 @@ impl Mutation {
     }
 }
 
-/// Runs `cargo xtask mutate`: every mutation, or the one named.
+/// Runs `cargo xtask mutate`, of every mutation or of the one named.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     restore_leftover(root)?;
     let every = all();
@@ -179,7 +181,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
-/// The mutations `args` choose: all, or the one named.
+/// The mutations `args` choose, all or the one named.
 fn chosen<'a>(all: &'a [Mutation], args: &[&str]) -> Result<Vec<&'a Mutation>> {
     match args {
         [] => Ok(all.iter().collect()),
@@ -200,7 +202,7 @@ fn apply(source: &str, m: &Mutation) -> Result<String> {
     }
 }
 
-/// What is wrong before any mutation: a named test that does not pass, or
+/// What is wrong before any mutation, a named test that does not pass or
 /// is not there.
 fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> {
     let mut problems = Vec::new();
@@ -230,8 +232,8 @@ fn unmutated_problems(root: &Path, chosen: &[&Mutation]) -> Result<Vec<String>> 
     Ok(problems)
 }
 
-/// Applies `m`, builds and runs its tests, and writes the file back: what
-/// is wrong, or `None` if every named test failed.
+/// Applies `m`, builds and runs its tests, and writes the file back. It
+/// gives what is wrong, or `None` if every named test failed.
 fn check(root: &Path, m: &Mutation) -> Result<Option<String>> {
     let applied = Applied::new(root, m)?;
     let targets: Vec<Target> = [Target::Integration, Target::Unit].into_iter().filter(|t| !m.tests(*t).is_empty()).collect();
@@ -273,8 +275,8 @@ fn outcomes(stdout: &str) -> HashMap<String, bool> {
     found
 }
 
-/// What is wrong with `m`'s tests, given their `outcomes` under it: none
-/// failed (it survived), or some did not; `None` if all failed.
+/// What is wrong with `m`'s tests, given their `outcomes` under it. Either
+/// none failed (it survived) or some did not. It is `None` if all failed.
 fn verdict(m: &Mutation, outcomes: &HashMap<String, bool>) -> Option<String> {
     let named: Vec<&str> = m.integration.iter().chain(m.unit).copied().collect();
     let not_failed: Vec<&str> = named.iter().copied().filter(|n| outcomes.get(*n) != Some(&false)).collect();
@@ -293,7 +295,7 @@ fn tail(text: &str, n: usize) -> String {
     lines.get(lines.len().saturating_sub(n)..).unwrap_or_default().join("\n")
 }
 
-/// A mutation in place: its file's original contents, kept in memory and
+/// A mutation in place, with its file's original contents, kept in memory and
 /// in `BACKUP_DIR` until they are written back.
 struct Applied {
     path: PathBuf,
@@ -350,7 +352,7 @@ fn restore_leftover(root: &Path) -> Result<()> {
     forget_backup(&backup)
 }
 
-/// Removes the copy of a file written back: its path first, so a copy
+/// Removes the copy of a file written back. Its path goes first, so a copy
 /// without its path is never taken for a file to write back.
 fn forget_backup(backup: &Path) -> Result<()> {
     for name in [BACKUP_PATH, BACKUP_CONTENTS] {

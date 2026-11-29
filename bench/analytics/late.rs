@@ -1,11 +1,11 @@
 //! How fast a column store table's selective queries run, the columns a
-//! filter or a join keeps few rows of read late (RULES.md D360, D361): of
-//! LC, of 400,000 rows frozen, sums and fetches of other columns of 1% and
-//! 0.1% of the rows by a scattered column, of half of them, a count of 1%
-//! alone, rows found by a dictionary of texts and by texts coded by
-//! symbols, a query shaped as TPC-H's Q6 (a year of dates, a range of
-//! discounts and of quantities), a grouping of 1%, a filter of an
-//! expression the scan is not told, and joins with DIM, a table of 100
+//! filter or a join keeps few rows of read late (RULES.md D360, D361). LC
+//! holds 400,000 rows frozen. The cases sum and fetch other columns of 1%
+//! and 0.1% of the rows by a scattered column, and of half of them. They
+//! count 1% alone, and find rows by a dictionary of texts and by texts
+//! coded by symbols. One sums a product over a year of dates, a range of
+//! discounts and a range of quantities. Others group 1%, filter by an
+//! expression the scan is not told, and join with DIM, a table of 100
 //! keys that match 1% of LC's rows (RULES.md R-BENCH-1).
 
 use super::harness::{Bench, Case, scatter};
@@ -22,13 +22,14 @@ const REPEATS: u64 = 10;
 /// The keys of H, of which DIM holds the first 100.
 const KEYS: u64 = 10_000;
 
-/// Schema B with LC, in the column store: K its key, in order; A, B
-/// integers; C scattered, each row's own; D a price of two digits; E an
-/// approximate number; F a date of seven years; G one of 10; H one of
-/// `KEYS`; T a text of 300 values; U a text of each row, alike in its
-/// parts; S a CHARACTER string. And DIM, in the row store, H its first 100
-/// keys and a name each. Background work runs only when asked (JOBS.POLICY
-/// MANUAL), so no freeze runs while a case is measured.
+/// Schema B with LC, in the column store. K is its key, in order. A and B
+/// are integers, C is scattered and each row's own, D a price of two
+/// digits, E an approximate number, F a date of seven years, G one of 10,
+/// and H one of `KEYS`. T is a text of 300 values, U a text of each row,
+/// alike in its parts, and S a CHARACTER string. DIM, in the row store,
+/// holds H's first 100 keys and a name each. Background work runs only
+/// when asked (JOBS.POLICY MANUAL), so no freeze runs while a case is
+/// measured.
 fn database() -> Database {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();

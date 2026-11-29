@@ -1,6 +1,6 @@
 //! The mutations of zeros filled ahead of a log's records (RULES.md
-//! R-TEST-9): the refill before an append, the fill kept on open, and its
-//! cut when a segment is sealed.
+//! R-TEST-9) cover the refill before an append, the fill kept on open,
+//! and its cut when a segment is sealed.
 
 use super::{Mutation, Package};
 
@@ -9,7 +9,7 @@ pub const FILL: [Mutation; 4] = [
     Mutation {
         name: "fill-ahead",
         package: Package::Core,
-        breaks: "zeros filled ahead: a log's segment grows by each append, so each commit's sync carries its growth",
+        breaks: "no zeros are filled ahead, so a log's segment grows by each append and each commit's sync carries its growth",
         file: "src/disk/block/fill.rs",
         original: "        if ahead == 0 || self.ahead_of(end) {",
         replacement: "        if ahead > 0 {",
@@ -19,7 +19,7 @@ pub const FILL: [Mutation; 4] = [
     Mutation {
         name: "fill-kept-on-open",
         package: Package::Core,
-        breaks: "zeros filled ahead: opening takes them for a torn write, cutting and reporting them",
+        breaks: "opening takes zeros filled ahead for a torn write, cutting and reporting them",
         file: "src/disk/block/tail.rs",
         original: "        let written = if options.ahead > 0 { blocks.written_end(end, size)? } else { size };",
         replacement: "        let written = size;",
@@ -32,7 +32,7 @@ pub const FILL: [Mutation; 4] = [
     Mutation {
         name: "fill-cut-at-seal",
         package: Package::Core,
-        breaks: "zeros filled ahead: a sealed segment keeps them, so its size is not where its records end",
+        breaks: "a sealed segment keeps its zeros filled ahead, so its size is not where its records end",
         file: "src/log/file/segments.rs",
         original: "        segment.blocks.trim().map_err(|e| self.failed(e, &format!(\"segment {}\", segment.number)))?;\n",
         replacement: "",
@@ -42,7 +42,7 @@ pub const FILL: [Mutation; 4] = [
     Mutation {
         name: "fill-ahead-unsynced",
         package: Package::Core,
-        breaks: "zeros filled ahead: a file filled once synced is refilled though no sync came, so a log no commit waits for writes each byte twice (RULES.md D921)",
+        breaks: "a file filled ahead once synced is refilled though no sync came, so a log no commit waits for writes each byte twice (RULES.md D921)",
         file: "src/disk/block/fill.rs",
         original: "        if self.options.ahead_once_synced && !self.synced.swap(false, Ordering::AcqRel) {",
         replacement: "        if false {",

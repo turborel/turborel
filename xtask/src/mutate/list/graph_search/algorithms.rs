@@ -1,11 +1,11 @@
 //! The mutations of the graph algorithm library (RULES.md R-TEST-9,
-//! D145): of the engine, a parameter's range, the union-find's
-//! least root, the triangles' orientation, the k-core's fall, the order
-//! of parallel results and SCC's bound on its rounds; of the SQL surface,
+//! D145). Of the engine, a parameter's range, the union-find's least
+//! root, the triangles' orientation, the k-core's fall, the order of
+//! parallel results and SCC's bound on its rounds; of the SQL surface,
 //! the vertices' keys each once, a positional argument's place, a named
 //! argument's parameter, the threads, the run log and INTO PROPERTY's
-//! column. None can make a run loop: each loop of the engine is bounded
-//! by its graph (`graph/algo.rs`, `unsettled`).
+//! column. None can make a run loop, because each loop of the engine is
+//! bounded by its graph (`graph/algo.rs`, `unsettled`).
 
 use super::super::{Mutation, Package};
 
@@ -44,7 +44,7 @@ pub const GRAPH_ALGO: [Mutation; 20] = [
     Mutation {
         name: "graph-algo-kcore-falls-late",
         package: Package::Core,
-        breaks: "a vertex falls from the k-core only once its degree is below k - 1, so its core number is wrong",
+        breaks: "a vertex falls from the k-core only once its degree is below k, a step late, so its core number is wrong",
         file: "src/graph/algo/kcore.rs",
         original: "== Some(k.saturating_add(1))",
         replacement: "== Some(k)",

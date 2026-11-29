@@ -1,8 +1,8 @@
-//! The mutations of the row path (RULES.md R-TEST-9, D750, D751): a row
-//! change's log record made from the images as they are held, sealed from
-//! its bytes; collection reading only the versions whose entries it takes
-//! back, and of those only the columns their keys read; and a record
-//! decoding each column asked for once.
+//! The mutations of the row path (RULES.md R-TEST-9, D750, D751) cover a
+//! row change's log record made from the images as they are held, sealed
+//! from its bytes; collection reading only the versions whose entries it
+//! takes back, and of those only the columns their keys read; and a
+//! record decoding each column asked for once.
 
 use super::super::{Mutation, Package};
 

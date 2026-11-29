@@ -1,7 +1,7 @@
-//! The mutations of sequence generators (RULES.md R-TEST-9, D62): the
-//! values issued, the reservations logged before them, the counters a
+//! The mutations of sequence generators (RULES.md R-TEST-9, D62) cover
+//! the values issued, the reservations logged before them, the counters a
 //! checkpoint settles and an image holds, the epochs a record logs, and
-//! where NEXT VALUE FOR may be. Of DROP SEQUENCE: RESTRICT not refusing a
+//! where NEXT VALUE FOR may be. Of DROP SEQUENCE, RESTRICT not refusing a
 //! trigger or routine that draws from it, and the generators a definition
 //! draws from not noted.
 

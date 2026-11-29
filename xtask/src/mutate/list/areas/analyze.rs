@@ -1,11 +1,11 @@
 //! The mutations of EXPLAIN ANALYZE and of cardinalities given the planner
-//! (RULES.md R-TEST-9, D376 to D378, D387): an operator's rows lost as its
-//! iterator is dropped, a step of a pipeline run in parallel or of one by
-//! batches that counts nothing, times shown while the clock stood still,
-//! ANALYZE read after EXPLAIN before any token, and the rows given left
-//! out by the estimator or by the join enumeration; and the keys a class
-//! of equalities implies left out, so two of its relations are joined by a
-//! product.
+//! (RULES.md R-TEST-9, D376 to D378, D387) cover an operator's rows lost
+//! as its iterator is dropped, a step of a pipeline run in parallel or of
+//! one by batches that counts nothing, times shown while the clock stood
+//! still, ANALYZE read after EXPLAIN before any token, and the rows given
+//! left out by the estimator or by the join enumeration; and the keys a
+//! class of equalities implies left out, so two of its relations are
+//! joined by a product.
 
 use super::super::{Mutation, Package};
 
