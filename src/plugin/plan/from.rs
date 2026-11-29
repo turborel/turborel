@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use super::estimate::{Sized, of_node, scanned};
 use super::typed::{Typed, of_node as types_of, of_value, parsed, same, text};
-use super::{Body, Column, Expression, Form, JoinKind, Key, MAX_DEPTH, Node, Op, Operator, SetKind};
+use super::{Body, Column, ColumnStatistics, Expression, Form, JoinKind, Key, MAX_DEPTH, Node, Op, Operator, SetKind};
 use crate::db::State;
 use crate::error::Result;
 use crate::logical::{Cond, Expr, LogicalPlan, OuterJoin, SetOp, cond_columns, expr_columns};
@@ -116,7 +116,10 @@ impl Making<'_> {
         let deeper = within(depth)?;
         let id = self.next;
         self.next = self.next.saturating_add(1);
-        let body = self.body(plan, deeper)?;
+        // A scan's statistics are read once, for its body and its size.
+        let scan = if let LogicalPlan::Scan { table, names, .. } = plan { Some(scanned(self.st, table, names.len())) } else { None };
+        let (scan_size, statistics) = scan.unzip();
+        let body = self.body(plan, deeper, statistics)?;
         let (mut inputs, mut inner, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
         if body.is_some() || opens_inputs(plan) {
             for input in plan.inputs() {
@@ -127,11 +130,7 @@ impl Making<'_> {
             }
         }
         let types = types_of(plan, &inner, self.st);
-        let size = if let LogicalPlan::Scan { table, names, .. } = plan {
-            scanned(self.st, table, names.len()).0
-        } else {
-            of_node(self.st, plan, &sizes)
-        };
+        let size = scan_size.unwrap_or_else(|| of_node(self.st, plan, &sizes));
         let kept = body.is_none();
         if kept {
             let node = if opens_inputs(plan) { stripped(plan) } else { plan.clone() };
@@ -146,12 +145,12 @@ impl Making<'_> {
         Ok((Node { op, id, kept, columns, rows: size.rows, width: size.width, body, inputs }, types, size))
     }
 
-    /// The operator and body of `plan`, if the form says it whole.
-    fn body(&mut self, plan: &LogicalPlan, depth: usize) -> Result<Option<(Op, Body)>> {
+    /// The operator and body of `plan`, if the form says it whole. A scan's
+    /// `statistics` are those `scanned` read.
+    fn body(&mut self, plan: &LogicalPlan, depth: usize, statistics: Option<Vec<ColumnStatistics>>) -> Result<Option<(Op, Body)>> {
         Ok(Some(match plan {
-            LogicalPlan::Scan { table, names, located: false, .. } => {
-                let statistics = scanned(self.st, table, names.len()).1;
-                (Op::Scan, Body::Scan { table: table.to_string(), statistics })
+            LogicalPlan::Scan { table, located: false, .. } => {
+                (Op::Scan, Body::Scan { table: table.to_string(), statistics: statistics.unwrap_or_default() })
             }
             LogicalPlan::Filter { cond, .. } => (Op::Filter, Body::Filter(self.cond(cond, depth)?)),
             LogicalPlan::Project { exprs, .. } => (Op::Project, Body::Project(self.exprs(exprs, depth)?)),
