@@ -162,9 +162,11 @@ pub struct Console<'a> {
     pub secret: Option<Secret<'a>>,
 }
 
-/// The pattern `pattern` of a setting's name, as LIKE takes it.
+/// The pattern `pattern` of a setting's name, as LIKE takes it. The escape
+/// character, `%` and `_` stand for themselves when escaped [ISO/IEC
+/// 9075-2:2023 §8.5 GR3b], so the escape character is escaped first.
 fn setting_pattern(pattern: &str) -> String {
-    pattern.to_uppercase().replace('%', "\\%").replace('_', "\\_").replace('*', "%").replace('?', "_")
+    pattern.to_uppercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_").replace('*', "%").replace('?', "_")
 }
 
 /// Runs `command` over `connection`, its results to `console`.
@@ -331,10 +333,13 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] RULES.md D218. A setting's pattern is upper case,
-    /// `*` and `?` its wild cards, `%` and `_` themselves.
+    /// `*` and `?` its wild cards, and `%`, `_` and `\` themselves.
+    /// Regression test (R-TEST-7). A `\` was left as the escape character,
+    /// so it escaped the character after it.
     #[test]
     fn setting_patterns_are_like_patterns() {
         assert_eq!(setting_pattern("server.tls_*"), "SERVER.TLS\\_%");
         assert_eq!(setting_pattern("a?%"), "A_\\%");
+        assert_eq!(setting_pattern("a\\*"), "A\\\\%");
     }
 }
