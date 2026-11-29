@@ -33,6 +33,7 @@ mod adjacency_index;
 mod alike_runs;
 mod alter_columns;
 mod certified_columns;
+mod character_set_usage;
 mod collated_indexes;
 mod collation_derivation;
 mod collation_usage;

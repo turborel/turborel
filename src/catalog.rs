@@ -540,6 +540,11 @@ pub trait Catalog: Send + Sync {
     /// a `<revoke role statement>` or a `<drop role statement>` left
     /// [§12.4 to §12.7].
     fn set_roles(&mut self, roles: Roles);
+    /// [ISO/IEC 9075-2:2023 §12.2] The grants of USAGE on the character set
+    /// SQL_TEXT, but PUBLIC's of "_SYSTEM" (RULES.md D1445).
+    fn character_set_usage(&self) -> &[UsageDesc];
+    /// Make `usage` the grants on SQL_TEXT, in place of those there were.
+    fn set_character_set_usage(&mut self, usage: Vec<UsageDesc>);
     /// \[EXTENSION\] The embedding models and vector pipelines (the vector
     /// design's §12.1, §12.5).
     fn embeddings(&self) -> &Embeddings;

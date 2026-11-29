@@ -142,6 +142,9 @@ impl State {
             m.execute.retain(to);
         }
         catalog.set_embeddings(embeddings);
+        let mut usage = self.catalog.character_set_usage().to_vec();
+        usage.retain(to);
+        catalog.set_character_set_usage(usage);
         self.catalog = Arc::from(catalog);
     }
 

@@ -136,7 +136,7 @@ pub(super) fn defined(name: &'static str, columns: fn() -> Vec<ColumnDesc>, rows
     Arc::new(Defined { schema: DEFINITION_SCHEMA, name, columns, rows })
 }
 
-pub(super) use characters::{sql_text, usage};
+pub(super) use characters::{CHARACTER_SET, sql_text, usage};
 
 /// The rows of a table of what there is none of.
 pub(super) fn none(_: &Seen<'_>) -> Vec<Row> {

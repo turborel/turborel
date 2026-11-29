@@ -13,6 +13,9 @@ pub enum PrivilegeObject {
     Domain,
     /// A collation [ISO/IEC 9075-2:2023 §11.43].
     Collation,
+    /// The character set SQL_TEXT [ISO/IEC 9075-2:2023 §12.3], the one
+    /// there is (RULES.md D32, D1445).
+    CharacterSet,
     /// A sequence generator [ISO/IEC 9075-2:2023 §11.72].
     Sequence,
     /// A user-defined type [ISO/IEC 9075-2:2023 §12.3].

@@ -88,11 +88,16 @@ fn translations_columns() -> Vec<ColumnDesc> {
     columns.ids("TRANSLATION_SOURCE", false).done()
 }
 
+/// [ISO/IEC 9075:1992 §21.3.22] The OBJECT_TYPE of a privilege on a
+/// character set, the words that name one in GRANT [§11.36].
+pub(in crate::system) const CHARACTER_SET: &str = "CHARACTER SET";
+
 /// [ISO/IEC 9075:1992 §10.4 SR2, §11.30 SR4] The usage privileges on the
 /// character set and collation: the character set's PUBLIC's WITH GRANT
-/// OPTION, the collation's PUBLIC's, both of the grantor "_SYSTEM".
+/// OPTION (RULES.md D1445), the collation's PUBLIC's, both of the grantor
+/// "_SYSTEM".
 pub(in crate::system) fn usage() -> [(&'static str, bool); 2] {
-    [("CHARACTER SET", true), ("COLLATION", false)]
+    [(CHARACTER_SET, true), ("COLLATION", false)]
 }
 
 /// The name of the character set and collation.

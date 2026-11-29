@@ -90,6 +90,11 @@ XQuery module that imported it and each view, constraint, assertion,
 trigger and routine whose query imported it. RESTRICT refuses the revoke (SQLSTATE
 2B000), and CASCADE drops them as DROP XQUERY MODULE with CASCADE does.
 
+USAGE taken on the character set SQL_TEXT abandons nothing. PUBLIC
+holds it with grant option, of the grantor "_SYSTEM", which no REVOKE
+names, so every grantee keeps the privilege, and the grants it made stand.
+RESTRICT and CASCADE do the same.
+
 A privilege named that its user had not granted the grantee is not
 taken, and the statement completes with the warning SQLSTATE 01006.
 
@@ -230,9 +235,28 @@ SET ROLE 'SENIOR';
 turborel: SQLCODE -104 (SQLSTATE 0P000): no role SENIOR is granted to CAROL or to PUBLIC [ISO/IEC 9075-2:2023 §19.3 GR3, GR4]
 ```
 
+### USAGE on the character set
+
+Of the grants of [GRANT](grant.md) on SQL_TEXT. Run by ANN:
+
+```sql
+REVOKE GRANT OPTION FOR USAGE ON CHARACTER SET SQL_TEXT FROM BOB RESTRICT;
+REVOKE USAGE ON CHARACTER SET SQL_TEXT FROM CAROL CASCADE;
+REVOKE USAGE ON CHARACTER SET SQL_TEXT FROM PUBLIC RESTRICT;
+COMMIT;
+SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.USAGE_PRIVILEGES
+    WHERE OBJECT_TYPE = 'CHARACTER SET' ORDER BY 1, 2;
+```
+
+```
+OK
+```
+
+ANN had granted PUBLIC nothing, so PUBLIC's USAGE stays.
+
 ## STANDARD
 
-ISO/IEC 9075:1992 §11.37. Of a collation, ISO/IEC 9075-2:2023 §12.7,
+ISO/IEC 9075:1992 §11.37. Of a collation or a character set, ISO/IEC 9075-2:2023 §12.7,
 as SQL-92 has no rule for a column of one; of a sequence generator, which
 SQL-92 lacks, the same; of a registered XML Schema, whose USAGE ISO/IEC
 9075-14 leaves to the implementation [§4.7.1], as of a sequence

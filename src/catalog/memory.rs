@@ -56,6 +56,8 @@ pub struct MemoryCatalog {
     gql: GqlCatalog,
     /// The roles and role authorizations.
     roles: Roles,
+    /// The grants of USAGE on SQL_TEXT.
+    character_set_usage: Vec<super::UsageDesc>,
     /// The embedding models and vector pipelines.
     embeddings: Embeddings,
     /// The spatial reference systems defined and the geometry columns
@@ -85,6 +87,12 @@ impl Catalog for MemoryCatalog {
     }
     fn set_roles(&mut self, roles: Roles) {
         self.roles = roles;
+    }
+    fn character_set_usage(&self) -> &[super::UsageDesc] {
+        &self.character_set_usage
+    }
+    fn set_character_set_usage(&mut self, usage: Vec<super::UsageDesc>) {
+        self.character_set_usage = usage;
     }
     fn embeddings(&self) -> &Embeddings {
         &self.embeddings

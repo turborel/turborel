@@ -126,7 +126,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 36] {
+pub fn core() -> [&'static [Mutation]; 37] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -136,6 +136,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::READERS,
         &super::READS,
         &super::COLLATIONS,
+        &super::character_sets::CHARACTER_SETS,
         &super::TAILORINGS,
         &super::sql2023::SQL2023,
         &super::regex::REGEX,

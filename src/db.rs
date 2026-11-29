@@ -64,6 +64,7 @@ mod assignment;
 mod background;
 pub mod backup;
 mod catalog_file;
+mod character_sets;
 mod checkpoint;
 mod clock;
 mod collations;
