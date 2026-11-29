@@ -24,7 +24,7 @@ use turborel_protocol::{Reply, Request, VERSION};
 use turborel_server::logins::FIRST_DELAY;
 use turborel_server::password::Pbkdf2;
 use turborel_server::scram::{MECHANISM, Scram};
-use turborel_server::settings::SCRAM_WITHOUT_TLS;
+use turborel_server::settings::{self, SCRAM_WITHOUT_TLS};
 use turborel_test_support::server::Raw;
 
 use crate::common::{Running, start_with, state};
@@ -68,6 +68,9 @@ fn following() -> (Database, Running) {
     primary.create_user("ANN", made.make("ann's").unwrap().as_bytes()).unwrap();
     let db = Database::new();
     db.set_setting("JOBS.POLICY", &Value::Char("MANUAL".into())).unwrap();
+    // Set before it follows, as it then takes no change (RULES.md D57).
+    settings::declare(&db).unwrap();
+    db.set_setting(SCRAM_WITHOUT_TLS, &Value::Char("ON".into())).unwrap();
     db.set_log_storage(Box::new(Given(Arc::clone(&log)))).unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     let holds = db.open_following(&fs, Path::new(DIR), &OpenOptions::default()).unwrap();
@@ -76,9 +79,6 @@ fn following() -> (Database, Running) {
     db.checkpoint().unwrap();
     let scram = Scram::new(db.clone(), &made).unwrap();
     let server = start_with(&db, &[], vec![Arc::new(scram)]);
-    // A following database takes no change (RULES.md D57), so the setting
-    // is given as a default kept nowhere.
-    db.set_setting_default(SCRAM_WITHOUT_TLS, &Value::Char("ON".into())).unwrap();
     (db, server)
 }
 
