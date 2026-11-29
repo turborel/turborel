@@ -29,14 +29,12 @@
 //! CONTAINS compared with 1 nonetheless (`predicate_truth`), the WHERE
 //! check raising as a scan would (`rechecked_errors`, D87).
 
-use std::sync::Arc;
-
 use super::ft_pattern::pattern_text;
 use super::{FT_DEFAULT_LANGUAGE, FT_MAX_PATTERN_LENGTH, FtPatternType, FullTextType, is_type};
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::Language;
 use crate::fulltext::pattern::{CONTAINS, Pattern, RANK, contains, parse};
-use crate::fulltext::rank::{BM25, NoIndex, Ranking, Statistics, built_in, named};
+use crate::fulltext::rank::{BM25, Bm25, NoIndex, Ranking, Statistics};
 use crate::fulltext::thesaurus::{relations_query, terms_of};
 use crate::fulltext::value::{Document, FULLTEXT, document};
 use crate::functions::{AppendedQuery, CallContext, ScalarFunction};
@@ -264,7 +262,7 @@ impl Rank {
     ///
     /// As `search`, and SQLCODE -910 if no ranking of the statistics' name is
     /// registered, or the ranking breaks its contract.
-    fn ranked(args: &[Value], statistics: &dyn Statistics, ranking: Option<Arc<dyn Ranking>>) -> Result<Value> {
+    fn ranked(args: &[Value], statistics: &dyn Statistics, ranking: Option<&dyn Ranking>) -> Result<Value> {
         // A character string is read in the index's language (D87).
         let fallback = statistics.language().unwrap_or(FT_DEFAULT_LANGUAGE);
         let Some((pattern, document, language)) = search(RANK, args, fallback)? else { return Ok(Value::Null) };
@@ -273,7 +271,7 @@ impl Rank {
         }
         let named = statistics.ranking();
         let ranking = ranking.ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] no ranking {named} is registered")))?;
-        Ok(Value::Approx(score(&pattern, document, language, statistics, &*ranking)?))
+        Ok(Value::Approx(score(&pattern, document, language, statistics, ranking)?))
     }
 }
 
@@ -297,9 +295,11 @@ impl ScalarFunction for Rank {
         parameter(position)
     }
 
-    /// Of no statement. It is BM25 of no index.
+    /// Of no statement. It is BM25 of no index, the built-in ranking taken
+    /// as it is, with no list of rankings made to find it.
     fn call(&self, args: &[Value]) -> Result<Value> {
-        Rank::ranked(args, &UNINDEXED, named(&built_in(), BM25))
+        let bm25: &dyn Ranking = &Bm25;
+        Rank::ranked(args, &UNINDEXED, Some(bm25))
     }
 
     /// Of the statistics of the index the binder names, as the statement
@@ -307,9 +307,9 @@ impl ScalarFunction for Rank {
     fn call_in(&self, args: &[Value], cx: &dyn CallContext) -> Result<Value> {
         let index = args.get(2..).map(|extras| given(RANK, extras)).transpose()?.and_then(|(index, _)| index);
         let Some(statistics) = index.map(|i| cx.ranking_statistics(i)).transpose()?.flatten() else {
-            return Rank::ranked(args, &UNINDEXED, cx.ranking(BM25));
+            return Rank::ranked(args, &UNINDEXED, cx.ranking(BM25).as_deref());
         };
-        Rank::ranked(args, &*statistics, cx.ranking(statistics.ranking()))
+        Rank::ranked(args, &*statistics, cx.ranking(statistics.ranking()).as_deref())
     }
 
     fn appended_query(&self, constants: &[Option<&Value>]) -> Option<AppendedQuery> {
