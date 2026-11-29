@@ -80,8 +80,13 @@ impl JsonTable {
     }
 
     /// [§9.47] The context item parsed and the PASSING arguments made
-    /// sequences; none if the context item is the null value.
+    /// sequences; none if the context item is the null value. The binder
+    /// gives one value for each PASSING argument, which is checked, so no
+    /// argument is dropped unread.
     fn start(&self, context: &Value, passing: &[Value]) -> Result<Option<(Item, Variables)>> {
+        if passing.len() != self.passing.len() {
+            return Err(broken());
+        }
         let Some(item) = json_input(context, CONTEXT_RULE, Keys::Any)? else { return Ok(None) };
         let mut variables = Vec::with_capacity(passing.len());
         for ((name, format_json), value) in self.passing.iter().zip(passing) {
@@ -366,5 +371,8 @@ impl Union {
 
 /// \[DESIGN\] A broken invariant of a JSON table the binder made.
 fn broken() -> SqlError {
-    SqlError::new(Code::Api, "[DESIGN] a JSON table's plan names a node or a primitive it does not have")
+    SqlError::new(
+        Code::Api,
+        "[DESIGN] a JSON table's plan names a node or a primitive it does not have, or it is given other than one value for each argument",
+    )
 }
