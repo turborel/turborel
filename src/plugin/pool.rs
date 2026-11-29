@@ -35,9 +35,6 @@ use super::wire::{Call, Message};
 /// statement's cancellation and its deadline. It is soon enough that a
 /// cancel is felt at once, and seldom enough to cost nothing.
 pub const POLL_MS: u64 = 10;
-/// The SQLSTATE an ERROR answering SQL a program asked for gives, if its
-/// error has none: external routine exception.
-const SQL_FAILED: &str = "38000";
 
 /// What runs SQL a program asks for as a call runs. It takes whether the
 /// rows are wanted, the text and the arguments, and gives the rows, none
@@ -495,8 +492,7 @@ fn message_call(message: &Message) -> Option<u64> {
 
 /// The SQLSTATE of `e`, as ERROR carries it.
 fn sql_state(e: &SqlError) -> String {
-    let state = e.sqlstate();
-    if state.as_str().len() == SQL_FAILED.len() { state.as_str().to_owned() } else { SQL_FAILED.to_owned() }
+    e.sqlstate().as_str().to_owned()
 }
 
 /// How a call failed. It failed by the program's own ERROR, its process
