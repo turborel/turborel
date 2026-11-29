@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use turborel::catalog::{ColumnDesc, IndexDesc, QualifiedName, TableDesc};
 use turborel::disk::buffer::{BufferPool, FileId};
-use turborel::fulltext::rank::Rankings;
+use turborel::fulltext::rank;
 use turborel::index::{Index, IndexMethod, InstancePages};
 use turborel::memory::MemoryBudget;
 use turborel::spill::WorkAreas;
@@ -20,8 +20,8 @@ const WORK_BYTES: usize = 1 << 26;
 const TABLE: (&str, &str) = ("S", "G");
 
 /// A temporary table of a NOT NULL column of each of `types`, C0 on, and
-/// an index of `method` on them all, of no options, as CREATE INDEX of no
-/// WITH clause describes it.
+/// an index of `method` on them all, of no options and no collation, as
+/// CREATE INDEX of no WITH clause describes it.
 fn described(method: &str, types: &[DataType]) -> (TableDesc, IndexDesc) {
     let name = QualifiedName { auth: TABLE.0.into(), ident: TABLE.1.into() };
     let column = |(at, t): (usize, &DataType)| ColumnDesc {
@@ -51,7 +51,7 @@ fn described(method: &str, types: &[DataType]) -> (TableDesc, IndexDesc) {
         method: method.to_owned(),
         unique: false,
         options: Vec::new(),
-        collations: vec![None; types.len()],
+        collations: Vec::new(),
         nulls: false,
         expressions: Vec::new(),
     };
@@ -59,10 +59,10 @@ fn described(method: &str, types: &[DataType]) -> (TableDesc, IndexDesc) {
 }
 
 /// The pages of an instance, in `file` of `pool`, with work areas of their
-/// own and no rankings.
+/// own and the built-in rankings, as a database gives them.
 pub fn instance(pool: &Arc<BufferPool>, file: FileId) -> InstancePages {
-    let rankings: Rankings = Arc::new(Vec::new);
-    InstancePages { pool: Arc::clone(pool), file, work: Arc::new(WorkAreas::new(MemoryBudget::new(WORK_BYTES))), rankings }
+    let work = Arc::new(WorkAreas::new(MemoryBudget::new(WORK_BYTES)));
+    InstancePages { pool: Arc::clone(pool), file, work, rankings: rank::built_in() }
 }
 
 /// A new index of `method`'s of key types `types` in `pages`, as a
