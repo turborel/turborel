@@ -135,7 +135,7 @@ impl StateSource for Held {
 /// `transfer` fetching `source` from itself, a request answered at a time,
 /// and the image and files it staged, read back.
 fn fetch_through(transfer: &PluginTransfer, source: &mut Held) -> Result<Vec<Vec<u8>>> {
-    let unanswered = || SqlError::new(Code::Api, "the transfer gave no request, or SHIPPED no answer");
+    let unanswered = || SqlError::new(Code::Api, "[DESIGN] RULES.md D57: the transfer gave no request, or SHIPPED no answer");
     let mut fetching = transfer.begin(ReplicaId(2))?;
     loop {
         let request = fetching.request().ok_or_else(unanswered)?;
