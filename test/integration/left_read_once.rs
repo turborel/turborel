@@ -35,7 +35,7 @@ fn table() -> (Database, Session) {
                 let came = due + n * 13 % 7;
                 format!(
                     "({}, {}, DATE '2000-01-01' + INTERVAL '{due}' DAY(3), DATE '2000-01-01' + INTERVAL '{came}' DAY(3))",
-                    n / 4,
+                    n.div_euclid(4),
                     n * 7 % 10
                 )
             })
