@@ -29,6 +29,7 @@ use turborel_replication::{Consensus, Journal, Member, Recovered, ReplicaId, Sta
 
 use super::super::group::Make;
 use super::Rng;
+use super::rng::GAMMA;
 use serve::{ConsensusServe, JournalServe, Serve, TransferServe, TransportServe};
 
 /// A part of a replica a plug-in may serve.
@@ -87,7 +88,7 @@ pub struct Plug {
 impl Plug {
     /// The plug-ins of `plugging`, their deaths chosen from `seed`.
     pub fn new(plugging: Plugging, seed: u64) -> Arc<Plug> {
-        let rng = Mutex::new(Rng::new(seed ^ 0x9e37_79b9_7f4a_7c15));
+        let rng = Mutex::new(Rng::new(seed ^ GAMMA));
         Arc::new(Plug { plugging, rng, died: Mutex::new(BTreeSet::new()), kills: Mutex::new(0), calm: AtomicBool::new(false) })
     }
 

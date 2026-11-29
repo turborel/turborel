@@ -6,8 +6,9 @@
 #[derive(Debug, Clone)]
 pub struct Rng(u64);
 
-/// SplitMix64's increment and multipliers.
-const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
+/// SplitMix64's increment and multipliers. The increment also salts a
+/// seed that a second generator takes from the first's seed.
+pub(super) const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
 const MIX1: u64 = 0xBF58_476D_1CE4_E5B9;
 const MIX2: u64 = 0x94D0_49BB_1331_11EB;
 /// Per mille, as chances are counted in thousandths.
