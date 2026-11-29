@@ -85,9 +85,13 @@ pub(super) fn windowed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::Window { window: shape, .. } = &plan else { return failed(broken("a window is not one")) };
     if super::batched(db) && batched::admits(shape) && super::batch::reads_by_batch(&shape.input, db) {
         return match window_batches(plan, db, tx) {
-            Ok(batches) => Box::new(batches.flat_map(|kept| match kept {
-                Ok((batch, _)) => rows_of_batches(&[batch]).into_iter().map(Ok).collect::<Vec<_>>(),
-                Err(e) => vec![Err(e)],
+            // Each batch's rows, made once, or its error.
+            Ok(batches) => Box::new(batches.flat_map(|kept| {
+                let (rows, error) = match kept {
+                    Ok((batch, _)) => (rows_of_batches(&[batch]), None),
+                    Err(e) => (Vec::new(), Some(Err(e))),
+                };
+                rows.into_iter().map(Ok).chain(error)
             })),
             Err(e) => failed(e),
         };
