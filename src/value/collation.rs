@@ -210,8 +210,7 @@ impl CollationRef {
     /// Whether it behaves as `other`, so an index of the one serves the
     /// other.
     pub fn behaves_as(&self, other: &CollationRef) -> bool {
-        let scalar = |c: &CollationRef| matches!(c.collation.name(), UCS_BASIC | SQL_TEXT);
-        self.pad == other.pad && (self.collation.name() == other.collation.name() || (scalar(self) && scalar(other)))
+        self.pad == other.pad && (self.collation.name() == other.collation.name() || (self.is_scalar() && other.is_scalar()))
     }
 
     /// `v`'s sort key, as a binary string; a null stays null, and anything

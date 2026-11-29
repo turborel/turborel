@@ -268,11 +268,10 @@ fn element_weights(elements: &[Element]) -> impl Iterator<Item = [u16; LEVELS]> 
         let [l1, l2, l3] = e.weights;
         let shifted = e.variable;
         let ignored = l1 == 0 && *after_variable;
-        let fourth = match (shifted, l1 == 0, l2 == 0 && l3 == 0) {
+        let fourth = match (shifted, ignored, l2 == 0 && l3 == 0) {
             (true, _, _) => l1,
-            (false, _, true) => 0,
-            (false, true, false) if ignored => 0,
-            (false, _, false) => MAXIMUM,
+            (false, _, true) | (false, true, false) => 0,
+            (false, false, false) => MAXIMUM,
         };
         let [first, second, third] = if shifted || ignored { [0; 3] } else { [l1, l2, l3] };
         if shifted {
