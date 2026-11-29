@@ -4,7 +4,7 @@ use super::*;
 use crate::catalog::MemoryCatalog;
 use crate::db::State;
 use crate::exec::HeldRows;
-use crate::exec::window::frame::Edge;
+use crate::exec::window::frame::{EMPTY, Edge};
 use crate::exec::window::reader::Placed;
 use crate::functions::Registry;
 use crate::logical::{Exclusion, Expr};
