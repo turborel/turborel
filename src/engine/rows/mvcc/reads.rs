@@ -1,15 +1,15 @@
 //! What a transaction read of a table, for its commit's check (RULES.md D29,
-//! D38, D134): rows, conditions, or the whole table, which past
-//! TRANSACTIONS.TRACKED_ROWS they become, and spatial regions, which past
-//! it merge into a hull of each column; and what a transaction changed,
-//! which another's reads are checked against.
+//! D38, D134). It reads rows, conditions, or the whole table, which they
+//! become past TRANSACTIONS.TRACKED_ROWS. It reads spatial regions too,
+//! which past it merge into a hull of each column. This file also holds
+//! what a transaction changed, which another's reads are checked against.
 //!
-//! \[DESIGN\] RULES.md D448: each read carries the columns it consumed, as
-//! a mask, and a write conflicts with a read only if the columns it
-//! changed meet them: a read that consumed no changed column read the
-//! same values from both versions, so there is no dependency to order
-//! (Adya 1999, §3). An insertion or a deletion changes every column, and
-//! a read that cannot say which columns it consumed read every column.
+//! \[DESIGN\] Each read carries the columns it consumed, as a mask
+//! (RULES.md D448). A write conflicts with a read only if the columns it
+//! changed meet them. A read that consumed no changed column read the same
+//! values from both versions, so there is no dependency to order (Adya
+//! 1999, §3). An insertion or a deletion changes every column. A read that
+//! cannot say which columns it consumed read every column.
 
 use std::cmp::Ordering;
 
@@ -18,14 +18,14 @@ use crate::spill::row_bytes;
 use crate::storage::{Conjunction, Region, Row, RowId, merged, same};
 use crate::value::{Value, compare};
 
-/// \[DESIGN\] Every column, and the row's being there: the columns of a
-/// read that cannot say which it consumed, and those an insertion or a
-/// deletion changes (RULES.md D448).
+/// \[DESIGN\] Every column, and the row's being there. It is the mask of a
+/// read that cannot say which columns it consumed, and of what an insertion
+/// or a deletion changes (RULES.md D448).
 pub(in crate::engine::rows) const EVERY_COLUMN: u64 = u64::MAX;
 
-/// \[DESIGN\] The mask of `columns`: the bit of each, bit 63 standing for
-/// every column past 62; every column if none, as a read of no column
-/// still reads that the row is there.
+/// \[DESIGN\] The mask of `columns`, the bit of each, with bit 63 standing
+/// for column 63 and every one past it. It is every column if there are
+/// none, as a read of no column still reads that the row is there.
 pub(in crate::engine::rows) fn columns_mask(columns: impl IntoIterator<Item = usize>) -> u64 {
     match columns.into_iter().fold(0, |mask, c| mask | bit(c)) {
         0 => EVERY_COLUMN,
@@ -56,13 +56,13 @@ pub(in crate::engine::rows) enum Read {
     Condition(Conjunction, u64),
     /// The rows a spatial index chose by their envelopes.
     Region(Region),
-    /// Every row: a scan.
+    /// Every row, as a scan reads.
     All(u64),
 }
 
 impl Read {
     /// A scan's read of `columns` of the rows `condition` chose, if given,
-    /// else of every row: it consumed those columns and the condition's.
+    /// else of every row. It consumed those columns and the condition's.
     pub(in crate::engine::rows) fn scan(condition: Option<&Conjunction>, columns: &[usize]) -> Read {
         let consumed = columns.iter().copied().chain(condition.iter().flat_map(|c| c.columns()));
         let mask = columns_mask(consumed);
@@ -70,7 +70,7 @@ impl Read {
     }
 }
 
-/// What a transaction has read of a table: past the rows tracked, the
+/// What a transaction has read of a table. Past the rows tracked, it is the
 /// whole table.
 #[derive(Default)]
 pub(super) struct Reads {
@@ -86,7 +86,7 @@ pub(super) struct Reads {
 impl Reads {
     /// Adds `read`, then counts every row read if more than `tracked` rows
     /// or conditions are, and merges its regions into a hull of each column
-    /// if more than `tracked` envelopes are: a read of more than it read,
+    /// if more than `tracked` envelopes are. Either reads more than it read,
     /// which may refuse a commit it need not, never one it must.
     pub(super) fn add(&mut self, read: Read, tracked: usize) {
         match read {
@@ -129,8 +129,8 @@ impl Reads {
 
 /// \[DESIGN\] What a validated transaction changed, decoded the first time
 /// a reader's conditions, regions or scans are checked against it
-/// (RULES.md D444, D448): the rows of its versions and those before them,
-/// and the columns any of its changes changed.
+/// (RULES.md D444, D448). It holds the rows of its versions and those
+/// before them, and the columns any of its changes changed.
 #[derive(Default)]
 pub(super) struct Images {
     pub(super) rows: Changed,
@@ -138,12 +138,15 @@ pub(super) struct Images {
 }
 
 /// The rows of a validated transaction's changes, the versions it made and
-/// those before them, which a condition another read is checked against:
-/// the rows while their bytes are within the bytes held, then each
-/// column's least and greatest value, which a condition may match more
-/// often than a row does.
+/// those before them, which a condition another read is checked against.
+/// It holds the rows while their bytes are within the bytes held, then each
+/// column's least and greatest value. A condition may match those bounds
+/// more often than it matches a row.
 pub(super) enum Changed {
+    /// The rows, and their bytes.
     Rows(Vec<Row>, usize),
+    /// Each column's least and greatest value, none while every value of it
+    /// was null.
     Bounds(Vec<Option<(Value, Value)>>),
 }
 
@@ -154,7 +157,7 @@ impl Default for Changed {
 }
 
 impl Changed {
-    /// Adds `row`, the rows held then made bounds if they pass `held`
+    /// Adds `row`. The rows held are made bounds once they pass `held`
     /// bytes.
     pub(super) fn add(&mut self, row: Row, held: usize) {
         match self {
@@ -175,7 +178,7 @@ impl Changed {
 
     /// Whether one of `conditions` or `regions` matches a row of it, or
     /// may. Bounds say nothing of a geometry's envelope, so any region may.
-    /// A condition whose columns meet none `changed` is left out: no change
+    /// A condition whose columns meet none `changed` is left out. No change
     /// moved a row into or out of it, nor changed a value it consumed.
     pub(super) fn matched_by(&self, conditions: &[(Conjunction, u64)], changed: u64, regions: &[Region]) -> bool {
         let mut met = conditions.iter().filter(|(_, columns)| columns & changed != 0).map(|(c, _)| c);

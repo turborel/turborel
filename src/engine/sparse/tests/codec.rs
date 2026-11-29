@@ -1,5 +1,5 @@
-//! The sparse image of §4.2 and the posting block codec: round trips,
-//! refusals, and the error bound a block keeps.
+//! The sparse image of §4.2 and the posting block codec. These are round
+//! trips, refusals, and the error bound a block keeps.
 
 use super::*;
 use crate::engine::sparse::vector::{FORMAT_BINARY, FORMAT_FLOAT16, FORMAT_FLOAT64, FORMAT_INT8, IMAGE_VERSION, SPARSE_FLAG};
@@ -19,13 +19,13 @@ fn image(format: u8, dims: u32, positions: &[u32], elements: &[u8]) -> Vec<u8> {
 }
 
 /// Verifies: [EXTENSION] (§4.2) A sparse vector's FLOAT32 image round
-/// trips; FLOAT16, FLOAT64 and INT8 images read to the same values; an
+/// trips. FLOAT16, FLOAT64 and INT8 images read to the same values. An
 /// explicit zero is dropped (R4.1).
 #[test]
 fn sparse_images_round_trip_in_every_format() {
     let v = SparseVector::new(30_522, [(3, 0.25), (17, -2.0), (30_000, 7.5)]).unwrap();
     assert_eq!(SparseVector::from_image(&v.image()).unwrap(), v);
-    let halves: Vec<u8> = [0.25_f32, -2.0, 7.5].iter().flat_map(|&x| half::to_half(x).to_le_bytes()).collect();
+    let halves: Vec<u8> = [0.25_f32, -2.0, 7.5].iter().flat_map(|&x| crate::vector::half_bits(f64::from(x)).to_le_bytes()).collect();
     assert_eq!(SparseVector::from_image(&image(FORMAT_FLOAT16, 30_522, &[3, 17, 30_000], &halves)).unwrap(), v);
     let doubles: Vec<u8> = [0.25_f64, -2.0_f64, 7.5_f64].iter().flat_map(|x| x.to_le_bytes()).collect();
     assert_eq!(SparseVector::from_image(&image(FORMAT_FLOAT64, 30_522, &[3, 17, 30_000], &doubles)).unwrap(), v);
@@ -59,7 +59,7 @@ fn malformed_sparse_vectors_are_refused() {
 }
 
 /// Verifies: [DESIGN] Equal vectors hash alike and differing ones differ,
-/// in a value, a position or the dimensions; a dot product sums only the
+/// in a value, a position or the dimensions. A dot product sums only the
 /// positions both hold.
 #[test]
 fn hashes_and_dot_products() {
@@ -74,7 +74,7 @@ fn hashes_and_dot_products() {
 
 /// Verifies: [DESIGN] For every quantization, a block decodes to its rows
 /// exactly, its stored weights each within its header's error of the
-/// weight inserted, its bounds holding every weight inserted; rows far
+/// weight inserted, its bounds holding every weight inserted. Rows far
 /// apart, near 2^64, and repeated rows round trip through bit packing.
 #[test]
 fn blocks_keep_rows_exactly_and_weights_within_their_error() {
@@ -103,8 +103,8 @@ fn blocks_keep_rows_exactly_and_weights_within_their_error() {
 }
 
 /// Verifies: [DESIGN] A block whose bytes are damaged is refused with
-/// SQLCODE -916, never misread: a wrong format, a count of 0, a cut
-/// payload, or a last row not its rows'.
+/// SQLCODE -916, never misread. Such are a wrong format, a count of 0, a
+/// cut payload, or a last row not its rows'.
 #[test]
 fn damaged_blocks_are_refused() {
     let mut p = Postings::single(10, 1.0);
@@ -125,4 +125,17 @@ fn damaged_blocks_are_refused() {
     assert_eq!(last[18], 10, "the last row less the first");
     last[18] = 11;
     corrupt(last);
+}
+
+/// Verifies: [DESIGN] A double narrowed to a subnormal single rounds to the
+/// nearest multiple of 2^-149, ties to even, as `narrow` says. A regression
+/// test. Ties rounded away from zero, so 2.5 steps gave 3 and half a step
+/// gave the least subnormal.
+#[test]
+fn narrowing_to_a_subnormal_rounds_ties_to_even() {
+    let step = f64::from(f32::from_bits(1));
+    assert_eq!(vector::narrow(2.5 * step).to_bits(), 2);
+    assert_eq!(vector::narrow(3.5 * step).to_bits(), 4);
+    assert_eq!(vector::narrow(2.4 * step).to_bits(), 2);
+    assert_eq!(vector::narrow(-0.5 * step).to_bits(), (-0.0_f32).to_bits());
 }

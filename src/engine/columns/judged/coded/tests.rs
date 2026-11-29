@@ -1,58 +1,21 @@
 //! Unit tests of a LIKE judged of texts coded by symbols in place
 //! (`coded.rs`, RULES.md D1251).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
-use super::super::super::group::{Group, Pages, Seal};
+use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
 use super::super::super::{Chunk, Fields};
 use super::super::Judgment;
+use super::super::tests::{INTEGER, Plain, file, pages};
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::{Condition, Conjunct, Conjunction, Row, Threshold};
-use crate::value::{CompOp, DataType, Decimal, LikePattern, Spelled, Value};
+use crate::value::{CompOp, DataType, Decimal, LikePattern, Value};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const URL: DataType = DataType::varying(100);
 const TYPES: [DataType; 2] = [INTEGER, URL];
 const ROWS: u32 = 7000;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-/// The pages of `pool`'s `file`, chunks compressed if `compress`.
-fn pages(pool: &BufferPool, file: FileId, compress: bool) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
-}
 
 /// A web address a row, every nineteenth null, every fourth one address.
 fn url(n: u32) -> Value {
@@ -65,7 +28,7 @@ fn url(n: u32) -> Value {
     Value::Char(format!("http://site{}.example/page{}", n.wrapping_mul(7919) % 300, n.wrapping_mul(104_729) % 50_000).into())
 }
 
-/// One of five words a row, every nineteenth null: a dictionary's.
+/// One of five words a row, every nineteenth null, so a dictionary's.
 fn word(n: u32) -> Value {
     if n.is_multiple_of(19) {
         return Value::Null;
@@ -138,12 +101,12 @@ fn kept_as_wanted(kept: &[Vec<u32>], wanted: &[Vec<u32>], nulls: bool, what: &st
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1251 (MC/DC): a run is seen to be given
-/// whole once at least one in eight of the rows asked are judged and
-/// the rate kept of them, carried to all the rows asked, is one row in
-/// eight of the run or more. Fewer rows judged tell nothing, though
-/// every one was kept; a rate under the share does not, at the share it
-/// does; and of rows an earlier conjunct left, the share is of the run,
+/// Verifies: [DESIGN] RULES.md D1251 (MC/DC). A run is seen to be given
+/// whole once at least one in eight of the rows asked are judged and the
+/// rate kept of them, carried to all the rows asked, is one row in eight
+/// of the run or more. Fewer rows judged tell nothing, though every one
+/// was kept. A rate under the share does not tell it, and one at the
+/// share does. Of rows an earlier conjunct left, the share is of the run,
 /// so nearly every row asked must be kept.
 #[test]
 fn a_run_is_seen_whole_by_the_rate_kept_of_a_share_of_it() {
@@ -156,19 +119,19 @@ fn a_run_is_seen_whole_by_the_rate_kept_of_a_share_of_it() {
     assert!(!whole_by((31, 32), (256, 2048)), "one short of it");
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1251) a scan
-/// judges a LIKE and a NOT LIKE of a group of texts coded by symbols in
-/// place: of each run that keeps few rows, of every row and of every
-/// third, it keeps the rows whose text the predicate is true of and no
-/// null, of a piece between, a first piece, a last, several pieces, a
-/// pattern of no `%`, one nothing matches, `%` alone, and the empty
-/// pattern, which the empty string alone matches and so no null, whose
-/// codes are none; and of a run
-/// that keeps one row in eight or more, which is given whole, it stops
-/// judging and keeps the rows left, nulls among them. No column is
-/// decoded to judge them, and the steps are made once for the group,
-/// whose chunks are many and coded by one table. By its zones a LIKE
-/// passes over no part of the group, whatever its pattern.
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1251). A scan judges
+/// a LIKE and a NOT LIKE of a group of texts coded by symbols in place.
+/// Of each run that keeps few rows, of every row and of every third, it
+/// keeps the rows whose text the predicate is true of and no null. The
+/// patterns are a piece between, a first piece, a last, several pieces,
+/// a pattern of no `%`, one nothing matches, `%` alone, and the empty
+/// pattern. The empty pattern matches the empty string alone, whose codes
+/// are none, and so no null. Of a run that keeps one row in eight or
+/// more, which is given whole, it stops judging and keeps the rows left,
+/// nulls among them. No column is decoded to judge them, and the steps
+/// are made once for the group, whose chunks are many and coded by one
+/// table. By its zones a LIKE passes over no part of the group, whatever
+/// its pattern.
 #[test]
 fn a_like_is_judged_of_texts_coded_by_symbols_in_place() {
     let (pool, file) = file();
@@ -189,7 +152,7 @@ fn a_like_is_judged_of_texts_coded_by_symbols_in_place() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1251: a LIKE is judged after the scan's
+/// Verifies: [DESIGN] RULES.md D1251. A LIKE is judged after the scan's
 /// other conjuncts, whatever their order as written or as their zones
 /// order them, of the rows they kept, and its column is not decoded for
 /// it.
@@ -211,7 +174,7 @@ fn a_like_is_judged_after_the_other_conjuncts() {
     let wanted = expected(&rows, &|row| below.matches_key(&[&row[0]]) && conjunct.matches_key(&[&row[1]]));
     kept_as_wanted(&kept, &wanted, false, "after a comparison");
     assert_eq!(prepared.stepped.made, 1);
-    // Of a run the comparison cuts: one whose every row it keeps is
+    // Of the runs the comparison cuts, one whose every row it keeps is
     // proved by its parts' bounds and decodes nothing (RULES.md D1293).
     let run = judgment.judge(&group, (&pages, &mut Prepared::default()), (&TYPES, (2048, 4096)), None).unwrap();
     assert_eq!(run.decoded.iter().map(|(column, _)| *column).collect::<Vec<_>>(), [0], "the number's column alone is decoded");
@@ -229,18 +192,18 @@ fn of_one_length(n: u32) -> Value {
     Value::Char(format!("item {n:05} is {}", ["green", "black", "white"][index(n % 3)].chars().rev().collect::<String>()).into())
 }
 
-/// A table of texts not coded by symbols: what it is, whether its chunks
-/// are compressed, and its texts.
+/// A table of texts not coded by symbols, with what it is, whether its
+/// chunks are compressed, and its texts.
 type Case = (&'static str, bool, fn(u32) -> Value);
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1251) a scan
-/// judges a LIKE and a NOT LIKE of a VARCHAR column's chunks not coded
-/// by symbols in place too, by the octets of each text as it was
-/// written: of a dictionary's chunks, of chunks not compressed, of
-/// texts of one length, and of a chunk of one text. Of a run that keeps
-/// few rows it keeps the rows the predicate is true of and no null, and
-/// of any other every one of them; it decodes no column and makes no
-/// steps.
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1251). A scan judges
+/// a LIKE and a NOT LIKE of a VARCHAR column's chunks not coded by
+/// symbols in place too, by the octets of each text as it was written.
+/// The chunks are a dictionary's, chunks not compressed of many texts
+/// and of few, texts of one length, and a chunk of one text. Of a run
+/// that keeps few rows it keeps the rows the predicate is true of and no
+/// null, and of any other every one of them. It decodes no column and
+/// makes no steps.
 #[test]
 fn a_like_is_judged_of_texts_kept_as_written() {
     let (pool, file) = file();
@@ -264,7 +227,7 @@ fn a_like_is_judged_of_texts_kept_as_written() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1251: a LIKE of a CHARACTER column,
+/// Verifies: [DESIGN] RULES.md D1251. A LIKE of a CHARACTER column,
 /// whose strings are padded as they are read, is not judged by the
 /// scan, which gives every row for the filter to judge. A chunk coded
 /// by symbols whose codes are malformed where they are read is not
@@ -289,7 +252,7 @@ fn a_like_gives_way_of_padded_strings_and_malformed_codes() {
     let mut bytes = fields.alone(&URL, 0, (fields.len(), true)).unwrap();
     let last = bytes.len() - 1;
     bytes[last] = 255;
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
     let Conjunct::Like { like: within, .. } = like("%mail3%", false) else { panic!("not a LIKE") };
     let (mut stepped, mut out) = (Stepped::default(), vec![5]);
@@ -303,9 +266,9 @@ fn a_like_gives_way_of_padded_strings_and_malformed_codes() {
     assert_eq!(out, [5, 297, 297, 298, 299], "a chunk judged is as it was judged");
 }
 
-/// What judging a run said: the rows kept, the conjuncts judged exactly,
-/// and the one judged of the first rows alone, with the place it stopped
-/// at.
+/// What judging a run said. That is the rows kept, the conjuncts judged
+/// exactly, and the one judged of the first rows alone, with the place it
+/// stopped at.
 type Said = (Vec<u32>, u64, Option<(u64, u32)>);
 
 /// Each run of `group` judged by `judgment`, of every row and of every
@@ -323,18 +286,19 @@ fn vetted(judgment: &Judgment, group: &Group, pages: &Pages<'_, Plain>, types: &
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D1266 judging a run says a conjunct was
+/// Verifies: [DESIGN] RULES.md D1266. Judging a run says a conjunct was
 /// judged exactly only where the conjunct itself was evaluated of every
 /// row asked. A LIKE judged to the run's end is said so, and the rows
 /// kept are then exactly those it is true of. A LIKE whose judging
 /// stopped once the run was seen to be given whole is said to be judged
-/// of the rows before a place alone: the rows kept before that place
-/// are exactly those it is true of, and those kept from it on are every
-/// row the comparison keeps, the LIKE false of some, nulls among them. A
-/// comparison told beside the LIKE is said by its own place whether the
-/// LIKE is or not, of a run its parts' bounds prove it of (RULES.md
-/// D1293) as of the last run, whose column is decoded to judge it, and a
-/// LIKE of a CHARACTER column, which the scan does not judge, never is.
+/// of the rows before a place alone. The rows kept before that place are
+/// exactly those it is true of, and those kept from it on are every row
+/// the comparison keeps, the LIKE false of some, nulls among them. A
+/// comparison told beside the LIKE is said to be judged by its own place
+/// whether the LIKE is or not. That holds of a run its parts' bounds
+/// prove it of (RULES.md D1293) as of the last run, whose column is
+/// decoded to judge it. A LIKE of a CHARACTER column, which the scan does
+/// not judge, never is.
 #[test]
 fn a_like_is_said_judged_exactly_only_of_a_run_judged_to_its_end() {
     let (pool, file) = file();
@@ -378,12 +342,12 @@ fn a_like_is_said_judged_exactly_only_of_a_run_judged_to_its_end() {
     assert!(said.iter().all(|(_, exact, partly)| *exact == 0 && partly.is_none()), "a LIKE the scan does not judge");
 }
 
-/// Verifies: [DESIGN] RULES.md D1266, D1241 a sort's bound is judged of
-/// a run as the test it is now, and never said to be judged exactly, as
-/// it may be a tighter test by the time the filter reads the rows: with
-/// no value yet it judges nothing, and with one it leaves out the rows
-/// past it, while the comparison told beside it is said by its own place
-/// both times.
+/// Verifies: [DESIGN] RULES.md D1266, D1241. A sort's bound is judged of
+/// a run as the test it is now, and never said to be judged exactly,
+/// because it may be a tighter test by the time the filter reads the
+/// rows. With no value yet it judges nothing, and with one it leaves out
+/// the rows past it. The comparison told beside it is said to be judged
+/// by its own place both times.
 #[test]
 fn a_sorts_bound_is_never_said_judged_exactly() {
     let (pool, file) = file();
@@ -423,12 +387,12 @@ impl Kernels for Counted {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1358) a LIKE and a
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1358). A LIKE and a
 /// NOT LIKE judged of a chunk kept as written, a row at a time, search
-/// each text for the pattern's piece between two `%`s by the kernels
-/// they are given, but a text too short to take a step of their search,
-/// and keep the rows whose text the predicate is true of and no null:
-/// of a dictionary's chunk and of one not compressed.
+/// each text for the pattern's piece between two `%`s by the kernels they
+/// are given, except a text too short to take a step of their search.
+/// They keep the rows whose text the predicate is true of and no null, of
+/// a dictionary's chunk and of one not compressed.
 #[test]
 fn a_rows_text_is_searched_by_the_kernels_given() {
     for (what, compress) in [("a dictionary", true), ("not compressed", false)] {
@@ -476,16 +440,16 @@ fn customer(n: u32) -> Value {
     Value::Char(format!("customer{n}@mail{}.example.com", n % 7).into())
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1359) a LIKE and a
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1359). A LIKE and a
 /// NOT LIKE judged of texts coded by symbols skip the codes their machine
-/// reads in its start by the kernels they are given, a text not null at
-/// least once, and keep the rows whose text the predicate is true of and
-/// no null.
+/// reads in its start by the kernels they are given, at least once for a
+/// text not null. They keep the rows whose text the predicate is true of
+/// and no null.
 #[test]
 fn a_coded_text_is_skipped_by_the_kernels_given() {
     let fields = Fields::of(&URL, (0..300).map(customer)).unwrap();
     let bytes = fields.alone(&URL, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     assert!(matches!(chunk.body, Body::Fsst(_)), "coded by symbols");
     for not in [false, true] {
         let Conjunct::Like { like: within, .. } = like("%mail3%", not) else { panic!("not a LIKE") };
@@ -510,22 +474,17 @@ fn said(conjuncts: &[Conjunct], group: &Group, pages: &Pages<'_, Plain>) -> Vec<
 }
 
 /// Verifies: [X3.135-1986 §5.14 GR5] [ISO/IEC 9075-2:2023 §4.3.2]
-/// (RULES.md D1342, D1251, D360, D1183) a LIKE, a NOT LIKE and
+/// (RULES.md D1342, D1251, D360, D1183). A LIKE, a NOT LIKE and
 /// comparisons, padded and by octets, are judged in place of a group
-/// whose chunks are coded by its table of up to 255 symbols, keeping the
-/// rows the predicate is true of and decoding no column; of the same
-/// group with every other chunk written again as before, each holding a
-/// table of 64 symbols, they keep the same rows, each chunk judged by
-/// the table it is coded by; and of the group with every chunk so, the
-/// same again, a LIKE's steps then made once, as its chunks' own tables
-/// are of the same symbols.
+/// whose chunks are coded by its table of up to 255 symbols. They keep
+/// the rows the predicate is true of and decode no column. A LIKE's
+/// steps are made once.
 #[test]
-fn likes_and_compares_are_judged_of_chunks_written_before_and_after() {
+fn likes_and_compares_are_judged_of_chunks_coded_by_their_groups_table() {
     let (pool, file) = file();
     let pages = pages(&pool, file, true);
     let (group, rows) = group(&pages, &TYPES, url);
     assert!(group.zones(1).unwrap().unwrap().len() > 8, "many chunks");
-    let texts: Vec<Value> = rows.iter().map(|r| r[1].clone()).collect();
     let against = |op: CompOp, text: &str| {
         Conjunct::Condition(Condition { columns: vec![1], probe: Probe::Compare { op, value: Value::Char(text.into()) } })
     };
@@ -542,13 +501,5 @@ fn likes_and_compares_are_judged_of_chunks_written_before_and_after() {
         kept_as_wanted(kept, &wanted, false, &format!("{conjunct:?}"));
         assert!(wanted.iter().any(|run| !run.is_empty()), "{conjunct:?} keeps a row");
         assert_eq!((*decoded, *made <= 1), (0, true), "{conjunct:?}: nothing decoded, steps made once at most");
-    }
-    group.write_before(&pages, (1, &URL), &texts, |n| n % 2 == 1).unwrap();
-    for ((kept, decoded, _), (wanted, ..)) in said(&conjuncts, &group, &pages).iter().zip(&new) {
-        assert_eq!((kept, *decoded), (wanted, 0), "every other chunk by a table of its own");
-    }
-    group.write_before(&pages, (1, &URL), &texts, |_| true).unwrap();
-    for ((kept, decoded, made), (wanted, _, steps)) in said(&conjuncts, &group, &pages).iter().zip(&new) {
-        assert_eq!((kept, *decoded, made), (wanted, 0, steps), "every chunk by a table of its own");
     }
 }

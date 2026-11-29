@@ -5,8 +5,8 @@ use node::Node;
 
 /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.1, §4.3] A build past
 /// its memory clusters the points by k-means, sends each to ℓ = 2
-/// clusters, builds each, and unites the edges: every node keeps at most
-/// R edges, and recall@10 is within 2 points of the one-shot build's, on
+/// clusters, builds each, and unites the edges. Every node keeps at most R
+/// edges, and recall@10 is within 2 points of the one-shot build's, on
 /// clusters that overlap as real data's do. Clusters that do not overlap
 /// at all are still connected (`merged.rs`, `stitch`).
 #[test]
@@ -53,10 +53,10 @@ fn repeated(points: &[Vec<f32>]) -> Vec<Result<(Vec<f32>, u64)>> {
     entries
 }
 
-/// Verifies: [DESIGN] (D29) a load counts a repeated entry on one node,
-/// as inserts do, whether its build keeps the vectors in memory or has
-/// spilled them to their pages for a merged build; two removes take it
-/// out; a load into an index not empty is refused, SQLCODE -910.
+/// Verifies: [DESIGN] (D29) A load counts a repeated entry on one node, as
+/// inserts do. It does so whether its build keeps the vectors in memory or
+/// has spilled them to their pages for a merged build. Two removes take it
+/// out. A load into an index not empty is refused, SQLCODE -910.
 #[test]
 fn a_load_counts_repeated_entries_in_memory_and_merged() {
     let (points, _) = dataset(600, 1, (8, 6), 9);

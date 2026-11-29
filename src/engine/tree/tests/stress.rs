@@ -1,5 +1,5 @@
-//! Concurrency stress tests of the B-link tree (RULES.md D31, D500):
-//! threads insert, replace, delete and read keys of their own, each
+//! Concurrency stress tests of the B-link tree (RULES.md D31, D500).
+//! Threads insert, replace, delete and read keys of their own, each
 //! checked against its own model as it goes, while every thread reads and
 //! scans the others' keys as they change, so leaves split, are emptied and
 //! taken out under readers and writers at once. Reads start from a leaf
@@ -18,7 +18,7 @@ use super::*;
 
 const THREADS: u64 = 4;
 const STEPS: u64 = 6_000;
-/// Keys per thread: few enough that inserts and deletes meet often, and
+/// Keys per thread. Few enough that inserts and deletes meet often, and
 /// leaves fill, split and empty again.
 const KEYS: u64 = 1_500;
 /// The keys each thread deletes at the end.
@@ -34,7 +34,7 @@ impl Seq {
     }
 }
 
-/// Key `i` of thread `t`: the threads' keys interleave, so they share
+/// Key `i` of thread `t`. The threads' keys interleave, so they share
 /// leaves.
 fn owned(t: u64, i: u64) -> [u8; 8] {
     key(i.checked_mul(THREADS).unwrap().checked_add(t).unwrap())
@@ -63,7 +63,7 @@ fn read_run(tree: &BLinkTree, (t, i): (u64, u64), model: &BTreeMap<[u8; 8], Vec<
     }
 }
 
-/// One thread's work: each step a write or a read of one of its keys,
+/// One thread's work. Each step a write or a read of one of its keys,
 /// checked against `model`, or a read of another thread's key, or a short
 /// scan checked for order.
 fn work(tree: &BLinkTree, t: u64, model: &mut BTreeMap<[u8; 8], Vec<u8>>) {
@@ -89,7 +89,7 @@ fn work(tree: &BLinkTree, t: u64, model: &mut BTreeMap<[u8; 8], Vec<u8>>) {
             4..=5 => assert_eq!(tree.delete(&k).unwrap(), model.remove(&k)),
             6 => read_run(tree, (t, i), model, &mut kept),
             7 => {
-                // From a leaf noted for another key: often not the key's.
+                // From a leaf noted for another key. Often not the key's.
                 let other = owned(seq.next(THREADS), seq.next(KEYS));
                 let noted = leaf_of(tree, u64::from_be_bytes(other));
                 hints::note(u64::from_be_bytes(k), noted.0);
@@ -112,7 +112,7 @@ fn work(tree: &BLinkTree, t: u64, model: &mut BTreeMap<[u8; 8], Vec<u8>>) {
             }
         }
     }
-    // A third of its keys gone, beside the others' reads: whole leaves
+    // A third of its keys gone, beside the others' reads. Whole leaves
     // empty and are taken out.
     for i in 0..THIRD {
         let k = owned(t, i);
@@ -124,7 +124,7 @@ fn work(tree: &BLinkTree, t: u64, model: &mut BTreeMap<[u8; 8], Vec<u8>>) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D500, Lehman and Yao §5-§6: four
+/// Verifies: [DESIGN] RULES.md D31, D500, Lehman and Yao §5-§6. Four
 /// threads inserting, replacing, deleting and reading interleaved keys of
 /// their own, reading the others' and scanning, read their own keys as
 /// their models say at every step, from noted leaves or by descent; scans

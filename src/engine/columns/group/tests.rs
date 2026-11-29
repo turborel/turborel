@@ -1,11 +1,11 @@
 //! Unit tests of frozen row groups (`group.rs`) and of reading them
 //! (`scan.rs`).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
 use super::*;
 use crate::disk::buffer::BufferPool;
+use crate::engine::columns::fixture::{INTEGER, Plain, file, plain_pages};
 use crate::engine::columns::scan::{candidates, read_candidates, rows};
 use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::index::Probe;
@@ -14,13 +14,13 @@ use crate::storage::Row;
 use crate::storage::{Condition, Conjunct, Conjunction, Threshold};
 use crate::value::{CompOp, Decimal, Spelled};
 
+mod bytes;
 mod lanes;
 mod records;
 mod tabled;
 mod truncated;
 mod wanted;
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const TYPES: [DataType; 3] = [INTEGER, TEXT, INTEGER];
 
@@ -28,24 +28,8 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-/// Row `n`: K = n, a text of n mod 13 characters with every seventh null,
-/// and n / 100, so its chunks are in order of it.
+/// Row `n`. It holds K = n, a text of n mod 13 characters with every
+/// seventh null, and n / 100, so its chunks are in order of it.
 fn row(n: i128) -> Row {
     let text = if n.checked_rem(7) == Some(0) {
         Value::Null
@@ -82,25 +66,15 @@ fn written(pages: &Pages<'_, Plain>, (first, step): (u64, u64), count: i128) -> 
     group
 }
 
-/// Verifies: [DESIGN] RULES.md D31, frozen row groups: rows written read
-/// back by position and by row id, every id between first and last its
-/// own or not, a column on many pages, nulls and texts among them; and its
-/// header read back from its pages gives the same group.
+/// Verifies: [DESIGN] RULES.md D31, frozen row groups. Rows written read
+/// back by position and by row id, whether every id between first and
+/// last is the group's or not, with a column on many pages and nulls and
+/// texts among them. Its header read back from its pages gives the same
+/// group, with the least id of each page of ids a row is found by.
 #[test]
 fn groups_read_back() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     for (first, step) in [(100_u64, 1_u64), (7, 3)] {
         let group = written(&pages, (first, step), 4000);
         assert_eq!(group.ids.is_empty(), step == 1, "ids kept only if not every one");
@@ -109,6 +83,7 @@ fn groups_read_back() {
             (back.first, back.last, back.rows, back.ids.clone(), back.header.clone()),
             (group.first, group.last, group.rows, group.ids.clone(), group.header.clone())
         );
+        assert_eq!((back.keys.len(), &back.keys), (group.ids.len(), &group.keys), "a least id of each run of ids");
         let bounds = |g: &Group| {
             g.columns.iter().flatten().flatten().map(|z| (z.run, z.nulls, format!("{:?} {:?}", z.bounds, z.parts))).collect::<Vec<_>>()
         };
@@ -117,9 +92,9 @@ fn groups_read_back() {
     }
 }
 
-/// Of a condition of two columns, the parts the first may match, the
-/// second's values anywhere in the group (RULES.md D511): every row it
-/// matches among them, and fewer than all.
+/// Checks that a condition of two columns keeps the parts the first may
+/// match, the second's values being anywhere in the group (RULES.md D511).
+/// Every row it matches is among them, and they are fewer than all.
 fn two_columns_keep_the_parts_the_first_may_match(group: &Group, pages: &Pages<'_, Plain>) {
     let two = Condition { columns: vec![0, 2], probe: Probe::Prefix { equal: vec![int(1)], then: None } };
     let of_two = candidates(group, Some(&Conjunction::of(two.clone()))).unwrap();
@@ -131,26 +106,16 @@ fn two_columns_keep_the_parts_the_first_may_match(group: &Group, pages: &Pages<'
     assert!(of_two.iter().map(|(from, to)| to.saturating_sub(*from)).sum::<u32>() < 4000, "{of_two:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, zone maps: a condition on one column
-/// reads only the runs of the parts of chunks it may match; of two
-/// conditions, only those both may; IS NULL, IS NOT NULL and IN judged
-/// too; the rows of a run hold the columns asked for, the others null;
-/// with no condition, or one of two columns, every row is a candidate.
+/// Verifies: [DESIGN] RULES.md D31, zone maps. A condition on one column
+/// reads only the runs of the parts of chunks it may match. Of two
+/// conditions, only those both may match are read. IS NULL, IS NOT NULL
+/// and IN are judged too. The rows of a run hold the columns asked for,
+/// the others null. With no condition, or one of two columns, every row
+/// is a candidate.
 #[test]
 fn scans_skip_chunks_a_condition_cannot_match() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 512,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 512);
     let group = written(&pages, (1, 1), 4000);
     let between = Condition {
         columns: vec![2],
@@ -158,8 +123,8 @@ fn scans_skip_chunks_a_condition_cannot_match() {
     };
     let runs = candidates(&group, Some(&Conjunction::of(between.clone()))).unwrap();
     let read: u32 = runs.iter().map(|(from, to)| to.saturating_sub(*from)).sum();
-    // The parts holding them, of 1,024 rows each: rows 1,000 to 1,199 lie
-    // in the first two, though a chunk of runs holds thousands of rows.
+    // The parts holding them are of 1,024 rows each. Rows 1,000 to 1,199
+    // lie in the first two, though a chunk of runs holds thousands of rows.
     assert_eq!(read, 2048, "the 200 rows of 10 and 11 and their parts', not all 4000");
     let found: Vec<Row> =
         runs.iter().flat_map(|&run| rows(&group, &pages, &TYPES, &[0, 2], run).unwrap()).filter(|r| between.matches(r)).collect();
@@ -169,8 +134,8 @@ fn scans_skip_chunks_a_condition_cannot_match() {
     two_columns_keep_the_parts_the_first_may_match(&group, &pages);
     let none = Condition { columns: vec![2], probe: Probe::Compare { op: CompOp::Gt, value: int(100) } };
     assert!(candidates(&group, Some(&Conjunction::of(none))).unwrap().is_empty(), "no chunk may match");
-    // Of two conditions, the chunks both may match: K below 1,050 keeps
-    // the runs of 10 and 11 that begin before it.
+    // Of two conditions, the chunks both may match are kept. K below 1,050
+    // keeps the runs of 10 and 11 that begin before it.
     let below = Condition { columns: vec![0], probe: Probe::Compare { op: CompOp::Lt, value: int(1050) } };
     let both_runs =
         candidates(&group, Some(&Conjunction(vec![Conjunct::Condition(between.clone()), Conjunct::Condition(below.clone())]))).unwrap();
@@ -183,8 +148,8 @@ fn scans_skip_chunks_a_condition_cannot_match() {
         "no chunk both may match"
     );
     assert_eq!(candidates(&group, Some(&Conjunction(Vec::new()))).unwrap(), vec![(0, 4000)], "no condition");
-    // K has no null: IS NULL keeps no chunk, IS NOT NULL every one; IN of
-    // two groups' values keeps their parts, each value's in at most two.
+    // K has no null, so IS NULL keeps no chunk and IS NOT NULL every one.
+    // IN of two values keeps their parts, each value's in at most two.
     let null = |not| Conjunction(vec![Conjunct::Null { column: 0, not }]);
     assert!(candidates(&group, Some(&null(false))).unwrap().is_empty(), "no null");
     assert_eq!(candidates(&group, Some(&null(true))).unwrap(), vec![(0, 4000)]);
@@ -193,29 +158,19 @@ fn scans_skip_chunks_a_condition_cannot_match() {
     assert!((200..4000).contains(&kept), "the parts of the 200 rows of 10 and 30, not all: {kept}");
 }
 
-/// Verifies: [DESIGN] RULES.md D379, a top-N's bound told the scan: of no
-/// bound yet, every chunk is a candidate; ascending, raised to 1,500, only
-/// the chunks of K up to it, every row of them kept, none judged; raised
-/// below the group's least, none, and the group's summary rules it out;
-/// descending, the chunks of K from the bound on. (D1187) A bound of a
-/// key by octets, of the texts, rules out every chunk and the group
-/// where their greatest has the lesser octet, and none where the bound
-/// is a prefix of it or the least is the empty string.
+/// Verifies: [DESIGN] RULES.md D379, a top-N's bound told the scan. With
+/// no bound yet, every chunk is a candidate. Ascending and raised to
+/// 1,500, only the chunks of K up to it are, every row of them kept and
+/// none judged. Raised below the group's least, none are, and the group's
+/// summary rules it out. Descending, the chunks of K from the bound on
+/// are. (D1187) A bound of a key by octets, of the texts, rules out every
+/// chunk and the group where their greatest has the lesser octet. It
+/// rules out none where the bound is a prefix of it or the least is the
+/// empty string.
 #[test]
 fn a_top_bound_skips_chunks_past_it() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 512,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 512) };
     let group = written(&pages, (1, 1), 4000);
     let read = |t: &Arc<Threshold>| {
         let told = Conjunction(vec![Conjunct::Dynamic { column: 0, threshold: Arc::clone(t) }]);
@@ -246,29 +201,23 @@ fn a_top_bound_skips_chunks_past_it() {
     assert_eq!(by_octets(false, "a"), (4000, true), "the empty text is before it");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, frozen row groups: a group of no rows,
-/// or of rows not of its types, is refused, and a header of another
-/// format, or of other columns, or cut short, is refused with SQLCODE
-/// -916.
+/// Verifies: [DESIGN] RULES.md D31, frozen row groups. A group of no rows,
+/// of rows not of its types, or of more or fewer ids than rows, is refused
+/// with SQLCODE -910. Without that check, two ids of one row wrote a group
+/// whose ids are not its rows' (R-TEST-7). A header of another format,
+/// of other columns, or cut short, is refused with SQLCODE -916.
 #[test]
 fn what_groups_refuse() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let none: &[Row] = &[];
     assert_eq!(Group::write(&pages, &TYPES, (&[], none), (&[], &[], &[])).err().map(|e| e.code), Some(Code::Api));
     let wrong = vec![vec![Value::Char("x".into()), Value::Null, int(1)]];
     assert!(Group::write(&pages, &TYPES, (&[1], &wrong), (&[], &[], &[])).is_err(), "not of its types");
+    let one = vec![row(1)];
+    for ids in [&[1_u64, 2][..], &[]] {
+        assert_eq!(Group::write(&pages, &TYPES, (ids, &one), (&[], &[], &[])).err().map(|e| e.code), Some(Code::Api), "{ids:?}");
+    }
     let group = written(&pages, (1, 1), 10);
     assert_eq!(read(&pages, group.header[0], &TYPES[..2], None).err().map(|e| e.code), Some(Code::Corrupt), "other columns");
     let mut written_pages = Vec::new();
@@ -279,27 +228,16 @@ fn what_groups_refuse() {
     pages.free(&written_pages);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.ORDER: a group of rows in
-/// another order than their ids', every id between its least and greatest
-/// among them, keeps its ids in its rows' order and its rows' positions by
-/// id: each row found by its id, an id not its found none, its least and
-/// greatest ids its range; read back from its header alike, the columns
-/// its rows are sorted by too.
+/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.ORDER. A group of rows in
+/// another order than their ids', with every id between its least and
+/// greatest among them, keeps its ids in its rows' order and its rows'
+/// positions by id. Each row is found by its id, an id not its is found
+/// nowhere, and its least and greatest ids are its range. Read back from
+/// its header, it is alike, the columns its rows are sorted by too.
 #[test]
 fn groups_of_rows_out_of_order_read_back() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let count = 4000_u64;
     let ids: Vec<RowId> = (0..count).map(|n| n.checked_mul(7).unwrap().checked_rem(count).unwrap().checked_add(100).unwrap()).collect();
     let all: Vec<Row> = (0..4000).map(row).collect();
@@ -321,28 +259,17 @@ fn count_of(runs: &[(u32, u32)]) -> u32 {
     runs.iter().map(|(from, to)| to.saturating_sub(*from)).sum()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.BLOOM: a group of Bloom
+/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.BLOOM. A group with Bloom
 /// filters of two columns keeps one of each part of them, on pages of
-/// their own, and reads them back from its header; an equality or IN of
-/// one of them reads only the parts that may hold its values, none of a
-/// value within their bounds but not among them, the row asked for among
-/// those read; a condition of another kind, or of a column without
-/// filters, reads as bounds say.
+/// their own, and reads them back from its header. An equality or IN of
+/// one of them reads only the parts that may hold its values, and none
+/// for a value within their bounds but not among them. The row asked for
+/// is among those read. A condition of another kind, or of a column
+/// without filters, reads as the bounds say.
 #[test]
 fn groups_skip_parts_by_their_filters() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 1024) };
     let ids: Vec<RowId> = (1..=4000_u64).collect();
     let all: Vec<Row> = (0..4000).map(row).collect();
     let group = Group::write(&pages, &TYPES, (&ids, &all), (&[], &[0, 1], &[])).unwrap();
@@ -371,26 +298,15 @@ fn groups_skip_parts_by_their_filters() {
     assert_eq!(read_candidates(&group, &pages, Some(&of_two)).unwrap(), candidates(&group, Some(&of_two)).unwrap(), "no filters");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a group's summary: written as a
-/// directory holds it, it reads back alike, its bounds of the group's
-/// chunks; two one after another read back as two; one cut short, of
-/// other columns, or of bounds of another format, is refused with SQLCODE
-/// -916; a group no condition may match by it is told so.
+/// Verifies: [DESIGN] RULES.md D31, a group's summary. Written as a
+/// directory holds it, it reads back alike, with its bounds of the
+/// group's chunks. Two one after another read back as two. One cut short,
+/// of other columns, or of bounds of another format, is refused with
+/// SQLCODE -916. A group no condition may match by it is told so.
 #[test]
 fn summaries_read_back() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let group =
         Group::write(&pages, &TYPES, (&(1..=4000_u64).collect::<Vec<_>>(), &(0..4000).map(row).collect::<Vec<_>>()), (&[1], &[0], &[]))
             .unwrap();
@@ -407,9 +323,9 @@ fn summaries_read_back() {
     assert_eq!(code(&bytes[..bytes.len().saturating_sub(3)], &TYPES), Some(Code::Corrupt), "cut short");
     assert_eq!(code(&bytes, &TYPES[..2]), Some(Code::Corrupt), "other columns");
     let one = bytes.len() >> 1_u32;
-    // The first column's bounds flag: after header page, extent, ids, rows,
-    // order of one, blooms of one, sketched of none, the layout, and the
-    // column count and its nulls.
+    // The first column's bounds flag comes after the header page, extent,
+    // ids, rows, order of one, blooms of one, sketched of none, the layout,
+    // and the column count and its nulls.
     let flag = 8 + 24 + 8 + 8 + 4 + 4 + 4 + 4 + 4 + 4 + 1 + 4 + 4;
     let mut other = bytes[..one].to_vec();
     other[flag] = 2;
@@ -422,28 +338,17 @@ fn summaries_read_back() {
     assert!(summary.may_match(Some(&two)), "of two columns, not judged");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, the hybrid layout: a group written so
-/// reads back, by position and by row id, as the column layout's; each
-/// page holds a chunk of each column of the same rows, so it is on fewer
-/// pages, each listed once; its rows read by runs, and the runs a
-/// condition may match, are those of the column layout's; its header
-/// says its layout. Rows whose chunks fit no page together are each
-/// written a chunk of each column on a page of its own, read back alike.
+/// Verifies: [DESIGN] RULES.md D31, the hybrid layout. A group written so
+/// reads back, by position and by row id, as the column layout's does.
+/// Each page holds a chunk of each column of the same rows, so it is on
+/// fewer pages, each listed once. Its rows read by runs, and the runs a
+/// condition may match, are those of the column layout's. Its header says
+/// its layout. A row whose chunks fit no page together is written as a
+/// chunk of each column on a page of its own, and read back alike.
 #[test]
 fn pax_groups_read_back_as_columns_do() {
     let (pool, file) = file();
-    let columns = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let columns = Pages { imprints: false, ..plain_pages(&pool, file, 1024) };
     let pax = Pages { pax: true, ..columns };
     let (by_columns, hybrid) = (written(&columns, (100, 1), 4000), written(&pax, (100, 1), 4000));
     assert!(hybrid.pax && !by_columns.pax && read(&pax, hybrid.header[0], &TYPES, None).unwrap().pax);
@@ -465,9 +370,9 @@ fn pax_groups_read_back_as_columns_do() {
         runs.iter().flat_map(|&run| rows(g, p, &TYPES, &[0, 2], run).unwrap()).filter(|r| between.matches(r)).collect()
     };
     assert_eq!(format!("{:?}", matched(&hybrid, &pax)), format!("{:?}", matched(&by_columns, &columns)));
-    // Texts of 120 characters, not compressed: a row's chunks take more
-    // than a page of 150 bytes together, one of 5 characters with the next
-    // fit.
+    // Texts of 120 characters are not compressed, so such a row's chunks
+    // take more than a page of 150 bytes together. Rows of 5 characters
+    // fit with the next.
     let small = Pages { capacity: 150, compress: false, ..pax };
     let text = |n: i128| Value::Char("w".repeat(if n % 3 == 0 { 120 } else { 5 }).into());
     let long: Vec<Row> = (0..40).map(|n| vec![int(n), text(n), int(n)]).collect();

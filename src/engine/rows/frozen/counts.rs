@@ -1,15 +1,17 @@
 //! \[DESIGN\] A table that holds groups counted from its directory
-//! (RULES.md D1180, `TableStorage::count`), the rows a scan by batch of no
-//! column would give (`batches.rs`), with none of the group's values read.
+//! (RULES.md D1180, `TableStorage::count`). It counts the rows a scan by
+//! batch of no column would give (`batches.rs`), with none of the groups'
+//! values read.
 //! The directory is taken before the tree is read, as the scan's is. Each
 //! group the reader sees adds the rows its summary holds. Where its shadow
 //! bits say the tree may have entries, the tree is read over those ids
-//! alone: each entry the reader sees adds a row, and each of the group's
+//! alone. Each entry the reader sees adds a row, and each of the group's
 //! rows such an entry stands for, found by the group's row ids, takes one
 //! away. A group with no bit set costs an addition. Then the tree's
 //! entries outside every group's range are read, each the reader sees
-//! adding a row. The zones' counts of rows settled are not used: a freeze
-//! takes out entries of rows it froze without a change of their zones.
+//! adding a row. The zones' counts of rows settled are not used, because a
+//! freeze takes out entries of rows it froze without a change of their
+//! zones.
 
 use std::ops::Bound;
 use std::sync::Arc;
@@ -49,8 +51,8 @@ impl RowTable {
 }
 
 impl Grouped {
-    /// The rows the reader sees of `entry`'s group: its own, less those the
-    /// tree's entries stand for, and those entries it sees.
+    /// The rows the reader sees of `entry`'s group. That is its own, less
+    /// those the tree's entries stand for, and those entries it sees.
     fn group_count(&self, entry: &Entry) -> Result<u64> {
         let rows = u64::from(entry.summary.rows);
         let (shadowed, seen) = self.shadowing(entry)?;
@@ -82,7 +84,7 @@ impl Grouped {
     }
 
     /// The rows the reader sees of up to a batch's worth of the tree's
-    /// entries outside the groups; none once they are all read.
+    /// entries outside the groups. None once they are all read.
     fn delta_count(&mut self) -> Option<Result<u64>> {
         let ranges = outside(&self.directory);
         let table = Arc::clone(&self.table);

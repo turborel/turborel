@@ -1,10 +1,10 @@
-//! \[DESIGN\] (RULES.md D857) A tree pinned by a thread for a statement.
+//! \[DESIGN\] A tree pinned by a thread for a statement (RULES.md D857).
 //! Every operation on a tree is counted in its epoch as it begins and
-//! uncounted as it ends (`reclaim.rs`), two writes of a counter in one
-//! total order, and a statement makes many operations on each tree it
-//! uses. A thread that pins a tree is counted once, for as long as the pin
-//! lives, and the operations it makes on that tree meanwhile count
-//! nothing: the pin's count already keeps every page they may hold.
+//! uncounted as it ends (`reclaim.rs`). Those are two writes of a counter
+//! in one total order, and a statement makes many operations on each tree
+//! it uses. A thread that pins a tree is counted once, for as long as the
+//! pin lives. The operations it makes on that tree meanwhile count
+//! nothing, as the pin's count already keeps every page they may hold.
 //!
 //! A pin is the epoch count an operation takes, held longer, so whatever
 //! holds of an operation under way holds of everything the thread does
@@ -15,8 +15,8 @@
 //!
 //! The thread's pins are noted in a few places it alone reads. A pin
 //! cannot leave its thread, so the note is true of the thread that reads
-//! it. A thread with every place taken pins as before, and its operations
-//! count themselves.
+//! it. A thread with every place taken still pins, unnoted, and its
+//! operations count themselves.
 
 use std::cell::Cell;
 use std::marker::PhantomData;
@@ -25,13 +25,13 @@ use std::rc::Rc;
 use super::BLinkTree;
 use super::reclaim::{Entered, Epochs};
 
-/// \[DESIGN\] The trees a thread notes as pinned at once: a transaction's
-/// tables and their indexes. More are pinned unnoted.
+/// \[DESIGN\] The trees a thread notes as pinned at once, enough for a
+/// transaction's tables and their indexes. More are pinned unnoted.
 const NOTED: usize = 16;
 
 thread_local! {
-    /// The numbers of the epochs this thread has pinned and noted; 0 for
-    /// a place free.
+    /// The numbers of the epochs this thread has pinned and noted, 0 for a
+    /// place free.
     static PINNED: Cell<[u64; NOTED]> = const { Cell::new([0; NOTED]) };
 }
 
@@ -71,8 +71,8 @@ impl Epochs {
         let number = self.number();
         let place = PINNED.with(|pinned| {
             let mut noted = pinned.get();
-            // Noted already, by a pin still held, it is not noted twice:
-            // the first pin dropped would unnote the second.
+            // A tree noted already, by a pin still held, is not noted twice.
+            // Else the first pin dropped would unnote the second.
             let place = if noted.contains(&number) { None } else { noted.iter().position(|&slot| slot == 0) };
             if let Some(slot) = place.and_then(|place| noted.get_mut(place)) {
                 *slot = number;
@@ -85,7 +85,7 @@ impl Epochs {
 }
 
 /// Whether the thread has noted a pin of the tree whose epochs' number is
-/// `number`: its operations then count nothing of their own
+/// `number`. Its operations then count nothing of their own
 /// (`Epochs::guard`).
 #[inline]
 pub(super) fn noted(number: u64) -> bool {
@@ -94,8 +94,8 @@ pub(super) fn noted(number: u64) -> bool {
 
 impl BLinkTree {
     /// \[DESIGN\] Pins the tree for the calling thread until the pin is
-    /// dropped (RULES.md D857): the thread's reads and writes of the tree
-    /// meanwhile enter no epoch of their own. For a statement, or a
+    /// dropped (RULES.md D857). The thread's reads and writes of the tree
+    /// meanwhile enter no epoch of their own. It is for a statement, or a
     /// transaction's step, that makes many of them. The pin delays the
     /// freeing of pages taken out of the tree, so it is not held while
     /// the thread waits for a client.

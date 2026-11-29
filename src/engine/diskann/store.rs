@@ -1,7 +1,7 @@
-//! \[DESIGN\] Node records in chunk pages: reading one, changing one under
-//! its page's latch, and allocating and freeing node numbers. A node's
-//! number is dense; freed numbers form a list through their first edge,
-//! its head in the meta page, so slots are reused without a scan.
+//! \[DESIGN\] Node records in chunk pages. This reads one, changes one
+//! under its page's latch, and allocates and frees node numbers. Node
+//! numbers are dense. Freed numbers form a list through their first edge,
+//! with its head in the meta page, so slots are reused without a scan.
 
 use std::sync::atomic::Ordering;
 
@@ -25,7 +25,7 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; SQLCODE -916 for a malformed record.
+    /// The buffer pool's, and SQLCODE -916 for a malformed record.
     pub(super) fn read_node(&self, id: u32, node: &mut Node) -> Result<()> {
         let (page, offset) = self.locate(id)?;
         let content = self.inner.pool.read(self.inner.file, page)?;
@@ -38,7 +38,7 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// `change`'s; the buffer pool's.
+    /// `change`'s and the buffer pool's.
     pub(super) fn modify(&self, id: u32, change: impl FnOnce(&mut Node) -> Result<bool>) -> Result<bool> {
         let (page, offset) = self.locate(id)?;
         let shape = self.inner.shape;
@@ -60,9 +60,8 @@ impl DiskAnn {
 
     /// Writes `node` as node `id`, whatever was there.
     pub(super) fn put(&self, id: u32, node: &Node) -> Result<()> {
-        let mut fresh = Some(node.clone());
         self.modify(id, |n| {
-            *n = fresh.take().unwrap_or_default();
+            *n = node.clone();
             Ok(true)
         })?;
         Ok(())
@@ -73,7 +72,7 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; SQLCODE -900 past 2^32 - 2 nodes.
+    /// The buffer pool's, and SQLCODE -900 past 2^32 - 2 nodes.
     pub(super) fn allocate(&self) -> Result<u32> {
         let mut alloc = lock_builtin(&self.inner.alloc);
         let id = if alloc.free == NO_NODE {
@@ -161,8 +160,8 @@ pub(super) fn dec(counter: &std::sync::atomic::AtomicU64, n: u64) {
 
 impl DiskAnn {
     /// The row of every live node, once each, read a node at a time as
-    /// taken: an index's every entry. A node allocated after it starts
-    /// past those it had may or may not be given; an error of the pool is
+    /// taken. These are the index's entries. A node allocated after the
+    /// iterator starts may or may not be given. An error of the pool is
     /// given once and ends it.
     pub fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         let index = self.clone();

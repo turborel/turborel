@@ -1,31 +1,32 @@
 //! \[DESIGN\] A bucket's chain rewritten as its entries are read, a page at a
-//! time (`engine/hash.rs`): a split moves some of a bucket's entries to a new
-//! bucket and keeps the rest in place, a merge appends one bucket's entries
-//! after another's, and neither holds more than a page read and a page to
-//! write, so a bucket of a key of more entries than memory holds splits and
-//! merges as any.
+//! time (`engine/hash.rs`). A split moves some of a bucket's entries to a
+//! new bucket and keeps the rest in place. A merge appends one bucket's
+//! entries after another's. Neither holds more than a page read and a page
+//! to write, so a bucket of a key of more entries than memory holds splits
+//! and merges as any.
 //!
-//! A chain of no more than `HELD_PAGES` pages, as most are, is read once,
-//! its entries held, and written from them; a longer one is read again
+//! A chain of no more than `HELD_PAGES` pages, as most are, is read once.
+//! Its entries are held and written from them. A longer one is read again
 //! for each pass, a page at a time.
 //!
 //! The entries kept in a chain are written over its own pages, from its
-//! first: as they were each on a page read before, packed again they take
-//! no more pages than those read, so a page is written only once it has
-//! been read. Pages past the last written are left to be freed; pages
-//! past the chain's are new.
+//! first. Each was on a page read before, so packed again they take no
+//! more pages than those read, and a page is written only once it has been
+//! read. Pages past the last written are left to be freed. Pages past the
+//! chain's are new.
 
 use super::bucket::{self, Entry, fragment};
 use super::{HashTable, Hashed, hash};
 use crate::disk::pager::PageId;
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Set;
 
 /// \[DESIGN\] The pages of a chain whose entries a split or merge holds in
-/// memory, read once: past them, it reads them again a page at a time.
+/// memory, read once. Past them, it reads them again a page at a time.
 const HELD_PAGES: usize = 8;
 
-/// A chain being written: its pages, those written, and the entries of
-/// the next page, with the bytes they take.
+/// A chain being written. It holds its pages, the count written, and the
+/// entries of the next page with the bytes they take.
 pub(super) struct Rewriter<'t> {
     table: &'t HashTable,
     pages: Vec<PageId>,
@@ -41,8 +42,8 @@ impl<'t> Rewriter<'t> {
         Rewriter { table, pages, written: 0, held: Vec::new(), used: bucket::HEADER }
     }
 
-    /// Adds `entry`, of hash `h`, after those added: the page before written
-    /// once it is full.
+    /// Adds `entry`, of hash `h`, after those added. The page before is
+    /// written once it is full.
     ///
     /// # Errors
     ///
@@ -58,8 +59,8 @@ impl<'t> Rewriter<'t> {
         Ok(())
     }
 
-    /// Writes the last page, ending the chain there: the pages left over,
-    /// to be freed.
+    /// Writes the last page, ending the chain there. Returns the pages left
+    /// over, to be freed.
     ///
     /// # Errors
     ///
@@ -95,17 +96,29 @@ impl HashTable {
     ///
     /// # Errors
     ///
-    /// The buffer pool's errors; SQLCODE -916 if a page is in it twice.
+    /// The buffer pool's errors, and SQLCODE -916 if a page is in it twice.
     pub(super) fn held_chain(&self, head: PageId) -> Result<(Vec<PageId>, Option<Hashed>)> {
+        self.read_chain(head, HELD_PAGES)
+    }
+
+    /// The pages of the chain that begins at `head`, and its entries, each
+    /// with its key's hash, if it has no more than `most` pages.
+    ///
+    /// # Errors
+    ///
+    /// As `held_chain`.
+    pub(super) fn read_chain(&self, head: PageId, most: usize) -> Result<(Vec<PageId>, Option<Hashed>)> {
         let (mut pages, mut entries_read) = (Vec::new(), Some(Vec::new()));
+        // The pages seen, so a chain that loops is found in one pass.
+        let mut seen = Xxh3Set::default();
         let mut at = Some(head);
         while let Some(p) = at {
-            if pages.contains(&p) {
+            if !seen.insert(p.0) {
                 return Err(super::corrupt(&format!("page {} is in its chain twice", p.0)));
             }
             let page = self.pool.read(self.file, p.0)?;
             pages.push(p);
-            entries_read = entries_read.filter(|_| pages.len() <= HELD_PAGES);
+            entries_read = entries_read.filter(|_| pages.len() <= most);
             if let Some(entries) = entries_read.as_mut() {
                 entries.extend(bucket::entries(&page)?.into_iter().map(|e| (hash(&e.0), e)));
             }
@@ -115,9 +128,9 @@ impl HashTable {
     }
 
     /// Calls `each` of each entry of the chain whose pages are `pages`, in
-    /// order, with its key's hash: of `held`, if given, as read before;
-    /// else read a page at a time, a page's entries read before any of
-    /// them is taken.
+    /// order, with its key's hash. The entries are those of `held` if
+    /// given, as read before. Otherwise they are read a page at a time, a
+    /// page's entries read before any of them is taken.
     ///
     /// # Errors
     ///
@@ -125,7 +138,7 @@ impl HashTable {
     pub(super) fn each_entry(
         &self,
         (pages, held): (&[PageId], Option<Hashed>),
-        each: &mut dyn FnMut(u64, Entry) -> Result<()>,
+        each: &mut impl FnMut(u64, Entry) -> Result<()>,
     ) -> Result<()> {
         if let Some(entries) = held {
             return entries.into_iter().try_for_each(|(h, e)| each(h, e));

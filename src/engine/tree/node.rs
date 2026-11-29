@@ -1,8 +1,9 @@
 //! \[DESIGN\] The bytes of a B-link tree node (RULES.md D31, D500; Lehman
 //! and Yao, "Efficient Locking for Concurrent Operations on B-Trees", ACM
-//! TODS 6(4), 1981, §3): one page's content, read in place, searched over a
-//! slot array of key heads, and changed in place when an entry fits; a
-//! value replaced by one of its length is written over, nothing moved.
+//! TODS 6(4), 1981, §3). A node is one page's content. It is read in place,
+//! searched over a slot array of key heads, and changed in place when an
+//! entry fits. A value replaced by one of its length is written over, and
+//! nothing moves.
 //!
 //! ```text
 //! header (68 bytes, integers little-endian):
@@ -29,14 +30,14 @@
 //! ```
 //!
 //! A node holds the keys above its left neighbour's high key, up to and
-//! including its own; the rightmost node of a level has no high key, and
+//! including its own. The rightmost node of a level has no high key, and
 //! only it has no right neighbour. In an inner node the first child holds
-//! the keys up to the first entry's key, and each entry's child (its value,
-//! the page number as u64) those above its key up to the next one's: a key
-//! there is only an upper bound for the child to its left (§3, §7).
+//! the keys up to the first entry's key. Each entry's child (its value, the
+//! page number as u64) holds those above its key up to the next one's. So a
+//! key there is only an upper bound for the child to its left (§3, §7).
 //!
-//! **Prefixes and heads** (Müller, Benson and Leis, "B-Trees Are Back",
-//! 2025, §3-4). A node built keeps once the bytes its first key shares with
+//! Prefixes and heads follow Müller, Benson and Leis, "B-Trees Are Back",
+//! 2025, §3-4. A node built keeps once the bytes its first key shares with
 //! its last, which every key between them shares. A key inserted that does
 //! not share them shortens the prefix, the node built again (`build.rs`),
 //! as when keys appended to the rightmost node of a level pass a byte's
@@ -47,27 +48,28 @@
 //! less than the paper's four, so a node holds as many entries as one with
 //! no prefix and no heads would.
 //!
-//! **Where a full node splits** (an extension: Lehman and Yao split a node
-//! into halves, §3.1.3(b)). In the middle, by bytes, unless inserts are
-//! running in key order through it: the entry added goes right after the
-//! one inserted last, or past the end of the rightmost node of its level.
-//! Then it splits where the entry goes: the entries before it stay, and
-//! it starts the right half, where the run goes on. In an inner node the
-//! entry just before it goes up instead. A run that reaches the end of a
-//! node leaves it full. One thread inserting in key order (row ids, within
-//! its block, `rows/ids.rs`) thus leaves full nodes behind it; inserts at
-//! random rarely run, so split in the middle. And a run that begins past
-//! the end of the rightmost leaf while another run goes on inside it (a
-//! thread's new block of row ids) gets a leaf of its own at once
-//! (`tree.rs`), so no entries of one run ride along with the other's as
-//! it fills its leaves, and threads inserting into one table at once fill
-//! their leaves nearly as one alone does.
+//! Where a full node splits is an extension. Lehman and Yao split a node
+//! into halves (§3.1.3(b)). Here a node splits in the middle, by bytes,
+//! unless inserts are running in key order through it. They are when the
+//! entry added goes right after the one inserted last, or past the end of
+//! the rightmost node of its level. Then the node splits where the entry
+//! goes. The entries before it stay, and it starts the right half, where
+//! the run goes on. In an inner node the entry just before it goes up
+//! instead. A run that reaches the end of a node leaves it full. So one
+//! thread inserting in key order (row ids, within its block, `rows/ids.rs`)
+//! leaves full nodes behind it. Inserts at random rarely run, so they split
+//! in the middle. A run that begins past the end of the rightmost leaf
+//! while another run goes on inside it (a thread's new block of row ids)
+//! gets a leaf of its own at once (`tree.rs`). So no entries of one run
+//! ride along with the other's as it fills its leaves, and threads
+//! inserting into one table at once fill their leaves nearly as one alone
+//! does.
 //!
-//! Where a node splits does not touch the paper's correctness: its proofs
-//! rest on keys moving only right, the right half written before the left
-//! is linked to it, never on how the entries are divided (§6.2). It gives
-//! up the bound of k to 2k entries a node, which deletion already gives up
-//! (§7).
+//! Where a node splits does not touch the paper's correctness. Its proofs
+//! rest on keys moving only right and on the right half being written
+//! before the left is linked to it, never on how the entries are divided
+//! (§6.2). It gives up the bound of k to 2k entries a node, which deletion
+//! already gives up (§7).
 
 mod build;
 mod key;
@@ -83,14 +85,14 @@ pub(super) use key::KeyRef;
 use key::head_of;
 pub(super) use lean::{Held, child as child_in, held};
 pub(super) use parsed::Parsed;
-pub(super) use split::{shortest_between, split};
+pub(super) use split::{Halves, shortest_between, split};
 
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 
 /// Bytes of a node's header.
 pub(super) const HEADER: usize = 68;
-/// Bytes of an entry beyond its key and value: two lengths and its slot.
+/// Bytes of an entry beyond its key and value, two lengths and its slot.
 pub(super) const ENTRY_OVERHEAD: usize = 8;
 /// Bytes of an inner entry's value, a page number.
 pub(super) const CHILD: usize = 8;
@@ -109,7 +111,8 @@ const HINTS_AT: usize = 36;
 /// \[DESIGN\] Key heads sampled into the header (Müller, Benson and Leis
 /// 2025, §3, who keep 16).
 const HINTS: usize = 16;
-/// The slots below which a search uses no hints: fewer than two a step.
+/// The slots below which a search uses no hints, as there would be fewer
+/// than two a step.
 const HINTED: usize = 32;
 /// Bytes of the hints.
 const HINT_BYTES: usize = HINTS * key::HEAD;
@@ -119,7 +122,7 @@ const HAS_HIGH: u8 = 1;
 const DELETED: u8 = 2;
 /// Bytes of a length field, and of a slot's offset.
 const LEN: usize = 2;
-/// Bytes of a slot: its offset and its key's head.
+/// Bytes of a slot, its offset and its key's head.
 const SLOT: usize = 4;
 const NO_PAGE: u64 = u64::MAX;
 
@@ -164,8 +167,8 @@ pub(super) fn child_of(value: &[u8]) -> Result<PageId> {
     <[u8; 8]>::try_from(value).map(|v| PageId(u64::from_le_bytes(v))).map_err(|_| corrupt("a child is not a page number"))
 }
 
-/// Bytes an entry of `key` and `value` takes in a node, its slot included,
-/// at most: less the node's prefix.
+/// The most bytes an entry of `key` and `value` takes in a node, its slot
+/// included. It takes less by the node's prefix.
 pub(super) fn entry_size(key: &[u8], value: &[u8]) -> usize {
     ENTRY_OVERHEAD.saturating_add(key.len()).saturating_add(value.len())
 }
@@ -174,12 +177,12 @@ pub(super) fn entry_size(key: &[u8], value: &[u8]) -> usize {
 #[derive(Clone, Copy)]
 pub(super) struct Node<'a> {
     bytes: &'a [u8],
-    /// Its height above the leaves: 0 for a leaf.
+    /// Its height above the leaves, 0 for a leaf.
     pub(super) level: u8,
-    /// The highest key it may hold; none for the rightmost node of a level.
+    /// The highest key it may hold, none for the rightmost node of a level.
     pub(super) high: Option<&'a [u8]>,
-    /// Its right neighbour, at the same level; of a node deleted, the one
-    /// that took its range.
+    /// Its right neighbour, at the same level. Of a node deleted, it is the
+    /// one that took its range.
     pub(super) right: Option<PageId>,
     /// Whether it was taken out of its level, emptied or merged
     /// (`reclaim.rs`, `merge.rs`).
@@ -195,7 +198,7 @@ pub(super) struct Node<'a> {
     last: Option<usize>,
     heap: usize,
     slots: usize,
-    /// Its bytes before the slots: header, high key, prefix and heap.
+    /// Its bytes before the slots, the header, high key, prefix and heap.
     front: &'a [u8],
     /// Its slots, each its entry's offset in the heap and its key's head,
     /// found to lie within its bytes as it was parsed.
@@ -267,8 +270,8 @@ impl<'a> Node<'a> {
         i.checked_mul(SLOT).and_then(|s| self.slots.checked_add(s)).ok_or_else(|| corrupt("a slot is past its end"))
     }
 
-    /// Slot `i`: where its entry begins in the node's bytes, and its
-    /// key's head. None past the last slot.
+    /// Where slot `i`'s entry begins in the node's bytes, and its key's
+    /// head. None past the last slot.
     #[inline]
     fn slot_of(&self, i: usize) -> Option<(usize, u16)> {
         let &[o0, o1, h0, h1] = self.slotted.get(i)?;
@@ -276,7 +279,7 @@ impl<'a> Node<'a> {
     }
 
     /// The tail of the entry beginning at `at`, and where its value's
-    /// length is; none if it runs past the heap.
+    /// length is. None if it runs past the heap.
     #[inline]
     fn tail_from(&self, at: usize) -> Option<(&'a [u8], usize)> {
         let start = at.checked_add(LEN)?;
@@ -296,7 +299,7 @@ impl<'a> Node<'a> {
         self.slot_of(i).and_then(|(at, _)| self.tail_from(at)).ok_or_else(|| corrupt("a field runs past its end"))
     }
 
-    /// Entry `i`, in key order: its key and value.
+    /// Entry `i`, in key order, as its key and value.
     ///
     /// # Errors
     ///
@@ -334,9 +337,9 @@ impl<'a> Node<'a> {
         Ok(KeyRef::new(self.prefix, self.tail_at(i)?.0))
     }
 
-    /// Where `key` is: `Ok(i)` if entry `i` holds it, `Err(i)` if it would
+    /// Where `key` is, `Ok(i)` if entry `i` holds it and `Err(i)` if it would
     /// go before entry `i`. A key without the node's prefix is below or
-    /// above every entry; else its tail is searched by heads, between the
+    /// above every entry. Else its tail is searched by heads, between the
     /// hints that bound its head.
     ///
     /// # Errors
@@ -350,9 +353,9 @@ impl<'a> Node<'a> {
     }
 
     /// `search`'s binary search for `tail` over the slots, by heads, a
-    /// tail read only where the heads are equal; none if a slot leads
-    /// past the heap. No step builds an error, so the search stays in
-    /// registers (RULES.md D840).
+    /// tail read only where the heads are equal. None if a slot leads past
+    /// the heap. No step builds an error, so the search stays in registers
+    /// (RULES.md D840).
     #[inline]
     fn find(&self, tail: &[u8]) -> Option<std::result::Result<usize, usize>> {
         let head = head_of(tail);
@@ -380,8 +383,8 @@ impl<'a> Node<'a> {
         hinted_in(self.bytes, self.count, head)
     }
 
-    /// Whether `key` is in its range: not above its high key. A key above
-    /// it has moved right, past a split (§4).
+    /// Whether `key` is in its range, that is not above its high key. A key
+    /// above it has moved right, past a split (§4).
     pub(super) fn covers(&self, key: &[u8]) -> bool {
         self.high.is_none_or(|high| key <= high)
     }
@@ -393,14 +396,14 @@ impl<'a> Node<'a> {
     ///
     /// As `entry`.
     pub(super) fn child(&self, key: &[u8]) -> Result<(PageId, Option<KeyRef<'a>>)> {
-        // The entries below `key`: a key equal to an entry's belongs to the
+        // The entries below `key`. A key equal to an entry's belongs to the
         // child on its left.
         let below = self.search(key)?.unwrap_or_else(|at| at);
         self.child_at(below)
     }
 
-    /// Child `at`: the first child for 0, else entry `at - 1`'s, and the key
-    /// below its range, if this node holds it.
+    /// Child `at`, the first child for 0 and else entry `at - 1`'s, and the
+    /// key below its range, if this node holds it.
     ///
     /// # Errors
     ///
@@ -411,16 +414,16 @@ impl<'a> Node<'a> {
         Ok((child_of(value)?, Some(key)))
     }
 
-    /// The entry inserted last, if it is still there: its index.
+    /// The index of the entry inserted last, if it is still there.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if the mark is past its entries.
     pub(super) fn last_insert(&self) -> Result<Option<usize>> {
-        match self.last {
-            Some(last) if last >= self.count => Err(corrupt("the entry inserted last is past its entries")),
-            Some(_) | None => Ok(self.last),
+        if self.last.is_some_and(|last| last >= self.count) {
+            return Err(corrupt("the entry inserted last is past its entries"));
         }
+        Ok(self.last)
     }
 
     /// Its first child.
@@ -444,11 +447,11 @@ impl<'a> Node<'a> {
 }
 
 /// The slots a key of head `head` may be among in the node `bytes` hold,
-/// of `count` entries, as its hints bound it: past every hint below it,
-/// up to the first above it. The hints are in key order, so each bound is
-/// found by a binary search over them, four steps rather than a walk that
-/// reads all sixteen for a key past the last, as a table's newest rows
-/// are (RULES.md D847).
+/// of `count` entries, as its hints bound it. They lie past every hint
+/// below it, up to the first above it. The hints are in key order, so each
+/// bound is found by a binary search over them, in four steps rather than
+/// a walk that reads all sixteen for a key past the last, as a table's
+/// newest rows are (RULES.md D847).
 #[inline]
 fn hinted_in(bytes: &[u8], count: usize, head: u16) -> (usize, usize) {
     let all = (0, count);
@@ -469,7 +472,8 @@ fn hint_step(count: usize) -> Option<usize> {
     (count >= HINTED).then(|| count.checked_div(HINTS.saturating_add(1)).unwrap_or_default())
 }
 
-// Unit tests: nodes read back as built, searched in key order, changed in
-// place, and split as `split` says (RULES.md R-TEST-1, R-TEST-2).
+// The unit tests cover nodes read back as built, searched in key order,
+// changed in place, and split as `split` says (RULES.md R-TEST-1,
+// R-TEST-2).
 #[cfg(test)]
 mod tests;

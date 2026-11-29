@@ -1,24 +1,24 @@
 //! \[DESIGN\] (RULES.md D360, D361) A frozen run of a column store's scan
 //! made a batch. The conjuncts the scan judges are judged first, of their
 //! own columns (`columns/judged.rs`), of the rows the tree has no entry
-//! for; if they keep one row in eight or more, the run is decoded whole,
-//! the columns decoded to judge it given as they are, and the filter
-//! selects of it; else the places of the rows they
-//! keep are held, and a batch is decoded of them at those places alone,
-//! once they make half a batch or the group ends, so a selective filter
-//! gives full batches, not a few rows each, which every operator above
-//! would pay a batch's overhead for. A column asked for late is given as
-//! its rows' places (`storage::Late`), decoded once an operator reads it,
-//! of the rows still kept then.
+//! for. If they keep one row in `KEPT_SHARE`, eight, or more, the run is
+//! decoded whole, the columns decoded to judge it are given as they
+//! are, and the filter selects of it. Else the places of the rows they keep
+//! are held. A batch is decoded of them at those places alone once they
+//! make half a batch or the group ends. So a selective filter gives full
+//! batches, not a few rows each, which every operator above would pay a
+//! batch's overhead for. A column asked for late is given as its rows'
+//! places (`storage::Late`), decoded once an operator reads it, of the
+//! rows still kept then.
 //!
 //! \[DESIGN\] (RULES.md D1266) With each batch of frozen rows the scan
-//! notes what it judged of them (`Batched::vetted`): of a run given
-//! whole, if a conjunct was judged exactly of it, the rows its conjuncts
+//! notes what it judged of them (`Batched::vetted`). Of a run given whole,
+//! if a conjunct was judged exactly of it, it notes the rows its conjuncts
 //! kept, which the filter starts from, the conjuncts judged exactly of
-//! those rows, and the one judged of the first of them alone, if one
-//! was; of a batch of the rows kept of
-//! several runs, the conjuncts every one of those runs judged exactly. The filter over the scan does not judge those again
-//! (`exec/batch/vetted.rs`).
+//! those rows, and the one judged of the first of them alone, if one was.
+//! Of a batch of the rows kept of several runs, it notes the conjuncts
+//! every one of those runs judged exactly. The filter over the scan does
+//! not judge those again (`exec/batch/vetted.rs`).
 
 use std::sync::Arc;
 
@@ -32,14 +32,14 @@ use crate::storage::{BATCH_ROWS, Batch, Column, Late, Vetted};
 use crate::value::Value;
 
 /// \[DESIGN\] The rows kept of a group's runs a batch is decoded of once
-/// held: half a batch, so a batch made of kept rows is at least half as
-/// large as one of a whole run.
+/// held. It is half a batch, so a batch made of kept rows is at least half
+/// as large as one of a whole run.
 const KEPT_ROWS: usize = BATCH_ROWS >> 1_u32;
 
 impl Batched {
     /// The batch of the run `from` to `to` of the group being read, if one
-    /// is ready: of the rows the tree has no entry for, those the scan's
-    /// conjuncts keep, if it judges any.
+    /// is ready. It holds, of the rows the tree has no entry for, those the
+    /// scan's conjuncts keep, if it judges any.
     pub(super) fn run_batch(&mut self, (from, to): (u32, u32)) -> Result<Option<Batch>> {
         let Some(group) = self.group.as_ref().map(|(group, _, _)| Arc::clone(group)) else { return Ok(None) };
         let positions = self.unshadowed((from, to));
@@ -57,9 +57,9 @@ impl Batched {
         let rows = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
         let kept: Vec<u32> = judged.kept.iter().map(|&r| from.saturating_add(r)).collect();
         let (exact, partly) = (judged.exact, judged.partly);
-        // Of many rows kept, the run as it is, which the filter selects of;
-        // but a short run, as imprints leave (RULES.md D511), is gathered
-        // with others, so batches stay full.
+        // Of many rows kept, the run is given as it is, and the filter
+        // selects of it. But a short run, as imprints leave (RULES.md D511),
+        // is gathered with others, so batches stay full.
         let whole = rows >= KEPT_ROWS || !group.imprinted();
         if self.pending.is_empty() && whole && kept.len().saturating_mul(KEPT_SHARE) >= rows {
             if !shadowed {
@@ -67,8 +67,8 @@ impl Batched {
                 // given, so late columns stay late (RULES.md D1241).
                 let batch = self.dense(&group, (from, to), (judged.decoded, self.judgment.bounded()))?;
                 // The run whole, with the rows of it judging kept, whose
-                // places from its first are the batch's (RULES.md D1266):
-                // said only if a conjunct was judged exactly, as else the
+                // places from its first are the batch's (RULES.md D1266).
+                // It is said only if a conjunct was judged exactly. Else the
                 // filter passes over nothing, and it judges a batch whole
                 // more cheaply than most of its rows picked out.
                 self.vetted = (exact != 0).then(|| Vetted { rows: (judged.kept.len() < rows).then_some(judged.kept), exact, partly });
@@ -93,7 +93,7 @@ impl Batched {
     }
 
     /// The batch of the rows kept of the group's runs and not yet given,
-    /// if any is: as its last run is read.
+    /// if any is, once its last run is read.
     pub(super) fn kept_batch(&mut self) -> Result<Option<Batch>> {
         let Some(group) = self.group.as_ref().map(|(group, _, _)| Arc::clone(group)).filter(|_| !self.pending.is_empty()) else {
             return Ok(None);
@@ -103,10 +103,11 @@ impl Batched {
     }
 
     /// The batch of every row of the run `from` to `to` of `group`, each
-    /// column read a chunk at a time, those in `decoded` as they are, late
-    /// ones not decoded if `late`: not of a run the scan judged and kept
-    /// many rows of, as those are decoded as cheaply whole as late, but
-    /// under a sort's bound, whose sort keeps few of the rows it is given.
+    /// column read a chunk at a time, those in `decoded` as they are. Late
+    /// ones are not decoded if `late`. That is not so of a run the scan
+    /// judged and kept many rows of, as those are decoded as cheaply whole
+    /// as late, but it is under a sort's bound, whose sort keeps few of the
+    /// rows it is given.
     fn dense(&mut self, group: &Group, (from, to): (u32, u32), (mut decoded, late): (Vec<(usize, Column)>, bool)) -> Result<Batch> {
         let rows = usize::try_from(to.saturating_sub(from)).unwrap_or(0);
         let pages = self.table.pages_for(group)?;
@@ -141,8 +142,8 @@ impl Batched {
 
     /// The batch of the rows held at `positions` of `group`, the columns
     /// of `held` as they are, each other decoded at them alone (RULES.md
-    /// D366), every row of it one judging kept, `exact` the conjuncts
-    /// judged exactly of them all (RULES.md D1266).
+    /// D366). Every row of it is one judging kept, and `exact` holds the
+    /// conjuncts judged exactly of them all (RULES.md D1266).
     fn held_batch(&mut self, group: &Group, (positions, held, exact): (Vec<u32>, Vec<(usize, Column)>, u64)) -> Result<Batch> {
         let batch = self.at_positions(group, &positions, held)?;
         self.vetted = Some(Vetted { rows: None, exact, partly: None });
@@ -181,7 +182,7 @@ impl Batched {
         Ok(batch)
     }
 
-    /// Column `c` given late, if it is asked for so: of the rows at
+    /// Column `c` given late, if it is asked for so. It is of the rows at
     /// `places`, made by `made` once for every late column of a batch.
     fn late_column(&self, c: usize, places: &mut Option<Arc<[u32]>>, made: impl FnOnce() -> Vec<u32>) -> Option<Column> {
         let source = self.source.as_ref().filter(|_| self.late.contains(&c))?;

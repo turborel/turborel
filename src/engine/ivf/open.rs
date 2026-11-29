@@ -5,7 +5,6 @@
 //! links, whatever the directory last recorded, so appends a checkpoint
 //! captured after the directory was written are found.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use super::lists::{self, Layout};
@@ -14,6 +13,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::{ChainReader, Metric, NO_PAGE, Quantizer, free_pages, grow};
 use crate::error::Result;
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::memory::MemoryBudget;
 use crate::sync::read;
 
@@ -56,8 +56,8 @@ impl Ivf {
             target: m.lists,
             live: 0,
             dead: 0,
-            locate: HashMap::new(),
-            collided: HashSet::new(),
+            locate: Xxh3Map::default(),
+            collided: Xxh3Set::default(),
             changes: 0,
         };
         mapped(&pool, file, &mut state)?;
@@ -67,8 +67,8 @@ impl Ivf {
         Ok(Ivf::with(Parts { pool, file, meta, config, metric, quantizer, state, memory, budget: Arc::clone(budget) }))
     }
 
-    /// Writes its directory's records over its pages: each list's last
-    /// page and counts, as they are now.
+    /// Writes its directory's records over its pages, with each list's last
+    /// page and counts as they are now.
     ///
     /// # Errors
     ///
@@ -79,7 +79,7 @@ impl Ivf {
         lists::rewrite_directory(&inner.pool, inner.file, (&state.shape.layout, &state.directory), &state.lists)
     }
 
-    /// Frees every page it holds: for an index dropped, which nothing
+    /// Frees every page it holds. It is for an index dropped, which nothing
     /// reads again.
     ///
     /// # Errors
@@ -121,34 +121,31 @@ pub fn free_pages_of(pool: &BufferPool, file: FileId, (heads, directory, centres
     free_pages(pool, file, &ChainReader::new(pool, file, centres)?.pages()?)
 }
 
-/// The bytes `state` holds in memory: centroids, directory, map.
+/// The bytes `state` holds in memory, for centroids, directory and map.
 pub fn used(state: &State) -> usize {
     let map = state.locate.len().saturating_add(state.collided.len()).saturating_mul(LOCATE_BYTES);
     let lists = state.lists.len().saturating_mul(size_of::<lists::List>());
     map.saturating_add(lists).saturating_add(size_of_val(state.shape.centroids.as_slice()))
 }
 
-/// Reads every list of `state`: its last page, its counts, and each of
+/// Reads every list of `state` for its last page, its counts, and each of
 /// its entries' places in the map.
 fn mapped(pool: &BufferPool, file: FileId, state: &mut State) -> Result<()> {
     let mut buf = Vec::new();
+    let width = state.shape.layout.width;
     for at in 0..state.lists.len() {
         let Some(head) = state.lists.get(at).map(|l| l.head) else { continue };
-        let (mut live, mut dead, mut last) = (0_u64, 0_u64, head);
-        let mut next = Some(head);
-        while let Some(page) = next {
-            next = lists::read_page(pool, file, page, &mut buf)?;
-            last = page;
-            for e in buf.chunks_exact(state.shape.layout.width) {
-                let Some((row, count, hash)) = lists::fields(e) else { continue };
-                if count > 0 {
-                    live = live.saturating_add(1);
-                } else {
-                    dead = dead.saturating_add(1);
-                }
-                state.located(place_key(row, hash), at, page);
+        let (mut live, mut dead) = (0_u64, 0_u64);
+        let last = lists::walk(pool, file, (head, width), &mut buf, &mut |page, _, e| {
+            let Some((row, count, hash)) = lists::fields(e) else { return Ok(()) };
+            if count > 0 {
+                live = live.saturating_add(1);
+            } else {
+                dead = dead.saturating_add(1);
             }
-        }
+            state.located(place_key(row, hash), at, page);
+            Ok(())
+        })?;
         if let Some(list) = state.lists.get_mut(at) {
             (list.tail, list.live, list.dead) = (last, live, dead);
         }

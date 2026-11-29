@@ -1,9 +1,7 @@
-//! \[DESIGN\] What finds a table of the row store (RULES.md D31): its meta
-//! page, which names its tree, the row ids reserved, its frozen row
-//! groups and its zone maps, and keeps its count of rows; and its
-//! locator, which the catalog keeps (`StorageEngine::open_table`). A meta
-//! page written before tables kept their statistics ends at the large
-//! objects' tree, and is read as naming no statistics page.
+//! \[DESIGN\] What finds a table of the row store (RULES.md D31). Its meta
+//! page names its tree, the row ids reserved, its frozen row groups and its
+//! zone maps, and keeps its count of rows. Its locator, which the catalog
+//! keeps (`StorageEngine::open_table`), names the meta page.
 //!
 //! ```text
 //! meta page:  format u8 (TABLE_FORMAT) | tree's meta page u64 |
@@ -23,22 +21,20 @@ use crate::disk::pager::PageId;
 
 /// The format of a table's meta page.
 pub const TABLE_FORMAT: u8 = 1;
+/// The bytes of a meta page, its format and its seven words.
 const META_LEN: usize = 57;
-/// The bytes of a meta page that names no statistics page, as one written
-/// before tables kept their statistics is.
-const META_LEN_BEFORE: usize = 49;
 /// Bytes of a page number or a position.
 const WORD: usize = 8;
 
-/// A table's locator: its meta page, and the log position its pages hold
-/// every change through, both little-endian.
+/// A table's locator. It is its meta page, and the log position its pages
+/// hold every change through, both little-endian.
 pub(super) fn locator_of(meta: PageId, durable: u64) -> Vec<u8> {
     [meta.0.to_le_bytes(), durable.to_le_bytes()].concat()
 }
 
 /// The meta page and durable position of a locator.
 pub(super) fn parse_locator(locator: &[u8]) -> Option<(PageId, u64)> {
-    let (meta, durable) = locator.split_at_checked(8)?;
+    let (meta, durable) = locator.split_at_checked(WORD)?;
     Some((PageId(u64::from_le_bytes(meta.try_into().ok()?)), u64::from_le_bytes(durable.try_into().ok()?)))
 }
 
@@ -76,7 +72,7 @@ pub(super) fn meta_content(meta: Meta) -> Vec<u8> {
 pub(super) fn parse_meta(content: &[u8]) -> Option<Meta> {
     let word = |at: usize| content.get(at..at.checked_add(WORD)?).and_then(|b| <[u8; WORD]>::try_from(b).ok()).map(u64::from_le_bytes);
     match (content.first().copied(), content.len()) {
-        (Some(TABLE_FORMAT), META_LEN | META_LEN_BEFORE) => {}
+        (Some(TABLE_FORMAT), META_LEN) => {}
         (Some(_) | None, _) => return None,
     }
     Some(Meta {
@@ -86,6 +82,6 @@ pub(super) fn parse_meta(content: &[u8]) -> Option<Meta> {
         zones: word(1 + 3 * WORD)?,
         rows: word(1 + 4 * WORD)?,
         lobs: word(1 + 5 * WORD)?,
-        statistics: word(1 + 6 * WORD).unwrap_or(0),
+        statistics: word(1 + 6 * WORD)?,
     })
 }

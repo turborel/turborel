@@ -6,32 +6,33 @@
 //! A forward scan copies one entry at its first read, a few at its second,
 //! and whole leaves from then on (RULES.md D855). Most scans are probes
 //! that take one entry, a unique key's, and copying the rest of the leaf
-//! for each was most of what a probe copied. A leaf not taken whole is
-//! read again from past the last key taken, as a leaf is read past the
+//! for each would be most of what a probe copies. A leaf not taken whole
+//! is read again from past the last key taken, as a leaf is read past the
 //! last key returned.
 //!
-//! * **Forward**, it follows right links. Keys only ever move right, so
+//! * Forward, a scan follows right links. Keys only ever move right, so
 //!   every key past the last one returned is in the leaf linked to, or
 //!   further right (Lehman and Yao 1981, §4). Each leaf's entries are taken
-//!   past the last key returned, so none is returned twice. Reading a leaf
-//!   linked to from the page before it in the file, as a tree filled in
-//!   key order lays its leaves, it asks for the pages after it to be read
-//!   ahead (`BufferPool::ahead_of`): by the database's read-ahead job while
-//!   it goes on, those it has not read passed over once it ends.
-//! * **Backward**, it goes down from the root again for each leaf: to the
-//!   leaf holding the bound, then to the one holding the key below that
-//!   leaf's range, found on the way down (a parent's key, or a left
-//!   neighbour's high key), or just below the lowest key it took, if a
-//!   leaf merged into it since holds keys at or below that (`merge.rs`).
-//!   Leaves have no left links, as keeping them
-//!   would make a split change a third node, which the paper's proofs do
-//!   not cover (§6.2, Lemma 2).
+//!   past the last key returned, so none is returned twice. A leaf may be
+//!   linked to from the page before it in the file, as a tree filled in key
+//!   order lays its leaves. Reading one, the scan asks for the pages after
+//!   it to be read ahead (`BufferPool::ahead_of`). The database's
+//!   read-ahead job reads them while the scan goes on, and passes over
+//!   those it has not read once the scan ends.
+//! * Backward, a scan goes down from the root again for each leaf. It goes
+//!   first to the leaf holding the bound, then to the one holding the key
+//!   below that leaf's range, found on the way down (a parent's key, or a
+//!   left neighbour's high key). If a leaf merged into it since holds keys
+//!   at or below that key, it goes just below the lowest key it took
+//!   instead (`merge.rs`). Leaves have no left links, as keeping them would
+//!   make a split change a third node, which the paper's proofs do not
+//!   cover (§6.2, Lemma 2).
 //!
-//! \[EXTENSION\] A scan made for an operator EXPLAIN ANALYZE counts notes
-//! each leaf it reads (`noted.rs`, RULES.md D621).
+//! \[EXTENSION\] A scan made for an operator that EXPLAIN ANALYZE counts
+//! notes each leaf it reads (`noted.rs`, RULES.md D621).
 //!
 //! Entries added or removed while a scan runs may or may not be seen, as
-//! the scan reaches their leaf before or after the change; isolation is
+//! the scan reaches their leaf before or after the change. Isolation is
 //! the transaction layer's (RULES.md D29).
 
 use std::ops::{Bound, Deref};
@@ -66,21 +67,21 @@ enum Next {
     Descend,
     /// The leaf right of the last one read.
     Leaf(PageId),
-    /// Nowhere: it is done.
+    /// Nowhere, as it is done.
     Done,
 }
 
-/// An entry: its key and value.
+/// An entry, its key and value.
 type Entry = (Vec<u8>, Vec<u8>);
 
 /// An entry lent by `Scan::next_entry`, its key and value, with what the
 /// scan reads the tree through.
 pub type Lent<'s, T> = (&'s T, (&'s [u8], &'s [u8]));
 
-/// \[DESIGN\] A scan of a tree's entries with keys within bounds: an
-/// iterator of keys and values. It reads the tree through `T`: a borrow,
-/// or something that owns the tree, so the scan can outlive the call that
-/// started it (`scan_of`).
+/// \[DESIGN\] A scan of a tree's entries with keys within bounds, as an
+/// iterator of keys and values. It reads the tree through `T`. That is a
+/// borrow, or something that owns the tree, so the scan can outlive the
+/// call that started it (`scan_of`).
 pub struct Scan<T: Deref<Target = BLinkTree>> {
     tree: T,
     /// Keys at or above this. Forward, the last key returned, once one is.
@@ -91,12 +92,12 @@ pub struct Scan<T: Deref<Target = BLinkTree>> {
     /// Entries copied from the last leaf, not yet given (`ready.rs`).
     ready: ready::Ready,
     next: Next,
-    /// The leaf it read last, forward: a leaf after it in the file, linked
-    /// to, has the pages after it read ahead.
+    /// The leaf it read last. Forward, a leaf linked to that comes after it
+    /// in the file has the pages after it read ahead.
     last: Option<PageId>,
     /// What it asked to be read ahead.
     ahead: Ahead,
-    /// Its epoch, counted while it lives: it holds a leaf's page number
+    /// Its epoch, counted while it lives, as it holds a leaf's page number
     /// between reads (`reclaim.rs`).
     entered: Entered,
     /// The notes of the operator it reads for, if it is counted.
@@ -105,12 +106,12 @@ pub struct Scan<T: Deref<Target = BLinkTree>> {
     most: usize,
 }
 
-/// \[DESIGN\] The entries a forward scan takes at its first read: the one
-/// a probe of a unique key wants (RULES.md D855).
+/// \[DESIGN\] The entries a forward scan takes at its first read. That is
+/// the one a probe of a unique key wants (RULES.md D855).
 const FIRST_TAKEN: usize = 1;
-/// \[DESIGN\] The entries it takes at its second read: the rows of a short
-/// range, an order's lines. A scan that reads on takes whole leaves, so it
-/// reads its first leaf three times at most.
+/// \[DESIGN\] The entries it takes at its second read, enough for the rows
+/// of a short range, such as an order's lines. A scan that reads on takes
+/// whole leaves, so it reads its first leaf three times at most.
 const NEXT_TAKEN: usize = 16;
 
 impl<T: Deref<Target = BLinkTree>> Drop for Scan<T> {
@@ -190,8 +191,8 @@ fn further_of(leaf: &Node<'_>, upper: &Bound<Vec<u8>>) -> Option<PageId> {
 }
 
 /// How many of `leaf`'s entries are within the bounds, found by their
-/// places, no entry copied, its right neighbour, as `take`'s, and its high
-/// key, past which the next leaf's are counted.
+/// places with no entry copied. It also returns its right neighbour, as
+/// `take` does, and its high key, past which the next leaf's are counted.
 fn tally(leaf: &Node<'_>, lower: &Bound<Vec<u8>>, upper: &Bound<Vec<u8>>) -> Result<(usize, Option<PageId>, Option<Vec<u8>>)> {
     if leaf.level != 0 {
         return Err(corrupt("a leaf's neighbour is not a leaf"));
@@ -244,8 +245,8 @@ fn take(leaf: &Node<'_>, (lower, upper): (&Bound<Vec<u8>>, &Bound<Vec<u8>>), rea
 }
 
 impl<T: Deref<Target = BLinkTree>> Scan<T> {
-    /// Reads the next leaf: its entries made ready, and where to read next
-    /// decided.
+    /// Reads the next leaf. Its entries are made ready, and where to read
+    /// next is decided.
     fn advance(&mut self) -> Result<()> {
         // Only a forward scan reads a leaf again from past a key.
         let most = match self.direction {
@@ -286,9 +287,9 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
             }
             Direction::Backward => {
                 // The next leaf down holds `low`, if keys that low are
-                // wanted; the leftmost leaf has none below it. A leaf the
+                // wanted. The leftmost leaf has none below it. A leaf the
                 // one below merged into since its parent was read holds
-                // that one's keys too, all taken: the next read takes
+                // that one's keys too, all taken. So the next read takes
                 // those below the lowest (`merge.rs`).
                 if let Some(low) = low.filter(|low| above(low, &self.lower)) {
                     self.upper = below_taken(self.ready.first_key(), low);
@@ -300,8 +301,8 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
     }
 
     /// `advance`'s read by a descent to the leaf holding the bound in its
-    /// direction: what it took, `most` entries at most, and the key below
-    /// the leaf, kept by a backward scan.
+    /// direction. It returns what it took, `most` entries at most, and the
+    /// key below the leaf, kept by a backward scan.
     fn descended(&mut self, most: usize) -> Result<(Taken, Option<Vec<u8>>)> {
         let bound = match self.direction {
             Direction::Forward => &self.lower,
@@ -312,8 +313,8 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
             (Bound::Unbounded, Direction::Forward) => Target::First,
             (Bound::Unbounded, Direction::Backward) => Target::Last,
         };
-        // A lookup: its first descent, to a key; a backward scan's
-        // next ones go on from where it was.
+        // Its first descent, to a key, is a lookup. A backward scan's next
+        // ones go on from where it was.
         let tallied = self.last.is_none() && matches!(target, Target::Key(_));
         // Only a backward scan goes on from the key below the leaf,
         // so only it copies that key on the way down.
@@ -327,13 +328,14 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
 }
 
 /// A backward scan's next upper bound, after a leaf whose lowest key
-/// taken is `first`, and whose range was known to begin above `low`: at
-/// or below `low`, unless keys that low were taken, from a leaf merged
-/// into it since its parent was read (`merge.rs`); then below the lowest.
+/// taken is `first`, and whose range was known to begin above `low`. It is
+/// at or below `low`, unless keys that low were taken, from a leaf merged
+/// into it since its parent was read (`merge.rs`). Then it is below the
+/// lowest.
 pub(super) fn below_taken(first: Option<&[u8]>, low: Vec<u8>) -> Bound<Vec<u8>> {
-    match first {
-        Some(first) if first <= low.as_slice() => Bound::Excluded(first.to_vec()),
-        _ => Bound::Included(low),
+    match first.filter(|first| *first <= low.as_slice()) {
+        Some(first) => Bound::Excluded(first.to_vec()),
+        None => Bound::Included(low),
     }
 }
 
@@ -362,7 +364,7 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
     ///
     /// # Errors
     ///
-    /// As reading a leaf's.
+    /// As reading a leaf fails.
     pub fn counted(mut self, most: usize) -> Result<Option<usize>> {
         let mut counted = 0_usize;
         while let Some(found) = self.count_leaf()? {
@@ -374,8 +376,8 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
         Ok(Some(counted))
     }
 
-    /// `counted`'s step: the entries of the next leaf within the bounds,
-    /// none once the scan is done, and where to count next decided.
+    /// `counted`'s step. It counts the entries of the next leaf within the
+    /// bounds, none once the scan is done, and decides where to count next.
     pub(super) fn count_leaf(&mut self) -> Result<Option<usize>> {
         let tree = &*self.tree;
         let (found, further, high) = match self.next {
@@ -391,7 +393,7 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
             }
         };
         // Keys of a leaf merged into the next since it was counted are at
-        // or below its high key (`merge.rs`): counted once.
+        // or below its high key (`merge.rs`), so they are counted once.
         if let Some(high) = high {
             self.lower = Bound::Excluded(high);
         }
@@ -407,7 +409,7 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
     ///
     /// # Errors
     ///
-    /// As reading a leaf's; the scan then ends.
+    /// As reading a leaf fails. The scan then ends.
     pub fn next_entry(&mut self) -> Option<Result<Lent<'_, T>>> {
         while self.ready.is_empty() {
             if matches!(self.next, Next::Done) {

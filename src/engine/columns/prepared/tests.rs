@@ -4,35 +4,21 @@ use std::borrow::Cow;
 
 use super::*;
 use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::columns::fixture::{INTEGER, Plain, file};
 use crate::engine::columns::group::Group;
 use crate::engine::columns::scan::{floats, ints, ints_at, rows, texts, texts_at, values, values_at};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::memory::MemoryBudget;
 use crate::storage::{Row, Texts};
 use crate::value::{Decimal, Spelled, Value};
 
 mod mixed;
 mod wide;
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const DOUBLE: DataType = DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision };
 /// K, a number of runs, a text of 30 values, a price, a text alike in its
 /// parts, and a frame of reference of 24 bits.
 const TYPES: [DataType; 6] = [INTEGER, INTEGER, TEXT, DOUBLE, TEXT, INTEGER];
 const ROWS: u32 = 5000;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
 
 /// Row `n`, every eleventh value of each column but K null.
 fn row(n: u32) -> Row {
@@ -48,11 +34,7 @@ fn row(n: u32) -> Row {
     ]
 }
 
-fn file() -> (std::sync::Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-/// Pages opened by an encoding: each byte stored flipped.
+/// Pages opened by an encoding, each byte stored flipped.
 struct Flipped;
 
 impl Seal for Flipped {
@@ -66,6 +48,7 @@ impl Seal for Flipped {
 
 /// A group of `ROWS` rows, its pages of 2,048 bytes, sealed by `sealing`.
 fn group<'a, S: Seal>(pool: &'a BufferPool, file: FileId, sealing: &'a S) -> (Pages<'a, S>, Group) {
+    // A type-changing struct update is not stable, so the fields are given whole.
     let pages = Pages {
         pool,
         file,
@@ -118,13 +101,13 @@ fn between(whole: &[Row], (from, to): (u32, u32)) -> &[Row] {
     &whole[usize::try_from(from).unwrap()..usize::try_from(to).unwrap()]
 }
 
-/// Verifies: [DESIGN] RULES.md D352, the chunks a scan opens once: every
+/// Verifies: [DESIGN] RULES.md D352, the chunks a scan opens once. Every
 /// column, of frames, runs, a dictionary of texts, decimals and texts
-/// coded by a table, read by runs of 100 rows through one cache, reads
-/// as the rows read without it; each chunk is opened once for all its
-/// runs, and two columns' chunks of the same first row are each their
-/// own; after `clear`, the chunks are opened again, and runs read
-/// backward read alike.
+/// coded by a table, read by runs of 100 rows through one cache, reads as
+/// the rows read without it. Each chunk is opened once for all its runs,
+/// and two columns' chunks of the same first row are each their own.
+/// After `clear`, the chunks are opened again, and runs read backward read
+/// alike.
 #[test]
 fn chunks_are_opened_once_for_their_runs() {
     let (pool, file) = file();
@@ -149,7 +132,7 @@ fn chunks_are_opened_once_for_their_runs() {
     assert!(prepared.opened > chunks, "opened again after clear");
 }
 
-/// Verifies: [DESIGN] RULES.md D352, the chunks a scan opens once: rows
+/// Verifies: [DESIGN] RULES.md D352, the chunks a scan opens once. Rows
 /// at positions across chunks, of a frame, a dictionary of texts, texts
 /// coded by a table and decimals, read through the cache twice, read as
 /// the rows read without it.
@@ -173,11 +156,11 @@ fn positions_read_through_the_cache() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1094, a chunk read in place: of a group
-/// whose pages passed through no encoding no chunk's bytes are kept, each
-/// run reading them in the pool, and every column reads as its rows; of
-/// a group whose pages an encoding opens, each chunk's bytes are kept,
-/// opened once, and read alike. MC/DC of the bytes kept: a page as
+/// Verifies: [DESIGN] RULES.md D1094, a chunk read in place. Of a group
+/// whose pages passed through no encoding, no chunk's bytes are kept, each
+/// run reading them in the pool, and every column reads as its rows. Of a
+/// group whose pages an encoding opens, each chunk's bytes are kept,
+/// opened once, and read alike. MC/DC of the bytes kept is a page as
 /// stored (none kept) against one opened by an encoding (kept).
 #[test]
 fn a_chunk_stored_as_it_is_is_read_in_the_pool() {
@@ -214,7 +197,8 @@ fn asked(pool: &BufferPool) -> u64 {
 
 /// The pages asked of the pool as each chunk of column `c` of `group`
 /// is read through one `Prepared` by two runs in turn, each read giving
-/// the chunk's rows: of the first runs, of the second, and the chunks.
+/// the chunk's rows. It gives those of the first runs, of the second, and
+/// the chunks.
 fn asked_by_runs<S: Seal>(pool: &BufferPool, (pages, group): (&Pages<'_, S>, &Group), c: usize) -> ([u64; 2], u64) {
     let zones = group.zones(c).unwrap().unwrap();
     let mut prepared = Prepared::default();
@@ -230,12 +214,12 @@ fn asked_by_runs<S: Seal>(pool: &BufferPool, (pages, group): (&Pages<'_, S>, &Gr
     (each, u64::try_from(zones.len()).unwrap())
 }
 
-/// Verifies: [DESIGN] RULES.md D1357: a chunk is read as it is opened,
-/// its page asked of the pool once for both. Of a group read in the pool
-/// each chunk's page is asked for once by the first run that reads it
-/// and once by the next; of one whose pages an encoding opens, once by
-/// the first and not by the next, its bytes kept. So of chunks of
-/// numbers and of texts.
+/// Verifies: [DESIGN] RULES.md D1357. A chunk is read as it is opened,
+/// its page asked of the pool once for both. Of a group read in the pool,
+/// each chunk's page is asked for once by the first run that reads it and
+/// once by the next. Of one whose pages an encoding opens, it is asked for
+/// once by the first and not by the next, its bytes kept. That holds of
+/// chunks of numbers and of texts.
 #[test]
 fn a_chunk_is_read_as_it_is_opened() {
     let (pool, file) = file();

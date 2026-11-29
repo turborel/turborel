@@ -2,6 +2,8 @@
 //! (`lengths.rs`, RULES.md D1267).
 
 use super::super::super::Fields;
+use super::super::super::fields::Alone;
+use super::super::super::fsst::MOST_OWN;
 use super::super::{CONSTANT, DICTIONARY, FIXED, FSST, HEADER, VARYING};
 use super::*;
 use crate::value::{DataType, Decimal, Spelled, Value};
@@ -10,7 +12,7 @@ const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spe
 const TEXT: DataType = DataType::varying(200);
 
 /// The chunk of `values`, compressed if `compress`, of the kind `kind`.
-fn chunk_of(values: &[Value], compress: bool, kind: u8) -> Vec<u8> {
+fn chunk_of(values: &[Value], compress: bool, kind: u8) -> Alone {
     let fields = Fields::of(&TEXT, values.iter().cloned()).unwrap();
     let bytes = fields.alone(&TEXT, 0, (values.len(), compress)).unwrap();
     assert_eq!(bytes.first(), Some(&kind));
@@ -27,8 +29,18 @@ fn wanted(values: &[Value], places: &[usize]) -> (Vec<i64>, Vec<bool>) {
 /// What `Chunk::octets` gives of `bytes` at `places`, after one unit
 /// and one null already held.
 fn octets(bytes: &[u8], places: &[usize]) -> Option<(Vec<i64>, Vec<bool>)> {
+    octets_of(&Chunk::parse(bytes).unwrap(), places)
+}
+
+/// As `octets`, of a chunk read by the table of symbols it is coded by.
+fn coded_octets(alone: &Alone, places: &[usize]) -> Option<(Vec<i64>, Vec<bool>)> {
+    octets_of(&alone.chunk().unwrap(), places)
+}
+
+/// What `Chunk::octets` gives of `chunk` at `places`, as `octets` says.
+fn octets_of(chunk: &Chunk<'_>, places: &[usize]) -> Option<(Vec<i64>, Vec<bool>)> {
     let (mut units, mut nulls) = (vec![-1], Mask::from_bools(&[false]));
-    Chunk::parse(bytes).unwrap().octets(places, (&mut units, &mut nulls))?;
+    chunk.octets(places, (&mut units, &mut nulls))?;
     assert_eq!(units[0], -1, "what was held stays");
     Some((units[1..].to_vec(), (1..units.len()).map(|n| nulls.get(n)).collect()))
 }
@@ -42,13 +54,14 @@ fn word(n: usize) -> Value {
     Value::Char(["a", "", "h\u{e9}llo", "\u{6f22}\u{5b57}", "green ", "a"][n % 6].into())
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR5] RULES.md D1267: the octet
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR6] RULES.md D1267. The octet
 /// length read of a varying, a constant and a dictionary chunk and of
-/// texts coded by symbols is the length of each value's text in octets,
-/// a character of many octets counted as many and the empty string 0; a
-/// null gives a null and 0; of every row, of every third, and of two
-/// rows far apart, which a dictionary reads each by its own entry. MC/DC
-/// of a dictionary's codes: places dense in their span against sparse.
+/// texts coded by symbols is the length of each value's text in octets.
+/// A character of many octets counts as many, and the empty string is 0.
+/// A null gives a null and 0. It holds of every row, of every third, and
+/// of two rows far apart, which a dictionary reads each by its own entry.
+/// MC/DC of a dictionary's codes is places dense in their span against
+/// sparse.
 #[test]
 fn each_encoding_gives_its_values_octet_lengths() {
     let words: Vec<Value> = (0..200).map(word).collect();
@@ -67,16 +80,16 @@ fn each_encoding_gives_its_values_octet_lengths() {
     let asked: [Vec<usize>; 4] = [(0..200).collect(), (0..200).step_by(3).collect(), vec![3, 190], Vec::new()];
     for (what, bytes, values) in &chunks {
         for places in &asked {
-            assert_eq!(octets(bytes, places), Some(wanted(values, places)), "{what}, {} places", places.len());
+            assert_eq!(coded_octets(bytes, places), Some(wanted(values, places)), "{what}, {} places", places.len());
         }
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1267, what gives no length: a chunk of
-/// fixed fields, as integers are kept; a place past a chunk's end; a
-/// varying chunk and a dictionary one of whose ends lies past the
-/// octets held; and texts coded by symbols whose codes name no symbol.
-/// Robustness: each gives none, never a length guessed.
+/// Verifies: [DESIGN] RULES.md D1267, what gives no length. That is a
+/// chunk of fixed fields, as integers are kept, and a place past a
+/// chunk's end. It is a varying chunk and a dictionary one of whose ends
+/// lies past the octets held, and texts coded by symbols whose codes name
+/// no symbol. As robustness, each gives none, never a length guessed.
 #[test]
 fn a_chunk_that_cannot_be_measured_gives_none() {
     let numbers = Fields::of(&INTEGER, (0..9).map(|n| Value::Exact(Decimal::new(n, 0)))).unwrap().chunk(&INTEGER, 0, (9, false)).unwrap();
@@ -98,12 +111,12 @@ fn a_chunk_that_cannot_be_measured_gives_none() {
     assert_eq!(octets(&dictionary, &[1, 30]), None, "and of rows of its first entries each read alone");
     let alike: Vec<Value> =
         (0..200_usize).map(|n| Value::Char(format!("http://site{}.example/page{}", n % 30, n * 7919 % 5000).into())).collect();
-    // A table of 64 symbols, as a chunk held its own, so 200 is of none.
-    let mut symbols = Fields::of(&TEXT, alike.iter().cloned()).unwrap().before(&TEXT, 0, (alike.len(), true)).unwrap();
+    // A table cut to 64 symbols, so 200 is a code of none.
+    let mut symbols = Fields::of(&TEXT, alike.iter().cloned()).unwrap().symbols_cut(&TEXT, (0, alike.len()), (true, MOST_OWN)).unwrap();
     assert_eq!(symbols.first(), Some(&FSST));
     // Two, so the last is a code whether or not an escape came before them.
     let last = symbols.len() - 2;
     symbols[last..].copy_from_slice(&[200, 200]);
-    assert_eq!(octets(&symbols, &[199]), None, "a code of no symbol");
-    assert!(octets(&symbols, &[0, 1, 2]).is_some(), "the rows before it are whole");
+    assert_eq!(coded_octets(&symbols, &[199]), None, "a code of no symbol");
+    assert!(coded_octets(&symbols, &[0, 1, 2]).is_some(), "the rows before it are whole");
 }

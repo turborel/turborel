@@ -4,8 +4,8 @@
 use super::*;
 use node::Node;
 
-/// Points of the guided recall test: dense clusters, whose points are
-/// nearly equidistant from a query of their own cluster.
+/// Points of the guided recall test. They are dense clusters, whose points
+/// are nearly equidistant from a query of their own cluster.
 const N: usize = 3000;
 /// Their dimensions, four to a byte of the test PQ's code.
 const DIMS: u32 = 32;
@@ -31,10 +31,9 @@ fn grown(points: &[Vec<f32>], layout: Layout, (tuning, pq): (Tuning, bool)) -> D
 /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.1, §3.5] A regression
 /// test of recall. An index built by inserts and searched with a list of
 /// 40, guided by codes of four dimensions a byte, finds at least 92% of
-/// the true 10 nearest on dense seeded clusters (93.7% as written). Each
-/// expanded node takes its full-precision distance in the list; ordered
-/// by its code's distance alone, as before the fix, the list kept the
-/// wrong candidates and found 89.2%.
+/// the true 10 nearest on dense seeded clusters. Each expanded node takes
+/// its exact distance in the list. A list ordered by the codes' distances
+/// alone keeps the wrong candidates and fails this test.
 #[test]
 fn a_guided_search_reaches_its_recall_at_a_fixed_list() {
     let mut points = spread(N.checked_add(100).unwrap(), 32, 4, 21, 1.5_f32);
@@ -45,12 +44,12 @@ fn a_guided_search_reaches_its_recall_at_a_fixed_list() {
     assert!(rate >= 0.92_f64, "guided recall@10 at L = {LIST}: {rate}");
 }
 
-/// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.4] An index grown by
-/// inserts makes its hot-node cache again as maintenance once its live
-/// nodes double, so its searches take their first hops from the cache;
-/// before the fix only opening, loading or consolidating made it, and
-/// such an index cached nothing. It has no codes, so no training makes
-/// the cache in its stead.
+/// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.4] A regression test.
+/// An index grown by inserts makes its hot-node cache again as maintenance
+/// once its live nodes double, so its searches take their first hops from
+/// the cache. If only opening, loading or consolidating made the cache,
+/// such an index would cache nothing and fail this test. It has no codes,
+/// so no training makes the cache in its stead.
 #[test]
 fn an_index_grown_by_inserts_caches_its_first_hops() {
     let (points, queries) = dataset(1000, 5, (16, 10), 22);
@@ -61,11 +60,11 @@ fn an_index_grown_by_inserts_caches_its_first_hops() {
     assert!(!index.maintenance_due());
 }
 
-/// Verifies: [DESIGN] A back edge that takes a full list past R prunes
-/// it to R × 10 / 13, leaving room for the next back edges with no
-/// prune; before the fix it pruned to R, and pruned again a few back
-/// edges later. The points are the origin and unit vectors, none of
-/// which shadows another at α = 1.2, so the prune keeps as many as it may.
+/// Verifies: [DESIGN] A regression test. A back edge that takes a full
+/// list past R prunes it to R × 10 / 13, which leaves room for the next
+/// back edges with no prune. A prune to R fails this test. The points are
+/// the origin and unit vectors, none of which shadows another at α = 1.2,
+/// so the prune keeps as many as it may.
 #[test]
 fn a_back_edge_past_r_prunes_with_slack() {
     let (pool, file, budget) = pool();

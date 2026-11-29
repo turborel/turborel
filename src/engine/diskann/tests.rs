@@ -1,7 +1,7 @@
-//! DiskANN requirements on a seeded clustered dataset: recall@10 against
-//! brute force, hop counts, persistence across reopen, tombstones and
-//! consolidation, the merged build, filtered and range search, and
-//! partitions. Every dataset and build is seeded (R-TEST-5).
+//! DiskANN requirements on a seeded clustered dataset. They cover recall@10
+//! against brute force, hop counts, persistence across reopen, tombstones
+//! and consolidation, the merged build, and filtered and range search.
+//! Every dataset and build is seeded (R-TEST-5).
 
 use super::*;
 use crate::disk::encoding::Pipeline;
@@ -13,7 +13,6 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 mod fresh;
 mod guided;
 mod merged;
-mod partitions;
 mod pq;
 mod recall;
 
@@ -36,7 +35,7 @@ pub(super) fn l2(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum()
 }
 
-/// The plug-ins: squared Euclidean, and the test PQ if `pq`.
+/// The plug-ins, squared Euclidean and, if `pq`, the test PQ.
 pub(super) fn plugins(pq: bool) -> Plugins {
     let quantizer: Arc<dyn Quantizer> = Arc::new(pq::TestPq { subspaces: 8 });
     Plugins { metric: Arc::new(l2), quantizer: pq.then_some(quantizer) }
@@ -104,7 +103,8 @@ pub(super) fn loaded(points: &[Vec<f32>], layout: Layout, tuning: Tuning, pq: bo
     index
 }
 
-/// A test tuning: L = 64, the rest the defaults.
+/// A test tuning of L = 64 and of 512 nodes before codes are trained. The
+/// rest are the defaults.
 pub(super) fn tuning() -> Tuning {
     Tuning { build_list: 64, search_list: 64, train_at: 512, ..Tuning::default() }
 }
@@ -128,7 +128,7 @@ fn an_empty_index_finds_nothing_and_refuses_bad_shapes() {
 }
 
 /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.2] The meta page,
-/// chunk directories, codes and row map reopen after a checkpoint: the
+/// chunk directories, codes and row map reopen after a checkpoint. The
 /// reopened index finds what the first did, and a page of another format
 /// is refused with SQLCODE -916.
 #[test]

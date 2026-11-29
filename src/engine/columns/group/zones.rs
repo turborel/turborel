@@ -1,7 +1,8 @@
 //! \[DESIGN\] A frozen row group's chunks of a column, as `group.rs`
-//! writes them: each chunk's zone, its least and greatest values and its
-//! nulls, and those of each part of it, and the parts' Bloom filters, of
-//! the column's values read where they are (`column.rs`).
+//! writes them. Each chunk gets its zone, with its least and greatest
+//! values and its nulls and those of each part of it, and the parts get
+//! their Bloom filters. All are made of the column's values read where
+//! they are (`column.rs`).
 
 use super::super::{Fields, bloom};
 use super::column::Column;
@@ -34,8 +35,8 @@ pub(super) fn write_column<S: Seal, C: Column>(
     Ok(zones)
 }
 
-/// The rows of `run` that `column` holds: its first and one past its
-/// last, none if it holds not all of them.
+/// The rows of `run` that `column` holds, its first and one past its
+/// last. None if it does not hold all of them.
 fn rows_of<C: Column + ?Sized>(column: &C, run: &Run) -> (usize, usize) {
     let first = usize::try_from(run.first).unwrap_or(usize::MAX);
     let end = first.saturating_add(usize::try_from(run.rows).unwrap_or(0));
@@ -48,8 +49,8 @@ fn parts_in((from, to): (usize, usize)) -> impl Iterator<Item = (usize, usize)> 
     (from..to).step_by(part).map(move |at| (at, at.saturating_add(part).min(to)))
 }
 
-/// The zone of the chunk of `run`, of its column `column`: its nulls and
-/// bounds, and those of each part of it.
+/// The zone of the chunk of `run`, of its column `column`, with its nulls
+/// and bounds and those of each part of it.
 pub(super) fn zone_of<C: Column + ?Sized>(column: &C, run: Run) -> Zone {
     let held = rows_of(column, &run);
     let (bounds, nulls) = column.bounds(held);

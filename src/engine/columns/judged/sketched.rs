@@ -2,13 +2,13 @@
 //! symbols judged by its group's sketch (`sketch.rs`) first. Of each
 //! string constant of the conjunct, a binary search finds its place among
 //! the sketch's edges. Against it, every value of a code orders alike,
-//! told by places alone, but the values of the code whose bin holds the
-//! constant between its bounds. So the conjunct is judged once a code,
-//! as `text_keeps` judges a text, each constant's order the code's. Of a
-//! code it is true of every value of, a row is kept by its code alone;
-//! of one it is false of every value of, the row is left; and of a code
-//! a constant orders variously against, a boundary, the row's text is
-//! compared as before. A null's code is judged as the conjunct is of a
+//! told by places alone, except the values of the code whose bin holds
+//! the constant between its bounds. So the conjunct is judged once a
+//! code, as `text_keeps` judges a text, each constant's order the code's.
+//! If it is true of every value of a code, a row is kept by its code
+//! alone. If it is false of every value of a code, the row is left. If a
+//! constant orders variously against a code, a boundary, the row's text
+//! is compared itself. A null's code is judged as the conjunct is of a
 //! null.
 
 use std::cell::Cell;
@@ -17,11 +17,12 @@ use std::cmp::Ordering;
 use super::super::sketch::{Edges, NULL_CODE, Verdict, Verdicts};
 use super::{Against, Pred, sorted, text_keeps};
 
-/// \[DESIGN\] The most constants found by their address alone, past
-/// which they are found by a binary search of their texts.
+/// \[DESIGN\] The most constants found by a walk of the list, by address
+/// first and then by text. Past this many they are found by a binary
+/// search of their texts.
 const FEW: usize = 16;
 
-/// What each code of `edges` says of `pred`: none if the conjunct is not
+/// What each code of `edges` says of `pred`. None if the conjunct is not
 /// judged of text by constants (`text_keeps`, `sorted::constants_of`).
 pub(super) fn verdicts(edges: &Edges, pred: &Pred) -> Option<Verdicts> {
     let mut constants = Vec::new();
@@ -52,7 +53,7 @@ pub(super) fn verdicts(edges: &Edges, pred: &Pred) -> Option<Verdicts> {
     Some(out)
 }
 
-// Unit tests: what each code says, of every kind of conjunct, against the
-// texts it holds (RULES.md R-TEST-1).
+// Unit tests of what each code says, of every kind of conjunct, against
+// the texts it holds (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

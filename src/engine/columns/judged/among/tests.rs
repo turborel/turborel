@@ -1,57 +1,21 @@
 //! Unit tests of a join's keys asked by a scan (`among.rs`, RULES.md
 //! D1294).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
-use super::super::super::group::{Group, Pages, Seal};
+use super::super::super::group::{Group, Pages};
 use super::super::super::prepared::Prepared;
+use super::super::tests::{INTEGER, Plain, file, pages};
 use super::super::{Judgment, KEPT_SHARE};
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::{Condition, Conjunct, Conjunction, Held, Mask, Row};
-use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
+use crate::value::{CompOp, DataType, Decimal, Value};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 /// K, a number of its row; Q, the same for four rows running; T, a text.
 const TYPES: [DataType; 3] = [INTEGER, INTEGER, DataType::varying(20)];
 const ROWS: u32 = 10_000;
 const RUN: u32 = 2048;
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-fn pages(pool: &BufferPool, file: FileId) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
-}
 
 fn number(n: u32) -> Value {
     Value::Exact(Decimal::new(i128::from(n), 0))
@@ -75,8 +39,9 @@ fn among(column: usize, members: &Arc<Members>) -> Conjunct {
     Conjunct::Among { column, members: Arc::clone(members) }
 }
 
-/// What each run of `group` gave by `judgment`: the rows kept, as their
-/// places in the group, and how many columns were decoded to judge them.
+/// What each run of `group` gave by `judgment`. That is the rows kept, as
+/// their places in the group, and how many columns were decoded to judge
+/// them.
 fn judged(judgment: &Judgment, group: &Group, pages: &Pages<'_, Plain>) -> Vec<(Vec<u32>, usize)> {
     let mut prepared = Prepared::default();
     let mut out = Vec::new();
@@ -96,10 +61,10 @@ fn wanted(keeps: impl Fn(u32) -> bool) -> Vec<Vec<u32>> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1294: a join's keys keep of a vector of
-/// integers the rows whose key they hold, of every row and of rows
-/// given, a null never, whatever unit lies at its place; of integers
-/// kept as runs the same rows, asked once a run.
+/// Verifies: [DESIGN] RULES.md D1294. A join's keys keep of a vector of
+/// integers the rows whose key they hold, of every row and of rows given.
+/// They never keep a null, whatever unit lies at its place. Of integers
+/// kept as runs they keep the same rows, asked once a run.
 #[test]
 fn a_joins_keys_keep_the_rows_whose_key_they_hold() {
     let keys = members([3_i64, 7, 20].into_iter(), 16);
@@ -120,15 +85,15 @@ fn a_joins_keys_keep_the_rows_whose_key_they_hold() {
     assert_eq!(kept(&keys, &runs, Some(&third)), third.iter().copied().filter(in_runs).collect::<Vec<u32>>());
 }
 
-/// Verifies: [DESIGN] RULES.md D1294: a scan told a join's keys of a
-/// column of integers keeps of each run the rows whose key they hold,
-/// its column decoded once for the run; beside a comparison it is asked
-/// of the rows the comparison kept; of a column kept as runs the same;
-/// and keys told of a column of texts are not asked at all.
+/// Verifies: [DESIGN] RULES.md D1294. A scan told a join's keys of a
+/// column of integers keeps of each run the rows whose key they hold, its
+/// column decoded once for the run. Beside a comparison the keys are
+/// asked of the rows the comparison kept. A column kept as runs gives the
+/// same. Keys told of a column of texts are not asked at all.
 #[test]
 fn a_scan_asks_a_joins_keys_of_each_run() {
     let (pool, file) = file();
-    let pages = pages(&pool, file);
+    let pages = pages(&pool, file, true);
     let group = group(&pages);
     let hundredth = || members((0..i64::from(ROWS)).step_by(100), 16);
     let alone = Judgment::of(Some(&Conjunction(vec![among(0, &hundredth())])), &TYPES);
@@ -145,15 +110,15 @@ fn a_scan_asks_a_joins_keys_of_each_run() {
     assert!(Judgment::of(Some(&Conjunction(vec![among(2, &hundredth())])), &TYPES).is_empty(), "of texts, not asked");
 }
 
-/// Verifies: [DESIGN] RULES.md D1294 (MC/DC): keys that keep one row in
+/// Verifies: [DESIGN] RULES.md D1294 (MC/DC). Keys that keep one row in
 /// `KEPT_SHARE` or more of a scan's first runs are asked of those runs
-/// and of none after: every row of a later run is given, its column not
-/// decoded for them; keys that keep fewer go on being asked of every
+/// and of none after. Every row of a later run is then given, its column
+/// not decoded for them. Keys that keep fewer go on being asked of every
 /// run.
 #[test]
 fn a_scan_stops_asking_keys_that_keep_most_rows() {
     let (pool, file) = file();
-    let pages = pages(&pool, file);
+    let pages = pages(&pool, file, true);
     let group = group(&pages);
     let share = u32::try_from(KEPT_SHARE).unwrap();
     let dense = members((0..i64::from(ROWS)).step_by(usize::try_from(share).unwrap()), 2);

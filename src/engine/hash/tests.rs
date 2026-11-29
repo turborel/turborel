@@ -1,7 +1,8 @@
-//! Unit tests of the linear hash table: against a model under a long run of
-//! inserts and removes, in a pool far smaller than the table; growing and
-//! shrinking; the order of a key's values; reopening; writers on many
-//! threads; malformed pages refused (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the linear hash table (RULES.md R-TEST-1, R-TEST-2). They
+//! check it against a model under a long run of inserts and removes, in a
+//! pool far smaller than the table. They check growing and shrinking, the
+//! order of a key's values, reopening, writers on many threads, and that
+//! malformed pages are refused.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,8 +28,8 @@ fn key(n: u64) -> Vec<u8> {
     format!("key-{n}").into_bytes()
 }
 
-/// A number from `state`, a step of a xorshift generator: the run is the
-/// same each time.
+/// A number from `state`, a step of a xorshift generator, so the run is
+/// the same each time.
 fn next(state: &mut u64) -> u64 {
     *state ^= *state << 13_u32;
     *state ^= *state >> 7_u32;
@@ -36,9 +37,9 @@ fn next(state: &mut u64) -> u64 {
     *state
 }
 
-/// Verifies: [DESIGN] `HashTable`: under 20,000 random inserts and removes
+/// Verifies: [DESIGN] `HashTable`. Under 20,000 random inserts and removes
 /// of 500 keys, in a pool of 8 frames, so most of the table is in its file,
-/// it holds what a model holds, each key's values in the order added; it
+/// it holds what a model holds, each key's values in the order added. It
 /// grows as it fills and shrinks back to one bucket as it empties.
 #[test]
 fn it_holds_what_a_model_holds() {
@@ -75,10 +76,10 @@ fn it_holds_what_a_model_holds() {
     assert_eq!((table.len(), table.buckets()), (0, 1), "it shrank back");
 }
 
-/// Verifies: [DESIGN] `HashTable::open`: a table persisted and opened again
-/// holds its entries, counts and shape; one of a page that is not a meta
-/// page is refused (SQLCODE -916); an entry larger than a page is refused
-/// (SQLCODE -910); freeing it gives back every page.
+/// Verifies: [DESIGN] `HashTable::open`. A table persisted and opened again
+/// holds its entries, counts and shape. One of a page that is not a meta
+/// page is refused (SQLCODE -916). An entry larger than a page is refused
+/// (SQLCODE -910). Freeing it succeeds.
 #[test]
 fn it_reopens_and_frees() {
     let (pool, file) = pool(16);
@@ -98,9 +99,9 @@ fn it_reopens_and_frees() {
     again.free().unwrap();
 }
 
-/// Verifies: [DESIGN] `HashTable`, concurrency: writers on eight threads,
-/// each its own keys, while the table splits under them, leave each key
-/// with its values in order.
+/// Verifies: [DESIGN] `HashTable`, concurrency. Writers on eight threads,
+/// each with its own keys, while the table splits under them, leave each
+/// key with its values in order.
 #[test]
 fn writers_on_many_threads() {
     let (pool, file) = pool(64);
@@ -126,7 +127,7 @@ fn writers_on_many_threads() {
     }
 }
 
-/// Verifies: [DESIGN] `HashTable`, readers lock nothing: readers on four
+/// Verifies: [DESIGN] `HashTable`, readers lock nothing. Readers on four
 /// threads, while writers on four more grow the table through hundreds of
 /// splits and then shrink it, always find the keys inserted before they
 /// began, each with its one value.
@@ -176,7 +177,7 @@ fn readers_see_every_key_through_splits_and_merges() {
     assert_eq!(table.len(), 500);
 }
 
-/// Verifies: [DESIGN] `hash/bucket.rs`: a page cut short, or whose entry
+/// Verifies: [DESIGN] `hash/bucket.rs`. A page cut short, or whose entry
 /// runs past its end, is refused (SQLCODE -916).
 #[test]
 fn malformed_pages_are_refused() {
@@ -187,7 +188,7 @@ fn malformed_pages_are_refused() {
     assert_eq!(bucket::entries(&page).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] CONFORMANCE.md, Limits: the longest entry a hash
+/// Verifies: [DESIGN] CONFORMANCE.md, Limits. The longest entry a hash
 /// table holds is 8,112 bytes at 8 KiB pages and 65,456 at 64 KiB, with
 /// the default XXH3-64 page checksums.
 #[test]
@@ -202,10 +203,10 @@ fn the_longest_entry_is_as_documented() {
     }
 }
 
-/// Verifies: [DESIGN] `HashTable::counted`: a table not persisted since it
+/// Verifies: [DESIGN] `HashTable::counted`. A table not persisted since it
 /// last changed, as a checkpoint leaves it, opened with the counts taken
-/// with its pages, counts the entries it holds, and removing them all
-/// leaves it empty, shrunk back to one bucket.
+/// with its pages, counts the entries it holds. Removing them all leaves
+/// it empty, shrunk back to one bucket.
 #[test]
 fn it_reopens_counting_what_it_holds() {
     let (pool, file) = pool(16);
@@ -222,9 +223,9 @@ fn it_reopens_counting_what_it_holds() {
     assert_eq!((again.len(), again.buckets()), (0, 1));
 }
 
-/// Verifies: [DESIGN] `hash/scan.rs`: a scan reads a bucket at a time, and
-/// while it lives the shape does not change, so every entry held
-/// throughout is given once though writers fill the table meanwhile; once
+/// Verifies: [DESIGN] `hash/scan.rs`. A scan reads a bucket at a time, and
+/// while it lives the shape does not change. So every entry held
+/// throughout is given once, though writers fill the table meanwhile. Once
 /// it is dropped, the table grows again.
 #[test]
 fn a_scan_holds_the_shape_while_writers_go_on() {
@@ -253,11 +254,11 @@ fn a_scan_holds_the_shape_while_writers_go_on() {
     assert!(table.buckets() > before, "it grows again once the scan is gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `HashTable::values`: a key's values,
+/// Verifies: [DESIGN] RULES.md D38, `HashTable::values`. A key's values,
 /// across a chain of many more pages than the pool has frames, come back in
-/// the order added, as `get` gives them, a page at a time; a key with none
-/// gives none; the table's shape is held while they are read, so writers
-/// meanwhile move none of them and every one is given once, and the table
+/// the order added, as `get` gives them, a page at a time. A key with none
+/// gives none. The table's shape is held while they are read, so writers
+/// meanwhile move none of them and every one is given once. The table
 /// grows again once the read is done.
 #[test]
 fn a_keys_values_are_read_a_page_at_a_time() {
@@ -290,7 +291,7 @@ fn a_keys_values_are_read_a_page_at_a_time() {
     assert!(table.buckets() > held, "grown once it is done");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, `hash/rewrite.rs`: the bucket of a key
+/// Verifies: [DESIGN] RULES.md D38, `hash/rewrite.rs`. The bucket of a key
 /// of many more entries than the pool has frames splits and merges a page
 /// at a time, as the table grows and shrinks around it, its entries kept
 /// whole and in the order added, and those moved to the new bucket found

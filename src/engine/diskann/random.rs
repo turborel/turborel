@@ -1,47 +1,30 @@
-//! \[DESIGN\] The graph's seeded pseudo-random numbers: SplitMix64 (Steele,
-//! Lea and Flood, "Fast Splittable Pseudorandom Number Generators", OOPSLA
-//! 2014). Vamana's random initial graph and its random permutation
-//! [DiskANN, NeurIPS 2019 Algorithm 3] come from the seed kept in the meta
-//! page, never from a clock, so a build is the same on every run.
+//! \[DESIGN\] The graph's seeded pseudo-random numbers. They come from the
+//! vector engines' one SplitMix64 generator (`engine::hnsw::random::Rng`).
+//! Vamana's random initial graph and its random permutation [DiskANN,
+//! NeurIPS 2019 Algorithm 3] come from the seed kept in the meta page,
+//! never from a clock, so a build is the same on every run.
 
-/// SplitMix64's increment, the golden ratio's odd 64-bit fraction.
-const GAMMA: u64 = 0x9E37_79B9_7F4A_7C15;
-/// SplitMix64's first output mix multiplier.
-const MIX_1: u64 = 0xBF58_476D_1CE4_E5B9;
-/// SplitMix64's second output mix multiplier.
-const MIX_2: u64 = 0x94D0_49BB_1331_11EB;
-/// The first shift of the output mix.
-const SHIFT_1: u32 = 30;
-/// The second shift of the output mix.
-const SHIFT_2: u32 = 27;
-/// The last shift of the output mix.
-const SHIFT_3: u32 = 31;
+use crate::engine::hnsw::random::Rng;
 
-/// A SplitMix64 generator.
-pub(super) struct Random {
-    state: u64,
-}
+/// A seeded generator, with the shuffle Vamana's order needs.
+pub(super) struct Random(Rng);
 
 impl Random {
     /// A generator from `seed`.
     pub(super) fn new(seed: u64) -> Random {
-        Random { state: seed }
+        Random(Rng::new(seed))
     }
 
-    /// The next 64 random bits.
+    /// The next 64 random bits, for the tests' datasets.
+    #[cfg(test)]
     pub(super) fn next(&mut self) -> u64 {
-        self.state = self.state.wrapping_add(GAMMA);
-        let mut z = self.state;
-        z = (z ^ (z >> SHIFT_1)).wrapping_mul(MIX_1);
-        z = (z ^ (z >> SHIFT_2)).wrapping_mul(MIX_2);
-        z ^ (z >> SHIFT_3)
+        self.0.next_u64()
     }
 
     /// A number below `n`, or 0 if `n` is 0. The modulo bias is below
     /// n / 2^64, far under anything a graph's quality could show.
     pub(super) fn below(&mut self, n: usize) -> usize {
-        let n64 = u64::try_from(n).unwrap_or(u64::MAX);
-        usize::try_from(self.next().checked_rem(n64).unwrap_or(0)).unwrap_or(0)
+        self.0.below(n)
     }
 
     /// `items` in a random order (Fisher and Yates, Durstenfeld's form).

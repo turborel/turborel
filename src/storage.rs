@@ -555,26 +555,28 @@ pub trait TableStorage: Send + Sync {
     /// own, handing `log` each object's id and body with what keeps it, a chunk at a time, to keep and log at once.
     ///
     /// # Errors
-    ///
     /// As reading `row`'s large objects, or keeping or logging one, fails.
     fn keep_lobs(&self, _tx: TxId, _replacing: Option<RowId>, _row: &mut Row, _log: LobLog<'_>) -> Result<()> {
         Ok(())
     }
-    /// \[DESIGN\] Keeps object `id` of `body` as the log recorded it
-    /// (`keep_lobs`), if it does not hold it: recovery replays it (RULES.md D25, D79).
+    /// \[DESIGN\] Keeps object `id` of `body` as the log recorded it (`keep_lobs`), if it does not hold it, as recovery replays it
+    /// (RULES.md D25, D79).
     ///
     /// # Errors
-    ///
     /// As writing it fails; SQLCODE -910 of an engine that keeps none.
     fn apply_lob(&self, id: u64, _body: &[u8]) -> Result<()> {
         Err(SqlError::new(Code::Api, format!("[DESIGN] the table keeps no large object, and is given object {id} of the log")))
     }
     /// \[DESIGN\] Notes the objects `ids` as awaiting collection when the checkpoint recovery began from was taken (`stale_lobs`).
-    fn note_stale_lobs(&self, _ids: &[u64]) {}
+    ///
+    /// # Errors
+    /// As the engine fails to note them, SQLCODE -910 for a poisoned lock (R-ERR-4).
+    fn note_stale_lobs(&self, _ids: &[u64]) -> Result<()> {
+        Ok(())
+    }
     /// \[DESIGN\] Ends recovery: frees the large objects it left that no row's newest version names (RULES.md D79).
     ///
     /// # Errors
-    ///
     /// As reading a row fails.
     fn recovered(&self) -> Result<()> {
         Ok(())
@@ -583,7 +585,6 @@ pub trait TableStorage: Send + Sync {
     /// free (RULES.md D79).
     ///
     /// # Errors
-    ///
     /// As reading the garbage back fails.
     fn stale_lobs(&self) -> Result<Vec<u64>> {
         Ok(Vec::new())

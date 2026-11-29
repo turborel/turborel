@@ -1,30 +1,30 @@
 //! \[DESIGN\] Column sketches of a frozen group's texts coded by symbols
 //! (RULES.md D525), as Hentschel, Kester and Idreos, "Column Sketches: A
 //! Scan Accelerator for Rapid and Robust Predicate Evaluation" (SIGMOD
-//! 2018), describe them: of a column of VARCHAR that COLUMNSTORE.SKETCH
-//! names, whose chunks are coded by a table of symbols (`fsst.rs`), a
-//! byte of each row, its code, from an equi-depth histogram of the
-//! group's values, so codes order as the values do. The histogram's
-//! edges are drawn from a sorted sample; a value found often among it is
-//! an edge with a code of its own, a point, so a condition of it is told
-//! by codes alone, and each other code holds the values between two
-//! edges. A null's code is `NULL_CODE`.
+//! 2018), describe them. A column of VARCHAR that COLUMNSTORE.SKETCH names,
+//! whose chunks are coded by a table of symbols (`fsst.rs`), keeps a byte
+//! of each row, its code, from an equi-depth histogram of the group's
+//! values, so codes order as the values do. The histogram's edges are
+//! drawn from a sorted sample. A value found often among it is an edge
+//! with a code of its own, a point, so a condition of it is told by codes
+//! alone. Each other code holds the values between two edges. A null's code is `NULL_CODE`.
 //!
 //! A condition of the column is judged of each code once
-//! (`judged/sketched.rs`): true of every value the code holds, of none,
-//! or of some, the code then a boundary. A scan keeps or leaves a row by
+//! (`judged/sketched.rs`). It is true of every value the code holds, of
+//! none, or of some, the code then a boundary. A scan keeps or leaves a row by
 //! its code alone, and compares with the constants only the rows of a
 //! boundary code, so of the 255 codes at most one a constant reads its
 //! text for.
 //!
-//! The codes of a part of `PART_ROWS` rows are kept together, those of
-//! as many parts as a page holds on one, read only by a scan whose
-//! condition can use them; the edges in the group's header.
+//! The codes of a part of `PART_ROWS` rows are kept together, those of as
+//! many parts as a page holds on one. They are read only by a scan whose
+//! condition can use them. The edges are kept in the group's header.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use super::encoded::FSST;
+use super::fsst::PAD;
 use super::group::{Column, Filter, Group, Pages, Seal, Zone};
 use super::imprints::{held_in, parts_of};
 use super::padding;
@@ -34,22 +34,23 @@ use crate::value::{DataType, Value};
 
 /// \[DESIGN\] The code of a null, past every value's.
 pub const NULL_CODE: u8 = u8::MAX;
-/// \[DESIGN\] The most codes of values: every byte but the null's.
+/// \[DESIGN\] The most codes of values, every byte but the null's.
 const MOST_CODES: usize = 255;
+/// The codes a byte holds, the null's among them. A row's verdict is
+/// kept for each.
+const CODES: usize = 256;
 /// \[DESIGN\] The most values the edges are drawn from, taken evenly
 /// apart, as imprints draw theirs (`imprints.rs`).
 const SAMPLE: usize = 4096;
 /// \[DESIGN\] The most values given codes of their own for being
-/// frequent: each takes two codes, its own and the one below it, so the
+/// frequent. Each takes two codes, its own and the one below it, so the
 /// rest keep at least half of them.
 const MOST_POINTS: usize = 64;
-/// The byte a string is padded with as it is compared: a space.
-const PAD: u8 = b' ';
 
 /// \[DESIGN\] The order of the texts `a` and `b`, each padded with spaces
-/// to the other's length, as `compare_strings` orders them: UTF-8
-/// orders as the characters it encodes, and a space is one byte, so
-/// their bytes order them, the longer's past the shorter's against
+/// to the other's length, as `compare_strings` orders them. UTF-8 orders
+/// as the characters it encodes, and a space is one byte, so their bytes
+/// order them, the longer's past the shorter's against
 /// spaces.
 pub fn padded_order(a: &[u8], b: &[u8]) -> Ordering {
     let shared = a.len().min(b.len());
@@ -64,9 +65,9 @@ pub fn padded_order(a: &[u8], b: &[u8]) -> Ordering {
     }
 }
 
-/// What the values of a code are, by the edges: those between edge
-/// `edge` and the one below it, that edge's own among them if
-/// `inclusive`; those equal to edge `edge`, a point; or those above
+/// What the values of a code are, by the edges. They are those between
+/// edge `edge` and the one below it, that edge's own among them if
+/// `inclusive`, or those equal to edge `edge`, a point, or those above
 /// every edge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bin {
@@ -86,13 +87,13 @@ pub enum Bin {
 impl Bin {
     /// The order of every value of the bin against a constant whose place
     /// among the edges is `lo`, the first not below it, equal to it if
-    /// `equal`; none if its values order variously against it.
+    /// `equal`. None if its values order variously against it.
     pub fn order(self, (lo, equal): (usize, bool)) -> Option<Ordering> {
         match self {
-            Bin::Point(edge) => Some(match edge.cmp(&lo) {
-                Ordering::Less => Ordering::Less,
-                Ordering::Equal if equal => Ordering::Equal,
-                Ordering::Equal | Ordering::Greater => Ordering::Greater,
+            Bin::Point(edge) => Some(match (edge.cmp(&lo), equal) {
+                (Ordering::Less, _) => Ordering::Less,
+                (Ordering::Equal, true) => Ordering::Equal,
+                (Ordering::Equal, false) | (Ordering::Greater, _) => Ordering::Greater,
             }),
             Bin::Below { edge, inclusive } => match edge.cmp(&lo) {
                 Ordering::Less => Some(Ordering::Less),
@@ -108,7 +109,7 @@ impl Bin {
 }
 
 /// \[DESIGN\] The edges of a column's sketch, ascending and apart as
-/// strings compare, and of each whether it is a point; none if the column
+/// strings compare, and of each whether it is a point. None if the column
 /// has no sketch.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Edges {
@@ -119,7 +120,7 @@ pub struct Edges {
 }
 
 impl Edges {
-    /// The edges `texts`, each a point if `points` says so: none if they
+    /// The edges `texts`, each a point if `points` says so. None if they
     /// are not apart and ascending, or need more codes than a byte holds.
     pub fn new(texts: Vec<String>, points: Vec<bool>) -> Option<Edges> {
         let apart = texts.iter().zip(texts.iter().skip(1)).all(|(a, b)| padded_order(a.as_bytes(), b.as_bytes()) == Ordering::Less);
@@ -145,7 +146,7 @@ impl Edges {
         self.texts.iter().map(String::as_str).zip(self.points.iter().copied())
     }
 
-    /// The place of `text` among its edges: the first not below it, and
+    /// The place of `text` among its edges, the first not below it, and
     /// whether that one is equal to it.
     pub fn place(&self, text: &[u8]) -> (usize, bool) {
         let lo = self.texts.partition_point(|e| padded_order(e.as_bytes(), text) == Ordering::Less);
@@ -176,9 +177,9 @@ impl Edges {
         each.chain(std::iter::once((self.above(), Bin::Above(self.texts.len()))))
     }
 
-    /// The edges of `values`, of a column of texts (RULES.md D525): a
-    /// sorted sample of them cut into bins of about as many each, and the
-    /// most frequent, each among at least a bin's share, points.
+    /// The edges of `values`, of a column of texts (RULES.md D525). A
+    /// sorted sample of them is cut into bins of about as many each. The
+    /// most frequent, each among at least a bin's share, are points.
     pub fn of(values: &[&Value]) -> Edges {
         Self::of_column(values)
     }
@@ -194,7 +195,7 @@ impl Edges {
     /// As `of`, of `sample`, texts taken evenly apart.
     fn of_sample(mut sample: Vec<&[u8]>) -> Edges {
         sample.sort_by(|a, b| padded_order(a, b));
-        // Each run of one value: where it begins and how many.
+        // Each run of one value, where it begins and how many.
         let mut runs: Vec<(usize, usize)> = Vec::new();
         for (n, text) in sample.iter().enumerate() {
             let same = |run: &&mut (usize, usize)| sample.get(run.0).is_some_and(|first| padded_order(first, text) == Ordering::Equal);
@@ -218,8 +219,8 @@ impl Edges {
     }
 
     /// The edges of `sample`, sorted, whose runs of one value are `runs`,
-    /// at the places `chosen`, each a point or not: each place taken as
-    /// its run's first, a run chosen twice a point if either is.
+    /// at the places `chosen`, each a point or not. Each place is taken as
+    /// its run's first, and a run chosen twice is a point if either is.
     fn chosen(sample: &[&[u8]], runs: &[(usize, usize)], mut chosen: Vec<(usize, bool)>) -> Edges {
         for c in &mut chosen {
             c.0 = runs.get(runs.partition_point(|&(first, _)| first <= c.0).saturating_sub(1)).map_or(c.0, |r| r.0);
@@ -242,16 +243,16 @@ impl Edges {
     }
 }
 
-/// Whether a column of type `t` may get a sketch: VARCHAR, whose texts
-/// alone a table of symbols codes.
+/// Whether a column of type `t` may get a sketch. Only VARCHAR may, whose
+/// texts alone a table of symbols codes.
 pub fn sketched(t: &DataType) -> bool {
     padding(t) == Some(None)
 }
 
 /// Writes the sketch of each column of `types` at `places` that takes
 /// one (`sketched`) and has a chunk coded by symbols, of its values
-/// `columns`, in its chunks `chunks`, if a page holds a part's codes: of
-/// each column, its edges, none if it has none.
+/// `columns`, in its chunks `chunks`, if a page holds a part's codes. It
+/// gives each column's edges, none if it has none.
 ///
 /// # Errors
 ///
@@ -347,18 +348,18 @@ pub enum Verdict {
     Keep,
     /// It is true of none.
     Drop,
-    /// It may be true of some: the row's value is compared.
+    /// It may be true of some, so the row's value is compared.
     Check,
 }
 
 /// \[DESIGN\] What each code says of a row, of a condition.
 #[derive(Debug, Clone, Copy)]
-pub struct Verdicts([Verdict; 256]);
+pub struct Verdicts([Verdict; CODES]);
 
 impl Verdicts {
     /// Every code a boundary.
     pub fn checked() -> Verdicts {
-        Verdicts([Verdict::Check; 256])
+        Verdicts([Verdict::Check; CODES])
     }
 
     /// Code `code` says `verdict`.
@@ -375,7 +376,7 @@ impl Verdicts {
 }
 
 /// The codes of a column of the group a scan reads, read as its runs ask
-/// for them: of each part, in order, its rows and where its codes are.
+/// for them, and of each part, in order, its rows and where its codes are.
 struct Loaded {
     column: usize,
     codes: Vec<u8>,
@@ -383,9 +384,9 @@ struct Loaded {
     read: Vec<bool>,
 }
 
-/// \[DESIGN\] What a scan holds of the sketches of the group it reads: of
-/// each column, the codes read, and of each conjunct, by its place, what
-/// each code says of it, each made once a group.
+/// \[DESIGN\] What a scan holds of the sketches of the group it reads. Of
+/// each column it holds the codes read, and of each conjunct, by its
+/// place, what each code says of it, each made once a group.
 #[derive(Default)]
 pub struct Held {
     columns: Vec<Loaded>,
@@ -399,7 +400,7 @@ impl Held {
         self.verdicts.clear();
     }
 
-    /// Whether it holds nothing of the group: no codes read, no code judged.
+    /// Whether it holds nothing of the group, no codes read and no code judged.
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.columns.is_empty() && self.verdicts.is_empty()
@@ -417,7 +418,7 @@ impl Held {
     }
 
     /// The codes of column `column` of the rows `from` to `to` of
-    /// `group`, its pages read only once each; none if a part of them has
+    /// `group`, its pages read only once each. None if a part of them has
     /// no sketch.
     ///
     /// # Errors
@@ -485,7 +486,7 @@ impl Loaded {
     }
 }
 
-// Unit tests: the order of padded texts, edges and codes, and that a
+// Unit tests of the order of padded texts, of edges and codes, and that a
 // scan judging by sketches keeps what the values keep (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

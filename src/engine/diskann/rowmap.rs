@@ -1,11 +1,14 @@
-//! \[DESIGN\] The row map: which node holds a (vector, row id) entry, for
-//! `rows`, `remove` and an insert of an entry already held. A B-link tree
-//! in the same file (`engine/tree.rs`) keyed by an 8-byte hash of the
-//! stored vector then the row id, both big-endian, so a vector's rows are
-//! one range. The vector itself would pass a B-link tree's key limit. Its
-//! value is the node number. The node's stored vector is compared, so a
-//! hash shared by two vectors of one row only moves the later to the next
-//! hash, at most `PROBES` of them.
+//! \[DESIGN\] The row map. It tells which node holds a (vector, row id)
+//! entry, for `rows`, for `remove` and for an insert of an entry already
+//! held. It is a B-link tree in the same file (`engine/tree.rs`). Its key
+//! is an 8-byte hash of the stored vector and then the row id, both
+//! big-endian, so a vector's rows are one range. The vector itself would
+//! pass a B-link tree's key limit. Its value is the node number. The
+//! node's stored vector is compared, so a hash shared by two vectors of
+//! one row only moves the later to the next hash, at most `PROBES` of them.
+//! Consolidation takes a freed node's entry out and can leave an empty
+//! probe before a held one. So a lookup tries every probe and never stops
+//! at the first empty one.
 
 use std::ops::Bound;
 
@@ -17,8 +20,8 @@ use super::DiskAnn;
 use super::node::{corrupt, u32_at};
 
 /// Hashes tried for one row's vectors before a collision is refused.
-const PROBES: u64 = 4;
-/// Bytes of a key: hash, then row id.
+pub(super) const PROBES: u64 = 4;
+/// Bytes of a key, the hash and then the row id.
 const KEY: usize = 16;
 /// The bytes of the hash in a key.
 const HASH: usize = 8;
@@ -30,7 +33,7 @@ type Range<'a> = (Bound<&'a [u8]>, Bound<&'a [u8]>);
 pub(super) enum Found {
     /// The node holding it.
     Node(u32),
-    /// Not held: the key a new node's entry takes.
+    /// Not held. This is the key a new node's entry takes.
     Absent([u8; KEY]),
 }
 
@@ -56,23 +59,30 @@ pub(super) fn hash_of(stored: &[u8]) -> u64 {
 }
 
 impl DiskAnn {
-    /// The node holding (`stored`, `row`), or the key it would take.
+    /// The node holding (`stored`, `row`), or the first empty key, which a
+    /// new node's entry takes.
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 if `PROBES` vectors of one row share a hash; the
+    /// SQLCODE -900 if `PROBES` vectors of one row share a hash, and the
     /// buffer pool's.
     pub(super) fn find(&self, stored: &[u8], row: u64) -> Result<Found> {
         let first = hash_of(stored);
+        let mut empty = None;
         for probe in 0..PROBES {
             let k = key(first.wrapping_add(probe), row);
-            let Some(value) = self.inner.rowmap.get(&k)? else { return Ok(Found::Absent(k)) };
+            let Some(value) = self.inner.rowmap.get(&k)? else {
+                empty = empty.or(Some(k));
+                continue;
+            };
             let node = u32_at(&value, 0);
             if self.holds(node, stored)? {
                 return Ok(Found::Node(node));
             }
         }
-        Err(SqlError::new(Code::Unsupported, "[EXTENSION] too many vectors of one row share a DiskANN hash"))
+        empty
+            .map(Found::Absent)
+            .ok_or_else(|| SqlError::new(Code::Unsupported, "[EXTENSION] too many vectors of one row share a DiskANN hash"))
     }
 
     /// Whether node `node` stores `stored`.
@@ -107,7 +117,7 @@ impl DiskAnn {
         Ok(found)
     }
 
-    /// Records node `node` under key `k`; whether it was absent.
+    /// Records node `node` under key `k`. Gives whether the key was absent.
     pub(super) fn map(&self, k: &[u8; KEY], node: u32) -> Result<bool> {
         self.inner.rowmap.insert(k, &node.to_le_bytes())
     }
@@ -118,16 +128,20 @@ impl DiskAnn {
     }
 
     /// The row map key of node `node` holding `stored` for `row`, by
-    /// probing as `find` does.
+    /// probing as `find` does. None if a probe is empty and none names it.
     pub(super) fn key_of(&self, stored: &[u8], row: u64, node: u32) -> Result<Option<[u8; KEY]>> {
         let first = hash_of(stored);
+        let mut full = true;
         for probe in 0..PROBES {
             let k = key(first.wrapping_add(probe), row);
-            let Some(value) = self.inner.rowmap.get(&k)? else { return Ok(None) };
+            let Some(value) = self.inner.rowmap.get(&k)? else {
+                full = false;
+                continue;
+            };
             if u32_at(&value, 0) == node {
                 return Ok(Some(k));
             }
         }
-        Err(corrupt("a node's row map entry is past its probes"))
+        if full { Err(corrupt("a node's row map entry is past its probes")) } else { Ok(None) }
     }
 }

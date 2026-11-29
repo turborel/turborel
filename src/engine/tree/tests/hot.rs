@@ -1,4 +1,4 @@
-//! Unit tests of writers on hot nodes (RULES.md D503, `edge.rs`): keys in
+//! Unit tests of writers on hot nodes (RULES.md D503, `edge.rs`). Keys in
 //! order written into the rightmost leaf with no descent, a remembered
 //! leaf that is no longer the rightmost forgotten, and a leaf writers kept
 //! waiting for split before it is full.
@@ -8,7 +8,7 @@ use std::thread;
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D503: keys written in order after the
+/// Verifies: [DESIGN] RULES.md D503. Keys written in order after the
 /// first leaf go into the rightmost leaf with no descent, splits of it
 /// included; a key below that leaf descends and the leaf stays remembered;
 /// and the tree holds every key, in order.
@@ -30,7 +30,7 @@ fn keys_in_order_go_to_the_rightmost_leaf_with_no_descent() {
     assert_eq!(keys(&tree, Direction::Forward), want);
 }
 
-/// Verifies: [DESIGN] RULES.md D503: a remembered leaf that is not the
+/// Verifies: [DESIGN] RULES.md D503. A remembered leaf that is not the
 /// rightmost leaf of the tree, an inner node, a page no frame holds, or
 /// a leaf with a right neighbour, is forgotten, and the write descends.
 #[test]
@@ -51,7 +51,7 @@ fn a_leaf_no_longer_the_rightmost_is_forgotten() {
     assert_eq!(keys(&tree, Direction::Forward), want);
 }
 
-/// Verifies: [DESIGN] RULES.md D503: a leaf mostly full that writers
+/// Verifies: [DESIGN] RULES.md D503. A leaf mostly full that writers
 /// waited for 32 times is split by the next entry written into its
 /// middle, though the entry fits; the count of waits starts again; and
 /// each key stays found.
@@ -63,7 +63,7 @@ fn a_leaf_writers_wait_for_is_split_early() {
     let leaf = leaf_of(&tree, k);
     let in_leaf = |n: u64| leaf_of(&tree, n) == leaf;
     assert!(in_leaf(k + 1) && in_leaf(k + 2), "the leaf holds a few keys after {k}");
-    // Room for one entry: one removed, the leaf left mostly full.
+    // Room for one entry. One removed, the leaf left mostly full.
     assert!(tree.delete(&key(k + 1)).unwrap().is_some());
     for round in 1..=edge::CONTENDED {
         let op = tree.epochs.guard();
@@ -85,7 +85,7 @@ fn a_leaf_writers_wait_for_is_split_early() {
     assert_eq!(keys(&tree, Direction::Forward), want);
 }
 
-/// Verifies: [DESIGN] RULES.md D503, D31: threads writing keys in order
+/// Verifies: [DESIGN] RULES.md D503, D31. Threads writing keys in order
 /// at once, each taking the next key, and threads reading them back as
 /// they go, meet at the rightmost leaf; each key written is found, the
 /// tree ends holding every key in order, and most went in with no

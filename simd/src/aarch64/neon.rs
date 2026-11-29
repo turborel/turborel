@@ -13,9 +13,9 @@
 use std::arch::aarch64::{
     float64x2_t, int64x2_t, uint8x8_t, uint64x2_t, vaddq_s64, vaddq_u32, vaddq_u64, vaddv_u8, vaddvq_u64, vandq_u64, vbslq_s64, vceqq_f64,
     vceqq_s64, vcgeq_f64, vcgeq_s64, vcgtq_f64, vcgtq_s64, vcleq_f64, vcleq_s64, vcltq_f64, vcltq_s64, vcltzq_s64, vcombine_u16,
-    vcombine_u32, vdivq_f64, vdupq_n_f64, vdupq_n_s64, vdupq_n_u32, vdupq_n_u64, vget_low_u16, vgetq_lane_s64, vld1_u8, vld1q_f64,
-    vld1q_s64, vld1q_u64, vmovl_high_u16, vmovl_u8, vmovl_u16, vmovn_u16, vmovn_u32, vmovn_u64, vmulq_f64, vorrq_u64,
-    vreinterpretq_f64_s64, vreinterpretq_s64_f64, vreinterpretq_u64_s64, vshrq_n_u64, vst1q_s64, vst1q_u32, vsubq_f64, vsubq_u64,
+    vcombine_u32, vdupq_n_f64, vdupq_n_s64, vdupq_n_u32, vdupq_n_u64, vget_low_u16, vgetq_lane_s64, vld1_u8, vld1q_f64, vld1q_s64,
+    vld1q_u64, vmovl_high_u16, vmovl_u8, vmovl_u16, vmovn_u16, vmovn_u32, vmovn_u64, vmulq_f64, vorrq_u64, vreinterpretq_f64_s64,
+    vreinterpretq_s64_f64, vreinterpretq_u64_s64, vshrq_n_u64, vst1q_s64, vst1q_u32, vsubq_f64, vsubq_u64,
 };
 
 use turborel::kernels::{AlpScale, portable};
@@ -282,10 +282,8 @@ fn decoded(words: &mut [i64], scale: AlpScale) {
         // SAFETY: `pair` is 16 bytes, and the load reads exactly them.
         let v = unsafe { vld1q_s64(pair.as_ptr()) };
         let n = vsubq_f64(vreinterpretq_f64_s64(vaddq_s64(v, bits)), magic);
-        let value = match scale {
-            AlpScale::Factored(power, fraction) => vmulq_f64(vmulq_f64(n, vdupq_n_f64(power)), vdupq_n_f64(fraction)),
-            AlpScale::Divided(power) => vdivq_f64(n, vdupq_n_f64(power)),
-        };
+        let AlpScale::Factored(power, fraction) = scale;
+        let value = vmulq_f64(vmulq_f64(n, vdupq_n_f64(power)), vdupq_n_f64(fraction));
         let stored = vreinterpretq_s64_f64(value);
         // SAFETY: `pair` is 16 bytes, and the store writes exactly them.
         unsafe { vst1q_s64(pair.as_mut_ptr(), stored) };

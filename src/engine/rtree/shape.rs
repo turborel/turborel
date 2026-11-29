@@ -1,13 +1,15 @@
-//! \[DESIGN\] The shape of an R-link tree, level by level: nodes, bytes,
-//! average fill and the total overlap of node envelopes, which together
-//! show what packing, splits and reclamation leave behind (RULES.md D139).
-//! Measurement only; nothing here changes the tree or guides a search.
+//! \[DESIGN\] The shape of an R-link tree, level by level. It gives the
+//! nodes, bytes, average fill and the total overlap of node envelopes,
+//! which together show what packing, splits and reclamation leave behind
+//! (RULES.md D139). It only measures. Nothing here changes the tree or
+//! guides a search.
 
 use super::node::{ENTRY_BYTES, HEADER};
 use super::scan::Walk;
 use super::{RTree, corrupt};
 use crate::error::Result;
 use crate::spatial::Bounds;
+use crate::stats::parts::count;
 
 /// One level of a tree, leaves at level 0.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -20,7 +22,7 @@ pub struct Level {
     pub bytes: u64,
     /// The bytes of those pages its headers and entries use.
     pub used: u64,
-    /// Its entries: references at a leaf, children above.
+    /// Its entries, references at a leaf and children above.
     pub entries: u64,
     /// Entries per node over a node's capacity, from 0 to 1.
     pub fill: f64,
@@ -66,13 +68,14 @@ impl RTree {
     }
 }
 
+/// `a` over `b`, each converted exactly up to 2^53, and 0 over no `b`.
 fn ratio(a: u64, b: u64) -> f64 {
-    let (a, b) = (u32::try_from(a).map_or(f64::MAX, f64::from), u32::try_from(b).map_or(f64::MAX, f64::from));
+    let (a, b) = (count(a), count(b));
     if b > 0.0_f64 { a / b } else { 0.0_f64 }
 }
 
-/// Pairwise intersection areas by a sweep along X: only envelopes whose X
-/// ranges meet are compared.
+/// Pairwise intersection areas, summed by a sweep along X. Only envelopes
+/// whose X ranges meet are compared.
 fn overlap(mut envelopes: Vec<Bounds>) -> f64 {
     envelopes.sort_by(|a, b| a.lower()[0].total_cmp(&b.lower()[0]));
     let mut total = 0.0_f64;
@@ -90,4 +93,18 @@ fn overlap(mut envelopes: Vec<Bounds>) -> f64 {
 fn area(b: Bounds) -> f64 {
     let (lower, upper) = (b.lower(), b.upper());
     (upper[0] - lower[0]) * (upper[1] - lower[1])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ratio;
+
+    /// Verifies: [DESIGN] an R-tree's shape. Counts past 2^32 make their
+    /// exact ratio, and no nodes make 0. It is a regression test. Before
+    /// the fix each count past 2^32 became `f64::MAX`, so this ratio was 1.
+    #[test]
+    fn a_ratio_of_counts_past_u32_is_exact() {
+        assert_eq!(ratio(1 << 33_u32, 1 << 32_u32).to_bits(), 2.0_f64.to_bits());
+        assert_eq!(ratio(5, 0).to_bits(), 0.0_f64.to_bits());
+    }
 }

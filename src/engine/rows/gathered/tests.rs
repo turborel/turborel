@@ -5,8 +5,8 @@ use crate::engine::record::Spill;
 use crate::error::Code;
 use crate::value::{Decimal, Spelled};
 
-/// The columns of the records gathered: an exact number of scale 2, a
-/// CHARACTER(6), a VARCHAR(40), an approximate number.
+/// The columns of the records gathered. They are an exact number of scale
+/// 2, a CHARACTER(6), a VARCHAR(40) and an approximate number.
 fn types() -> Vec<DataType> {
     vec![
         DataType::Exact { precision: 9, scale: 2, spelled: Spelled::Decimal },
@@ -34,15 +34,15 @@ fn encoded(format: &RecordFormat, rows: &[Vec<Value>]) -> (Vec<Vec<u8>>, Vec<Vec
     (records, store)
 }
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §8.7 GR7b]: a batch
-/// gathered from records holds what the rows decoded give: exact numbers
-/// as integers of their scale, of either sign; character strings as text,
-/// a CHARACTER string padded to its length in characters, not ASCII too,
-/// a VARCHAR as written with its trailing space; a value kept out of line
-/// fetched; others as values; nulls among them all, kept from the first
-/// on, none kept of a column with none; a column the table lacks null; of
-/// columns asked in any order; taken, it is empty again. A field not of
-/// its type is refused with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §8.7 GR7b]. A batch
+/// gathered from records holds what the rows decoded give. Exact numbers
+/// are integers of their scale, of either sign. Character strings are text.
+/// A CHARACTER string is padded to its length in characters, not ASCII
+/// too, and a VARCHAR is as written with its trailing space. A value kept
+/// out of line is fetched. Others are values. Nulls are kept from the first
+/// on, and none are kept of a column with none. A column the table lacks is
+/// null. Columns may be asked in any order. Once taken, the gathering is
+/// empty again.
 #[test]
 fn records_gather_as_their_rows_decode() {
     let format = RecordFormat::new(&types());
@@ -72,8 +72,8 @@ fn records_gather_as_their_rows_decode() {
     assert_eq!(lone.nulls, None, "no null, no bitmap");
 }
 
-/// The batch of `columns` of `records` of `format`, values out of line
-/// in `store`, gathered: the gathering then empty.
+/// The batch of `columns` of `records` of `format` gathered, values out of
+/// line in `store`. The gathering is then empty.
 fn gathered((format, records, store): (&RecordFormat, &[Vec<u8>], &[Vec<u8>]), columns: &[usize]) -> Batch {
     let mut fetch = |r: Reference| Ok(store[usize::try_from(r.at).unwrap()].clone());
     let mut gathering = Gathering::new(&types(), columns);
@@ -85,7 +85,7 @@ fn gathered((format, records, store): (&RecordFormat, &[Vec<u8>], &[Vec<u8>]), c
     batch
 }
 
-/// Verifies: [DESIGN] RULES.md D31, robustness: a record whose exact
+/// Verifies: [DESIGN] RULES.md D31, robustness. A record whose exact
 /// number's field is not of 8 bytes, or whose string is not UTF-8, is
 /// refused with SQLCODE -916 as it is gathered, as it is decoded.
 #[test]
@@ -94,7 +94,7 @@ fn malformed_fields_are_refused() {
     let mut record = Vec::new();
     short.encode(&vec![Value::Char("abc".into())], &mut record).unwrap();
     let mut fetch = |r: Reference| -> Result<Vec<u8>> { panic!("fetched {r:?}") };
-    // The same bytes gathered as an exact number's: a field of 3 bytes.
+    // The same bytes gathered as an exact number's, a field of 3 bytes.
     let mut numbers = Gathering::new(&[DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }], &[0]);
     assert_eq!(numbers.push((&short, &record), &mut fetch, None).err().map(|e| e.code), Some(Code::Corrupt));
     let bad = record.iter().map(|&b| if b == b'b' { 0xFF_u8 } else { b }).collect::<Vec<u8>>();
@@ -104,9 +104,9 @@ fn malformed_fields_are_refused() {
 }
 
 /// Verifies: [DESIGN] RULES.md D822, a batch's vectors have room for the
-/// rows asked for before they are gathered, counted from those it holds:
-/// each column's of every kind asked for, a batch taken leaving them room
-/// again for the next.
+/// rows asked for before they are gathered, counted from those it holds.
+/// That holds of each column of every kind asked for. A batch taken leaves
+/// them room again for the next.
 #[test]
 fn a_batch_has_room_for_its_rows_at_once() {
     let mut gathering = Gathering::new(&types(), &[0, 1, 2, 3]);

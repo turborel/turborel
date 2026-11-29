@@ -1,4 +1,4 @@
-//! Robustness tests of the B-link node format: a node with any byte
+//! Robustness tests of the B-link node format. A node with any byte
 //! damaged is refused by whatever reads or changes it, or read as some
 //! node, never a panic.
 
@@ -34,7 +34,7 @@ fn exercise(content: &[u8], at: usize) {
     corrupt_or_ok(set_right(&mut changed, PageId(8)), at);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link node, R-ERR-2: a leaf and an
+/// Verifies: [DESIGN] RULES.md D31, B-link node, R-ERR-2. A leaf and an
 /// inner node with any one byte set to 0x00, 0x7F or 0xFF are refused
 /// with SQLCODE -916 by every reader and writer, or read as some node;
 /// none panics.
@@ -58,7 +58,7 @@ fn damaged_nodes_are_refused_or_read() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link node: a node cut short at any
+/// Verifies: [DESIGN] RULES.md D31, B-link node. A node cut short at any
 /// byte is refused or read as some node, never a panic.
 #[test]
 fn shortened_nodes_are_refused_or_read() {

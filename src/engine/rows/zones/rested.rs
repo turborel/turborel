@@ -1,5 +1,6 @@
-//! Unit tests of the zones' rest (`zones/summed.rs`): after a pass over
-//! every zone due, and after one over every zone, more due again.
+//! Unit tests of the zones' rest (`zones/summed.rs`). The zones rest after
+//! a pass over every zone due, and after one over every zone with more due
+//! again.
 
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use crate::engine::rows::{RowTable, TableOptions};
 use crate::storage::{RowId, TableStorage};
 use crate::txn::NO_TRANSACTION;
 
-/// A table of `zones` zones, each full of rows: the ids of its rows.
+/// A table of `zones` zones, each full of rows, and the ids of its rows.
 fn table_of(zones: usize) -> (Arc<RowTable>, Vec<RowId>) {
     let table = Arc::new(warmed(RowTable::create(&files(), &TYPES, TableOptions::default()).unwrap()));
     let rows = u64::try_from(zones).unwrap().checked_mul(ZONE_ROWS).unwrap();
@@ -18,12 +19,13 @@ fn table_of(zones: usize) -> (Arc<RowTable>, Vec<RowId>) {
     (table, ids)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, zone maps: once a pass of the
+/// Verifies: [DESIGN] RULES.md D31, zone maps. Once a pass of the
 /// maintenance thread has looked at every zone due, the zones rest, so a
 /// write meanwhile leaves work due but asks for no maintenance until the
 /// rest is over. MC/DC of the pass's end, every zone not yet looked at
-/// since the last rest: a pass looking at fewer zones than one call sums
-/// up rests them; one of as many, more due, does not.
+/// since the last rest, pairs a pass looking at fewer zones than one call
+/// sums up, which rests them, with one of as many and more due, which does
+/// not.
 #[test]
 fn zones_rest_after_a_pass_over_every_zone_due() {
     let (table, ids) = table_of(MOST_SUMMED.checked_add(1).unwrap());
@@ -39,12 +41,12 @@ fn zones_rest_after_a_pass_over_every_zone_due() {
     assert!(table.zones.wanted_at(second.saturating_add(nanos(REST))), "the rest over");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, zone maps: zones writes make due again
-/// as fast as they are summed up rest once every zone has been looked at
-/// since the last rest, though a call finds as many due as it sums up, so
-/// the maintenance thread sums each up once a rest, not over and over.
-/// MC/DC of the pass's end, as many due as one call sums up: every zone
-/// looked at rests them; not yet, they do not.
+/// Verifies: [DESIGN] RULES.md D31, zone maps. Zones that writes make due
+/// again as fast as they are summed up rest once every zone has been looked
+/// at since the last rest, though a call finds as many due as it sums up.
+/// So the maintenance thread sums each up once a rest, not over and over.
+/// MC/DC of the pass's end, with as many due as one call sums up, pairs
+/// every zone looked at, which rests them, with not yet, which does not.
 #[test]
 fn zones_kept_due_rest_after_a_pass_over_every_zone() {
     let zones = MOST_SUMMED.checked_add(1).unwrap();

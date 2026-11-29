@@ -1,12 +1,10 @@
 //! \[DESIGN\] (RULES.md D1173) The columns a group's header was read for.
 //! A header holds each column's chunks, each with its bounds and its
-//! parts', and a table of a hundred columns, of wide strings among them,
-//! takes over a megabyte a group in memory decoded, more than the cache
-//! of headers holds for a large table, so each scan of it read them all
-//! again. A header is read for the columns its reader asks for; every
-//! other column's chunks are passed over, none of their bounds decoded,
-//! and that column is not held. Asked of such a column, the group says
-//! so, never that it has no chunks.
+//! parts'. Decoded whole, the header of a wide table can take more memory
+//! than the cache of headers holds. So a header is read for the columns
+//! its reader asks for. Every other column's chunks are passed over, none
+//! of their bounds decoded, and that column is not held. Asked of such a
+//! column, the group says so, never that it has no chunks.
 
 use super::{Group, Zone};
 use crate::error::{Code, Result, SqlError};
@@ -17,7 +15,7 @@ fn unread() -> SqlError {
 }
 
 impl Group {
-    /// The chunks of column `column`: none of a column added after the
+    /// The chunks of column `column`. None of a column added after the
     /// group was written, which holds none of its values.
     ///
     /// # Errors
@@ -53,8 +51,8 @@ impl Group {
         }
     }
 
-    /// The columns its header was read for, with `more`, each once: what
-    /// a header read again for them all reads.
+    /// The columns its header was read for, with `more`, each once. These
+    /// are what a header read again for them all reads.
     pub fn with_columns(&self, more: &[usize]) -> Vec<usize> {
         let mut all: Vec<usize> =
             self.columns.iter().enumerate().filter(|(_, z)| z.is_some()).map(|(c, _)| c).chain(more.iter().copied()).collect();

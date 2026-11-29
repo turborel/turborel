@@ -1,8 +1,9 @@
-//! \[DESIGN\] Compressed codes held in memory: "we store compressed vectors
-//! x̃_p for every database point p ∈ P in main memory, along with storing
-//! the graph on the SSD" [DiskANN, NeurIPS 2019 §3.1]. They are also kept
-//! in code pages, a chunk directory of their own, so an index reopens
-//! without re-encoding, and the codebook in a chain of pages.
+//! \[DESIGN\] Compressed codes held in memory. The paper says "store
+//! compressed vectors x̃_p for every database point p ∈ P in main memory,
+//! along with storing the graph on the SSD" [DiskANN, NeurIPS 2019 §3.1].
+//! The codes are also kept in code pages, a chunk directory of their own,
+//! so an index reopens without encoding again. The codebook is kept in a
+//! chain of pages.
 //!
 //! The memory is reserved of the database's budget (D38). A codebook is
 //! trained when a build loads the index, or by maintenance once an index
@@ -138,8 +139,8 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// The quantizer's; SQLCODE -918 if the codes cannot be reserved; the
-    /// buffer pool's. Searches go on guided by full vectors meanwhile.
+    /// The quantizer's, SQLCODE -918 if the codes cannot be reserved, and
+    /// the buffer pool's. Searches go on guided by full vectors meanwhile.
     pub(super) fn train(&self, sample: &[f32]) -> Result<()> {
         let Some(quantizer) = self.inner.plugins.quantizer.clone() else { return Ok(()) };
         if sample.is_empty() {
@@ -188,7 +189,7 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// SQLCODE -918 if more memory cannot be reserved; the buffer pool's.
+    /// SQLCODE -918 if more memory cannot be reserved, and the buffer pool's.
     pub(super) fn set_code(&self, id: u32, vector: &[f32]) -> Result<()> {
         let Some(codes) = read(&self.inner.book)?.codes.clone() else { return Ok(()) };
         let width = codes.code_bytes();
@@ -228,7 +229,7 @@ impl DiskAnn {
 /// Grows the codes in memory to `end` bytes, reserving a quarter more at
 /// once so inserts reserve rarely.
 fn grow(book: &mut Book, end: usize) -> Result<()> {
-    /// The share more reserved: a quarter.
+    /// The share more reserved, a quarter.
     const SLACK: usize = 4;
     if let Some(reservation) = book.reservation.as_mut().filter(|r| r.bytes() < end) {
         reservation.resize(end.saturating_add(end.checked_div(SLACK).unwrap_or(0)))?;

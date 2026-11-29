@@ -1,6 +1,6 @@
-//! Unit tests of reads by row id: a read that finds no row tells the
-//! commit of the deletion it found, and only of one committed (RULES.md
-//! R-TEST-1, R-TEST-2).
+//! Unit tests of reads by row id (RULES.md R-TEST-1, R-TEST-2). A read that
+//! finds no row tells the commit of the deletion it found, and only of one
+//! committed.
 
 use turborel_test_support::Scratch;
 
@@ -13,8 +13,8 @@ use crate::hash::crc::{CRC32_ISCSI, Crc};
 use crate::log::MemoryLog;
 use crate::value::{DataType, Value};
 
-/// Verifies: [DESIGN] RULES.md D837: a read that finds no row because its
-/// newest version is a deletion committed at 2 tells 2 in its `Near`; a
+/// Verifies: [DESIGN] RULES.md D837. A read that finds no row because its
+/// newest version is a deletion committed at 2 tells 2 in its `Near`. A
 /// read that finds the row, one before the deletion's commit, one while
 /// the deletion is open and one of an id never given tell none.
 #[test]
@@ -47,10 +47,10 @@ fn a_read_of_a_deleted_row_tells_its_deletion() {
     assert_eq!(read(12, 999), (false, None), "no row of the id");
 }
 
-/// Verifies: [DESIGN] RULES.md D862: a read of the columns listed gives
+/// Verifies: [DESIGN] RULES.md D862. A read of the columns listed gives
 /// their values alone, in the order listed, appended to the row the
-/// caller holds, for the version the reader sees; one read after another
-/// through the same `Near` and row gives each row's; and a row the reader
+/// caller holds, for the version the reader sees. One read after another
+/// through the same `Near` and row gives each row's. A row the reader
 /// does not see leaves the row as it was.
 #[test]
 fn a_read_of_listed_columns_gives_them_in_their_order() {
@@ -84,9 +84,9 @@ fn a_read_of_listed_columns_gives_them_in_their_order() {
     assert_eq!(read(11, b, &[0]), (true, "a2 ".to_owned()));
 }
 
-/// Verifies: [DESIGN] RULES.md D869: a row read where it lies and one
-/// read from a copy give the same values, whole, by columns and listed:
-/// a row whose long value is kept out of line is read from the copy when
+/// Verifies: [DESIGN] RULES.md D869. A row read where it lies and one
+/// read from a copy give the same values, whole, by columns and listed. A
+/// row whose long value is kept out of line is read from the copy when
 /// that value is asked for, and where it lies when it is not.
 #[test]
 fn a_row_read_where_it_lies_is_the_row_read_from_a_copy() {

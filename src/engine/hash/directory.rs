@@ -1,6 +1,6 @@
 //! \[DESIGN\] Where a linear hash table (`engine/hash.rs`) keeps its shape
-//! for `HashTable::open`: its directory pages, each bucket's first page in
-//! order, and its meta page, which lists them with the shape and counts.
+//! for `HashTable::open`. Its directory pages hold each bucket's first page
+//! in order. Its meta page lists them with the shape and counts.
 
 use super::{FORMAT, HashTable, Shape, corrupt};
 use crate::disk::pager::PageId;
@@ -31,6 +31,8 @@ impl HashTable {
         Ok(())
     }
 
+    /// Writes its meta page, in the layout `META_HEADER` gives, then the
+    /// directory pages.
     pub(super) fn write_meta(&self, directory: &[PageId], shape: Shape) -> Result<()> {
         let mut page = vec![FORMAT, shape.level];
         page.extend_from_slice(&shape.split.to_le_bytes());
@@ -44,8 +46,9 @@ impl HashTable {
         Ok(())
     }
 
-    /// Writes its shape and counts to its meta page, for `open`: done as it
-    /// grows and shrinks, and to be done before it is opened again.
+    /// Writes its shape and counts to its meta page, for `open`. It is done
+    /// as the table grows and shrinks, and is to be done before it is opened
+    /// again.
     ///
     /// # Errors
     ///

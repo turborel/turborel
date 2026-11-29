@@ -8,19 +8,20 @@
 //! allocation or parent posting fails, old entries remain reachable by
 //! their right links, and the failed insertion has made no logical change.
 //! A subsequent writer finishes the outstanding split. This matches the
-//! index undo contract without adding physical log records: the database
-//! checkpoints the pager's shadow and replays its logical row log (D25).
+//! index undo contract without adding physical log records, since the
+//! database checkpoints the pager's shadow and replays its logical row log
+//! (RULES.md D25).
 //!
 //! Bounds are enlarged from the root down before a leaf gains an entry.
-//! A writer rechecks each node's split stamp under its node lock: a stale
+//! A writer rechecks each node's split stamp under its node lock. A stale
 //! path retries instead of adding a point outside a newly split parent's
 //! bounds. Counts of one row are serialized separately, so a changed
 //! subtree choice cannot create a second copy of an existing entry.
 //!
-//! An index built whole is packed bottom-up (`pack.rs`), and leaves that
-//! deletes empty or leave under minimum fill are taken out or merged into
-//! a new node, their pages freed once no operation can still reach them
-//! (`reclaim.rs`, RULES.md D139). Freed pages are allocated again, so split
+//! An index built whole is packed by Sort-Tile-Recursive from the root
+//! down (`pack.rs`). Nodes that deletes empty or leave under minimum fill
+//! are taken out or merged into a new node, their pages freed once no
+//! operation can still reach them (`reclaim.rs`, RULES.md D139). Freed pages are allocated again, so split
 //! stamps come from a counter in the meta page, never from page numbers.
 
 mod estimate;
@@ -53,9 +54,10 @@ use node::{ENTRY_BYTES, HEADER, Node};
 pub use scan::Scan;
 pub use shape::Level;
 
-/// The R-tree meta format: tag, format version, root page, root stamp and
-/// the next split stamp to give.
+/// The meta page's tag, 'R'. The page holds the tag, the format version,
+/// the root page, the root's stamp and the next split stamp to give.
 const META_TAG: u8 = 82;
+/// The meta page's format.
 const META_VERSION: u8 = 1;
 /// A fixed count of row-lock stripes, independent of tree size.
 const ROW_LOCKS: u64 = 64;
@@ -109,6 +111,34 @@ pub(super) struct Pin {
 impl Drop for Pin {
     fn drop(&mut self) {
         self.inner.epochs.leave(self.entered);
+    }
+}
+
+/// The nodes a traversal has read, bounded by the pages its file holds,
+/// so a corrupt cycle of links ends. The count of pages is read again only
+/// when it is passed, so the tree may grow meanwhile.
+#[derive(Default)]
+struct Visits {
+    visited: u64,
+    limit: u64,
+}
+
+impl Visits {
+    /// Counts one node read of `tree`.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's. SQLCODE -916, saying `why`, once more nodes are
+    /// read than the file holds.
+    fn count(&mut self, tree: &RTree, why: &str) -> Result<()> {
+        self.visited = self.visited.saturating_add(1);
+        if self.visited > self.limit {
+            self.limit = tree.inner.pool.pages_in_use(tree.inner.file)?;
+            if self.visited > self.limit {
+                return Err(corrupt(why));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -193,14 +223,15 @@ impl RTree {
     }
 
     /// The number of structural splits and followed right links since
-    /// this instance opened; observational counters, never search state.
+    /// this instance opened. They are counters for observation, never
+    /// search state.
     pub fn counts(&self) -> (u64, u64) {
         (self.inner.splits.load(Ordering::Relaxed), self.inner.right_moves.load(Ordering::Relaxed))
     }
 
     /// The nodes taken out or merged, and the ancestor entries narrowed,
-    /// since this instance opened; observational counters, never search
-    /// state.
+    /// since this instance opened. They are counters for observation, never
+    /// search state.
     pub fn reclaimed(&self) -> (u64, u64) {
         (self.inner.reclaimed.load(Ordering::Relaxed), self.inner.narrowed.load(Ordering::Relaxed))
     }
@@ -249,6 +280,8 @@ impl RTree {
             let _ = self.reclaim(leaf, bounds);
         }
         drop(pin);
+        // Freeing retired pages only gives space back, and a page it fails
+        // to free stays allocated.
         let _ = self.release();
         Ok(())
     }
@@ -290,8 +323,9 @@ impl RTree {
     }
 
     /// Whether `query` and every entry lie within `domain`, as the
-    /// captured root's envelope and its unfinished split siblings show:
-    /// the certificate `nearest_candidates` takes, for a distance window.
+    /// captured root's envelope and its unfinished split siblings show.
+    /// This is the certificate `nearest_candidates` takes, for a distance
+    /// window.
     /// Ancestors are enlarged before an entry is inserted, so it covers
     /// every entry committed before the call.
     ///
@@ -411,8 +445,8 @@ fn meta_bytes(meta: Meta) -> Vec<u8> {
 }
 
 /// The pages taken out and not yet freed are freed as the last clone
-/// goes, since no operation can hold them then. A failure leaves them to the
-/// file, which costs space only.
+/// goes, since no operation can hold them then. A failure leaves them to
+/// the file, which costs space only.
 impl Drop for Inner {
     fn drop(&mut self) {
         for page in self.epochs.all_retired() {

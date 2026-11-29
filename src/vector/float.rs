@@ -265,6 +265,21 @@ mod tests {
         assert_eq!(half(half_bits(2_f64.powi(-26))), 0.0);
     }
 
+    /// Verifies: [EXTENSION] binary16 of a binary32, as the DiskANN nodes
+    /// and the sparse index's weights store it. A value below half the
+    /// least subnormal goes to a zero of its sign, past 65504 to infinity,
+    /// and a NaN to the quiet NaN.
+    #[test]
+    fn half_of_a_single_keeps_sign_infinity_and_nan() {
+        let of = |x: f32| half_bits(f64::from(x));
+        assert_eq!(of(-1.0e-9_f32), 0x8000);
+        assert_eq!(of(70_000.0_f32), 0x7c00);
+        assert_eq!(of(-f32::INFINITY), 0xfc00);
+        assert_eq!(of(f32::NAN), 0x7e00);
+        assert_eq!(half(of(-0.333_333_34_f32)), -0.333_251_95_f32);
+        assert_eq!(half(of(HALF_SUBNORMAL_UNIT)), HALF_SUBNORMAL_UNIT);
+    }
+
     /// Verifies: [EXTENSION] integral gives an integer only for integral
     /// values an i64 holds.
     #[test]

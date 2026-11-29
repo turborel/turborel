@@ -43,7 +43,7 @@ const DIGEST_AT: usize = KEY_AT + KEY_FIELD;
 // first block.
 const _: () = assert!(DIGEST_AT + crate::hash::MAX_DIGEST_BYTES <= HEADER_BYTES);
 /// Bytes of a block's length field, before and after its payload.
-pub(super) const LEN_BYTES: usize = 4;
+pub(crate) const LEN_BYTES: usize = 4;
 
 /// The `N` bytes of `bytes` at `at`, if there are that many.
 fn field<const N: usize>(bytes: &[u8], at: usize) -> Option<[u8; N]> {

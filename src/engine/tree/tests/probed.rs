@@ -1,4 +1,4 @@
-//! Unit tests of a probe from a key (RULES.md D859, `probe.rs`): the
+//! Unit tests of a probe from a key (RULES.md D859, `probe.rs`). The
 //! entries at or after the key, in order, shown in place until the caller
 //! stops, across leaves, with no buffer of its own once the thread has one.
 
@@ -16,7 +16,7 @@ fn probed(tree: &BLinkTree, k: u64, most: usize) -> Vec<Vec<u8>> {
     seen
 }
 
-/// Verifies: [DESIGN] RULES.md D859: a probe shows the entries at or
+/// Verifies: [DESIGN] RULES.md D859. A probe shows the entries at or
 /// after its key, in key order, the key's own first if it is there, the
 /// next above it if not; it ends when its caller stops, or at the last
 /// entry; it goes on across leaves, each key shown once; it counts as a

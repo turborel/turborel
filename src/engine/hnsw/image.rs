@@ -1,13 +1,18 @@
-//! \[DESIGN\] An HNSW graph's image in pages, format 1: what a checkpoint
-//! keeps of the INMEMORY NEIGHBOR GRAPH so the index is read again, not
-//! built again, when the database opens (vector design document §10.1,
-//! R14.6). Compact, as it is read whole at open: counts and ids as LEB128
-//! varints, each neighbour list sorted and written as gaps, so a list of
-//! near ids takes a byte or two an id; vectors as their floats or codes.
+//! \[DESIGN\] An HNSW graph's image in pages, format 1. It is what a
+//! checkpoint keeps of the INMEMORY NEIGHBOR GRAPH, so the index is read
+//! again, not built again, when the database opens (vector design document
+//! §10.2, R14.6). It is compact, as it is read whole at open. Counts and
+//! ids are LEB128 varints. Each neighbour list keeps its order, nearest
+//! first, and how many the heuristic kept, so eviction after an open still
+//! weighs by distance. An id is written as its signed step from the one
+//! before, zigzag coded, so a list of near ids takes a byte or two an id.
+//! Vectors are their floats or codes.
 //!
-//! The stream: whether a codec is kept, and its bytes; the node count,
-//! the entry plus one (0 for none), the top layer; then per node its row,
-//! count, top layer, vector hash, vector or code, and a list per layer.
+//! The stream starts with whether a codec is kept, and its bytes. Then come
+//! the node count, the entry plus one (0 for none), and the top layer. Then
+//! each node gives its row, count, top layer, vector hash, vector or code,
+//! and a list per layer. A list is its length, the count the heuristic
+//! kept plus one (0 if not known), and its steps.
 
 use std::sync::Arc;
 
@@ -17,8 +22,8 @@ use super::measure::Quantizer;
 use super::random::MAX_LEVEL;
 use crate::error::Result;
 
-/// Writes `graph`'s image to `w`, its codec's bytes `bytes`, written by
-/// the codec before, as no plug-in is called under the graph's lock.
+/// Writes `graph`'s image to `w`. Its codec's bytes are `bytes`, written
+/// by the codec before, as no plug-in is called under the graph's lock.
 ///
 /// # Errors
 ///
@@ -38,17 +43,16 @@ pub fn write(graph: &Graph, bytes: &[u8], w: &mut Writer<'_>) -> Result<()> {
     out.push(graph.top);
     w.put(&out)?;
     let mut buf = vec![0.0_f32; graph.dims];
-    let mut sorted = Vec::new();
     for id in 0..u32::try_from(graph.len()).unwrap_or(NONE) {
         out.clear();
-        node(graph, id, (&mut out, &mut buf, &mut sorted));
+        node(graph, id, (&mut out, &mut buf));
         w.put(&out)?;
     }
     Ok(())
 }
 
 /// Node `id`'s part of the image, appended to `out`.
-fn node(graph: &Graph, id: u32, (out, buf, sorted): (&mut Vec<u8>, &mut [f32], &mut Vec<u32>)) {
+fn node(graph: &Graph, id: u32, (out, buf): (&mut Vec<u8>, &mut [f32])) {
     let at = slot(id);
     put_varint(out, graph.rows.get(at).copied().unwrap_or(0));
     put_varint(out, u64::from(graph.counts.get(at).copied().unwrap_or(0)));
@@ -60,16 +64,30 @@ fn node(graph: &Graph, id: u32, (out, buf, sorted): (&mut Vec<u8>, &mut [f32], &
         None => put_floats(out, graph.vector(id, buf)),
     }
     for l in 0..=level {
-        sorted.clear();
-        sorted.extend_from_slice(graph.links(id, l));
-        sorted.sort_unstable();
-        put_varint(out, u64::try_from(sorted.len()).unwrap_or(0));
+        let list = graph.links(id, l);
+        put_varint(out, u64::try_from(list.len()).unwrap_or(0));
+        put_varint(out, graph.kept(id, l).map_or(0, |k| u64::try_from(k).unwrap_or(0).saturating_add(1)));
         let mut before = 0_u32;
-        for &n in sorted.iter() {
-            put_varint(out, u64::from(n.wrapping_sub(before)));
+        for &n in list {
+            put_varint(out, step(before, n));
             before = n;
         }
     }
+}
+
+/// The zigzag code of the signed step from `before` to `n`. A step up of
+/// d is 2d, and a step down of d is 2d - 1.
+fn step(before: u32, n: u32) -> u64 {
+    match n.checked_sub(before) {
+        Some(up) => u64::from(up).saturating_mul(2),
+        None => u64::from(before.saturating_sub(n)).saturating_mul(2).saturating_sub(1),
+    }
+}
+
+/// The id a zigzag `code` steps to from `before`, if it is a u32.
+fn stepped(before: u32, code: u64) -> Option<u32> {
+    let size = u32::try_from(code.div_ceil(2)).ok()?;
+    if code.is_multiple_of(2) { before.checked_add(size) } else { before.checked_sub(size) }
 }
 
 /// What reading an image needs besides its pages.
@@ -87,7 +105,7 @@ pub struct Shape<'a> {
 ///
 /// # Errors
 ///
-/// The buffer pool's; SQLCODE -916 for a malformed image; `reserve`'s.
+/// The buffer pool's, SQLCODE -916 for a malformed image, and `reserve`'s.
 pub fn read(r: &mut Reader<'_>, shape: &Shape<'_>, reserve: &mut dyn FnMut(usize) -> Result<()>) -> Result<Graph> {
     let store = match (r.u8()?, shape.quantizer) {
         (0, _) => Store::Full(Vec::new()),
@@ -140,17 +158,17 @@ fn read_node(
     };
     for l in 0..=level {
         let len = usize::try_from(r.varint()?).ok().filter(|len| *len <= graph.most(l)).ok_or_else(|| corrupt("a list is too long"))?;
+        let kept = match r.varint()? {
+            0 => None,
+            k => Some(usize::try_from(k.saturating_sub(1)).ok().filter(|k| *k <= len).ok_or_else(|| corrupt("a kept count is too large"))?),
+        };
         list.clear();
         let mut before = 0_u32;
         for _ in 0..len {
-            let gap = u32::try_from(r.varint()?).map_err(|_| corrupt("a neighbour is out of range"))?;
-            before = before.wrapping_add(gap);
-            if before >= n {
-                return Err(corrupt("a neighbour names no node"));
-            }
+            before = stepped(before, r.varint()?).filter(|next| *next < n).ok_or_else(|| corrupt("a neighbour names no node"))?;
             list.push(before);
         }
-        graph.set_links(id, l, list);
+        graph.set_links_kept(id, l, list, kept);
     }
     Ok(())
 }

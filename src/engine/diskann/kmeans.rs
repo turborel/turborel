@@ -1,9 +1,9 @@
 //! \[DESIGN\] Lloyd's k-means on a sample, for the merged build's
-//! overlapping clusters: "we first partition a billion point dataset into
-//! k clusters (with k = 40, say) using k-means, and then assign each base
-//! point to the ℓ-closest centers (typically ℓ = 2 suffices)" [DiskANN,
-//! NeurIPS 2019 §3.1]. Seeded, a fixed number of rounds, so a build
-//! repeats; an empty cluster keeps its centre.
+//! overlapping clusters. The paper says "we first partition a billion
+//! point dataset into k clusters (with k = 40, say) using k-means, and then
+//! assign each base point to the ℓ-closest centers (typically ℓ = 2
+//! suffices)" [DiskANN, NeurIPS 2019 §3.1]. It is seeded and runs a fixed
+//! number of rounds, so a build repeats. An empty cluster keeps its centre.
 
 use crate::error::Result;
 

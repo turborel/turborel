@@ -1,5 +1,5 @@
-//! Unit tests of a row's update written as a patch of its newest version:
-//! what it leaves in the table is what the same row written whole leaves
+//! Unit tests of a row's update written as a patch of its newest version.
+//! What it leaves in the table is what the same row written whole leaves
 //! (RULES.md R-TEST-1, R-TEST-2).
 
 use std::sync::Arc;
@@ -75,12 +75,12 @@ impl Twins {
         self.whole.begin(tx, snapshot).unwrap();
     }
 
-    /// Row `id` given `values` in their columns by `tx`: by a row that
-    /// holds those alone in the first table, told the columns, and by
-    /// the row whole in the second. What each gave, checked alike: the
-    /// row replaced, read by the columns set, as text, or the code of
-    /// its refusal alone. The image the first gave of the row after is
-    /// checked the image of the row the second wrote.
+    /// Gives row `id` `values` in their columns for `tx`. The first table
+    /// is given a row that holds those alone, told the columns, and the
+    /// second the row whole. What each gave is checked alike. It is the
+    /// row replaced, read by the columns set, as text, or the code of its
+    /// refusal alone. The image the first gave of the row after is checked
+    /// against the image of the row the second wrote.
     fn set(&self, tx: u64, id: RowId, values: &[(usize, Value)]) -> Vec<String> {
         let set: Vec<usize> = values.iter().map(|(c, _)| *c).collect();
         let mut sparse = vec![Value::Null; TYPES.len()];
@@ -101,8 +101,8 @@ impl Twins {
         patched
     }
 
-    /// The newest version of row `id` in each table, checked the same
-    /// bytes, its stamps and the place of the version before it too.
+    /// The newest version of row `id` in each table, checked to be the
+    /// same bytes, its stamps and the place of the version before it too.
     fn same_version(&self, id: RowId) -> Vec<u8> {
         let (patched, whole) = (self.patched.tree.get(&key(id)).unwrap().unwrap(), self.whole.tree.get(&key(id)).unwrap().unwrap());
         assert_eq!(patched, whole, "row {id}");
@@ -117,14 +117,14 @@ impl Twins {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D29: a row patched leaves the
-/// version a row written whole leaves, byte for byte, its maker, the
-/// place of the version before it in the undo store and its record: of a
-/// committed version, of the transaction's own version patched again, of
-/// a varying column grown, a CHARACTER one made null and numbers set
-/// together. The row replaced is given by the columns read. Committed,
-/// both read alike; a patch rolled back puts back the version before,
-/// the same bytes in both.
+/// Verifies: [DESIGN] RULES.md D916, D29. A row patched leaves the version
+/// a row written whole leaves, byte for byte. That covers its maker, the
+/// place of the version before it in the undo store, and its record. It
+/// holds of a committed version, of the transaction's own version patched
+/// again, of a varying column grown, and of a CHARACTER one made null with
+/// numbers set together. The row replaced is given by the columns read.
+/// Once committed, both read alike. A patch rolled back puts back the
+/// version before, the same bytes in both.
 #[test]
 fn a_patch_leaves_the_version_a_whole_write_leaves() {
     let twins = Twins::new(TableOptions::default());
@@ -152,11 +152,11 @@ fn a_patch_leaves_the_version_a_whole_write_leaves() {
     assert_eq!(twins.same_row(NO_TRANSACTION, id), committed, "rolled back");
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D29: a patch is refused as a write
-/// whole is. Of a row another open transaction changed, and of one a
-/// transaction committed a change to after the writer's snapshot, with
-/// SQLCODE -911; of a row deleted and of no row, with SQLCODE -910.
-/// Nothing is written then: the version is the one a whole write left.
+/// Verifies: [DESIGN] RULES.md D916, D29. A patch is refused as a whole
+/// write is. A row another open transaction changed, and one a transaction
+/// committed a change to after the writer's snapshot, give SQLCODE -911. A
+/// row deleted and no row give SQLCODE -910. Nothing is written then, and
+/// the version is the one a whole write left.
 #[test]
 fn a_patch_is_refused_as_a_whole_write_is() {
     let twins = Twins::new(TableOptions::default());
@@ -184,13 +184,13 @@ fn outside(table: &RowTable, id: RowId) -> usize {
     table.format.outside(Version::parse(&newest).unwrap().record).unwrap().len()
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D31: a record that keeps a value out
+/// Verifies: [DESIGN] RULES.md D916, D31. A record that keeps a value out
 /// of line, or would once changed, is not patched. The row is written
-/// whole, as it was before patches, and reads as the same row written
-/// whole reads. Of another column set beside a value out of line, which
-/// stays out; of a short value made long, which goes out; and of a long
-/// one made short, which comes back in line. A write outside any
-/// transaction, told the columns set, writes the row whole too.
+/// whole, and reads as the same row written whole reads. This holds of
+/// another column set beside a value out of line, which stays out, of a
+/// short value made long, which goes out, and of a long one made short,
+/// which comes back in line. A write outside any transaction, told the
+/// columns set, writes the row whole too.
 #[test]
 fn a_record_with_a_value_out_of_line_is_written_whole() {
     let twins = Twins::new(TableOptions { out_of_line: Some(10), ..TableOptions::default() });
@@ -210,9 +210,9 @@ fn a_record_with_a_value_out_of_line_is_written_whole() {
     assert_eq!(twins.same_row(NO_TRANSACTION, twins.ids[1]), shown(&vec![int(4), Value::Null, row(2)[2].clone(), int(20)]));
 }
 
-/// Verifies: [DESIGN] RULES.md D916, D835: a patch widens its row's zone
+/// Verifies: [DESIGN] RULES.md D916, D835. A patch widens its row's zone
 /// to the value it set in a column the zones keep, decoded of the record
-/// it wrote: a scan told a condition on that value reads the zone, as
+/// it wrote. A scan told a condition on that value reads the zone, as
 /// after the same row written whole, and not before.
 #[test]
 fn a_patch_widens_its_rows_zone() {

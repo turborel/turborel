@@ -1,7 +1,7 @@
-//! \[DESIGN\] Index keys as bytes (RULES.md D31): the values of a key's
-//! columns encoded so that comparing the bytes, as unsigned bytes from the
-//! first, orders keys as SQL compares their values [X3.135-1986 §5.11], so a
-//! B-link tree compares keys without decoding them.
+//! \[DESIGN\] Index keys as bytes (RULES.md D31). The values of a key's
+//! columns are encoded so that comparing the bytes, as unsigned bytes from
+//! the first, orders keys as SQL compares their values [X3.135-1986 §5.11].
+//! A B-link tree so compares keys without decoding them.
 //!
 //! ```text
 //! key:       each column's value, in order
@@ -19,7 +19,7 @@
 //!   binary:      each octet, a 0 one escaped, then an end (`value/binary.rs`)
 //!   datetime:    the instant in UTC as i64, sign bit flipped, big-endian
 //!   interval:    the units as i128, sign bit flipped, big-endian
-//!   extension:   as its type writes it
+//!   others:      as each type writes it
 //! ```
 //!
 //! Character strings compare in Unicode scalar order [X3.135-1986 §5.11 GR6,
@@ -28,10 +28,11 @@
 //! composite key are simply concatenated, and a key is decoded again by its
 //! columns' types (`decode_key`).
 //!
-//! A value compared with a column's keys need not be of the column's type:
-//! `1.555` with a column of scale 2, a string longer than the column. Its
-//! anchor (`anchor`) is a key beside it, chosen so that every other key
-//! compares with the value as with the anchor, and only the anchor's own key needs comparing with the value.
+//! A value compared with a column's keys need not be of the column's type.
+//! It may be `1.555` against a column of scale 2, or a string longer than
+//! the column. Its anchor (`anchor`) is a key beside it. Every other key
+//! compares with the value as with the anchor, so only the anchor's own key
+//! needs comparing with the value.
 
 use crate::error::{Code, Result, SqlError};
 use crate::value::types::{malformed, narrow_key, take};
@@ -39,14 +40,19 @@ use crate::value::{DataType, Value};
 
 /// \[DESIGN\] Whether a value of type `t` is the same value decoded from
 /// its key (`decode_key`), so an index-only scan may give it for the
-/// column's (RULES.md D34): an exact number at its column's scale; a
-/// character string padded to its column's length; a binary string; a
-/// DECFLOAT number, of one form; a truth
-/// value; a date,
-/// a time or a timestamp of no time zone; an interval. Not a varying
-/// string, whose key leaves out its trailing spaces; an approximate
-/// number, -0.0's key 0.0's; a time or timestamp of a time zone, its key
-/// the instant in UTC alone; nor a value of a plug-in's type.
+/// column's (RULES.md D34).
+///
+/// An exact number at its column's scale is restored. So are a character
+/// string padded to its column's length, a binary string, a DECFLOAT number
+/// of one form, a truth value, a date, a time or timestamp of no time zone,
+/// and an interval.
+///
+/// A varying string is not restored, as its key leaves out its trailing
+/// spaces. Nor is an approximate number, as -0.0 has 0.0's key. Nor is a
+/// time or timestamp of a time zone, whose key is the instant in UTC alone.
+/// The constructed types and a plug-in's types are not restored either.
+/// Nor is a large object, which no key holds, so an index-only scan never
+/// gives one from a key.
 pub fn restores(t: &DataType) -> bool {
     match t {
         DataType::Character { .. }
@@ -54,7 +60,6 @@ pub fn restores(t: &DataType) -> bool {
         | DataType::DecFloat { .. }
         | DataType::Binary { .. }
         | DataType::VarBinary { .. }
-        | DataType::Lob { .. }
         | DataType::Boolean
         | DataType::Date
         | DataType::Interval(_) => true,
@@ -62,6 +67,7 @@ pub fn restores(t: &DataType) -> bool {
         DataType::Distinct(d) => restores(&d.source),
         DataType::Varying { .. }
         | DataType::Approximate { .. }
+        | DataType::Lob { .. }
         | DataType::Array(_)
         | DataType::Multiset(_)
         | DataType::Structured(_)
@@ -76,13 +82,13 @@ pub fn restores(t: &DataType) -> bool {
 /// The tags before a column's value.
 const NULL: u8 = 0;
 const PRESENT: u8 = 1;
-/// The bytes an anchor's key is given room for at once: a number's, or a
-/// moment's, with its tag; a long string's grows past them.
+/// The bytes an anchor's key is given room for at once. A number's or a
+/// moment's key fits, with its tag. A long string's grows past them.
 const ANCHOR_BYTES: usize = 16;
 
-/// The least key, after `prefix`, of a column's value not null: before it
-/// are only the keys of a null there, which no comparison selects
-/// [X3.135-1986 §5.11 GR2], and which an index holds only of a UNIQUE
+/// The least key, after `prefix`, of a column's value not null. Before it
+/// are only the keys of a null there. No comparison selects those
+/// [X3.135-1986 §5.11 GR2], and an index holds them only for a UNIQUE
 /// NULLS NOT DISTINCT constraint [ISO/IEC 9075-2:2023 §11.7].
 pub fn least_present(prefix: &[u8]) -> Vec<u8> {
     let mut key = Vec::with_capacity(prefix.len().saturating_add(1));
@@ -108,8 +114,8 @@ pub fn encode_key(values: &[Value], types: &[DataType], out: &mut Vec<u8>) -> Re
 }
 
 /// Appends the key of the columns `columns` of `row`, of columns of
-/// `types`, to `out`: the key `encode_key` makes of their values, read in
-/// place (RULES.md D821).
+/// `types`, to `out`. It is the key `encode_key` makes of their values,
+/// which are read in place (RULES.md D821).
 ///
 /// # Errors
 ///
@@ -128,7 +134,7 @@ pub fn encode_columns(row: &[Value], columns: &[usize], types: &[DataType], out:
     Ok(())
 }
 
-/// The key of one column: its kind's, after a tag.
+/// The key of one column. It is a tag, then its kind's key.
 fn encode_column(value: &Value, data_type: &DataType, out: &mut Vec<u8>) -> Result<()> {
     if value.is_null() {
         out.push(NULL);
@@ -138,8 +144,8 @@ fn encode_column(value: &Value, data_type: &DataType, out: &mut Vec<u8>) -> Resu
     data_type.encode_key(value, out)
 }
 
-/// The values of the key `bytes`, of columns of `types`; a character value
-/// padded to its column's length.
+/// The values of the key `bytes`, of columns of `types`. A character value
+/// comes back padded to its column's length.
 ///
 /// # Errors
 ///
@@ -151,9 +157,9 @@ pub fn decode_key(bytes: &[u8], types: &[DataType]) -> Result<Vec<Value>> {
 }
 
 /// The values of the key at the start of `rest`, of columns of `types`,
-/// `rest` left after it: as no key is a prefix of another of its columns'
-/// types, a key followed by other bytes is read back, as an index whose
-/// entries hold more than one key reads them (`index/adjacency/keys.rs`).
+/// with `rest` left after it. No key is a prefix of another of its columns'
+/// types, so a key followed by other bytes reads back. An index whose
+/// entries hold more than one key reads them so (`index/adjacency/keys.rs`).
 ///
 /// # Errors
 ///
@@ -182,10 +188,10 @@ pub struct Anchor {
 }
 
 /// \[DESIGN\] The anchor of `value` among the keys of a column of
-/// `data_type` (see the module's documentation): the key of `value` if it
-/// is of the column's type; for an exact number, of it rounded down at the
-/// column's scale, within the bits its column's keys hold; for a string, of
-/// it cut to the column's length. None for NULL or a value of another kind,
+/// `data_type`, as the module's documentation describes. It is the key of
+/// `value` if it is of the column's type. An exact number is rounded down
+/// at the column's scale, within the bits its column's keys hold. A string
+/// is cut to the column's length. None for NULL or a value of another kind,
 /// which every key must be compared with.
 pub fn anchor(value: &Value, data_type: &DataType) -> Option<Anchor> {
     let mut key = Vec::with_capacity(ANCHOR_BYTES);
@@ -193,11 +199,11 @@ pub fn anchor(value: &Value, data_type: &DataType) -> Option<Anchor> {
     Some(Anchor { key, exact })
 }
 
-/// \[DESIGN\] As `anchor`, its key appended to `out`, which a caller
-/// building a key of several values keeps for them all: whether it is
-/// exact, or none, `out` then to be discarded.
-/// An integer of an integer column, as a key's value mostly is, is
-/// written as it is, with no anchor made of it first (RULES.md D956).
+/// \[DESIGN\] As `anchor`, its key appended to `out`. A caller building a
+/// key of several values keeps one `out` for them all. It returns whether
+/// the anchor is exact. None means there is no anchor, and `out` is then to
+/// be discarded. An integer of an integer column, as a key's value mostly
+/// is, is written as it is, with no anchor made of it first (RULES.md D956).
 pub fn anchor_into(value: &Value, data_type: &DataType, out: &mut Vec<u8>) -> Option<bool> {
     if let Some(word) = narrow_key(value, data_type) {
         out.push(PRESENT);
@@ -217,8 +223,8 @@ fn anchored_into(value: &Value, data_type: &DataType, out: &mut Vec<u8>) -> Opti
     Some(exact)
 }
 
-// Unit tests: keys sort as SQL compares their values (RULES.md R-TEST-1,
-// R-TEST-2).
+// Unit tests that keys sort as SQL compares their values (RULES.md
+// R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use std::cmp::Ordering;
@@ -252,9 +258,9 @@ mod tests {
         Value::Exact(Decimal::new(units, scale))
     }
 
-    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, key encoding:
-    /// exact keys sort as their values, negatives first, at the extremes of
-    /// 18 digits, values of a smaller scale scaled to the column's.
+    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, key encoding.
+    /// Exact keys sort as their values, negatives first, at the extremes of
+    /// 18 digits, with values of a smaller scale scaled to the column's.
     #[test]
     fn exact_keys_sort_as_numbers() {
         let values = [
@@ -271,9 +277,9 @@ mod tests {
         keys_sort_as_values(&DataType::Exact { precision: 18, scale: 2, spelled: Spelled::Numeric }, &values);
     }
 
-    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, key encoding:
-    /// approximate keys sort as their values, from negative infinity to
-    /// positive, -0.0 and 0.0 as one key.
+    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, key encoding.
+    /// Approximate keys sort as their values, from negative infinity to
+    /// positive, with -0.0 and 0.0 as one key.
     #[test]
     fn approximate_keys_sort_as_numbers() {
         let values: [f64; 10] =
@@ -282,19 +288,19 @@ mod tests {
     }
 
     /// Verifies: [X3.135-1986 §5.11 GR5, GR6]; [DESIGN] RULES.md D31, key
-    /// encoding: character keys sort as SQL compares strings, the shorter
-    /// padded with spaces, in Unicode scalar order: empty strings, inner and
-    /// trailing spaces, characters before the space, and characters of
-    /// several bytes.
+    /// encoding. Character keys sort as SQL compares strings, the shorter
+    /// padded with spaces, in Unicode scalar order. The cases are empty
+    /// strings, inner and trailing spaces, characters before the space, and
+    /// characters of several bytes.
     #[test]
     fn character_keys_sort_as_padded_strings() {
         let values = ["", " ", "a", "a ", "a\u{1}", "a b", "ab", "abcd", "b", "é", "€", "\u{10FFFF}"];
         keys_sort_as_values(&DataType::character(4), &values.map(|s| Value::Char(s.into())));
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, key encoding: NULL sorts before every
-    /// value; a composite key sorts by its first column, then its second;
-    /// a key of the wrong number of values, of another type, or longer than
+    /// Verifies: [DESIGN] RULES.md D31, key encoding. NULL sorts before every
+    /// value. A composite key sorts by its first column, then its second.
+    /// A key of the wrong number of values, of another type, or longer than
     /// its column is refused with SQLCODE -910.
     #[test]
     fn composite_keys_and_refusals() {
@@ -308,9 +314,9 @@ mod tests {
         assert_eq!(refused(&[Value::Char("abc".into()), exact(1, 0)]), Some(Code::Api));
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, key encoding: a key decodes to its
-    /// values, strings padded to their column, -0.0 as 0.0, NULL as NULL;
-    /// bytes that are not a key of the columns are refused with SQLCODE
+    /// Verifies: [DESIGN] RULES.md D31, key encoding. A key decodes to its
+    /// values, strings padded to their column, -0.0 as 0.0 and NULL as NULL.
+    /// Bytes that are not a key of the columns are refused with SQLCODE
     /// -916.
     #[test]
     fn keys_decode_to_their_values() {
@@ -338,10 +344,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D34, index-only scans: a value of each
+    /// Verifies: [DESIGN] RULES.md D34, index-only scans. A value of each
     /// type `restores` says is restored, as a row holds it, decodes from its
-    /// key to the same value; of each type it says is not, some value does
-    /// not: a varying string's trailing spaces, -0.0, a time zone.
+    /// key to the same value. For each type it says is not, some value does
+    /// not. Those are a varying string's trailing spaces, -0.0 and a time
+    /// zone. A large object, which no key holds, is not restored either.
     #[test]
     fn restored_types_decode_to_their_values() {
         let day = |micros: i64, moment, zoned| Value::Datetime(Datetime { moment, utc: micros, zone: 0, zoned, precision: 2 });
@@ -376,13 +383,14 @@ mod tests {
                 format!("{:?}", [value])
             );
         }
+        assert!(!restores(&crate::vector::functions::CLOB_TYPE), "a large object");
     }
 
-    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, anchors: every
+    /// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D31, anchors. Every
     /// key other than a value's anchor compares with the value as with the
-    /// anchor: a number of a finer scale rounded down, beyond 64 bits held
-    /// at the extremes; a string cut to the column's length; NULL and values
-    /// of another kind have none.
+    /// anchor. A number of a finer scale is rounded down, and one beyond 64
+    /// bits is held at the extremes. A string is cut to the column's length.
+    /// NULL and values of another kind have none.
     #[test]
     fn anchors_order_keys_as_their_values() {
         let check = |data_type: &DataType, keys: &[Value], probes: &[Value]| {
@@ -430,13 +438,13 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D956: an integer of an integer column
-    /// is written as its key with no anchor made of it, and gives the key
+    /// Verifies: [DESIGN] RULES.md D956. An integer of an integer column
+    /// is written as its key with no anchor made of it. It gives the key
     /// and exactness the anchor made by its type gives, appended after
-    /// what the key holds already. MC/DC of the shortcut: (an exact
+    /// what the key holds already. The MC/DC of the shortcut takes (an exact
     /// number, of a column 64 bits hold, at its scale, within 64 bits)
-    /// taken, against a value of another kind, a wide column, another
-    /// scale, and units past 64 bits, each made as before.
+    /// against a value of another kind, a wide column, another scale, and
+    /// units past 64 bits, each made as before.
     #[test]
     fn an_integer_is_anchored_as_its_type_anchors_it() {
         let integer = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Numeric };

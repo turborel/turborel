@@ -2,12 +2,12 @@
 //! with. A metric is a named distance over two `f32` slices of one length.
 //! A quantizer trains a codec, which turns a vector into a fixed number of
 //! code bytes and back. Both are taken as small objects here, so the
-//! engines depend on no particular registry; the index methods adapt the
+//! engines depend on no particular registry. The index methods adapt the
 //! database's metrics and quantizers to them.
 //!
-//! The built-in codec is SQ8, the per-dimension scalar quantization of
-//! the vector design document §7.2: each dimension's minimum and step, a
-//! byte a dimension, four times smaller than FLOAT32.
+//! The built-in codec is SQ8, the per-dimension scalar quantization of the
+//! vector design document §7.2. It keeps each dimension's minimum and step,
+//! and codes a byte a dimension, four times smaller than FLOAT32.
 
 use std::sync::Arc;
 
@@ -15,7 +15,8 @@ use crate::bytes::Reader;
 use crate::error::{Code, Result, SqlError};
 use crate::vector::kernels::squared_norm;
 
-/// A distance of two vectors of one length: finite, smaller nearer.
+/// A distance of two vectors of one length. It is finite, and smaller is
+/// nearer.
 pub type DistanceFn = dyn Fn(&[f32], &[f32]) -> f32 + Send + Sync;
 
 /// A vector and its squared norm (`kernels::squared_norm`).
@@ -25,8 +26,9 @@ pub type Probe<'a> = (&'a [f32], f32);
 /// `DistanceFn`'s bit for bit.
 pub type NormedFn = dyn Fn(Probe<'_>, Probe<'_>) -> f32 + Send + Sync;
 
-/// \[DESIGN\] A named distance. Its contract is the metric registry's:
-/// deterministic, finite, no callback into the database and no lock held.
+/// \[DESIGN\] A named distance. Its contract is the metric registry's. It is
+/// deterministic and finite, with no callback into the database and no
+/// lock held.
 /// A result that is not finite is taken as infinitely far, so a broken
 /// metric can misplace entries but never panic or loop.
 ///
@@ -80,8 +82,9 @@ impl Metric {
         if d.is_finite() { d } else { f32::INFINITY }
     }
 
-    /// Refuses a vector the metric cannot measure: one of the wrong
-    /// length, a component not finite, or a distance to itself not finite.
+    /// Refuses a vector the metric cannot measure. That is one of the wrong
+    /// length, with a component not finite, or with a distance to itself
+    /// not finite.
     ///
     /// # Errors
     ///
@@ -103,7 +106,7 @@ impl Metric {
     }
 }
 
-/// \[DESIGN\] A trained codec: a vector to `code_bytes` bytes and back.
+/// \[DESIGN\] A trained codec, from a vector to `code_bytes` bytes and back.
 /// Encoding is deterministic, so a vector encoded twice gives one code.
 pub trait Codec: Send + Sync {
     /// The bytes of each code.
@@ -136,17 +139,17 @@ pub trait Quantizer: Send + Sync {
 
 /// The name of the built-in scalar quantizer.
 pub const SQ8: &str = "SQ8";
-/// The greatest code of a dimension: a byte's.
+/// The greatest code of a dimension, a byte's.
 const SQ8_LEVELS: f32 = 255.0;
 /// The highest bit of a byte, where finding the nearest code starts.
 const SQ8_TOP_BIT: u8 = 0x80;
 /// Half a step, so a value rounds to its nearest code.
 const SQ8_HALF_LEVEL: f32 = 0.5;
 
-/// \[DESIGN\] SQ8: each dimension's least value and step from a sample.
+/// \[DESIGN\] SQ8, with each dimension's least value and step from a sample.
 pub struct Sq8;
 
-/// A trained SQ8 codec: each dimension's least value, then its step.
+/// A trained SQ8 codec, with each dimension's least value and then its step.
 struct Sq8Codec {
     low: Vec<f32>,
     step: Vec<f32>,
@@ -204,7 +207,7 @@ impl Codec for Sq8Codec {
     }
 }
 
-/// The byte nearest `x`, clamped to 0..=255: found bit by bit, as no
+/// The byte nearest `x`, clamped to 0..=255. It is found bit by bit, as no
 /// float converts to an integer without a cast (R-NUM-2).
 fn nearest_level(x: f32) -> u8 {
     let mut level = 0_u8;

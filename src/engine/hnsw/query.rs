@@ -1,8 +1,8 @@
-//! \[DESIGN\] Reading an HNSW index: the k nearest rows, the rows within a
-//! radius, and the rows of one vector. Results are (distance, row) pairs,
-//! nearest first, ties by row (vector design document R9.5). A quantized
-//! index measures codes, so it gives RERANK_FACTOR times k candidates
-//! (R7.1), re-scored exactly by the caller's `exact` if given.
+//! \[DESIGN\] Reading an HNSW index. It finds the k nearest rows, the rows
+//! within a radius, and the rows of one vector. Results are (distance, row)
+//! pairs, nearest first, ties by row (vector design document R9.5). A
+//! quantized index measures codes, so it gives RERANK_FACTOR times k
+//! candidates (R7.1), scored again exactly by the caller's `exact` if given.
 
 use std::sync::atomic::Ordering::Relaxed;
 
@@ -19,8 +19,8 @@ use crate::error::Result;
 use crate::sync::read;
 
 /// \[DESIGN\] The candidates a quantized search gives per row asked for,
-/// re-scored at full precision: the vector design document's R7.1
-/// RERANK_FACTOR default.
+/// to be scored again at full precision. It is the default RERANK_FACTOR
+/// of the vector design document's R7.1.
 pub const RERANK_FACTOR: usize = 4;
 
 /// Whether a row may be a result.
@@ -37,7 +37,8 @@ pub struct Search<'a> {
     /// The partitions probed, as `NEIGHBOR PARTITION PROBES n` gives
     /// them, for an IVF index; else the index's.
     pub probes: Option<usize>,
-    /// Whether a row may be a result: a row filter, as a WHERE clause's.
+    /// Whether a row may be a result. It is a row filter, as a WHERE
+    /// clause's.
     pub filter: Option<Filter<'a>>,
     /// A row's exact distance, for re-ranking candidates measured by codes.
     pub exact: Option<Exact<'a>>,
@@ -61,13 +62,13 @@ pub fn finish(found: &mut Vec<(f32, u64)>, exact: Option<Exact<'_>>, k: usize) {
 
 impl Hnsw {
     /// The `k` nearest rows to `q` that `search.filter` takes. The graph
-    /// is read a hop at a time, the metric, codec and filter run with no
+    /// is read a hop at a time. The metric, codec and filter run with no
     /// lock held (R-ERR-4), so a filter may use the index itself.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 for a vector of the wrong length or a metric giving
-    /// no finite distance, or an index maintenance kept renumbering; a
+    /// SQLCODE -910 for a vector of the wrong length, a metric giving no
+    /// finite distance, an index that maintenance kept renumbering, or a
     /// poisoned lock.
     pub fn nearest(&self, q: &[f32], k: usize, search: Search<'_>) -> Result<Vec<(f32, u64)>> {
         let inner = &*self.inner;
@@ -86,9 +87,9 @@ impl Hnsw {
         Ok(found)
     }
 
-    /// Every row within `radius` of `q` that `search.filter` takes, as
-    /// far as the graph's expansion reaches (R9.1): approximate, as any
-    /// search of it is.
+    /// Every row within `radius` of `q` that `search.filter` takes, as far
+    /// as the graph's expansion reaches (R9.1). It is approximate, as any
+    /// search of the graph is.
     ///
     /// # Errors
     ///
@@ -126,7 +127,8 @@ impl Hnsw {
         outcome.unwrap_or_else(|| Err(contended()))
     }
 
-    /// One try of `searched`: none if maintenance renumbered the graph.
+    /// One try of `searched`. Gives none if maintenance renumbered the
+    /// graph.
     fn search_once(&self, run: &mut Run<'_>, s: &mut Scratch) -> Result<Option<Vec<(f32, u64)>>> {
         let mut src = Shared::new(&self.inner.graph, take(&mut s.hop))?;
         let (mut ids, mut rows) = (take(&mut s.ids), take(&mut s.rows));
@@ -194,14 +196,15 @@ impl Hnsw {
 /// A search run over the shared graph, its results left in `s.chosen`.
 type Run<'a> = dyn FnMut(&mut Shared<'_>, &mut Scratch) -> Step<()> + 'a;
 
-/// Whether a node of row `row`, if live, may be a result: live, its row
-/// taken by `filter`.
+/// Whether a node of row `row`, given if it is live, may be a result. It
+/// must be live, and `filter` must take its row.
 fn takes(row: Option<u64>, filter: &mut Option<Filter<'_>>) -> bool {
     row.is_some_and(|row| filter.as_mut().is_none_or(|f| f(row)))
 }
 
-/// \[DESIGN\] The nodes an `entries` iterator reads at once under the lock:
-/// enough that the lock is seldom taken, few enough that a writer waits little.
+/// \[DESIGN\] The nodes an `entries` iterator reads at once under the lock.
+/// They are enough that the lock is seldom taken, and few enough that a
+/// writer waits little.
 const ENTRIES_CHUNK: usize = 1_024;
 
 /// An iterator of the live nodes' rows.
@@ -211,7 +214,7 @@ struct Entries {
     next: usize,
     /// Rows read and not yet given, last first.
     rows: Vec<u64>,
-    /// Whether it has ended, or failed.
+    /// Whether it has ended or failed.
     done: bool,
 }
 

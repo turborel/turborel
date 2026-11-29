@@ -16,15 +16,15 @@ const SHIFT_1: u32 = 30;
 const SHIFT_2: u32 = 27;
 /// The third shift.
 const SHIFT_3: u32 = 31;
-/// The bits of a random word kept for a unit value: a `u32`'s.
+/// The bits of a random word let go for a unit value, leaving a `u32`.
 const UNIT_SHIFT: u32 = 32;
 /// 2^32, the count of unit values.
 const UNIT_SPAN: f64 = 4_294_967_296.0;
-/// \[DESIGN\] The highest HNSW layer: a node reaches layer l with
-/// probability M^-l, so past 16 layers with M at least 2 holds fewer than
-/// one node in 65,536 and stops nothing.
+/// \[DESIGN\] The highest HNSW layer. A node reaches layer l with
+/// probability M^-l. With M at least 2, a layer past 16 holds fewer than
+/// one node in 65,536, so the cap stops nothing.
 pub const MAX_LEVEL: u8 = 16;
-/// The least M whose layers thin out: at 1 every node would reach every layer.
+/// The least M whose layers thin out. At 1 every node would reach every layer.
 const MIN_M: usize = 2;
 
 /// A SplitMix64 generator.
@@ -56,15 +56,15 @@ impl Rng {
     }
 }
 
-/// SplitMix64's finalizer of `z`: every bit of the input moves every bit.
+/// SplitMix64's finalizer of `z`. Every bit of the input moves every bit.
 pub fn mixed(mut z: u64) -> u64 {
     z = (z ^ (z >> SHIFT_1)).wrapping_mul(MIX_1);
     z = (z ^ (z >> SHIFT_2)).wrapping_mul(MIX_2);
     z ^ (z >> SHIFT_3)
 }
 
-/// A hash of a vector's components, bit for bit, stable on every
-/// platform: XXH3-64 of their bits, each little-endian (RULES.md D460).
+/// A hash of a vector's components, bit for bit, stable on every platform.
+/// It is XXH3-64 of their bits, each little-endian (RULES.md D460).
 pub fn vector_hash(vector: &[f32]) -> u64 {
     use std::hash::Hasher as _;
     let mut hasher = crate::hash::xxhash::Xxh3Hasher::default();
@@ -75,8 +75,8 @@ pub fn vector_hash(vector: &[f32]) -> u64 {
 }
 
 /// \[DESIGN\] The HNSW layer of an entry (Malkov and Yashunin, §4,
-/// Algorithm 1): floor(-ln(U) / ln(M)), U uniform in (0, 1], drawn from the
-/// index's seed and the entry itself. So an entry gets one layer however
+/// Algorithm 1). It is floor(-ln(U) / ln(M)), U uniform in (0, 1], drawn
+/// from the index's seed and the entry itself. So an entry gets one layer however
 /// often it is inserted, as after reopening, and no generator state need
 /// be kept. A node reaches layer l when U is at most M^-l.
 pub fn level_of(seed: u64, row: u64, hash: u64, m: usize) -> u8 {

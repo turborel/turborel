@@ -96,7 +96,7 @@ fn touches_wide(group: &Group, (from, to): (u32, u32)) -> bool {
 
 /// Asserts the amounts of `run`, whose rows are `these`, read as integers
 /// unless the run takes of a chunk with a row past 64 bits, and then as
-/// values, equal to the rows either way: whether as integers.
+/// values, equal to the rows either way. It returns whether as integers.
 fn amounts_read(pages: &Pages<'_, Plain>, group: &Group, prepared: &mut Prepared, (run, these): ((u32, u32), &[Row])) -> bool {
     let amounts = ints(group, (pages, &mut *prepared), (3, &MONEY), run).unwrap();
     assert_eq!(amounts.is_none(), touches_wide(group, run), "{run:?}");
@@ -116,16 +116,15 @@ fn shown(c: usize, rows: &[Row]) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1287, a wide exact column read as
-/// integers: each run of a column whose chunks all hold values of 64
-/// bits, of fixed fields with the least and greatest of 64 bits among
-/// them, a dictionary, a constant and nulls only, reads as integers at the
-/// type's scale, equal to its rows; of a column some of whose rows pass 64
-/// bits, a run reads as integers unless it takes of a chunk with such a
-/// row, and then as values, equal to its rows either way, no chunk opened
-/// to refuse it. MC/DC of a
-/// chunk's bounds: both of 64 bits (integers), the greatest past them, the
-/// least below them (values each), and no bounds, every value null
-/// (integers).
+/// integers. Each run of a column whose chunks all hold values of 64 bits
+/// reads as integers at the type's scale, equal to its rows. The chunks
+/// are fixed fields with the least and greatest of 64 bits among them, a
+/// dictionary, a constant and nulls only. Of a column some of whose rows
+/// pass 64 bits, a run reads as integers unless it takes of a chunk with
+/// such a row. It then reads as values, equal to its rows either way, no
+/// chunk opened to refuse it. MC/DC of a chunk's bounds is shown by both
+/// of 64 bits (integers), the greatest past them, the least below them
+/// (values each), and no bounds, every value null (integers).
 #[test]
 fn a_wide_column_reads_as_integers_where_64_bits_hold_its_values() {
     let (pool, file) = file();
@@ -154,8 +153,8 @@ fn a_wide_column_reads_as_integers_where_64_bits_hold_its_values() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1287, a wide exact column read at
-/// positions: rows picked across the chunks of fixed fields and of a
-/// dictionary read as integers, equal to their rows; of the amounts,
+/// positions. Rows picked across the chunks of fixed fields and of a
+/// dictionary read as integers, equal to their rows. Of the amounts,
 /// positions in chunks of values of 64 bits read as integers though a
 /// chunk between them holds a row past 64 bits, and positions one of which
 /// is in such a chunk read as values, equal to their rows.
@@ -187,10 +186,10 @@ fn a_wide_column_reads_as_integers_at_positions() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1287, a conjunct on a wide exact column
-/// judged by the scan: an equality and a comparison with a constant past
-/// 64 bits keep, of a run read as integers, the rows whose value matches;
-/// and of a run that takes of a chunk with a row past 64 bits they keep
-/// every row, left to the filter, the column given as values.
+/// judged by the scan. An equality and a comparison with a constant past
+/// 64 bits keep, of a run read as integers, the rows whose value matches.
+/// Of a run that takes of a chunk with a row past 64 bits they keep every
+/// row, left to the filter, the column given as values.
 #[test]
 fn a_scan_judges_a_wide_column_where_it_reads_integers() {
     let (pool, file) = file();

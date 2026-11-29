@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering::Relaxed;
 
 use super::*;
 
-/// Verifies: [EXTENSION] entries are counted: a pair inserted twice stays
-/// after one remove and goes after the second; removing a pair not held
+/// Verifies: [EXTENSION] Entries are counted. A pair inserted twice stays
+/// after one remove and goes after the second. Removing a pair not held
 /// changes nothing (the index contract of `index.rs`).
 #[test]
 fn hnsw_entries_are_counted() {
@@ -56,10 +56,10 @@ fn hnsw_deletes_are_never_returned() {
     assert!(before >= 0.9_f64 && after >= 0.95_f64, "recall {before} before repair, {after} after");
 }
 
-/// Verifies: [DESIGN] maintenance makes progress under constant writes
-/// (`fence.rs`): while a writer is past the fence, a repair is not swapped
-/// in, each lost swap counted; after `MOST_LOST` it raises the fence,
-/// waits for the writer, and swaps its repair in, the count cleared.
+/// Verifies: [DESIGN] Maintenance makes progress under constant writes
+/// (`fence.rs`). While a writer is past the fence, a repair is not swapped
+/// in, and each lost swap is counted. After `MOST_LOST` it raises the
+/// fence, waits for the writer, swaps its repair in, and clears the count.
 #[test]
 fn hnsw_maintenance_makes_progress_under_constant_writes() {
     let dims = 16;
@@ -142,11 +142,11 @@ fn sq8_codes_round_trip() {
     assert_eq!(Sq8.read(&bytes[..4], 2).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-4: a search's filter runs with no
-/// lock of the index held, so a filter that reads the index again
-/// (`rows`) and writes it (`insert`) completes. A regression test for the
-/// R-ERR-4 deviation: the search held the graph's read lock across the
-/// filter, and an insert from it waited for that lock forever.
+/// Verifies: [DESIGN] (RULES.md R-ERR-4) A search's filter runs with no
+/// lock of the index held, so a filter that reads the index again (`rows`)
+/// and writes it (`insert`) completes. A regression test. A search that
+/// holds the graph's read lock across the filter makes the insert wait
+/// for that lock forever, and fails this test.
 #[test]
 fn hnsw_filter_may_use_the_index() {
     let dims = 8;
@@ -188,9 +188,9 @@ fn hnsw_entries_gives_each_live_node() {
     assert_eq!(reading.count(), 2_499, "a node appended meanwhile is given too");
 }
 
-/// Verifies: [DESIGN] RULES.md D97: a node keeps the squared norm of the
-/// vector a search reads, its floats' and, once coded, its code's decoded,
-/// through compaction too.
+/// Verifies: [DESIGN] (RULES.md D97) A node keeps the squared norm of the
+/// vector a search reads. It is its floats' and, once coded, its decoded
+/// code's, through compaction too.
 #[test]
 fn hnsw_nodes_keep_the_norms_searches_read() {
     use crate::vector::kernels::squared_norm;
@@ -216,4 +216,21 @@ fn hnsw_nodes_keep_the_norms_searches_read() {
         assert_eq!(compacted.norm(id).to_bits(), read(&graph, id), "{id}");
     }
     assert_ne!(graph.norm(0).to_bits(), squared_norm(&vectors[0]).to_bits());
+}
+
+/// Verifies: [EXTENSION] (R10.10) Maintenance is due once the tombstones
+/// exceed 20% of the nodes, not when they reach it. Two of ten leave it
+/// not due, and three make it due. This is a regression test. Before the
+/// fix, two of ten made it due.
+#[test]
+fn hnsw_maintenance_is_due_past_a_fifth_dead() {
+    let dims = 4;
+    let flat = clustered(10, dims, 2, 3);
+    let (hnsw, _budget) = built(&flat, dims, None);
+    for (i, v) in flat.chunks_exact(dims).enumerate().take(2) {
+        hnsw.remove(v, row(i)).unwrap();
+    }
+    assert!(!hnsw.maintenance_due());
+    hnsw.remove(&flat[2 * dims..3 * dims], row(2)).unwrap();
+    assert!(hnsw.maintenance_due());
 }

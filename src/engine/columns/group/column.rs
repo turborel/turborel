@@ -1,8 +1,9 @@
 //! \[DESIGN\] The values of a column a group is written of, read where they
-//! are (RULES.md D1148): of rows, each row's value, borrowed; of a load's
-//! records, each decoded as it is needed, none kept as a column of values.
-//! Its zones, Bloom filters, imprints and sketch are made of them alike, so
-//! a group written of records is the group written of the same rows.
+//! are (RULES.md D1148). Of rows, each row's value is borrowed. Of a load's
+//! records, each is decoded as it is needed, and none is kept as a column
+//! of values. Its zones, Bloom filters, imprints and sketch are made of
+//! them alike, so a group written of records is the group written of the
+//! same rows.
 //!
 //! Of a column of exact numbers, datetimes or times, whose record is an
 //! integer that orders as its values do (its units at the column's scale,
@@ -40,8 +41,8 @@ pub trait Column {
     }
 }
 
-/// As `Column::bounds`, of each value compared as `compare` does: a value
-/// cloned only as it is a new least or greatest.
+/// As `Column::bounds`, each value compared as `compare` does. A value is
+/// cloned only when it is a new least or greatest.
 fn bounds_by<C: Column + ?Sized>(column: &C, (from, to): (usize, usize)) -> (Option<(Value, Value)>, u32) {
     let mut bounds: Option<(Value, Value)> = None;
     let mut nulls = 0_u32;
@@ -146,7 +147,7 @@ impl Ordinal {
         }
     }
 
-    /// The integer `record` holds, none if it is not one of its width.
+    /// The integer `record` holds, or none if it is not one of its width.
     pub fn read(self, record: &[u8]) -> Option<i128> {
         match self {
             Ordinal::Narrow => <[u8; NARROW]>::try_from(record).ok().map(|b| i128::from(i64::from_le_bytes(b))),
@@ -177,9 +178,9 @@ impl<'a> Decoded<'a> {
         self.records.record(n).and_then(|r| self.t.decode_record(r))
     }
 
-    /// As `Column::bounds`, of a column of `ordinal`, its integers
-    /// compared: the first least and greatest found, then decoded. A
-    /// record that is not one is a null, as it decodes to none.
+    /// As `Column::bounds`, of a column of `ordinal`, by its integers. The
+    /// first least and greatest found are decoded alone. A record that is
+    /// not of the ordinal's width is a null, as it decodes to none.
     fn ordered_bounds(&self, ordinal: Ordinal, (from, to): (usize, usize)) -> Option<(Option<(Value, Value)>, u32)> {
         let (mut nulls, mut least, mut greatest) = (0_u32, None::<(i128, usize)>, None::<(i128, usize)>);
         for n in from..to.min(self.records.len()) {

@@ -21,7 +21,7 @@ pub(crate) use alone::Alone;
 pub(crate) use signal::Signal;
 
 /// The error for a lock whose holder panicked.
-fn poisoned<T>(_: PoisonError<T>) -> SqlError {
+pub(crate) fn poisoned<T>(_: PoisonError<T>) -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] a thread panicked while it held shared state, which may be inconsistent (RULES.md D27)")
 }
 

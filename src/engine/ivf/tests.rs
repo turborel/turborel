@@ -1,7 +1,7 @@
-//! IVF requirements on seeded clustered data: exact search untrained,
-//! recall@10 against brute force once trained, probes, persistence
-//! across reopening, deletes never returned, filtered and range
-//! searches, quantized codes with re-ranking, and retraining.
+//! IVF requirements on seeded clustered data. They cover exact search
+//! untrained, recall@10 against brute force once trained, probes,
+//! persistence across reopening, deletes never returned, filtered and
+//! range searches, quantized codes with re-ranking, and retraining.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,8 +17,8 @@ use crate::engine::hnsw::{Search, Sq8};
 use crate::error::Code;
 use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-/// The configuration of the tests' indexes: lists sqrt(N), probes one
-/// list in eight.
+/// The configuration of the tests' indexes, with sqrt(N) lists and
+/// probes of one list in eight.
 fn config(dims: usize) -> Config {
     Config { dims, lists: 0, probes: 0, sample_per_list: 256, seed: 42, rerank: true }
 }
@@ -45,7 +45,7 @@ fn probing(ivf: &Ivf, probes: Option<usize>) -> impl Fn(&[f32]) -> Vec<(f32, u64
 }
 
 /// Verifies: [EXTENSION] an index too small to train is one list,
-/// searched exactly (vector design document R10.5): recall@10 is 1.
+/// searched exactly (vector design document R10.5). Its recall@10 is 1.
 #[test]
 fn ivf_untrained_is_exact() {
     let dims = 8;
@@ -56,10 +56,10 @@ fn ivf_untrained_is_exact() {
     assert!((mean_recall(&probing(&ivf, None), &flat, dims, &|_| true) - 1.0_f64).abs() < 1e-9_f64);
 }
 
-/// Verifies: [EXTENSION] NEIGHBOR PARTITIONS (§10.4): once it holds enough
-/// rows, maintenance trains sqrt(N) lists by seeded k-means; probing one
-/// list in eight finds at least 90% of the 10 true nearest; a query's own
-/// NEIGHBOR PARTITION PROBES (§9.2) trades recall, every list exact.
+/// Verifies: [EXTENSION] NEIGHBOR PARTITIONS (§10.4). Once it holds enough
+/// rows, maintenance trains sqrt(N) lists by seeded k-means. Probing one
+/// list in eight finds at least 90% of the 10 true nearest. A query's own
+/// NEIGHBOR PARTITION PROBES (§9.2) trades recall, and every list is exact.
 #[test]
 fn ivf_recall_at_10_once_trained() {
     let dims = 32;
@@ -81,7 +81,8 @@ fn ivf_recall_at_10_once_trained() {
 
 /// Verifies: [EXTENSION] a filtered search gives only rows its filter
 /// takes, and widens to more lists in step with the filter's selectivity
-/// (R9.3): ten rows at a filter keeping one in fifty, recall at least 90%.
+/// (R9.3). It gives ten rows at a filter keeping one in fifty, with recall
+/// at least 90%.
 #[test]
 fn ivf_filtered_search_widens() {
     let dims = 16;
@@ -122,9 +123,9 @@ fn ivf_range_search() {
     assert!(float(found_all) >= 0.9_f64 * float(truth_all), "range found {found_all} of {truth_all}");
 }
 
-/// Verifies: [EXTENSION] every change is written through to pages: an
-/// index opened again, trained or not, with no save, answers as before;
-/// the directory a save writes reads back.
+/// Verifies: [EXTENSION] every change is written through to pages. An
+/// index opened again, trained or not, with no save, answers as before.
+/// The directory a save writes reads back.
 #[test]
 fn ivf_survives_reopen() {
     let dims = 16;
@@ -210,6 +211,48 @@ fn ivf_quantized_with_rerank() {
     assert_eq!(again.counts().unwrap(), ivf.counts().unwrap());
 }
 
+/// A quantizer that trains as SQ8 does and notes whether the training
+/// sample still holds its room of `budget` as it trains.
+struct Watching {
+    budget: Arc<MemoryBudget>,
+    held: AtomicBool,
+}
+
+impl Quantizer for Watching {
+    fn name(&self) -> &str {
+        Sq8.name()
+    }
+    fn train(&self, sample: &[f32], dims: usize, seed: u64) -> Result<Arc<dyn Codec>> {
+        let held = self.budget.reservations().iter().any(|(what, bytes)| what == "an IVF index's training sample" && *bytes > 0);
+        self.held.store(held, Ordering::SeqCst);
+        Sq8.train(sample, dims, seed)
+    }
+    fn read(&self, bytes: &[u8], dims: usize) -> Result<Arc<dyn Codec>> {
+        Sq8.read(bytes, dims)
+    }
+}
+
+/// Verifies: [DESIGN] RULES.md D38. The training sample holds its room of
+/// the memory budget while the quantizer trains on it. It is a regression
+/// test. Before the fix the room was given back when the sample was drawn,
+/// so the quantizer trained on a sample the budget did not count.
+#[test]
+fn ivf_training_sample_holds_its_room_while_it_trains() {
+    let dims = 16;
+    let flat = clustered(2_000, dims, 10, 31);
+    let budget = MemoryBudget::new(usize::MAX);
+    let (pool, file) = pages(&budget);
+    let watching = Arc::new(Watching { budget: Arc::clone(&budget), held: AtomicBool::new(false) });
+    let quantizer: Arc<dyn Quantizer> = Arc::<Watching>::clone(&watching);
+    let ivf = Ivf::create(pool, file, &config(dims), (euclidean(), Some(quantizer)), &budget).unwrap();
+    for (i, v) in flat.chunks_exact(dims).enumerate() {
+        ivf.insert(v, row(i)).unwrap();
+    }
+    ivf.maintain().unwrap();
+    assert!(ivf.shape().unwrap().1);
+    assert!(watching.held.load(Ordering::SeqCst));
+}
+
 /// Verifies: [EXTENSION] a bulk load of enough entries trains at once,
 /// counting a pair given twice.
 #[test]
@@ -227,6 +270,27 @@ fn ivf_load_trains_at_once() {
     ivf.remove(&flat[..dims], 0).unwrap();
     assert_eq!(ivf.rows(&flat[..dims]).unwrap(), vec![0]);
     assert!(mean_recall(&probing(&ivf, None), &flat, dims, &|_| true) >= 0.9_f64);
+}
+
+/// Verifies: [EXTENSION] (vector design document R10.10) a trained index is
+/// due maintenance once its tombstones exceed 20% of its entries, not when
+/// they reach it. It is a regression test. Before the fix one tombstone in
+/// five made it due.
+#[test]
+fn ivf_is_due_once_tombstones_exceed_a_fifth() {
+    let dims = 8;
+    let flat = clustered(1_000, dims, 10, 37);
+    let (ivf, _budget) = built(&flat, dims, None);
+    ivf.maintain().unwrap();
+    assert!(ivf.shape().unwrap().0 > 1);
+    assert!(!ivf.maintenance_due());
+    for (i, v) in flat.chunks_exact(dims).enumerate().take(200) {
+        ivf.remove(v, row(i)).unwrap();
+    }
+    assert_eq!(ivf.counts().unwrap(), (800, 200));
+    assert!(!ivf.maintenance_due(), "exactly a fifth");
+    ivf.remove(&flat[dims * 200..dims * 201], row(200)).unwrap();
+    assert!(ivf.maintenance_due(), "past a fifth");
 }
 
 /// Verifies: [EXTENSION] an index trains as many lists as its rows can
@@ -247,7 +311,7 @@ fn ivf_retrains_as_it_grows() {
     assert_eq!(ivf.shape().unwrap().0, 100);
 }
 
-/// Verifies: [DESIGN] seeded k-means finds clustered data's clusters: the
+/// Verifies: [DESIGN] seeded k-means finds clustered data's clusters. The
 /// points of each cluster mostly share one centroid, and one seed gives
 /// the same centroids every time.
 #[test]
@@ -267,7 +331,7 @@ fn kmeans_finds_clusters() {
 }
 
 /// Verifies: [DESIGN] an entry too large for a page is refused at
-/// creation with SQLCODE -910 (R10.7).
+/// creation with SQLCODE -910.
 #[test]
 fn ivf_refuses_entries_past_a_page() {
     let budget = MemoryBudget::new(usize::MAX);
@@ -276,11 +340,11 @@ fn ivf_refuses_entries_past_a_page() {
     assert_eq!(error.code, Code::Api);
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-4: a search's filter runs with no
+/// Verifies: [DESIGN] RULES.md R-ERR-4. A search's filter runs with no
 /// lock of the index held, so a filter that reads the index again
-/// (`rows`) and writes it (`insert`) completes. A regression test for the
-/// R-ERR-4 deviation: the search held the state's read lock across the
-/// filter, and an insert from it waited for that lock forever.
+/// (`rows`) and writes it (`insert`) completes. This is a regression test
+/// for an R-ERR-4 deviation. The search held the state's read lock across
+/// the filter, and an insert from it waited for that lock forever.
 #[test]
 fn ivf_filter_may_use_the_index() {
     let dims = 8;
@@ -407,7 +471,7 @@ impl FileSystem for FailingFiles {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1044: a directory whose pages were all
+/// Verifies: [DESIGN] RULES.md D1044. A directory whose pages were all
 /// made, and whose write of one then fails, frees the pages it made. In
 /// a pool of one frame its first page is read back to be written, the
 /// read fails, and the file has no more pages in use than before. Once
@@ -435,4 +499,32 @@ fn ivf_directory_pages_are_freed_when_their_write_fails() {
     assert_eq!((directory.len(), used()), (2, before + 2));
     let (read, of) = lists::read_directory(&pool, file, directory[0], given.len()).unwrap();
     assert_eq!((read.len(), read.last().map(|l| l.live), of), (given.len(), given.last().map(|l| l.live), directory));
+}
+
+/// Verifies: [DESIGN] RULES.md D38. An insert whose append fails counts no
+/// room for the entry it did not make. In a pool of one frame the meta page
+/// is read, so the append must read its list's last page back, and that
+/// read fails. It is a regression test. Before the fix the room counted for
+/// the entry's place stayed counted.
+#[test]
+fn ivf_failed_insert_counts_no_memory() {
+    let budget = MemoryBudget::new(usize::MAX);
+    let fail = Arc::new(AtomicUsize::new(0));
+    let fs = FailingFiles { inner: MemoryFileSystem::new(), fail: Arc::clone(&fail) };
+    let hash = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let pager = Arc::new(Pager::create(&fs, Path::new("/vectors"), hash, Pipeline::none(), 8192).unwrap());
+    let pool = Arc::new(BufferPool::in_budget(&budget, (8192, 8192), "a pool of one frame").unwrap());
+    let file = pool.add_pager(pager);
+    let ivf = Ivf::create(Arc::clone(&pool), file, &config(4), (euclidean(), None), &budget).unwrap();
+    for (i, v) in [1.0_f32, 2.0, 3.0].into_iter().enumerate() {
+        ivf.insert(&[v; 4], row(i)).unwrap();
+    }
+    drop(pool.read(file, ivf.meta().0).unwrap());
+    let counted = || ivf.inner.memory.lock().unwrap().1;
+    let before = counted();
+    fail.store(1, Ordering::SeqCst);
+    let error = ivf.insert(&[9.0; 4], row(9)).unwrap_err();
+    assert_eq!((error.code, fail.load(Ordering::SeqCst)), (Code::Io, 0), "the read of the list's last page failed: {error}");
+    assert_eq!(counted(), before);
+    assert_eq!(ivf.counts().unwrap(), (3, 0));
 }

@@ -1,9 +1,10 @@
-//! \[DESIGN\] HNSW search (Malkov and Yashunin, §4, Algorithms 2 and 5):
-//! a greedy descent through the upper layers to layer 0, then a best-first
-//! search keeping the ef nearest. Tombstones and rows a filter refuses are
-//! still waypoints, never results, so a selective filter widens the search
-//! instead of ending it early (vector design document R9.3). A range
-//! search expands the frontier until it passes the radius (R9.1).
+//! \[DESIGN\] HNSW search (Malkov and Yashunin, §4, Algorithms 2 and 5). A
+//! greedy descent goes through the upper layers to layer 0. Then a
+//! best-first search keeps the ef nearest. Tombstones and rows a filter
+//! refuses are still waypoints, never results. So a selective filter
+//! widens the search instead of ending it early (vector design document
+//! R9.3). A range search expands the frontier until it passes the radius
+//! (R9.1).
 //!
 //! The graph is read through a `Source`, so the metric and the filter run
 //! with no lock of the index held (`view`).
@@ -19,10 +20,10 @@ use super::view::{Source, Step};
 /// Whether a node may be a result, by its id and its row if it is live.
 pub type Accept<'a> = dyn FnMut(u32, Option<u64>) -> bool + 'a;
 
-/// The node nearest `q` reached greedily on `level` from `from`. Each
-/// step is strictly nearer, so the walk ends. A node measured before is
-/// not measured again: it was no nearer than the best then, and the best
-/// only nears.
+/// The node nearest `q` reached greedily on `level` from `from`. Each step
+/// is strictly nearer, so the walk ends. A node measured before is not
+/// measured again. It was no nearer than the best then, and the best only
+/// nears.
 fn closest<S: Source>(src: &mut S, (metric, q): (&Metric, Probe<'_>), from: Scored, (level, visited): (u8, &mut Visited)) -> Step<Scored> {
     let mut best = from;
     loop {
@@ -66,9 +67,9 @@ pub fn descend<S: Source>(
     Ok(Some(best))
 }
 
-/// SEARCH-LAYER (Algorithm 2): the `ef` nearest nodes `accept` takes,
-/// on `level`, from `entries`, left in `s.results`. The visited set is
-/// begun by the caller.
+/// SEARCH-LAYER (Algorithm 2). The `ef` nearest nodes that `accept` takes,
+/// on `level`, from `entries`, are left in `s.results`. The caller begins
+/// the visited set.
 ///
 /// # Errors
 ///
@@ -109,8 +110,8 @@ pub fn search_layer<S: Source>(
     Ok(())
 }
 
-/// K-NN-SEARCH (Algorithm 5): the `k` nearest nodes `accept` takes,
-/// searching with `ef`, nearest first, in `s.chosen`.
+/// K-NN-SEARCH (Algorithm 5). The `k` nearest nodes that `accept` takes,
+/// searching with `ef`, are left nearest first in `s.chosen`.
 ///
 /// # Errors
 ///
@@ -133,9 +134,9 @@ pub fn knn<S: Source>(
     Ok(())
 }
 
-/// Every node `accept` takes within `radius` of `q`, nearest first, in
-/// `s.chosen`: a best-first expansion from layer 0's entry, which
-/// stops once its nearest unexpanded node is past the radius, after at
+/// Every node that `accept` takes within `radius` of `q`, left nearest
+/// first in `s.chosen`. It is a best-first expansion from layer 0's entry.
+/// It stops once its nearest unexpanded node is past the radius, after at
 /// least `ef` expansions to reach the radius's region. Each candidate
 /// carries its row, read with it, so taking it reads the graph no more.
 ///

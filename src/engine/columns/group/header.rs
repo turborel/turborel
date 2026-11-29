@@ -61,6 +61,9 @@ pub(super) fn encode(group: &Group, types: &[DataType]) -> Result<Vec<u8>> {
             put_run(&mut out, run);
         }
     }
+    for &key in &group.keys {
+        put_u64(&mut out, key);
+    }
     put_u32(&mut out, count32(group.columns.len())?);
     for (c, t) in types.iter().enumerate().take(group.columns.len()) {
         put_zones(&mut out, group.zones(c)?.unwrap_or_default(), t)?;
@@ -116,9 +119,8 @@ pub(super) const HYBRID: u8 = 1;
 pub(super) const LANED: u8 = 2;
 /// \[DESIGN\] (RULES.md D1342) The bit of a header's layout byte set if
 /// tables of symbols end the header, after its lanes if it has any. A
-/// header that holds none is written byte for byte as one was before they
-/// were, and one cut before them is refused, as its layout says they
-/// follow.
+/// header that holds none has neither the bit nor the section. One cut
+/// before them is refused, because its layout says they follow.
 pub(super) const TABLED: u8 = 4;
 
 /// Whether `group` has a lengths lane of any column.
@@ -143,10 +145,10 @@ fn layout_of(group: &Group) -> u8 {
 }
 
 /// \[DESIGN\] (RULES.md D1319) Appends the lengths lanes of `group`, if
-/// it has any: how many, then of each its column's place and its chunks,
-/// as a column of `LENGTH` writes them. Its layout byte says they follow
-/// (its bit `LANED`), so a header cut before them is refused, and a group with
-/// no lane is written byte for byte as one was before lanes were.
+/// it has any. That is how many, then for each its column's place and its
+/// chunks, as a column of `LENGTH` writes them. Its layout byte says they
+/// follow (its bit `LANED`), so a header cut before them is refused. A
+/// group with no lane has neither the bit nor the section.
 fn put_lanes(out: &mut Vec<u8>, group: &Group) -> Result<()> {
     if layout_of(group) & LANED == 0 {
         return Ok(());
@@ -161,10 +163,10 @@ fn put_lanes(out: &mut Vec<u8>, group: &Group) -> Result<()> {
 }
 
 /// \[DESIGN\] (RULES.md D1342) Appends the tables of symbols of `group`,
-/// if it holds any: how many, then of each its column's place, the bytes
-/// it takes, and the table as `fsst.rs` writes it. The bytes come before
-/// the table so a reader that does not want the column passes over it,
-/// none of it read.
+/// if it holds any. That is how many, then for each its column's place,
+/// the bytes it takes, and the table as `fsst.rs` writes it. The bytes
+/// come before the table, so a reader that does not want the column
+/// passes over it and reads none of it.
 fn put_tables(out: &mut Vec<u8>, group: &Group) -> Result<()> {
     let tables = tables_of(group);
     if tables.is_empty() {
@@ -190,7 +192,7 @@ fn put_places(out: &mut Vec<u8>, places: &[usize]) -> Result<()> {
     Ok(())
 }
 
-/// Appends where a part's filter or imprints are, if they are.
+/// Appends where a part's filter, imprints or sketch codes are, if they are.
 fn put_filter(out: &mut Vec<u8>, filter: Option<Filter>) {
     match filter {
         Some(f) => {
@@ -204,9 +206,10 @@ fn put_filter(out: &mut Vec<u8>, filter: Option<Filter>) {
 }
 
 /// Why a header ends before its fields do. Its layout changes in place
-/// while the format stays 1 (no migration), so a group written by a build
-/// of an older layout reads so, as a damaged one does.
-const SHORT: &str = "its header ends before its fields do, as one written by a build of an older layout of this format would (reload the table), or a damaged one";
+/// while the format stays 1, with no migration. So a group written by a
+/// build of an older layout reads as short, as a damaged one does.
+const SHORT: &str = "its header ends before its fields do, as one written by a build of an older layout of this format would \
+                     (reload the table), or a damaged one";
 
 /// Bytes of a chunk's run and count of nulls, as `put_run` and `put_u32`
 /// write them.
@@ -248,7 +251,17 @@ impl<'a> Reader<'a> {
         Ok(Run { first: self.u32()?, rows: self.u32()?, page: PageId(self.u64()?), at: self.u32()?, len: self.u32()? })
     }
 
-    /// A group's layout as its summary holds it: whether the hybrid.
+    /// The least ids of `runs` runs a row is found by. They must ascend,
+    /// since a row's run is found by halving them.
+    fn keys(&mut self, runs: usize) -> Result<Vec<u64>> {
+        let keys = (0..runs).map(|_| self.u64()).collect::<Result<Vec<_>>>()?;
+        if !super::ids::increasing(&keys) {
+            return Err(corrupt("its runs' least ids do not ascend"));
+        }
+        Ok(keys)
+    }
+
+    /// A group's layout as its summary holds it, whether it is the hybrid.
     fn layout(&mut self) -> Result<bool> {
         match self.byte()? {
             0 => Ok(false),
@@ -257,12 +270,13 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A group's layout as its header holds it, by its bits: whether the
-    /// hybrid, whether lengths lanes follow its sketches (RULES.md D1319),
-    /// and whether tables of symbols end the header (RULES.md D1342). A
-    /// bit this reader knows no section of is refused, never passed over,
-    /// as the bytes of its section would be read as another's, and so is
-    /// a hybrid group said to have lanes, which none is written as.
+    /// A group's layout as its header holds it, by its bits. They say
+    /// whether it is the hybrid, whether lengths lanes follow its sketches
+    /// (RULES.md D1319), and whether tables of symbols end the header
+    /// (RULES.md D1342). A bit this reader knows no section of is refused,
+    /// never passed over, because the bytes of its section would be read
+    /// as another's. A hybrid group said to have lanes is refused too,
+    /// because none is written so.
     fn header_layout(&mut self) -> Result<(bool, bool, bool)> {
         let byte = self.byte()?;
         if byte & !(HYBRID | LANED | TABLED) != 0 || byte & (HYBRID | LANED) == HYBRID | LANED {
@@ -272,11 +286,11 @@ impl<'a> Reader<'a> {
     }
 
     /// \[DESIGN\] (RULES.md D1342) The tables of symbols a header ends
-    /// with if its layout says they `follow`, each hung on every chunk of
-    /// its column among `columns`, one table shared by them. The table of
-    /// a column the header was read without (RULES.md D1173) is passed
-    /// over by the bytes it takes, none of it read, so a reader of other
-    /// columns pays eight bytes a table and holds nothing of it.
+    /// with if its layout says they `follow`. Each is hung on every chunk
+    /// of its column among `columns`, one table shared by them. The table
+    /// of a column the header was read without (RULES.md D1173) is passed
+    /// over by the bytes it takes, none of it read. So a reader of other
+    /// columns reads eight bytes a table and holds nothing of it.
     fn tables(&mut self, columns: &mut [Option<Vec<Zone>>], follow: bool) -> Result<()> {
         if !follow {
             return Ok(());
@@ -378,8 +392,8 @@ impl<'a> Reader<'a> {
 
     /// \[DESIGN\] (RULES.md D1319) The lengths lanes a header ends with if
     /// its layout says they `follow`, by their columns' places among
-    /// `width`, those of the columns `wanted` read and the others passed
-    /// over: none of a header whose layout names none.
+    /// `width`. Those of the columns `wanted` are read and the others
+    /// passed over. None of a header whose layout names none.
     fn lanes(&mut self, width: usize, wanted: Option<&[usize]>, follow: bool) -> Result<Vec<Option<Vec<Zone>>>> {
         let mut lanes = vec![None; width];
         if !follow {
@@ -414,14 +428,14 @@ impl<'a> Reader<'a> {
 }
 
 /// The group whose header's chain begins at page `first`, its columns of
-/// `types`, the chunks read of the columns `wanted`, or of every column if
-/// none is given (RULES.md D1173): each other column's are passed over,
+/// `types`. The chunks are read of the columns `wanted`, or of every column
+/// if none is given (RULES.md D1173). Each other column's are passed over,
 /// none of their bounds decoded.
 ///
 /// # Errors
 ///
-/// As `Pages::get`; SQLCODE -916 if its header is malformed, of another
-/// format, or of other columns.
+/// As `Pages::get`, and SQLCODE -916 if its header is malformed, of
+/// another format, or of other columns.
 pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wanted: Option<&[usize]>) -> Result<Group> {
     let (bytes, header) = read_chain(pages, first)?;
     let mut r = Reader(&bytes);
@@ -434,6 +448,7 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
     let (pax, with_lanes, with_tables) = r.header_layout()?;
     let ids = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
     let by_id = (0..r.count()?).map(|_| r.run()).collect::<Result<Vec<_>>>()?;
+    let keys = r.keys(if by_id.is_empty() { ids.len() } else { by_id.len() })?;
     if r.count()? != types.len() {
         return Err(corrupt("its columns are not its table's"));
     }
@@ -455,14 +470,15 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
         return Err(corrupt("its header has bytes past its end"));
     }
     let place = (pages.file, pages.base);
-    Ok(Group { first: first_id, last, rows, ids, by_id, columns, order, pax, edges, sketched: named, sketches, lanes, header, place })
+    Ok(Group { first: first_id, last, rows, ids, by_id, keys, columns, order, pax, edges, sketched: named, sketches, lanes, header, place })
 }
 
 /// Appends `summary`, its columns of `types`, as a table's directory holds
-/// it:
+/// it.
 ///
 /// ```text
-/// summary:  header page u64 | first id u64 | last id u64 | rows u32 |
+/// summary:  header page u64 | segment u64 (0 for none) | base u64 |
+///           length u64 | first id u64 | last id u64 | rows u32 |
 ///           order u32 | each: column u32 | blooms u32 | each: column u32 |
 ///           sketched u32 | each: column u32 | layout u8 (1 of the hybrid) |
 ///           columns u32 | each: nulls u32 | bounds u8 | least | greatest
@@ -470,11 +486,11 @@ pub fn read<S: Seal>(pages: &Pages<'_, S>, first: PageId, types: &[DataType], wa
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if a bound is not of its column's type; -900 if it is too
-/// large.
+/// SQLCODE -910 if a bound is not of its column's type, or -900 if it is
+/// too large.
 pub fn put_summary(out: &mut Vec<u8>, summary: &Summary, types: &[DataType]) -> Result<()> {
     put_u64(out, summary.header.0);
-    // [DESIGN] RULES.md D1146: its segment, 0 for none, its base and length.
+    // [DESIGN] RULES.md D1146. Its segment, 0 for none, its base and length.
     let placed = summary.extent.map_or([0; 3], |p| [p.segment, p.base, p.length]);
     for n in placed {
         put_u64(out, n);

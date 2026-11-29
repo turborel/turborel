@@ -1,10 +1,11 @@
-//! \[DESIGN\] A scan of a table with frozen row groups (RULES.md D31): its
-//! tree's entries and its groups' rows merged in row id order, a row's
-//! entry taken before its frozen values. Each group's rows are read a
-//! vector at a time, only the runs whose chunks a condition may match
-//! (`columns/scan.rs`), their chunks' pages read ahead
-//! (`columns/ahead.rs`); those of a group sorted by its columns
-//! (COLUMNSTORE.ORDER) all as it is taken up, then put in row id order.
+//! \[DESIGN\] A scan of a table with frozen row groups (RULES.md D31). Its
+//! tree's entries and its groups' rows are merged in row id order, and a
+//! row's entry is taken before its frozen values. Each group's rows are
+//! read a vector at a time, only of the runs whose chunks a condition may
+//! match (`columns/scan.rs`), with their chunks' pages read ahead
+//! (`columns/ahead.rs`). The rows of a group sorted by its columns
+//! (COLUMNSTORE.ORDER) are all read as it is taken up, then put in row id
+//! order.
 
 use std::collections::VecDeque;
 use std::iter::Peekable;
@@ -21,12 +22,10 @@ use crate::engine::tree::Scan;
 use crate::error::Result;
 use crate::storage::{Conjunction, Row, RowId};
 
-/// \[DESIGN\] The rows a scan reads of a group at a time: a vector.
-const VECTOR: u32 = 2048;
-/// The same, as a count of rows.
+/// \[DESIGN\] The rows a scan reads of a group at a time, a vector.
 pub(super) const VECTOR_ROWS: usize = 2048;
 
-/// What a merged scan gives: the rows a reader sees, or only the frozen
+/// What a merged scan gives, the rows a reader sees or only the frozen
 /// rows no entry of the tree stands for.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::engine::rows) enum Merging {
@@ -66,8 +65,8 @@ pub(in crate::engine::rows) struct Merged {
 
 impl Merged {
     /// The rows of `table` that `merging` gives, `columns` decoded, and only
-    /// those `condition` matches, if given; `directory` its groups, taken
-    /// before its tree is read.
+    /// those `condition` matches, if given. `directory` holds its groups,
+    /// taken before its tree is read.
     pub(in crate::engine::rows) fn new(
         table: Arc<RowTable>,
         (merging, directory): (Merging, Arc<Directory>),
@@ -78,9 +77,9 @@ impl Merged {
         Merged::of_delta(table, (merging, directory), (columns, condition), delta)
     }
 
-    /// As `new`, of the rows of ids from `first` up to, not including,
-    /// `end`, if given, alone: a morsel of a split scan (RULES.md D290),
-    /// whose `directory` holds only the groups within them.
+    /// As `new`, of the rows of ids from `range.0` up to, not including,
+    /// `range.1`, if given, alone. It is a morsel of a split scan (RULES.md
+    /// D290), whose `directory` holds only the groups within them.
     pub(in crate::engine::rows) fn within(
         table: Arc<RowTable>,
         (merging, directory): (Merging, Arc<Directory>),
@@ -137,7 +136,7 @@ impl Merged {
             for (from, to) in candidates {
                 let mut at = from;
                 while at < to {
-                    let end = at.saturating_add(VECTOR).min(to);
+                    let end = at.saturating_add(u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX)).min(to);
                     self.runs.push_back((at, end));
                     at = end;
                 }
@@ -186,8 +185,8 @@ impl Merged {
             Some(Err(_)) => return self.delta.next().transpose().map(|_| Step::Skip),
             None => None,
         };
-        // The tree's entry first; a frozen row of its id is the same row's,
-        // older.
+        // The tree's entry comes first. A frozen row of its id is the same
+        // row's, older.
         let Some(d) = delta.filter(|&d| frozen.is_none_or(|f| d <= f)) else {
             return Ok(self.frozen.pop_front().map_or(Step::End, Step::Row));
         };

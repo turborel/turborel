@@ -1,7 +1,7 @@
-//! \[DESIGN\] A chunk directory: the pages of an array of fixed-width
-//! records, node records or compressed codes, in order. The paper finds
-//! node i by offset arithmetic in one file [DiskANN, NeurIPS 2019 §3.2];
-//! pages of a shared pager file need not be contiguous, so the directory
+//! \[DESIGN\] A chunk directory. It lists in order the pages of an array of
+//! fixed-width records, node records or compressed codes. The paper finds
+//! node i by offset arithmetic in one file [DiskANN, NeurIPS 2019 §3.2].
+//! Pages of a shared pager file need not be contiguous, so the directory
 //! adds one lookup in memory. It is kept in a chain of directory pages,
 //! appended to as chunks are added and read whole when the index opens.
 //!
@@ -36,7 +36,7 @@ pub(super) struct Chunks {
 }
 
 impl Chunks {
-    /// A new empty directory: its head page.
+    /// A new empty directory, with its head page.
     ///
     /// # Errors
     ///
@@ -52,7 +52,7 @@ impl Chunks {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; SQLCODE -916 for a malformed or cyclic chain.
+    /// The buffer pool's, and SQLCODE -916 for a malformed or cyclic chain.
     pub(super) fn open(pool: &BufferPool, file: FileId, head: PageId) -> Result<Chunks> {
         let per_directory = per_directory(pool, file)?;
         let mut chunks = Chunks { pages: Vec::new(), directory: Vec::new(), per_directory };
@@ -82,7 +82,7 @@ impl Chunks {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; the chunk is then not added.
+    /// The buffer pool's. The chunk is then not added.
     pub(super) fn push(&mut self, pool: &BufferPool, file: FileId, page: u64) -> Result<()> {
         let last = *self.directory.last().ok_or_else(|| corrupt("a chunk directory has no head"))?;
         let held = self.pages.len().checked_rem(self.per_directory).unwrap_or(0);
@@ -117,7 +117,7 @@ impl Chunks {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; some pages may already be freed.
+    /// The buffer pool's. Some pages may already be freed.
     pub(super) fn free(&self, pool: &BufferPool, file: FileId) -> Result<()> {
         self.pages.iter().map(|&p| PageId(p)).chain(self.directory.iter().copied()).try_for_each(|p| pool.free(file, p))
     }

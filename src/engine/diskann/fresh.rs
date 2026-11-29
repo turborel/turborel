@@ -1,17 +1,19 @@
 //! \[EXTENSION\] Changes to a built graph, beyond the paper, whose Vamana
-//! builds once [DiskANN, NeurIPS 2019 Algorithm 3]: FreshDiskANN's insert
-//! (search from the medoid with L, RobustPrune of the visited set, back
-//! edges re-pruned past R) and delete by tombstone (Singh et al.,
-//! FreshDiskANN, 2021, §4). A tombstoned node is still traversed, never
-//! returned, until consolidation (`consolidate.rs`).
+//! builds once [DiskANN, NeurIPS 2019 Algorithm 3]. These are
+//! FreshDiskANN's insert and its delete by tombstone (Singh et al.,
+//! FreshDiskANN, 2021, §4). An insert searches from the medoid with L,
+//! prunes the visited set by RobustPrune, and adds back edges, pruned again
+//! past R. A tombstoned node is still traversed but never returned, until
+//! consolidation (`consolidate.rs`).
 //!
-//! For failure atomicity (D19) a new node is written unfinished, neither
-//! live nor tombstoned, then its back edges, then its row map entry, and
-//! last the write that makes it live; a failure before that last write
-//! leaves a node no search returns and no `rows` finds, which
-//! consolidation frees. Every other change is one record's write. So the
-//! undo of an insert (a remove) and of a remove (an insert, which brings a
-//! tombstone back to life) need nothing more.
+//! A failed change leaves no effect (R-ERR-5). So a new node is written
+//! first unfinished, neither live nor tombstoned. Then come its back
+//! edges, then its row map entry, and last the write that makes it live.
+//! A failure before that last write leaves a node that no search returns
+//! and no `rows` finds, and consolidation frees it. Every other change is
+//! one record's write. So the undo of an insert, which is a remove, and of
+//! a remove, which is an insert that brings a tombstone back to life, needs
+//! nothing more.
 //!
 //! A node's edges are changed optimistically. The new list
 //! is computed with no lock held, as it calls the metric (R-ERR-4); then,
@@ -32,12 +34,12 @@ use super::{DiskAnn, SearchStats, finite};
 
 /// Tries of a change another writer keeps getting in before.
 pub(super) const TRIES: u32 = 64;
-/// \[DESIGN\] The slack of an edge list, as a ratio. A list a back edge
-/// takes past R is pruned to R × 10 / 13, not to R, so the next back
-/// edges are appended with no prune, as if a list could grow to 1.3 R
-/// before it is pruned. With α = 1.2 RobustPrune of R + 1 candidates
-/// often keeps nearly R, so pruning to R prunes again a few back edges
-/// later, about five prunes of R + 1 nodes, each read, for every insert.
+/// \[DESIGN\] The slack of an edge list, as a ratio. A list that a back
+/// edge takes past R is pruned to R × 10 / 13, not to R. The next back
+/// edges are then appended with no prune, as if a list could grow to 1.3 R
+/// before it is pruned. With α = 1.2, RobustPrune of R + 1 candidates often
+/// keeps nearly R. Pruning to R would so prune again a few back edges
+/// later, and each prune reads R + 1 nodes.
 const SLACK: (usize, usize) = (10, 13);
 
 /// What an attempt at counting an existing entry found.
@@ -52,8 +54,9 @@ impl DiskAnn {
     /// # Errors
     ///
     /// SQLCODE -910 for other dimensions, a count past 2^32 - 1, a metric
-    /// that broke its contract, or an entry other writers kept changing;
-    /// the buffer pool's. A failed call adds no reference.
+    /// that broke its contract, or an entry other writers kept changing.
+    /// SQLCODE -900 if too many vectors of one row share a hash, or past
+    /// 2^32 - 2 nodes. The buffer pool's. A failed call adds no reference.
     pub fn insert(&self, vector: &[f32], row: u64) -> Result<()> {
         self.check_dims(vector)?;
         let mut stored = Vec::new();
@@ -71,8 +74,8 @@ impl DiskAnn {
         Err(contended())
     }
 
-    /// One more reference to node `id`, if it still holds `stored`: a
-    /// tombstone or unfinished node comes back to life.
+    /// One more reference to node `id`, if it still holds `stored`. A
+    /// tombstone or an unfinished node comes back to life.
     fn count_up(&self, id: u32, stored: &[u8]) -> Result<Counted> {
         let _latch = self.inner.latches.lock(PageId(u64::from(id)))?;
         let shape = self.inner.shape;
@@ -105,8 +108,8 @@ impl DiskAnn {
         Ok(Counted::Done)
     }
 
-    /// A new node of (`vector`, `row`); false if another writer mapped
-    /// the same entry first, to be counted instead.
+    /// A new node of (`vector`, `row`). Gives false if another writer
+    /// mapped the same entry first, so the entry is to be counted instead.
     fn insert_new(&self, vector: &[f32], row: u64, key: [u8; 16]) -> Result<bool> {
         let id = self.allocate()?;
         let built = self.build_node(id, vector, row, key);
@@ -120,8 +123,8 @@ impl DiskAnn {
         let node = Node { flags: 0, row, count: 1, vector: vector.to_vec(), norm: 0.0, neighbours: kept.clone() };
         if let Err(error) = self.put(id, &node) {
             // The node was never written, so its slot goes back to the free
-            // list. Should that fail too, it is leaked; the first error is
-            // the one told.
+            // list. Should that fail too, the slot is leaked, and the first
+            // error is the one told.
             let _ = self.release(id);
             return Err(error);
         }
@@ -150,7 +153,8 @@ impl DiskAnn {
         if expanded.is_empty() {
             // The medoid was freed, or its first insert failed, so this
             // node starts the graph anew, as the first insert does. Should
-            // another insert have taken it over meanwhile, its node will do.
+            // another insert have become the medoid meanwhile, its node
+            // will do.
             let old = self.inner.medoid.load(Ordering::Acquire);
             let _ = self.inner.medoid.compare_exchange(old, id, Ordering::AcqRel, Ordering::Acquire);
             return Ok(Vec::new());
@@ -236,13 +240,13 @@ impl DiskAnn {
         robust_prune(p, &mut candidates, Vectors { data: &data, dims }, bound, &*self.inner.plugins.metric)
     }
 
-    /// Takes back one reference to (`vector`, `row`); none held, nothing.
-    /// The last makes its node a tombstone.
+    /// Takes back one reference to (`vector`, `row`). With none held it
+    /// does nothing. The last reference taken makes its node a tombstone.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 for other dimensions; the buffer pool's. A failed call
-    /// takes back nothing.
+    /// SQLCODE -910 for other dimensions, and the buffer pool's. A failed
+    /// call takes back nothing.
     pub fn remove(&self, vector: &[f32], row: u64) -> Result<()> {
         self.check_dims(vector)?;
         let mut stored = Vec::new();

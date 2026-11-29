@@ -1,6 +1,6 @@
-//! \[DESIGN\] Where a row store keeps its tables (RULES.md D31): a pager file
-//! of a buffer pool, shadowed or not (`disk/shadow.rs`), and the undo store
-//! its tables share.
+//! \[DESIGN\] Where a row store keeps its tables (RULES.md D31). That is a
+//! pager file of a buffer pool, shadowed or not (`disk/shadow.rs`), and the
+//! undo store its tables share.
 
 use crate::engine::columns::cache::HeaderCache;
 use std::sync::atomic::AtomicU64;
@@ -18,9 +18,9 @@ use crate::error::SqlError;
 use crate::log::Log;
 use crate::spill::WorkAreas;
 
-/// Where a row store's tables are kept: a pager file of a buffer pool, and
-/// the undo store, which they share; and the log position their pages
-/// hold every committed change through, as of the last checkpoint.
+/// Where a row store's tables are kept. It holds a pager file of a buffer
+/// pool and the undo store, which they share, and the log position their
+/// pages hold every committed change through, as of the last checkpoint.
 #[derive(Clone)]
 pub struct TableFiles {
     pub(super) pool: Arc<BufferPool>,
@@ -32,11 +32,11 @@ pub struct TableFiles {
     pub(super) sealed: Arc<AtomicU64>,
     /// The shadowing file system its file is in, if it is shadowed.
     pub(super) shadows: Option<Arc<ShadowFileSystem>>,
-    /// The database's work areas, once the store is attached: where its
+    /// The database's work areas, once the store is attached, where its
     /// transactions' changes spill (RULES.md D38).
     pub(super) work: Arc<RwLock<Option<Arc<WorkAreas>>>>,
     /// The kernels its tables decode and judge their vectors on, once its
-    /// store is told them (RULES.md D570); until then, the portable ones.
+    /// store is told them (RULES.md D570). Until then, the portable ones.
     pub(super) kernels: Kernels,
     /// The statuses of the transactions writing its tables (RULES.md D440).
     pub(super) statuses: Arc<Statuses>,
@@ -45,7 +45,7 @@ pub struct TableFiles {
     /// a group (`rows/frozen.rs`).
     pub(super) freezes: Arc<RwLock<()>>,
     /// The headers of its tables' frozen row groups held in memory
-    /// (`columns/cache.rs`): its store's.
+    /// (`columns/cache.rs`), its store's.
     pub(super) headers: Arc<HeaderCache>,
     /// The zone maps of its tables open, saved at each checkpoint
     /// (`rows/zones/saved.rs`).
@@ -59,17 +59,17 @@ pub struct TableFiles {
     /// The tables opened of its files that counted their rows by a pass.
     pub(super) passes: Arc<AtomicU64>,
     /// The bytes of its file the system's cache is taken to hold beyond
-    /// the pool, as its store is told (STORAGE.SYSTEM_CACHE_BYTES); until
+    /// the pool, as its store is told (STORAGE.SYSTEM_CACHE_BYTES). Until
     /// then, all of it.
     pub(super) system_cache: Arc<AtomicU64>,
     /// The capture of the checkpoint whose batch is sealed, while pages
     /// it owes are not all in it (RULES.md D590).
     pub(super) capture: Arc<Mutex<Option<Capture>>>,
-    /// Why a capture failed, if one did: its batch lacks a page, so no
+    /// Why a capture failed, if one did. Its batch lacks a page, so no
     /// checkpoint is taken until the database is opened again.
     pub(super) spoiled: Arc<Mutex<Option<SqlError>>>,
     /// Where its tables' loads write their groups, if anywhere (RULES.md
-    /// D1146): none of a store in memory, whose loads write pages.
+    /// D1146). None for a store in memory, whose loads write pages.
     pub(super) segments: Option<Arc<SegmentPlace>>,
 }
 
@@ -81,7 +81,7 @@ impl TableFiles {
     }
 
     /// Tables in pager file `file` of `pool`, their older versions in
-    /// `undo`: one that batches them, for a log on disk.
+    /// `undo`, one that batches them, for a log on disk.
     pub fn over(pool: Arc<BufferPool>, file: FileId, undo: UndoStore) -> TableFiles {
         TableFiles {
             pool,
@@ -125,7 +125,7 @@ impl TableFiles {
         &self.undo
     }
 
-    /// The kernels its tables run on now: those its store was told, else
+    /// The kernels its tables run on now, those its store was told, else
     /// the portable ones.
     pub(super) fn kernels(&self) -> Arc<dyn crate::kernels::Kernels> {
         let told = self.kernels.read().map_or_else(|e| e.into_inner().clone(), |held| held.clone());

@@ -1,5 +1,5 @@
-//! Robustness of a frozen group's header and summary: either cut short
-//! anywhere, or with a byte damaged, is refused, never misread.
+//! Robustness of a frozen group's header and summary. Either one cut
+//! short anywhere, or with a byte damaged, is refused, never misread.
 
 use super::*;
 
@@ -11,27 +11,16 @@ fn group(pages: &Pages<'_, Plain>) -> Group {
     Group::write(pages, &TYPES, (&ids, &rows), (&[1], &[0], &[])).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a group's header, R-ERR-2: a header
-/// of the column layout and of the hybrid one, cut at any byte and
-/// written as a chain, is refused with SQLCODE -916 as it is read; so is
-/// one whose layout, bounds or filter flag is of another format.
+/// Verifies: [DESIGN] RULES.md D31, a group's header, R-ERR-2. A header of
+/// the column layout and of the hybrid one, cut at any byte and written
+/// as a chain, is refused with SQLCODE -916 as it is read. A header with
+/// any byte set to 0xFE is refused so or read as some group.
 #[test]
 fn every_header_prefix_is_refused() {
     // Each header read back is written to pages of its own.
     let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 7_i32), "headers").unwrap();
     for pax in [false, true] {
-        let pages = Pages {
-            pool: &pool,
-            file,
-            capacity: 1024,
-            sealing: &Plain,
-            compress: true,
-            pax,
-            imprints: true,
-            kernels: &crate::kernels::Portable,
-            base: 0,
-            sink: None,
-        };
+        let pages = Pages { pax, ..plain_pages(&pool, file, 1024) };
         let g = group(&pages);
         let bytes = header::encode(&g, &TYPES).unwrap();
         let read_back = |b: &[u8]| {
@@ -53,24 +42,13 @@ fn every_header_prefix_is_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a group's summary, R-ERR-2: a summary
-/// cut at any byte is refused with SQLCODE -916; one with any byte set to
+/// Verifies: [DESIGN] RULES.md D31, a group's summary, R-ERR-2. A summary
+/// cut at any byte is refused with SQLCODE -916. One with any byte set to
 /// 0xFE is refused so or read as some summary.
 #[test]
 fn every_summary_prefix_is_refused() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let g = group(&pages);
     let mut bytes = Vec::new();
     put_summary(&mut bytes, &Summary::of(&g, g.header[0]).unwrap(), &TYPES).unwrap();

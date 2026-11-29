@@ -1,7 +1,7 @@
 //! Unit tests of the values a row keeps out of line, read while a freeze
-//! takes its entry out of the tree (`freeze.rs`, RULES.md D1140): rows
-//! read by batch and by id on six threads, many rounds of rows
-//! written and frozen meanwhile.
+//! takes its entry out of the tree (`freeze.rs`, RULES.md D1140). Rows are
+//! read by batch and by id on six threads, over rounds of rows written and
+//! frozen meanwhile, and step by step.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
@@ -41,8 +41,8 @@ fn broken(batches: impl Iterator<Item = crate::error::Result<Batch>>) -> usize {
 }
 
 /// Reads `table` by batch, or the last group's worth of rows written by
-/// id, until `done`: how many reads went wrong. Rows are given ids one
-/// after another from `first`, `written` of them so far.
+/// id, until `done`, and gives how many reads went wrong. Rows are given
+/// ids one after another from `first`, `written` of them so far.
 fn reading(table: &Arc<RowTable>, (first, written): (RowId, &AtomicU64), done: &AtomicBool, by_batch: bool) -> usize {
     let mut wrong = 0_usize;
     while !done.load(Ordering::Acquire) {
@@ -57,8 +57,8 @@ fn reading(table: &Arc<RowTable>, (first, written): (RowId, &AtomicU64), done: &
     wrong
 }
 
-/// One round: rows written and frozen, group by group, while six threads
-/// read them: how many reads went wrong.
+/// One round of rows written and frozen, group by group, while six threads
+/// read them. Gives how many reads went wrong.
 fn round() -> usize {
     let (_, files) = files();
     let table = Arc::new(RowTable::create(&files, &LONG, options(0)).unwrap());
@@ -86,16 +86,17 @@ fn round() -> usize {
 /// no read may still fetch it, under load. Rows whose values are kept out
 /// of line are read by batch and by id on six threads while a freeze
 /// takes their entries out of the tree, and rows written meanwhile take
-/// again the pages freed; every read gives each row whole, over as many
-/// rounds as TURBOREL_RETIRED_ROUNDS says, 4 if unset. The window it hunts
-/// is a few microseconds wide, so the tests by step below are the ones
-/// that fail without the fix.
+/// again the pages freed. Every read gives each row whole, over `ROUNDS`
+/// rounds. The window it hunts is narrow, so the tests by step below are
+/// the ones that fail without the fix.
 #[test]
 fn a_value_out_of_line_outlives_its_readers() {
-    let rounds: usize = std::env::var("TURBOREL_RETIRED_ROUNDS").ok().and_then(|r| r.parse().ok()).unwrap_or(4);
-    let wrong: usize = (0..rounds).map(|_| round()).sum();
-    assert_eq!(wrong, 0, "reads that went wrong over {rounds} rounds");
+    let wrong: usize = (0..ROUNDS).map(|_| round()).sum();
+    assert_eq!(wrong, 0, "reads that went wrong over {ROUNDS} rounds");
 }
+
+/// The rounds of reads under load a run makes.
+const ROUNDS: usize = 4;
 
 /// The record of row `id`'s entry in the tree, copied out as a read
 /// copies one whose values are kept out of line.
@@ -104,13 +105,13 @@ fn copied(table: &RowTable, id: RowId) -> Vec<u8> {
     crate::engine::rows::version::Version::parse(&entry).unwrap().record.to_vec()
 }
 
-/// A freeze put step by step, a read made between its group's place in
-/// the directory and its entries taken out: by row id, which holds the
-/// directory as it begins, or by a scan, which takes it, the group's bits
-/// not yet marked. Each copies a row's entry, then fetches its value once
-/// the entries are out and rows written after take pages again: whether
-/// it is whole. Once the read lets the directory go, the next freeze tried
-/// frees the values' pages.
+/// A freeze put step by step, with a read made between its group's place
+/// in the directory and its entries taken out. The read is by row id, which
+/// holds the directory as it begins, or by a scan, which takes it, the
+/// group's bits not yet marked. Each copies a row's entry, then fetches its
+/// value once the entries are out and rows written after take pages again.
+/// Gives whether the value is whole. Once the read lets the directory go,
+/// the next freeze tried frees the values' pages.
 fn copied_then_frozen(by_scan: bool) -> bool {
     let (_, files) = files();
     let table = Arc::new(RowTable::create(&files, &LONG, options(0)).unwrap());
@@ -133,11 +134,11 @@ fn copied_then_frozen(by_scan: bool) -> bool {
     whole_after
 }
 
-/// Verifies: [DESIGN] RULES.md D1140, step by step, a read by row id: it
+/// Verifies: [DESIGN] RULES.md D1140, step by step, a read by row id. It
 /// fetches the value of the entry it copied whole after the freeze took
 /// the entry out, and the value's page is freed once it is done. A
 /// regression test (R-TEST-7) that fails if a read by row id holds no
-/// directory, or a freeze frees a value while one is held: the read then
+/// directory, or a freeze frees a value while one is held. The read then
 /// fetches a page not allocated, or another row's.
 #[test]
 fn a_read_by_row_id_fetches_its_value_after_the_freeze() {
@@ -145,7 +146,7 @@ fn a_read_by_row_id_fetches_its_value_after_the_freeze() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1140, step by step, a scan that took the
-/// directory before the group's bits were marked: it fetches the value of
+/// directory before the group's bits were marked. It fetches the value of
 /// the entry it copied whole after the freeze took the entry out. A
 /// regression test (R-TEST-7) that fails if a freeze frees a value as
 /// soon as no reader holds a directory from before its group.

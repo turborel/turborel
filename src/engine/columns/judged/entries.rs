@@ -9,12 +9,12 @@
 //!
 //! Each entry is matched once, where a row at a time matches the entry
 //! of each row asked for. Both search the same octets by the same
-//! pieces, so the entries cost no more than the rows once the rows asked
+//! pieces. So the entries cost no more than the rows once the rows asked
 //! of the chunk are no fewer than its entries, whatever kernels search,
 //! and that is when the entries are judged. Of fewer rows, as an earlier
-//! conjunct leaves of a dictionary of many entries, each row's entry is
-//! matched alone (`coded.rs`), and the entries no row asks for are never
-//! read.
+//! conjunct may leave of a dictionary of many entries, each row's entry
+//! is matched alone (`coded.rs`), and the entries no row asks for are
+//! never read.
 
 use super::super::encoded::Body;
 use super::super::packed::get;
@@ -24,9 +24,9 @@ use crate::storage::Liked;
 use crate::storage::mask::index;
 
 /// Pushes to `out` the rows of `these`, places from `from`, that `like`
-/// keeps of `chunk`, a dictionary whose first row is `first`, each entry
-/// judged once, searched for by `kernels`, and each row by its code:
-/// none of a null. None, nothing pushed, if the chunk is not a
+/// keeps of `chunk`, a dictionary whose first row is `first`. Each entry
+/// is judged once, searched for by `kernels`, and each row by its code,
+/// and no null is kept. None, with nothing pushed, if the chunk is not a
 /// dictionary, if the rows asked are fewer than its entries, which are
 /// then matched a row at a time, or if its entries do not lie one after
 /// another within its octets or a code is of no entry.
@@ -64,7 +64,7 @@ pub(super) fn liked(
     Some(())
 }
 
-// Unit tests: a dictionary's entries judged once against each row's
+// Unit tests of a dictionary's entries judged once, against each row's
 // entry matched alone (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

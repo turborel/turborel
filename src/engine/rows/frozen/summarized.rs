@@ -1,14 +1,14 @@
-//! \[DESIGN\] A table that holds groups read for set functions its groups'
-//! summaries answer (RULES.md D1181, `TableStorage::summarized`): the
-//! rows a scan by batch with no condition would give (`batches.rs`), each
-//! group the tree has no entry over given whole, by its summary, its
-//! rows and of each column asked for its nulls and its least and greatest
-//! values, with none of its values read. The directory is taken before
-//! the tree is read, as the scan's is. A group whose shadow bits say the
-//! tree may have entries for its rows is read by batch, the tree's
-//! entries over it with it, as the scan reads it; then the tree's entries
-//! outside every group's range. So each row the scan gives is given once,
-//! of a summary or of a batch.
+//! \[DESIGN\] A table that holds groups, read for set functions its groups'
+//! summaries answer (RULES.md D1181, `TableStorage::summarized`). It gives
+//! the rows a scan by batch with no condition would give (`batches.rs`).
+//! Each group the tree has no entry over is given whole by its summary.
+//! That is its count of rows and, of each column asked for, its nulls and
+//! its least and greatest values, with none of its values read. The
+//! directory is taken before the tree is read, as the scan's is. A group
+//! whose shadow bits say the tree may have entries for its rows is read by
+//! batch with the tree's entries over it, as the scan reads it. Then come
+//! the tree's entries outside every group's range. So each row the scan
+//! gives is given once, by a summary or in a batch.
 
 use std::sync::Arc;
 
@@ -22,7 +22,7 @@ use crate::txn::TxId;
 
 impl RowTable {
     /// The pieces `TableStorage::summarized` gives of the rows `tx` sees, of
-    /// `columns`; none of a table that holds no group and freezes none.
+    /// `columns`. None for a table that holds no group and freezes none.
     /// Nothing is read, nor the read noted, until the first is asked for.
     pub(in crate::engine::rows) fn summarized_of(self: Arc<Self>, tx: TxId, columns: &[usize]) -> Option<Pieces> {
         if !self.holds_groups() {

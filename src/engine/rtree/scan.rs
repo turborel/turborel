@@ -9,7 +9,7 @@
 use std::sync::atomic::Ordering;
 
 use super::node::{Entry, Node};
-use super::{Pin, RTree, Visit, corrupt};
+use super::{Pin, RTree, Visit, Visits, corrupt};
 use crate::disk::pager::PageId;
 use crate::error::{Result, SqlError};
 use crate::spatial::Bounds;
@@ -65,8 +65,7 @@ pub(super) struct Walk {
     bounds: Option<Bounds>,
     stack: Vec<Visit>,
     error: Option<SqlError>,
-    visited: u64,
-    limit: u64,
+    visits: Visits,
     /// The branch read last, its entries' allocation kept for the next.
     scratch: Node,
     _pin: Pin,
@@ -77,7 +76,7 @@ impl Walk {
         let pin = tree.pin();
         let root = tree.root();
         let scratch = Node::empty(0, 0);
-        let mut walk = Walk { tree, bounds, stack: Vec::new(), error: None, visited: 0, limit: 0, scratch, _pin: pin };
+        let mut walk = Walk { tree, bounds, stack: Vec::new(), error: None, visits: Visits::default(), scratch, _pin: pin };
         match root {
             Ok(root) => walk.stack.push(root),
             Err(error) => walk.error = Some(error),
@@ -122,7 +121,7 @@ impl Walk {
             return Err(error);
         }
         let Some(visit) = self.stack.pop() else { return Ok(None) };
-        self.count_visit()?;
+        self.visits.count(&self.tree, "its links revisit more nodes than its file holds")?;
         self.tree.read_into(visit.id, node)?;
         if node.level != visit.level {
             return Err(corrupt("a child is not at the level its parent describes"));
@@ -140,19 +139,5 @@ impl Walk {
             }
         }
         Ok(Some(visit.id))
-    }
-
-    /// A valid traversal visits each physical node at most once. Read the
-    /// allocated-page count only when necessary, allowing concurrent tree
-    /// growth while bounding a corrupt cycle without a set of every page.
-    fn count_visit(&mut self) -> Result<()> {
-        self.visited = self.visited.saturating_add(1);
-        if self.visited > self.limit {
-            self.limit = self.tree.inner.pool.pages_in_use(self.tree.inner.file)?;
-            if self.visited > self.limit {
-                return Err(corrupt("its links revisit more nodes than its file holds"));
-            }
-        }
-        Ok(())
     }
 }

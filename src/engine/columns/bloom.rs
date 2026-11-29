@@ -1,15 +1,17 @@
-//! \[DESIGN\] Bloom filters of a column's parts (RULES.md D31): of each
-//! `PART_ROWS` rows of a column COLUMNSTORE.BLOOM names, a filter of
-//! `FILTER_BYTES`, or a page's capacity if less, each value not null set in
-//! `PROBES` of its bits, so a scan skips the parts an equality's values
-//! cannot be in. A value's bits are those of its bucket (`value::bucket`),
-//! the form every two values that compare equal share, hashed by
-//! XXH3-128 (`hash/xxhash.rs`): the i-th bit is h1 + i × h2 of
-//! its two halves (Kirsch and Mitzenmacher, "Less Hashing, Same
-//! Performance: Building a Better Bloom Filter", 2006). Of a full part,
-//! about 10 bits a value, a value not in it is taken as in it about once in
-//! 120. Filters are kept on pages of their own, as many as a page holds,
-//! read only by a scan of an equality.
+//! \[DESIGN\] Bloom filters of a column's parts (RULES.md D31). Each
+//! `PART_ROWS` rows of a column COLUMNSTORE.BLOOM names get a filter of
+//! `FILTER_BYTES`, or of a page's capacity if less. Each value not null
+//! sets `PROBES` of its bits, so a scan skips the parts an equality's
+//! values cannot be in.
+//!
+//! A value's bits are those of its bucket (`value::bucket`), the form
+//! every two values that compare equal share, hashed by XXH3-128
+//! (`hash/xxhash.rs`). The i-th bit is h1 + i × h2 of the hash's two
+//! halves (Kirsch and Mitzenmacher, "Less Hashing, Same Performance:
+//! Building a Better Bloom Filter", 2006). A full part has about 10 bits a
+//! value, so a value not in it is taken as in it about once in 120.
+//! Filters are kept on pages of their own, as many as a page holds, and
+//! only a scan of an equality or an IN reads them.
 
 use super::group::{Filter, Group, PART_ROWS, Pages, Seal};
 use crate::disk::pager::PageId;
@@ -19,11 +21,11 @@ use crate::index::Probe;
 use crate::storage::{Condition, Conjunct};
 use crate::value::{Bucket, CompOp, Value, bucket};
 
-/// \[DESIGN\] The bytes of a part's filter: 10 bits for each of its 1024
+/// \[DESIGN\] The bytes of a part's filter, 10 bits for each of its 1024
 /// rows.
 pub const FILTER_BYTES: usize = 1280;
-/// \[DESIGN\] The bits each value sets: the fewest false matches of 10
-/// bits a value, ln 2 × 10 rounded.
+/// \[DESIGN\] The bits each value sets. Of 10 bits a value, ln 2 × 10
+/// rounded gives the fewest false matches.
 const PROBES: u64 = 7;
 
 /// The tags of a bucket's kinds, before its bytes.
@@ -39,7 +41,7 @@ const NULL_TAG: u8 = 9;
 /// A multiset's bucket, its elements' hashes summed.
 const BAG_TAG: u8 = 10;
 
-/// The two halves of the hash of `v`'s bucket; none for the null value,
+/// The two halves of the hash of `v`'s bucket, or none for the null value,
 /// which equals nothing.
 pub fn hashed(v: &Value) -> Option<(u64, u64)> {
     let mut key = Vec::new();
@@ -80,8 +82,8 @@ pub fn hashed(v: &Value) -> Option<(u64, u64)> {
             key.push(COMPOSITE_TAG);
             key.extend_from_slice(&crate::spill::bucket_key(&parts));
         }
-        // `bucket` gives a null none, so it is in no filter; this is the
-        // bucket of a key on which nulls match (`key_bucket`) alone.
+        // `bucket` gives a null none, so a null is in no filter. Only a key
+        // on which nulls match (`key_bucket`) has this bucket.
         Bucket::Null => key.push(NULL_TAG),
     }
     Some(xxh3_128_halves(&key, 0))
@@ -109,8 +111,8 @@ pub fn filter_of<V: std::borrow::Borrow<Value>>(values: impl IntoIterator<Item =
     filter
 }
 
-/// Whether a value of `hash` may be among those `filter` was made of:
-/// every one of its bits set.
+/// Whether a value of `hash` may be among those `filter` was made of,
+/// that is, whether every one of its bits is set.
 pub fn may_hold(filter: &[u8], hash: (u64, u64)) -> bool {
     (0..PROBES).all(|i| bit_of(hash, i, filter.len()).is_none_or(|(byte, bit)| filter.get(byte).is_none_or(|b| b & bit != 0)))
 }
@@ -139,7 +141,7 @@ pub fn write_filters<S: Seal>(pages: &Pages<'_, S>, filters: &[Vec<u8>], written
 }
 
 /// The column an equality or IN of one column, `condition`, compares, and
-/// the values it asks for; none for another condition.
+/// the values it asks for. None for another condition.
 fn asked(condition: &Conjunct) -> Option<(usize, &[Value])> {
     match condition {
         Conjunct::Condition(Condition { columns, probe }) => {
@@ -170,10 +172,10 @@ fn asked(condition: &Conjunct) -> Option<(usize, &[Value])> {
 
 /// The runs of `group`'s rows, among `within`, whose parts' Bloom filters
 /// may hold a value an equality or IN, `condition`, asks for of their
-/// column: those of every part without a filter, and none of a part
-/// whose filter holds none of them. None if `condition` is of another
-/// kind, or its column has no filters. Only the filters of parts among
-/// `within` are read, each page once.
+/// column. Every part without a filter is kept, and no part whose filter
+/// holds none of them. None if `condition` is of another kind, or its
+/// column has no filters. Only the filters of parts among `within` are
+/// read, each page once.
 ///
 /// # Errors
 ///
@@ -213,7 +215,7 @@ pub fn kept<S: Seal>(group: &Group, pages: &Pages<'_, S>, condition: &Conjunct, 
 }
 
 /// Whether the filter at `filter` of page content `bytes` may hold one of
-/// `hashes`: so if it is not there.
+/// `hashes`. A filter that is not there may hold any.
 fn holds(bytes: &[u8], filter: Option<Filter>, hashes: &[(u64, u64)]) -> bool {
     let Some(f) = filter else { return true };
     let (at, len) = (usize::try_from(f.at).unwrap_or(usize::MAX), usize::try_from(f.len).unwrap_or(0));
@@ -222,34 +224,19 @@ fn holds(bytes: &[u8], filter: Option<Filter>, hashes: &[(u64, u64)]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::borrow::Cow;
-
     use super::*;
-    use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-    use crate::memory::MemoryBudget;
+    use crate::engine::columns::fixture::{file, plain_pages};
     use crate::value::Decimal;
 
     fn int(n: i128) -> Value {
         Value::Exact(Decimal::new(n, 0))
     }
 
-    /// Pages stored as they are given.
-    struct Plain;
-
-    impl Seal for Plain {
-        fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-            Ok(content.to_vec())
-        }
-        fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-            Ok(Cow::Borrowed(stored))
-        }
-    }
-
-    /// Verifies: [DESIGN] RULES.md D31, Bloom filters: a filter of a full
+    /// Verifies: [DESIGN] RULES.md D31, Bloom filters. A filter of a full
     /// part holds each of its values, and each value that compares equal
-    /// to one [X3.135-1986 §5.11 GR4, GR5]: of another scale, approximate,
-    /// padded with spaces; the null value hashes to nothing; of values not
-    /// among them, fewer than one in fifty are taken as held.
+    /// to one [X3.135-1986 §5.11 GR4, GR5], of another scale, approximate,
+    /// or padded with spaces. The null value hashes to nothing. Of values
+    /// not among them, fewer than one in fifty are taken as held.
     #[test]
     fn filters_hold_their_values_and_few_others() {
         let mut values: Vec<Value> = (0..1020_i128).map(|n| int(n * 7919)).collect();
@@ -267,25 +254,14 @@ mod tests {
         assert!(false_matches < 200, "{false_matches} of 10,000");
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, Bloom filters: as many filters are
-    /// written to a page as it holds, each found where it was put; a page
-    /// smaller than a filter holds a filter of its size; a part without a
+    /// Verifies: [DESIGN] RULES.md D31, Bloom filters. As many filters are
+    /// written to a page as it holds, each found where it was put. A page
+    /// smaller than a filter holds a filter of its size. A part without a
     /// filter, or one past its page's end, may hold any value.
     #[test]
     fn filters_are_packed_on_pages() {
-        let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap();
-        let pages = Pages {
-            pool: &pool,
-            file,
-            capacity: 4000,
-            sealing: &Plain,
-            compress: true,
-            pax: false,
-            imprints: true,
-            kernels: &crate::kernels::Portable,
-            base: 0,
-            sink: None,
-        };
+        let (pool, file) = file();
+        let pages = plain_pages(&pool, file, 4000);
         let filters: Vec<Vec<u8>> = (0..7_i128).map(|n| filter_of(&[int(n)], FILTER_BYTES)).collect();
         let mut written = Vec::new();
         let places = write_filters(&pages, &filters, &mut written).unwrap();
@@ -305,11 +281,11 @@ mod tests {
         pages.free(&written);
     }
 
-    /// Verifies: [DESIGN] RULES.md D31, Bloom filters: a filter holds a
+    /// Verifies: [DESIGN] RULES.md D31, Bloom filters. A filter holds a
     /// value of every kind a bucket is made of (binary strings, truth
     /// values, datetimes, intervals, rows, arrays and multisets), each
-    /// found again; values of different kinds whose bytes are alike are
-    /// told apart by their kinds' tags; an array holding the null value
+    /// found again. Values of different kinds whose bytes are alike are
+    /// told apart by their kinds' tags. An array holding the null value
     /// hashes to nothing.
     #[test]
     fn filters_hold_values_of_every_kind() {

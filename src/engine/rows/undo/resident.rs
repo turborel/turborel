@@ -1,6 +1,6 @@
 //! \[DESIGN\] The batches of the undo store in memory, by number, in shards
-//! (RULES.md D31, D745): the batches being gathered, those being written, and
-//! those written and kept (`kept.rs`). A reader of an older version takes
+//! (RULES.md D31, D745). They are the batches being gathered, those being
+//! written, and those written and kept (`kept.rs`). A reader of an older version takes
 //! one shard's lock for reading, and only for the moment of counting a
 //! share of the version, so readers of many sessions never wait on each
 //! other, nor on appends but to the batch being gathered. Consecutive
@@ -14,8 +14,8 @@ use std::sync::{Arc, RwLock};
 use super::Held;
 use crate::sync::{read_builtin, write_builtin};
 
-/// \[DESIGN\] The shards: a power of two, the batch number's low bits
-/// choosing one; more than the threads a machine runs gains nothing.
+/// \[DESIGN\] The shards, a power of two, so the batch number's low bits
+/// choose one (RULES.md D745).
 const SHARDS: usize = 64;
 /// The bits of a batch number that choose its shard.
 const SHARD_MASK: u64 = 63;
@@ -37,7 +37,7 @@ impl Stored {
         self.spans.get(index).map(|&span| Held::in_record(&self.record, span))
     }
 
-    /// The bytes it holds: its record and its spans.
+    /// The bytes it holds, its record and its spans.
     pub(super) fn bytes(&self) -> usize {
         self.record.len().saturating_add(self.spans.len().saturating_mul(size_of::<(usize, usize)>()))
     }
@@ -45,11 +45,11 @@ impl Stored {
 
 /// A batch in memory.
 pub(super) enum Batch {
-    /// Being gathered: each version alone.
+    /// Being gathered, each version alone.
     Gathering(Vec<Arc<[u8]>>),
-    /// Being written: its versions, as they were taken.
+    /// Being written, its versions as they were taken.
     Writing(Versions),
-    /// Written, and kept: its record.
+    /// Written, and kept as its record.
     Kept(Stored),
 }
 
@@ -64,7 +64,7 @@ impl Batch {
     }
 }
 
-/// One shard: its batches by number.
+/// One shard, its batches by number.
 type Shard = RwLock<BTreeMap<u64, Batch>>;
 
 /// The batches in memory.
@@ -97,8 +97,8 @@ impl Resident {
         }
     }
 
-    /// Batch `number`, gathered, taken to be written: its versions, which
-    /// stay readable while it is.
+    /// Takes batch `number`, gathered, to be written, and answers its
+    /// versions, which stay readable while it is.
     pub(super) fn take(&self, number: u64) -> Versions {
         let Some(shard) = self.shard(number) else { return Versions::default() };
         let mut shard = write_builtin(shard);
@@ -112,8 +112,9 @@ impl Resident {
         versions
     }
 
-    /// Batch `number`, written: kept as `record`, or with none, gone from
-    /// memory. What it was, to be dropped once no lock is held.
+    /// Batch `number` is written, and kept as `record`, or with none gone
+    /// from memory. It answers what it was, to be dropped once no lock is
+    /// held.
     pub(super) fn written(&self, number: u64, record: Option<Stored>) -> Option<Batch> {
         let mut shard = write_builtin(self.shard(number)?);
         match record {
@@ -122,8 +123,8 @@ impl Resident {
         }
     }
 
-    /// Batch `number` gone from memory: what it was, to be dropped once no
-    /// lock is held.
+    /// Takes batch `number` from memory, and answers what it was, to be
+    /// dropped once no lock is held.
     pub(super) fn remove(&self, number: u64) -> Option<Batch> {
         write_builtin(self.shard(number)?).remove(&number)
     }

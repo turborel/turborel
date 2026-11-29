@@ -15,22 +15,23 @@
 //! this format, such as one sealed. The caller then writes the row whole.
 
 use super::inline::{encode_into, string_len};
-use super::{END_BYTES, OUTSIDE, Place, RecordFormat, Spill, null_bit};
+use super::{OUTSIDE, Place, RecordFormat, Spill, null_bit};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
 use crate::value::Value;
 
 impl RecordFormat {
     /// Appends to `out` the record `old` with each column of `set` given
-    /// its value in `row`, and true; or, if it is not made so, nothing,
-    /// and false. It is not made of a record that is not of this format,
-    /// one that keeps a value out of line, or one `spill` would not keep
-    /// whole once changed. No other value of `row` is read.
+    /// its value in `row`, and returns true. If it is not made so, it
+    /// appends nothing and returns false. It is not made of a record that
+    /// is not of this format, one that keeps a value out of line, or one
+    /// `spill` would not keep whole once changed. No other value of `row`
+    /// is read.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if `row` is not of the format's width, `set` names a
-    /// column it has not, or a value set is not of its column's type;
+    /// column it has not, or a value set is not of its column's type.
     /// `out` is then as it was.
     pub fn patched(&self, old: &[u8], (row, set): (&Row, &[usize]), spill: Option<Spill>, out: &mut Vec<u8>) -> Result<bool> {
         self.check_len(row)?;
@@ -54,8 +55,8 @@ impl RecordFormat {
     }
 
     /// Whether `record` is of this format with every value in line, its
-    /// ends in order and its last the end of its bytes: one whose spans
-    /// may be copied as they lie.
+    /// ends in order and its last the end of its bytes. Such a record's
+    /// spans may be copied as they lie.
     fn all_in_line(&self, record: &[u8]) -> bool {
         if self.check(record).is_err() {
             return false;
@@ -69,11 +70,10 @@ impl RecordFormat {
     }
 
     /// Where the bytes of the `n`-th column of varying width of `record`
-    /// end, counted from the start of its variable bytes: none if its
+    /// end, counted from the start of its variable bytes. None if its
     /// value is kept out of line, or the record has no such end.
     fn end_of(&self, record: &[u8], n: usize) -> Option<usize> {
-        let at = self.ends_at().checked_add(n.checked_mul(END_BYTES)?)?;
-        let end = u32::from_le_bytes(<[u8; END_BYTES]>::try_from(record.get(at..at.checked_add(END_BYTES)?)?).ok()?);
+        let end = self.end_word(record, n)?;
         if end & OUTSIDE != 0 {
             return None;
         }
@@ -118,8 +118,8 @@ impl RecordFormat {
     }
 
     /// Writes `value`, column `i`'s, in its fixed field of `width` bytes at
-    /// `at` of the fixed part of the record at `base` of `out`: zeros for
-    /// NULL, as a record encoded whole holds.
+    /// `at` of the fixed part of the record at `base` of `out`. NULL leaves
+    /// zeros, as a record encoded whole holds.
     fn put_fixed(&self, (i, value): (usize, &Value), (at, width): (usize, usize), (out, base): (&mut Vec<u8>, usize)) -> Result<()> {
         let from = base.saturating_add(self.fixed_at()).saturating_add(at);
         // Written past the record's end, then moved to its place.
@@ -138,7 +138,7 @@ impl RecordFormat {
     }
 
     /// Appends to `out` the bytes of `value`, column `i`'s, as its type
-    /// writes them: none of NULL.
+    /// writes them. NULL appends none.
     fn put_value(&self, (i, value): (usize, &Value), out: &mut Vec<u8>) -> Result<()> {
         match self.types.get(i).filter(|_| !value.is_null()) {
             Some(data_type) => encode_into(value, data_type, out),
@@ -147,7 +147,7 @@ impl RecordFormat {
     }
 }
 
-// Unit tests: a record patched is the record encoded whole (RULES.md
+// Unit tests that a record patched is the record encoded whole (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

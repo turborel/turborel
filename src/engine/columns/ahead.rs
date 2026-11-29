@@ -1,17 +1,17 @@
 //! \[DESIGN\] Reading ahead of a scan of frozen row groups (RULES.md D30,
-//! D31): as a scan takes up a group, the pages of the chunks it will read,
-//! of the columns it reads holding rows of the runs it reads, in the order
-//! it reads them, a vector of each column at a time, a page of the hybrid
-//! layout once; then, as it reads
-//! each vector, as many of them as the pool's window has room for, asked
-//! of the pool (`BufferPool::ahead_pages`), so the database's read-ahead
-//! job reads them while the scan decodes those before.
+//! D31). As a scan takes up a group, it lists the pages of the chunks it
+//! will read, of the columns it reads holding rows of the runs it reads.
+//! They are in the order it reads them, a vector of each column at a
+//! time, and a page of the hybrid layout once. Then, as it reads each
+//! vector, it asks the pool for as many of them as the pool's window has
+//! room for (`BufferPool::ahead_pages`). So the database's read-ahead job
+//! reads them while the scan decodes those before.
 
 use super::group::{Group, Pages};
 use crate::disk::buffer::Ahead;
 
-/// \[DESIGN\] What a scan of frozen groups reads ahead: the pages of the
-/// group it reads it has yet to ask for.
+/// \[DESIGN\] What a scan of frozen groups reads ahead, the pages of the
+/// group it reads that it has yet to ask for.
 #[derive(Default)]
 pub struct GroupAhead {
     ahead: Ahead,
@@ -21,9 +21,9 @@ pub struct GroupAhead {
 
 impl GroupAhead {
     /// Takes up `group`, read of `columns`, at the positions of `runs`, in
-    /// order and apart: its pages to ask for, those of the chunks of
-    /// `columns` holding rows of `runs`, by their first rows, then in the
-    /// order of `columns`.
+    /// order and apart. Its pages to ask for are those of the chunks of
+    /// `columns` holding rows of `runs`, by their first rows and then in
+    /// the order of `columns`.
     pub fn take_up(&mut self, group: &Group, columns: &[usize], runs: &[(u32, u32)]) {
         let mut chunks: Vec<(u32, usize, u64)> = Vec::new();
         // A column its header was read without has no pages asked for.
@@ -33,8 +33,8 @@ impl GroupAhead {
         }
         chunks.sort_unstable();
         self.pages = chunks.into_iter().map(|(_, _, page)| page).collect();
-        // A page of the hybrid layout holds a chunk of each column, of the
-        // same rows: asked for once.
+        // A page of the hybrid layout holds a chunk of each column of the
+        // same rows, so it is asked for once.
         self.pages.dedup();
         self.asked = 0;
     }
@@ -43,7 +43,7 @@ impl GroupAhead {
     /// the pool of `pages` has room for.
     pub fn step<S>(&mut self, pages: &Pages<'_, S>) {
         let Some(rest) = self.pages.get(self.asked..).filter(|rest| !rest.is_empty()) else { return };
-        // [DESIGN] RULES.md D1146: an extent's pages, where its segment holds them.
+        // [DESIGN] RULES.md D1146. An extent's pages are asked for where its segment holds them.
         let used = if pages.base == 0 {
             pages.pool.ahead_pages(&mut self.ahead, pages.file, rest)
         } else {
@@ -62,7 +62,7 @@ fn holds_any(runs: &[(u32, u32)], (first, rows): (u32, u32)) -> bool {
     runs.get(at).is_some_and(|&(from, _)| from < end)
 }
 
-// Unit tests: the pages a group's scan reads, in order (RULES.md R-TEST-1).
+// Unit tests of the pages a group's scan reads, in order (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,10 +81,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, D31: a group's scan asks for the
+    /// Verifies: [DESIGN] RULES.md D30, D31. A group's scan asks for the
     /// pages of the chunks of the columns it reads holding rows of its
-    /// runs, by their first rows then in its columns' order; a chunk of no
-    /// run, and a column it does not read, are left out.
+    /// runs, by their first rows and then in its columns' order. A chunk of
+    /// no run, and a column it does not read, are left out.
     #[test]
     fn a_group_is_read_ahead_in_the_order_it_is_read() {
         let group = Group {
@@ -93,6 +93,7 @@ mod tests {
             rows: 300,
             ids: Vec::new(),
             by_id: Vec::new(),
+            keys: Vec::new(),
             columns: vec![
                 Some(vec![zone(0, 100, 10), zone(100, 100, 11), zone(200, 100, 12)]),
                 Some(vec![zone(0, 150, 20), zone(150, 150, 21)]),

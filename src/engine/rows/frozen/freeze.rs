@@ -1,15 +1,15 @@
 //! \[DESIGN\] Freezing a table's rows into column groups (RULES.md D31), on
 //! the database's maintenance thread (`TableStorage::maintain`), so no
-//! transaction's end waits for it: when COLUMNSTORE.FREEZE_ROWS rows past
-//! its last group are committed before every snapshot, and
-//! COLUMNSTORE.FREEZE_DELAY seconds ago, a group of up to
-//! COLUMNSTORE.GROUP_ROWS of them is written, published in a new directory,
-//! and their entries taken out of the tree once no reader holds a directory
-//! from before it.
+//! transaction's end waits for it. A freeze is due when
+//! COLUMNSTORE.FREEZE_ROWS rows past its last group are committed before
+//! every snapshot, and COLUMNSTORE.FREEZE_DELAY seconds ago. Then a group of
+//! up to COLUMNSTORE.GROUP_ROWS of them is written and published in a new
+//! directory. Their entries are taken out of the tree once no reader holds a
+//! directory from before it.
 //!
-//! Only a version stamped committed is frozen; its entry is taken out
-//! only if it is still the one frozen, so a row changed meanwhile keeps
-//! its newer version in the tree, which readers take before the group's.
+//! Only a version stamped committed is frozen. Its entry is taken out only
+//! if it is still the one frozen, so a row changed meanwhile keeps its
+//! newer version in the tree, which readers take before the group's.
 
 use std::cmp;
 use std::collections::VecDeque;
@@ -34,7 +34,7 @@ use crate::txn::Timestamp;
 use crate::value::{Value, sort_cmp};
 
 /// \[DESIGN\] How long a freeze that found too few rows waits before it is
-/// tried again: a second.
+/// tried again.
 const RETRY: Duration = Duration::from_secs(1);
 /// \[DESIGN\] The most groups one call freezes, so a checkpoint, which
 /// waits for it, is not held long.
@@ -42,9 +42,9 @@ const MOST_GROUPS: usize = 4;
 /// Commits noted within each 64th of the delay are taken as the first.
 const STEPS: u32 = 64;
 
-/// Notes commit `at` in `commits`, for a delay of `delay` seconds: at most
-/// one in each 64th of it, a later commit then taken as earlier, which
-/// only delays its freeze.
+/// Notes commit `at` in `commits`, for a delay of `delay` seconds. It notes
+/// at most one in each 64th of the delay. A later commit is then taken as
+/// the earlier one, which only delays its freeze.
 pub(super) fn noted(commits: &mut VecDeque<(Timestamp, Instant)>, at: Timestamp, delay: u32) {
     let now = Instant::now();
     let step = Duration::from_secs(u64::from(delay)).checked_div(STEPS).unwrap_or_default();
@@ -64,8 +64,8 @@ fn delayed(commits: &mut VecDeque<(Timestamp, Instant)>, delay: u32) -> Timestam
     commits.front().filter(|&&(_, when)| when <= cut).map_or(0, |&(at, _)| at)
 }
 
-/// `rows`, each with its id, sorted by the columns of `order`, ascending,
-/// as ORDER BY sorts them, their ids breaking ties: their ids and rows.
+/// The ids and rows of `rows`, each with its id, sorted by the columns of
+/// `order`, ascending, as ORDER BY sorts them, their ids breaking ties.
 pub(super) fn ordered<R: AsRef<[Value]>>(order: &Places, mut rows: Vec<(RowId, R)>) -> (Vec<RowId>, Vec<R>) {
     let order = order.places();
     if !order.is_empty() {
@@ -103,20 +103,17 @@ impl Drop for Freezing<'_> {
 }
 
 impl RowTable {
-    /// Whether a freeze, a rewrite or entries to take out may be due: rows
-    /// enough past the last group, and none found too few a moment ago;
-    /// frozen rows enough given entries; a group sorted by other columns
-    /// than COLUMNSTORE.ORDER names now, keeping Bloom filters of others
-    /// than COLUMNSTORE.BLOOM names, written for sketches of others than
-    /// COLUMNSTORE.SKETCH names, or of another layout than COLUMNSTORE.LAYOUT
-    /// says; or rows frozen whose entries remain.
+    /// Whether a freeze, a rewrite or entries to take out may be due. A
+    /// freeze is due if enough rows are past the last group and no freeze
+    /// found too few a moment ago. A rewrite is due if enough frozen rows
+    /// were given entries, or a group is stale against the options now
+    /// (`rewrite::stale`). Entries or pages are due to go if rows frozen
+    /// have entries or values left.
     pub(in crate::engine::rows) fn freeze_wanted(&self) -> bool {
         let Ok(Some(columns)) = read(&self.frozen.columns).map(|c| *c) else { return false };
         let frozen = self.frozen.directory().map_or(0, |d| d.rows());
-        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
         let shadowed = usize::try_from(self.frozen.shadowed.load(Ordering::Acquire)).unwrap_or(usize::MAX);
-        (waited && live.saturating_sub(frozen) >= columns.due())
+        self.rows_due(&columns, frozen)
             || super::rewrite::due(shadowed, columns.group_rows, &columns)
             || self.frozen.directory().is_ok_and(|d| super::rewrite::stale(&d.groups, &columns))
             || !lock_builtin(&self.frozen.retiring).is_empty()
@@ -124,9 +121,9 @@ impl RowTable {
     }
 
     /// Freezes the rows due, if any, committed at or before `horizon`, and
-    /// writes again the groups due (`rewrite.rs`); and takes out the
-    /// entries of rows frozen before that no reader needs: whether it froze
-    /// or wrote a group.
+    /// writes again the groups due (`rewrite.rs`). It first takes out the
+    /// entries of rows frozen before that no reader needs. Gives whether it
+    /// froze or wrote a group.
     pub(in crate::engine::rows) fn freeze_due(&self, horizon: Timestamp) -> Result<bool> {
         let Some(columns) = *read(&self.frozen.columns)? else { return Ok(false) };
         let Ok(_one) = self.frozen.freezing.try_lock() else { return Ok(false) };
@@ -142,20 +139,16 @@ impl RowTable {
     }
 
     /// Freezes rows committed at or before `cutoff` past the last group, if
-    /// as many as `columns` says are: whether it froze any.
+    /// as many as `columns` says are. Gives whether it froze any.
     fn freeze_rows(&self, columns: Columns, cutoff: Timestamp) -> Result<bool> {
-        let due = columns.due();
-        let frozen = self.frozen.directory()?.rows();
-        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
-        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
-        if live.saturating_sub(frozen) < due || !waited {
+        if !self.rows_due(&columns, self.frozen.directory()?.rows()) {
             return Ok(false);
         }
-        let fewest = usize::try_from(due.min(u64::from(columns.group_rows))).unwrap_or(usize::MAX);
+        let fewest = usize::try_from(columns.due().min(u64::from(columns.group_rows))).unwrap_or(usize::MAX);
         let most = usize::try_from(columns.group_rows).unwrap_or(usize::MAX);
-        // Noted before a row is read: a deletion committed after it was,
-        // and collected before its group is published, keeps its entry, so
-        // the row is not seen again (`mvcc/gc.rs`).
+        // Noted before a row is read. A deletion committed after the row was
+        // read, and collected before its group is published, keeps its
+        // entry, so the row is not seen again (`mvcc/gc.rs`).
         let _noted = Freezing::from(&self.frozen.freezing_from, self.frozen.directory()?.last().map_or(0, |l| l.saturating_add(1)));
         let mut froze = false;
         for _ in 0..MOST_GROUPS {
@@ -168,6 +161,15 @@ impl RowTable {
         }
         *lock_builtin(&self.frozen.tried) = (!froze).then(Instant::now);
         Ok(froze)
+    }
+
+    /// Whether as many rows as `columns` says are past the `frozen` rows of
+    /// its groups, and a freeze that found too few was tried long enough
+    /// ago. It takes the lock of when one was tried alone.
+    fn rows_due(&self, columns: &Columns, frozen: u64) -> bool {
+        let live = u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX);
+        let waited = lock_builtin(&self.frozen.tried).is_none_or(|at| at.elapsed() >= RETRY);
+        waited && live.saturating_sub(frozen) >= columns.due()
     }
 
     /// The entries of the tree after row `after`, up to `most` of them,
@@ -212,8 +214,8 @@ impl RowTable {
     }
 
     /// Puts `group`, if any, in the directory in the place of `old`, if
-    /// any, the directory stored, and the tree's `entries` of its rows to
-    /// be taken out; `old`'s pages freed once no reader holds it.
+    /// any, and stores the directory. The tree's `entries` of its rows are
+    /// to be taken out, and `old`'s pages freed once no reader holds it.
     pub(super) fn publish(&self, (old, group): (Option<&Arc<Entry>>, Option<Group>), entries: Vec<(RowId, Vec<u8>)>) -> Result<()> {
         let made = group.map(|g| self.made(g)).transpose()?;
         self.publish_entry((old, made), entries)
@@ -234,7 +236,7 @@ impl RowTable {
     }
 
     /// Puts `made`, if any, in the directory in the place of `old`, if
-    /// any, the directory stored. A reader may take the group from now on,
+    /// any, and stores the directory. A reader may take the group from then on,
     /// before its shadow bits are marked. They are not settled yet, so it
     /// reads the tree over the group's range whole, and misses no entry
     /// the mark has yet to find (`shadow_bits.rs`, RULES.md D1100).
@@ -248,7 +250,7 @@ impl RowTable {
             groups.sort_by_key(|e| e.summary.first);
             let next = Arc::new(Directory::of(groups));
             if let Err(e) = self.store_directory(&next) {
-                // Freed as it goes: it was never published.
+                // Freed as it goes, because it was never published.
                 if let (Some(m), Some(pages)) = (&made, made_pages) {
                     m.retire(pages);
                 }
@@ -266,11 +268,11 @@ impl RowTable {
     }
 
     /// Marks the shadow bits of the group `put` in the directory, if one
-    /// was, and settles them; the tree's `entries` of its rows are then
+    /// was, and settles them. The tree's `entries` of its rows are then
     /// taken out once no reader holds the directory before it.
     pub(super) fn marked(&self, (made, before): Put, entries: Vec<(RowId, Vec<u8>)>) -> Result<()> {
-        // After it is in the directory: a writer that did not find it wrote
-        // its entry before this reads the tree (`shadow_bits.rs`).
+        // After it is in the directory, so a writer that did not find it
+        // wrote its entry before this reads the tree (`shadow_bits.rs`).
         if let Some(m) = &made {
             self.mark_published(m, &entries)?;
         }
@@ -280,8 +282,8 @@ impl RowTable {
     }
 
     /// Takes out the tree's entries of rows frozen, in the order frozen,
-    /// once no reader holds a directory from before their group; each only
-    /// if it is still the version frozen.
+    /// once no reader holds a directory from before their group. Each goes
+    /// only if it is still the version frozen.
     pub(in crate::engine::rows) fn retire_unread(&self) -> Result<()> {
         let ready = {
             let mut retiring = lock_builtin(&self.frozen.retiring);
@@ -295,8 +297,8 @@ impl RowTable {
                 if self.tree.delete_if(&key(id), &bytes)? {
                     pages.extend(self.values_out_of_line(id, Version::parse(&bytes)?.record));
                 }
-                // Its zone may be wider than the tree's rows now, to be
-                // summed up again (`rows/zones.rs`).
+                // Its zone may be wider than the tree's rows from here on,
+                // so it is summed up again (`rows/zones.rs`).
                 let at = id.checked_div(ZONE_ROWS);
                 if zone != at {
                     self.zones.undone(id);
@@ -308,14 +310,14 @@ impl RowTable {
     }
 
     /// \[DESIGN\] Frees `pages`, the values out of line of entries just
-    /// taken out, once no reader holds the directory that stands now, and
-    /// the pages so held before whose readers are done, in the order held
-    /// (RULES.md D1140). A read that may have found such an entry holds
-    /// that directory, or one before it, from before it read the tree
-    /// until it has fetched the entry's values: a scan as it is made, a
-    /// read by row id as it begins (`Frozen::pinned`). The directory is
-    /// put again as another of the same groups, so reads after it, which
-    /// cannot find the entries, hold up no free.
+    /// taken out, once no reader holds the directory that stands now. It
+    /// also frees the pages so held before whose readers are done, in the
+    /// order held (RULES.md D1140). A read that may have found such an entry
+    /// holds that directory, or one before it, from before it read the tree
+    /// until it has fetched the entry's values. A scan takes it as it is
+    /// made, and a read by row id as it begins (`Frozen::pinned`). The
+    /// directory is put again as another of the same groups, so reads after
+    /// it, which cannot find the entries, hold up no free.
     fn free_unread(&self, pages: Vec<PageId>) -> Result<()> {
         if !pages.is_empty() {
             let mut held = write(&self.frozen.directory)?;

@@ -1,20 +1,22 @@
-//! \[DESIGN\] The hot-node cache: "caching all vertices that are C = 3 or
-//! 4 hops from the starting point s" [DiskANN, NeurIPS 2019 §3.4], capped
-//! at a share of the nodes. Every search passes through them, so their
-//! reads are taken off every query. It is made when the index opens or is
-//! loaded, and again by maintenance each time its live nodes double, so
-//! an index grown by inserts caches its first hops too. The copies are
-//! the index's own, reserved of the database's budget (D38), so the pool's eviction cannot
-//! defeat them; if the budget refuses, the index caches nothing.
+//! \[DESIGN\] The hot-node cache. The paper caches "all vertices that are
+//! C = 3 or 4 hops from the starting point s" [DiskANN, NeurIPS 2019
+//! §3.4]. Here the cache is capped at a share of the nodes. Every search
+//! passes through those nodes, so their reads are taken off every query.
+//! The cache is made when the index opens or is loaded. Maintenance makes
+//! it again each time the live nodes double, so an index grown by inserts
+//! caches its first hops too. The copies are the index's own, reserved of
+//! the database's budget (D38), so the pool's eviction cannot defeat them.
+//! If the budget refuses, the index caches nothing.
 //!
 //! A write of a cached node updates its copy after its page; a search
 //! that reads the copy between them sees the node as it was, as any read
 //! racing a write may.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
 
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::Reservation;
 use crate::sync::{read, write};
 
@@ -34,7 +36,7 @@ const GROWTH: u64 = 2;
 /// Copies of the records of the nodes near the medoid.
 #[derive(Default)]
 pub(super) struct Cache {
-    records: HashMap<u32, Box<[u8]>>,
+    records: Xxh3Map<u32, Box<[u8]>>,
     _reservation: Option<Reservation>,
 }
 
@@ -51,8 +53,8 @@ impl Cache {
 }
 
 impl DiskAnn {
-    /// Makes the cache again: breadth first from the medoid, C hops, at
-    /// most the tuning's share of the nodes.
+    /// Makes the cache again. It goes breadth first from the medoid for C
+    /// hops, and takes at most the tuning's share of the nodes.
     ///
     /// # Errors
     ///
@@ -87,8 +89,8 @@ impl DiskAnn {
         tuning.cache_hops > 0 && share > 0 && grown
     }
 
-    fn breadth_first(&self, medoid: u32, hops: u8, most: usize) -> Result<HashMap<u32, Box<[u8]>>> {
-        let mut records = HashMap::new();
+    fn breadth_first(&self, medoid: u32, hops: u8, most: usize) -> Result<Xxh3Map<u32, Box<[u8]>>> {
+        let mut records = Xxh3Map::default();
         let mut queue = VecDeque::from([(medoid, 0_u8)]);
         let mut node = Node::default();
         while let Some((id, depth)) = queue.pop_front() {

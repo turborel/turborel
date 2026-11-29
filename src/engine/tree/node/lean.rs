@@ -1,12 +1,10 @@
-//! \[DESIGN\] (RULES.md D950, D955) A key looked for in a node's bytes
-//! with no node made of them. A read by key wants one entry of its leaf,
-//! and one child of each inner node above it, and `Node::parse` reads
-//! every field of the header, checks the high key against the right
-//! link, and builds a node a search then walks through fallible steps.
-//! Here the bytes are read for what finding one key needs and no more:
-//! what kind of node they are, the keys' prefix, the slots by their
-//! heads between the header's hints, and the one entry whose head is the
-//! key's.
+//! \[DESIGN\] A key looked for in a node's bytes with no node made of them
+//! (RULES.md D950, D955). A read by key wants one entry of its leaf and
+//! one child of each inner node above it. `Node::parse` reads every field
+//! of the header and checks the high key against the right link. Here the
+//! bytes are read for what finding one key needs and no more. That is the
+//! kind of node, the keys' prefix, the slots by their heads between the
+//! header's hints, and the one entry whose head is the key's.
 //!
 //! A key found in a leaf of its tree that is in the tree is the key's
 //! entry, with no check of the leaf's range. Such a leaf holds only keys
@@ -14,8 +12,8 @@
 //! leaf's latch before any other holds it for a reader to find changed
 //! (`write.rs`, `merge.rs`). So a key found there is found where a
 //! descent would find it. A key not found says nothing unless the reader
-//! came down to the leaf for it: it may lie right of the leaf, or left
-//! of one it was only guessed to be in.
+//! came down to the leaf for it. It may lie right of the leaf, or left of
+//! one it was only guessed to be in.
 
 use std::cmp::Ordering;
 
@@ -25,8 +23,8 @@ use super::{
     split_slots, u16_of,
 };
 
-/// A node's bytes, opened for one key: what its header says of it, its
-/// bytes before the slots, and the slots.
+/// A node's bytes, opened for one key. It holds what its header says of
+/// it, its bytes before the slots, and the slots.
 struct Lean<'a> {
     bytes: &'a [u8],
     header: &'a [u8; HEADER],
@@ -41,14 +39,14 @@ struct Lean<'a> {
 /// What a leaf's bytes hold of a key (`held`).
 #[derive(Debug, PartialEq, Eq)]
 pub(in crate::engine::tree) enum Held<'a> {
-    /// The key's entry: its slot and its value.
+    /// The key's entry, its slot and its value.
     At(usize, &'a [u8]),
     /// No entry of it, in a leaf of the tree, in it, whose range ends at
-    /// or after the key: the key is not in the tree, if the leaf's range
+    /// or after the key. So the key is not in the tree, if the leaf's range
     /// begins before it.
     Absent,
-    /// Nothing to go by: no leaf of the tree in it, or one whose range
-    /// ends before the key, or bytes malformed.
+    /// Nothing to go by. The bytes are no leaf of the tree in it, or one
+    /// whose range ends before the key, or they are malformed.
     Unknown,
 }
 
@@ -72,7 +70,8 @@ impl<'a> Lean<'a> {
         (level, flags & DELETED != 0)
     }
 
-    /// Whether `key` is in its range: not above its high key, if it has one.
+    /// Whether `key` is in its range, that is not above its high key, if it
+    /// has one.
     #[inline]
     fn covers(&self, key: &[u8]) -> Option<bool> {
         let [flags] = field(self.header, FLAGS_AT);
@@ -132,15 +131,15 @@ impl<'a> Lean<'a> {
 }
 
 /// What the bytes of a leaf hold of `key`, for the tree whose meta page
-/// is `tree`: its slot and value, if they are a leaf made in that tree,
-/// not taken out of it, that holds `key`. Slot `first`, if given, is
+/// is `tree`. It is its slot and value, if they are a leaf made in that
+/// tree, not taken out of it, that holds `key`. Slot `first`, if given, is
 /// tried before the others, with one comparison.
 #[inline]
 pub(in crate::engine::tree) fn held<'a>(bytes: &'a [u8], tree: u64, key: &[u8], first: Option<usize>) -> Held<'a> {
     sought(bytes, tree, key, first).unwrap_or(Held::Unknown)
 }
 
-/// `held`, none of bytes malformed.
+/// `held`, or none if the bytes are malformed.
 #[inline]
 fn sought<'a>(bytes: &'a [u8], tree: u64, key: &[u8], first: Option<usize>) -> Option<Held<'a>> {
     let lean = Lean::open(bytes)?;
@@ -159,9 +158,9 @@ fn sought<'a>(bytes: &'a [u8], tree: u64, key: &[u8], first: Option<usize>) -> O
 }
 
 /// The child of the inner node `bytes` hold whose range holds `key`, and
-/// the node's level, as `Node::child` gives it: none if they are no inner
-/// node in its tree whose range holds `key`, so a reader moves right or
-/// starts again, or if they are malformed.
+/// the node's level, as `Node::child` gives it. It is none if they are no
+/// inner node whose range holds `key`, so a reader moves right or starts
+/// again, or if they are malformed.
 #[inline]
 pub(in crate::engine::tree) fn child(bytes: &[u8], key: &[u8]) -> Option<(u64, u8)> {
     let lean = Lean::open(bytes)?;
@@ -170,7 +169,7 @@ pub(in crate::engine::tree) fn child(bytes: &[u8], key: &[u8]) -> Option<(u64, u
         return None;
     }
     let prefix = bytes.get(lean.prefix_at..lean.heap)?;
-    // The entries below `key`: one equal to an entry's belongs to the
+    // The entries below `key`. A key equal to an entry's belongs to the
     // child on its left.
     let below = match key.strip_prefix(prefix) {
         Some(tail) => lean.find(tail)?.map_or_else(|at| at, |(at, _)| at),

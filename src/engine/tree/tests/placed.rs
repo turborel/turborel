@@ -4,7 +4,7 @@
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D843: a change from where an insert left
+/// Verifies: [DESIGN] RULES.md D843. A change from where an insert left
 /// its entry finds it there, or to the right after the leaf split, and
 /// changes it in place; one of a key not there, or after a leaf was
 /// retired, is left to a descent.
@@ -34,7 +34,7 @@ fn a_change_starts_where_the_write_left_the_entry() {
     assert_eq!(tree.change_placed(five, &key(5), flip).unwrap(), None, "a leaf was retired since");
 }
 
-/// Verifies: [DESIGN] RULES.md D446: a write from where a read's descent
+/// Verifies: [DESIGN] RULES.md D446. A write from where a read's descent
 /// found its key replaces the value it read, though the leaf split since,
 /// and refuses one changed since; one whose leaf was retired since, its
 /// page freed and taken again, descends again.
@@ -64,7 +64,7 @@ fn a_write_starts_where_its_read_found_the_key() {
     assert!(tree.get_for_write(&key(4_000_000)).unwrap().is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D856: a delete from a leaf split since
+/// Verifies: [DESIGN] RULES.md D856. A delete from a leaf split since
 /// finds its entry to the right, and removes it only if its value is the
 /// one expected; an update is shown its key's value, or none, and keeps,
 /// puts or removes the entry as it says.
@@ -98,7 +98,7 @@ fn a_delete_and_an_update_change_the_leaf_covering_their_key() {
     assert_eq!(tree.get(&key(7)).unwrap(), Some(VALUE.to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D865: a read for a write leaves the value
+/// Verifies: [DESIGN] RULES.md D865. A read for a write leaves the value
 /// in the buffer it is given, cleared first, and none for a key absent;
 /// a change that writes its value into the buffer it is handed puts,
 /// keeps and removes as one that returns its value does, the buffer
@@ -132,7 +132,7 @@ fn values_are_read_into_and_put_from_buffers_kept() {
     assert_eq!(keys(&tree, Direction::Forward).len(), 100);
 }
 
-/// Verifies: [DESIGN] RULES.md D866: a write shown the value it replaces
+/// Verifies: [DESIGN] RULES.md D866. A write shown the value it replaces
 /// sees its key's value, may copy it, and puts the bytes it gives, shorter
 /// or longer, telling where the entry went; and one that gives none leaves
 /// the entry.
@@ -158,7 +158,7 @@ fn a_write_is_shown_the_value_it_replaces() {
     assert_eq!(tree.get(&key(7)).unwrap(), Some(longer.to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D866: a write shown the value it replaces
+/// Verifies: [DESIGN] RULES.md D866. A write shown the value it replaces
 /// is shown nothing of a key gone since its read, and told none; and
 /// after a leaf was retired since the read it finds its entry by a
 /// descent.
@@ -187,7 +187,7 @@ fn a_write_shown_its_value_finds_its_entry_gone_or_by_a_descent() {
     assert_eq!(tree.get(&key(50)).unwrap(), Some(b"fifty".to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D924: a run of keys is changed in place
+/// Verifies: [DESIGN] RULES.md D924. A run of keys is changed in place
 /// from the leaf their writes left them in, in order, each told its place
 /// in the run; the run ends at the first key the node covering the first
 /// does not hold, here one not in the tree and, once the leaf has split,
@@ -212,7 +212,7 @@ fn a_run_of_keys_is_changed_from_the_leaf_that_holds_them() {
     assert_eq!(seen, [0, 1, 2]);
     let flipped = |k: u64| tree.get(&key(k)).unwrap().unwrap()[0] == 1;
     assert_eq!([1, 2, 3, 4, 5].map(flipped), [true, true, false, true, false]);
-    // The leaf splits many times: a key far to its right is no longer in
+    // The leaf splits many times. A key far to its right is no longer in
     // the node that covers the first.
     fill_from(&tree, 21, 3_000);
     seen.clear();

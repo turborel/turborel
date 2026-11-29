@@ -1,13 +1,13 @@
-//! \[EXTENSION\] The sparse inverted index of the vector design's §10.1
-//! ("SPARSE INVERTED: posting list per dimension with block-max WAND"):
-//! for each dimension a sparse vector holds, the rows holding it and their
-//! weights, in posting blocks (`block.rs`) kept in one B-link tree
-//! (`engine/tree.rs`, RULES.md D31) of a pager file, as the btree index
-//! keeps its own. The tree's layout is in `keys.rs`.
+//! \[EXTENSION\] The sparse inverted index of the vector design's §10.1,
+//! its SPARSE INVERTED "Posting list per dimension with block-max WAND".
+//! For each dimension a sparse vector holds, it keeps the rows holding it
+//! and their weights, in posting blocks (`block.rs`). The blocks are kept
+//! in one B-link tree (`engine/tree.rs`, RULES.md D31) of a pager file, as
+//! the btree index keeps its own. The tree's layout is in `keys.rs`.
 //!
-//! * Writes (`write.rs`) are counted, as the index contract asks: a row's
-//!   vector is counted under its hash, and its postings are written by
-//!   the insert that finds none of them, taken back by the remove that
+//! * Writes (`write.rs`) are counted, as the index contract asks. A row's
+//!   vector is counted under its hash. Its postings are written by the
+//!   insert that finds none of them, and taken back by the remove that
 //!   takes its last count. One dimension's blocks are changed by one
 //!   writer at a time, under the dimension's stripe lock, so a block's
 //!   rows stay below the next block's key.
@@ -19,16 +19,16 @@
 //!   WAND, after Broder et al., "Efficient Query Evaluation using a
 //!   Two-Level Retrieval Process", CIKM 2003 (`wand.rs`).
 //! * A bulk load sorts postings in a work area and writes the tree whole
-//!   (`load.rs`); maintenance merges blocks that removes left small and
+//!   (`load.rs`). Maintenance merges blocks that removes left small, and
 //!   tightens dimensions' bounds (`maintain.rs`).
 //!
-//! The pages reach the disk as the buffer pool writes them back: in a
-//! database kept in a directory, its data file, shadowed, so after a crash
-//! the index is as the last checkpoint left it (RULES.md D25).
+//! The pages reach the disk as the buffer pool writes them back. In a
+//! database kept in a directory they go to its data file, which is
+//! shadowed, so after a crash the index is as the last checkpoint left it
+//! (RULES.md D25).
 
 mod block;
 mod cursor;
-pub mod half;
 mod keys;
 mod load;
 mod maintain;
@@ -52,29 +52,29 @@ use crate::error::{Code, Result, SqlError};
 use crate::storage::RowId;
 use crate::sync::lock_builtin;
 
-/// \[EXTENSION\] The postings of a block by default: §10.4's "per-block
-/// max weight (block 128)".
+/// \[EXTENSION\] The postings of a block by default, the "block 128" of
+/// §10.4's "per-block max weight (block 128)".
 pub const DEFAULT_BLOCK: usize = 128;
-/// \[DESIGN\] The fewest postings a block may be set to hold: fewer makes
+/// \[DESIGN\] The fewest postings a block may be set to hold. Fewer makes
 /// headers outweigh postings.
 pub const LEAST_BLOCK: usize = 16;
-/// \[DESIGN\] The most: past this, a block's decoding outweighs what its
-/// bound skips.
+/// \[DESIGN\] The most postings a block may be set to hold. Past this, a
+/// block's decoding outweighs what its bound skips.
 pub const MOST_BLOCK: usize = 4_096;
 /// \[DESIGN\] Stripes of dimension locks, each serializing the writers of
 /// the dimensions it holds, a fixed count whatever the vocabulary.
 const DIMENSION_LOCKS: u32 = 64;
 /// \[DESIGN\] Stripes of row locks, serializing the counts of one row.
 const ROW_LOCKS: u64 = 64;
-/// \[DESIGN\] The dimensions remembered as removes leave them; past this,
+/// \[DESIGN\] The dimensions remembered as removes leave them. Past this,
 /// maintenance goes over every dimension.
 const MOST_DIRTY: usize = 4_096;
 /// \[DESIGN\] The removes after which maintenance is due.
 const MAINTAIN_AFTER: u64 = 1_024;
 
-/// \[EXTENSION\] How an index lays out its blocks: SPARSE.QUANTIZATION and
-/// SPARSE.BLOCK_SIZE. Either changes in place: blocks written after use
-/// it, those before are read by their own header.
+/// \[EXTENSION\] How an index lays out its blocks, by SPARSE.QUANTIZATION
+/// and SPARSE.BLOCK_SIZE. Either changes in place. Blocks written after
+/// use it, and those before are read by their own header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
     /// How weights are stored.
@@ -98,12 +98,12 @@ pub struct Footprint {
     pub blocks: u64,
     /// The bytes of the blocks' values.
     pub bytes: u64,
-    /// The bytes of the postings uncompressed: a u64 row and an f32 weight.
+    /// The bytes of the postings uncompressed, a u64 row and an f32 weight each.
     pub raw: u64,
 }
 
-/// \[EXTENSION\] A sparse inverted index in a pager file. Clones share it;
-/// it may be shared between threads.
+/// \[EXTENSION\] A sparse inverted index in a pager file. Clones share it,
+/// and it may be shared between threads.
 #[derive(Clone)]
 pub struct SparseTree {
     inner: Arc<Inner>,
@@ -113,7 +113,7 @@ pub struct SparseTree {
 #[derive(Default)]
 struct Dirty {
     dimensions: BTreeSet<u32>,
-    /// Too many to remember: every dimension.
+    /// Too many to remember, so every dimension.
     all: bool,
 }
 
@@ -123,7 +123,7 @@ struct Inner {
     block: AtomicUsize,
     dimensions: Vec<Mutex<()>>,
     rows: Vec<Mutex<()>>,
-    /// The documents, if counted: none for an index opened, until
+    /// The documents, if counted. It is none for an index opened, until
     /// maintenance counts them.
     documents: Mutex<Option<u64>>,
     dirty: Mutex<Dirty>,
@@ -135,7 +135,7 @@ impl SparseTree {
     ///
     /// # Errors
     ///
-    /// The tree's: SQLCODE -910 if `file` is not a registered pager file.
+    /// The tree's, as SQLCODE -910 if `file` is not a registered pager file.
     pub fn create(pool: Arc<BufferPool>, file: FileId, layout: Layout) -> Result<SparseTree> {
         let tree = BLinkTree::create(pool, file)?;
         Ok(SparseTree::with(tree, layout, Some(0)))
@@ -145,7 +145,7 @@ impl SparseTree {
     ///
     /// # Errors
     ///
-    /// The tree's: SQLCODE -916 if `meta` is not a tree's meta page.
+    /// The tree's, as SQLCODE -916 if `meta` is not a tree's meta page.
     pub fn open(pool: Arc<BufferPool>, file: FileId, meta: PageId, layout: Layout) -> Result<SparseTree> {
         let tree = BLinkTree::open(pool, file, meta)?;
         Ok(SparseTree::with(tree, layout, None))
@@ -175,10 +175,7 @@ impl SparseTree {
     /// Its layout now.
     pub fn layout(&self) -> Layout {
         let code = self.inner.quantization.load(Ordering::Acquire);
-        let quantization = [Quantization::Float32, Quantization::Float16, Quantization::Uint8]
-            .into_iter()
-            .find(|q| q.code() == code)
-            .unwrap_or(Quantization::Uint8);
+        let quantization = Quantization::of_code(code).unwrap_or(Quantization::Uint8);
         Layout { quantization, block: self.inner.block.load(Ordering::Acquire) }
     }
 
@@ -232,8 +229,8 @@ impl SparseTree {
         Ok(out)
     }
 
-    /// Frees every page of its tree: for an index no one reads or writes
-    /// again.
+    /// Frees every page of its tree. It is for an index no one reads or
+    /// writes again.
     ///
     /// # Errors
     ///
@@ -277,8 +274,8 @@ impl SparseTree {
         }
     }
 
-    /// Whether maintenance has work: the documents to count, or blocks
-    /// enough removes may have left small.
+    /// Whether maintenance has work. It has with the documents to count, or
+    /// with blocks enough removes may have left small.
     pub fn maintenance_due(&self) -> bool {
         self.documents().is_none() || self.inner.removed.load(Ordering::Relaxed) >= MAINTAIN_AFTER
     }

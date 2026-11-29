@@ -1,20 +1,20 @@
 //! Unit tests of a chunk's runs spread to their rows (RULES.md D1315,
-//! D1171): of any range of positions, the values and the runs' ends are
-//! those the values read one at a time give, of runs shorter than a line,
-//! of a line and longer, by vectors kept from one reading to the next and
-//! by vectors of a reading's own; and runs that are not those of the
-//! positions give nothing and leave the rows as they were.
+//! D1171). Of any range of positions, the values and the runs' ends are
+//! those the values read one at a time give. That holds of runs shorter
+//! than a line, of a line and longer, by vectors kept from one reading to
+//! the next and by vectors of a reading's own. Runs that are not those of
+//! the positions give nothing and leave the rows as they were.
 
 use super::super::fields::Cells;
 use super::super::tests::records_of;
 use super::*;
 
-/// The lengths of the runs a test's chunk holds, in turn: of one row, of
-/// fewer rows than a line, of a line, of a row more, of two lines and
-/// about, and of several.
+/// The lengths of the runs a test's chunk holds, in turn. They are of one
+/// row, of fewer rows than a line, of a line, of a row more, of two lines
+/// and about, and of several.
 const LENGTHS: [usize; 12] = [1, 2, 3, 7, 8, 9, 1, 15, 16, 17, 40, 1];
 
-/// The value of the `r`th run of a test's chunk: no two runs in a row of
+/// The value of the `r`th run of a test's chunk, no two runs in a row of
 /// one value, some below zero.
 fn value_of(r: i64) -> i64 {
     r.saturating_mul(1_000_003).rem_euclid(4099).saturating_sub(2000)
@@ -52,11 +52,11 @@ fn ends_of(values: &[i64], (from, to): (usize, usize), base: usize) -> Vec<usize
 /// Verifies: [DESIGN] RULES.md D1315, D1171 a chunk's runs written a line
 /// a run give, of any range of positions, the value each position holds
 /// and where each run ends among them, pushed after what the vectors
-/// held: of ranges that begin and end within a run, at a run's edge and
-/// at the chunk's, of a last run of one row and of several lines, by
-/// vectors kept from one reading to the next, which hold nothing of the
-/// reading before, and the same by vectors of the reading's own. Past
-/// the chunk's end nothing is read.
+/// held. That holds of ranges that begin and end within a run, at a run's
+/// edge and at the chunk's, and of a last run of one row and of several
+/// lines. It holds by vectors kept from one reading to the next, which
+/// hold nothing of the reading before, and by vectors of the reading's
+/// own. Past the chunk's end nothing is read.
 #[test]
 fn runs_written_a_line_at_a_time_are_their_rows_values() {
     let values = held(3);
@@ -111,14 +111,15 @@ fn runs_that_are_not_the_positions_leave_the_rows_as_they_were() {
 
 /// Verifies: [DESIGN] RULES.md D1340, D360 the values at positions that
 /// ascend are those the positions hold, read along the runs or each by
-/// its own search, pushed after what the vector held: positions in one
-/// run and in runs apart, at a run's first row and its last, the chunk's
-/// first and last, by vectors kept from one reading to the next. A
+/// its own search, pushed after what the vector held. That holds of
+/// positions in one run and in runs apart, at a run's first row and its
+/// last, and at the chunk's first and last, by vectors kept from one
+/// reading to the next. A
 /// position past the chunk's end gives nothing and leaves the vector.
 ///
-/// Decision: the positions' reads alone, each of the bits of the runs'
-/// count and one more, against the two values unpacked a run of their
-/// span. Of 3,000 runs of a row each a search takes 12 reads, so two
+/// The decision weighs the positions' reads alone, one for each bit of the
+/// runs' count and one more, against the two values unpacked a run of
+/// their span. Of 3,000 runs of a row each a search takes 12 reads, so two
 /// positions are 26 reads, dense among the 208 values of 104 runs and
 /// not among those of 105. The first are read along the runs, which are
 /// then held unpacked, and the second each alone, nothing unpacked, as

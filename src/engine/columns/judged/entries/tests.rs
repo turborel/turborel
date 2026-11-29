@@ -24,7 +24,7 @@ fn text(n: u32) -> Value {
 /// The bytes of a chunk of `ROWS` rows of `text`.
 fn written() -> Vec<u8> {
     let fields = Fields::of(&TEXT, (0..ROWS).map(text)).unwrap();
-    fields.alone(&TEXT, 0, (fields.len(), true)).unwrap()
+    fields.alone(&TEXT, 0, (fields.len(), true)).unwrap().bytes
 }
 
 /// `LIKE pattern`, or NOT LIKE if `not`.
@@ -48,13 +48,13 @@ fn by_entries(chunk: &Chunk<'_>, like: &Liked, from: u32, these: &[u32]) -> Vec<
     out.split_off(1)
 }
 
-/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1253) a LIKE and a
+/// Verifies: [X3.135-1986 §5.14 GR4, GR5] (RULES.md D1253). A LIKE and a
 /// NOT LIKE judged of a dictionary's entries once each keep the rows
 /// whose text the predicate is true of, as each row's text matched alone
-/// keeps them, and no null: of a piece between two `%`s, searched for in
-/// the entries as one arena, of two pieces, of a first piece and of a
-/// last, matched an entry at a time, and of `%` alone; of every row, of
-/// every other, and of rows from a place past the chunk's first.
+/// keeps them, and no null. The patterns are a piece between two `%`s,
+/// searched for in the entries as one arena, two pieces, a first piece
+/// and a last, matched an entry at a time, and `%` alone. The rows are
+/// every row, every other, and rows from a place past the chunk's first.
 #[test]
 fn a_dictionarys_entries_are_judged_once_each() {
     let bytes = written();
@@ -73,13 +73,12 @@ fn a_dictionarys_entries_are_judged_once_each() {
     assert!(!alone(&like("%green%", false), 0, &every).is_empty() && !alone(&like("%green%", true), 0, &every).is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D1253: the entries are judged only where
+/// Verifies: [DESIGN] RULES.md D1253. The entries are judged only where
 /// the rows asked of the chunk are no fewer than they. Of fewer rows
-/// nothing is judged or pushed, and the rows are matched a row at a
-/// time; so of a chunk not a dictionary. A dictionary whose entries do
-/// not lie one after another within its octets is not judged, and
-/// neither is it a row at a time, so its rows are all kept and decoding
-/// raises what is malformed.
+/// nothing is judged or pushed, and the rows are matched a row at a time.
+/// So it is of a chunk not a dictionary. A dictionary whose entries do
+/// not lie one after another within its octets is judged neither by its
+/// entries nor a row at a time.
 #[test]
 fn a_dictionary_of_more_entries_than_rows_asked_is_not_judged_by_them() {
     let bytes = written();
@@ -92,12 +91,12 @@ fn a_dictionary_of_more_entries_than_rows_asked_is_not_judged_by_them() {
     assert_eq!(liked(&chunk, (&like, &Portable), (0, 0), &as_many, &mut out), Some(()), "as many rows as entries");
     let addresses = Fields::of(&TEXT, (0..300_u32).map(|k| Value::Char(format!("customer{k}@mail{}.example.com", k % 7).into()))).unwrap();
     let coded = addresses.alone(&TEXT, 0, (addresses.len(), true)).unwrap();
-    let not_one = Chunk::parse(&coded).unwrap();
+    let not_one = coded.chunk().unwrap();
     assert!(!matches!(not_one.body, Body::Dictionary { .. }));
     assert_eq!(liked(&not_one, (&like, &Portable), (0, 0), &as_many, &mut out), None, "not a dictionary");
-    // The end of the first entry, past every other: the word after the
-    // chunk's kind, count and nulls, the dictionary's bits and its count
-    // of entries, and the first entry's start.
+    // The end of the first entry is set past every other. It is the word
+    // after the chunk's kind, count and nulls, the dictionary's bits and
+    // its count of entries, and the first entry's start.
     let first_end = 1 + 4 + usize::try_from(ROWS).unwrap().div_ceil(8) + 1 + 4 + 4;
     let mut broken = bytes.clone();
     broken[first_end..first_end.saturating_add(4)].copy_from_slice(&u32::MAX.to_le_bytes());

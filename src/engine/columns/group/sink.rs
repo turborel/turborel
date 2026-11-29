@@ -1,9 +1,9 @@
-//! \[DESIGN\] A group written as an extent of a segment (RULES.md D1146):
-//! a load's group is framed in memory as it is written, each page a block
-//! of its own, its number its offset within the extent, after a head block
-//! at offset 0, so no page of it is page 0, which a chain reads as none.
-//! The extent is appended to its segment as it is and logged as it is, so
-//! where it lands does not change its bytes: a page is read at the
+//! \[DESIGN\] A group written as an extent of a segment (RULES.md D1146).
+//! A load's group is framed in memory as it is written, each page a block
+//! of its own whose number is its offset within the extent. A head block
+//! comes first at offset 0, so no page of it is page 0, which a chain
+//! reads as none. The extent is appended to its segment and logged as it
+//! is, so where it lands does not change its bytes. A page is read at the
 //! extent's place in its segment plus its number.
 //!
 //! ```text
@@ -14,7 +14,7 @@
 //!          block u64
 //! ```
 //!
-//! Every block carries its own digest, as a block file's does; the head
+//! Every block carries its own digest, as a block file's does. The head
 //! names the extent's length and the digest of all of it, so an extent
 //! redone from its log record is known whole before it is appended.
 
@@ -22,13 +22,13 @@ use std::sync::{Arc, Mutex};
 
 use super::corrupt;
 use crate::bytes::{Put, Reader};
-use crate::disk::block::{frame_onto, framed_len};
+use crate::disk::block::{LEN_BYTES, frame_onto, framed_len};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 use crate::hash::HashFunction;
 use crate::hash::xxhash::xxh3_64;
 use crate::storage::RowId;
-use crate::sync::lock_builtin;
+use crate::sync::{lock, poisoned};
 
 /// Bytes of a head block's payload.
 const HEAD: usize = 48;
@@ -50,8 +50,9 @@ pub struct Head {
     pub length: u64,
 }
 
-/// \[DESIGN\] A group's extent as it is written: its blocks framed end to
-/// end in one buffer, its head's place kept for it.
+/// \[DESIGN\] A group's extent as it is written. Its blocks are framed end
+/// to end in one buffer, with its head's place kept for it, beside the
+/// count of its pages.
 pub struct Sink {
     hash: Arc<dyn HashFunction>,
     frames: Mutex<(Vec<u8>, u32)>,
@@ -69,19 +70,25 @@ impl Sink {
         Ok(Sink { hash, frames: Mutex::new((frames, 0)) })
     }
 
-    /// The number the next page put takes: its place in the extent.
-    pub fn next(&self) -> u64 {
-        u64::try_from(lock_builtin(&self.frames).0.len()).unwrap_or(u64::MAX)
-    }
-
-    /// Adds `sealed`, a page's bytes as stored: its number, as `next` gave
-    /// it before.
+    /// The number the next page put takes, its place in the extent.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the page is longer than a block.
+    /// SQLCODE -910 if a thread panicked while putting a page, as the hash
+    /// plug-in may have.
+    pub fn next(&self) -> Result<u64> {
+        Ok(u64::try_from(lock(&self.frames)?.0.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Adds `sealed`, a page's bytes as stored, and gives its number, as
+    /// `next` gave it before.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the page is longer than a block, or if a thread
+    /// panicked while putting one.
     pub fn put(&self, sealed: &[u8]) -> Result<PageId> {
-        let mut held = lock_builtin(&self.frames);
+        let mut held = lock(&self.frames)?;
         let (frames, pages) = &mut *held;
         let at = u64::try_from(frames.len()).unwrap_or(u64::MAX);
         frame_onto(&*self.hash, sealed, frames)?;
@@ -89,14 +96,15 @@ impl Sink {
         Ok(PageId(at))
     }
 
-    /// The extent, its head written: of the rows `first` to `last`, `rows`
-    /// of them, its header beginning at page `header`.
+    /// The extent with its head written, of the rows `first` to `last`,
+    /// `rows` of them, its header beginning at page `header`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the head cannot be framed.
+    /// SQLCODE -910 if the head cannot be framed, or if a thread panicked
+    /// while putting a page, so the extent may be half written.
     pub fn finish(self, (first, last, rows): (RowId, RowId, u32), header: PageId) -> Result<Vec<u8>> {
-        let (mut frames, pages) = self.frames.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (mut frames, pages) = self.frames.into_inner().map_err(poisoned)?;
         let head_len = framed_len(&*self.hash, HEAD);
         let digest = xxh3_64(frames.get(head_len..).unwrap_or_default());
         let mut payload = Vec::with_capacity(HEAD);
@@ -122,7 +130,7 @@ impl Sink {
 /// SQLCODE -916 if the extent is torn or not what its head says.
 pub fn head_of(hash: &dyn HashFunction, extent: &[u8]) -> Result<Head> {
     let head_len = framed_len(hash, HEAD);
-    let prefix = head_len.saturating_sub(HEAD).saturating_sub(4);
+    let prefix = head_len.saturating_sub(HEAD).saturating_sub(LEN_BYTES);
     let payload = extent.get(prefix..prefix.saturating_add(HEAD)).ok_or_else(|| corrupt("an extent is shorter than its head"))?;
     let mut framed = Vec::with_capacity(head_len);
     frame_onto(hash, payload, &mut framed)?;

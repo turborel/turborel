@@ -3,19 +3,19 @@
 
 use super::*;
 
-/// Of each group of `table`, the columns of `[0, 1]` its header as held
-/// holds, none if it is not held.
+/// Of each group of `table`, which of the columns `[0, 1]` its header as
+/// held holds, none if it is not held.
 fn held(table: &RowTable) -> Vec<Option<Vec<bool>>> {
     let directory = table.frozen.directory().unwrap();
-    directory.groups.iter().map(|e| e.slot.peek().map(|g| (0..TYPES.len()).map(|c| g.holds(Some(&[c]))).collect())).collect()
+    directory.groups.iter().map(|e| e.slot.peek().unwrap().map(|g| (0..TYPES.len()).map(|c| g.holds(Some(&[c]))).collect())).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1173: of a table opened again, a scan by
-/// batches of one column holds each group's header read for it alone,
-/// fewer bytes than read whole; a scan of the other then holds it read for
-/// both, as is one read for all, and gives what the table holds; a row
-/// fetched of a column its header was not read for reads it again; and a
-/// header read for some columns is no hindrance to freeing the groups.
+/// Verifies: [DESIGN] RULES.md D1173, headers read for some columns. Of a
+/// table opened again, a scan by batches of one column holds each group's
+/// header read for it alone. A scan of the other then holds it read for
+/// both, which takes more bytes, and gives what the table holds. A row
+/// fetched of a column its header was not read for reads it again. A header
+/// read for some columns is no hindrance to freeing the groups.
 #[test]
 fn headers_are_read_for_the_columns_read() {
     let (_, files) = files();

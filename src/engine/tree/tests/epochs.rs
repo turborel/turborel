@@ -1,4 +1,4 @@
-//! The epoch of a B-link tree (RULES.md D31, D1270): a leaf taken out
+//! The epoch of a B-link tree (RULES.md D31, D1270). A leaf taken out
 //! stays, marked and linked, while an operation that may hold its number
 //! runs, and is freed once none does. The schedules are fixed, each made
 //! on one thread, the other threads' work done between two steps of the
@@ -8,7 +8,7 @@ use super::*;
 use crate::engine::tree::reclaim::Epochs;
 
 /// Verifies: [DESIGN] RULES.md D31, taking out emptied leaves (Lanin and
-/// Shasha 1986), its stale paths made on one thread: a writer and a
+/// Shasha 1986), its stale paths made on one thread. A writer and a
 /// deleter given a leaf taken out since follow its link to the leaf that
 /// took its range; a scan whose next leaf was taken out goes on from that
 /// leaf, returning nothing twice; the page taken out is freed only once no
@@ -33,7 +33,7 @@ fn stale_paths_follow_a_leaf_taken_out() {
         }
     }
     let held = tree.epochs.guard();
-    // Empty the leaf: it is taken out, its page kept while `held` lives.
+    // Empty the leaf. It is taken out, its page kept while `held` lives.
     let in_leaf: Vec<u64> = tree
         .scan(Bound::Included(&key(first_of_leaf)), Bound::Unbounded, Direction::Forward)
         .map(|e| u64::from_be_bytes(<[u8; 8]>::try_from(e.unwrap().0.as_slice()).unwrap()))
@@ -60,17 +60,16 @@ fn stale_paths_follow_a_leaf_taken_out() {
     assert_eq!(freed, [leaf], "once none may");
 }
 
-/// Verifies: [DESIGN] RULES.md D1270, D31: a writer that has read its
+/// Verifies: [DESIGN] RULES.md D1270, D31. A writer that has read its
 /// leaf's number from the parent, the leaf not yet read, while other
 /// operations empty that leaf, take it out and move the epoch on as far
 /// as it goes, finds the page kept, marked deleted and linked right, and
 /// its delete and its insert go where the range went; once the writer's
 /// operation ends, the page is freed and the pool refuses a read of it.
 /// The writer began in the epoch the page was retired in, an older
-/// operation ending meanwhile, so the page waits two epochs, not one. A
-/// regression test: the stress test made this descent outside the epoch
-/// and met the refusal once in thousands of runs, which no longer
-/// compiles.
+/// operation ending meanwhile, so the page waits two epochs, not one. This is
+/// a regression test. A descent outside the epoch does not compile
+/// (D1270).
 #[test]
 fn a_leaf_taken_out_under_a_writer_stopped_above_it_is_kept_and_leads_right() {
     let (tree, _scratch) = tree("epoch-stopped-above");
@@ -88,7 +87,7 @@ fn a_leaf_taken_out_under_a_writer_stopped_above_it_is_kept_and_leads_right() {
     }
     assert_eq!(tree.counts().unlinked, 1, "taken out");
     drop(older);
-    // Deletes that leave the first leaf sparse: each frees what it may.
+    // Deletes that leave the first leaf sparse. Each frees what it may.
     for k in most {
         assert!(tree.delete(&key(*k)).unwrap().is_some());
     }
@@ -108,7 +107,7 @@ fn a_leaf_taken_out_under_a_writer_stopped_above_it_is_kept_and_leads_right() {
     assert!(refused.to_string().contains("is not allocated"), "freed once no operation may hold it: {refused}");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D1270, the epochs alone: a page
+/// Verifies: [DESIGN] RULES.md D31, D1270, the epochs alone. A page
 /// retired is kept while an operation that began in its epoch runs, the
 /// operations of the epoch before having ended, and while one that began
 /// in the epoch before runs; it is freed once both have ended; and a page
@@ -117,7 +116,7 @@ fn a_leaf_taken_out_under_a_writer_stopped_above_it_is_kept_and_leads_right() {
 #[test]
 fn a_page_retired_waits_for_the_operations_of_its_epoch_and_the_one_before() {
     let freed = |epochs: &Epochs| -> Vec<u64> { (0..4_u8).flat_map(|_| epochs.freeable()).map(|page| page.0).collect() };
-    // In its own epoch: an older operation holds the epoch there, and ends.
+    // In its own epoch. An older operation holds the epoch there, and ends.
     let own = Epochs::new();
     let older = own.enter();
     assert!(own.freeable().is_empty(), "the epoch moves on once");
@@ -127,7 +126,7 @@ fn a_page_retired_waits_for_the_operations_of_its_epoch_and_the_one_before() {
     assert!(freed(&own).is_empty(), "an operation of its epoch runs");
     own.leave(same);
     assert_eq!(freed(&own), [7], "none runs");
-    // In the epoch before: the epoch moves on once, the page is retired.
+    // In the epoch before. The epoch moves on once, the page is retired.
     let earlier = Epochs::new();
     let before = earlier.enter();
     assert!(earlier.freeable().is_empty(), "the epoch moves on once");
@@ -135,7 +134,7 @@ fn a_page_retired_waits_for_the_operations_of_its_epoch_and_the_one_before() {
     assert!(freed(&earlier).is_empty(), "an operation of the epoch before runs");
     earlier.leave(before);
     assert_eq!(freed(&earlier), [8]);
-    // Retired before an operation began: freed under it.
+    // Retired before an operation began. Freed under it.
     let later_on = Epochs::new();
     later_on.retire(PageId(9));
     assert!(later_on.freeable().is_empty(), "one epoch on");

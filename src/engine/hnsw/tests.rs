@@ -1,5 +1,5 @@
-//! HNSW requirements on seeded clustered data: recall@10 against brute
-//! force, persistence across reopening, deletes never returned, filtered
+//! HNSW requirements on seeded clustered data. They cover recall@10 against
+//! brute force, persistence across reopening, deletes never returned, filtered
 //! and range searches, quantized codes, and memory refused. The fixtures
 //! are shared with the IVF engine's tests.
 
@@ -45,7 +45,7 @@ pub(crate) fn float(n: usize) -> f64 {
 /// The seed of the clusters' centres, the same for data and queries.
 const CENTRES: u64 = 1_000;
 
-/// `n` vectors of `dims` in `clusters` clusters, seeded: each a uniform
+/// `n` vectors of `dims` in `clusters` clusters, seeded. Each is a uniform
 /// centre in [-1, 1], the same for every seed, plus noise of about 0.1 a
 /// dimension.
 pub(crate) fn clustered(n: usize, dims: usize, clusters: usize, seed: u64) -> Vec<f32> {
@@ -81,8 +81,8 @@ pub(crate) fn recall(found: &[(f32, u64)], truth: &[u64]) -> f64 {
     float(hits) / float(truth.len().max(1))
 }
 
-/// The configuration of the tests' indexes: M 16, efConstruction 100,
-/// efSearch 64.
+/// The configuration of the tests' indexes, with M 16, efConstruction 100
+/// and efSearch 64.
 pub(crate) fn config(dims: usize) -> Config {
     Config { dims, m: 16, ef_construction: 100, ef_search: 64, extend: false, keep_pruned: true, seed: 42, train_rows: 1_000, rerank: true }
 }
@@ -196,8 +196,8 @@ fn hnsw_refuses_vectors_it_cannot_measure() {
 }
 
 /// Verifies: [EXTENSION] the graph's memory is reserved of the budget
-/// (D38, R10.7): an insert the budget cannot grant fails with SQLCODE
-/// -918 and adds nothing.
+/// (D38, R10.7). An insert the budget cannot grant fails with SQLCODE -918
+/// and adds nothing.
 #[test]
 fn hnsw_memory_comes_from_the_budget() {
     let budget = MemoryBudget::new(usize::MAX);
@@ -219,7 +219,7 @@ fn hnsw_memory_comes_from_the_budget() {
 
 /// Verifies: [DESIGN] an entry's layer comes from the index's seed and the
 /// entry alone, so it is the same when the entry is replayed, and layers
-/// thin out by M: about one node in M reaches layer 1.
+/// thin out by M. About one node in M reaches layer 1.
 #[test]
 fn hnsw_layers_are_seeded_and_thin_out() {
     let levels = |seed: u64| -> Vec<u8> { (0..10_000_u64).map(|r| random::level_of(seed, r, 7, 16)).collect() };

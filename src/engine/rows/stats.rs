@@ -1,47 +1,40 @@
-//! \[DESIGN\] The row store's statistics (RULES.md D31): gathered in one
-//! pass over the newest committed version of every row, decoded whole, its
-//! width the bytes of its record in the leaf, and over the frozen rows no
-//! entry of the tree stands for. A table of more than twice `SAMPLED_ROWS`
-//! rows is sampled instead: each run of `CHUNK_IDS` row ids is read with a
-//! chance of `SAMPLED_ROWS` in its rows, as a hash of the run with a fixed
-//! seed decides, so a pass reads about `SAMPLED_ROWS` rows however large
-//! the table, and the same rows each time; its rows are then the count the
-//! table keeps (`rows/counted.rs`), and the rest is scaled from the sample
-//! (`StatsBuilder::finish_sampled`). Of its frozen rows only those of the
-//! runs sampled are read, and only their groups' headers
-//! (`frozen/sampled.rs`). A table opened knows its count of rows
-//! as it opens (`rows/counted.rs`), and has no statistics until first asked for, once recovery is
-//! done (`rows/recovery.rs`): the plan that first asks gathers them itself,
-//! a pass of at most twice `SAMPLED_ROWS` rows whatever the table holds,
-//! and plans asking meanwhile wait for that pass, so none is made without
-//! them and the pass is made once (RULES.md D1092). A table opened whose
-//! statistics a checkpoint saved has those from the first, and makes no
-//! such pass (`stats/saved.rs`, RULES.md D1093): it gathers them again as
-//! a table that changed since does, its rows then against its rows now
-//! the changes it knows of. If the first pass fails
-//! the statistics are due, and the database's maintenance thread gathers them
-//! (`TableStorage::maintain`), the planner meanwhile estimating without.
-//! After that, they are gathered again,
-//! by the database's maintenance thread, once a
-//! transaction that wrote the table ends and the table has had more
-//! changes since the last pass than a share of its rows then, and a number
-//! more, the table's options STATISTICS.REFRESH_FRACTION and REFRESH_ROWS
-//! (`rows/options.rs`): each pass then follows changes in proportion to the
-//! rows it reads, so keeping them costs a bounded share of the writes. A
-//! pass also waits `PASS_SPACING` times as long as the last one took, so
-//! a table written fast costs at most a bounded share of one thread's time
-//! (RULES.md D407); one whose changes outnumber the rows of the last pass,
-//! and REFRESH_ROWS more, is not made to wait. The thread gathers them
-//! only if a planning read them since the last pass began, so statistics
-//! no plan reads cost nothing to keep (RULES.md D473). One thread gathers
-//! at a time; another finding them due meanwhile leaves them.
+//! \[DESIGN\] The row store's statistics (RULES.md D31).
+//!
+//! A pass reads the newest committed version of every row, decoded whole.
+//! A row's width is the bytes of its record in the leaf. The pass also
+//! reads the frozen rows no entry of the tree stands for. A table of more
+//! than twice `SAMPLED_ROWS` rows is sampled instead. Each run of
+//! `CHUNK_IDS` row ids is read with a chance of `SAMPLED_ROWS` in its rows,
+//! as a hash of the run with a fixed seed decides. A pass so reads about
+//! `SAMPLED_ROWS` rows however large the table, and the same rows each
+//! time. Its rows are then the count the table keeps (`rows/counted.rs`),
+//! and the rest is scaled from the sample (`StatsBuilder::finish_sampled`).
+//! Of its frozen rows only those of the runs sampled are read, and only
+//! their groups' headers (`frozen/sampled.rs`).
+//!
+//! A table opened knows its count of rows as it opens (`rows/counted.rs`).
+//! Its first statistics are those a checkpoint saved (`stats/saved.rs`,
+//! RULES.md D1093). If none were saved, the plan that first asks gathers
+//! them itself once recovery is done, and plans asking meanwhile wait for
+//! that one pass (RULES.md D1092, D1158). If that pass fails, the
+//! database's maintenance thread gathers them (`TableStorage::maintain`),
+//! and the planner estimates without them meanwhile.
+//!
+//! After that, the maintenance thread gathers them again once the table
+//! has changed past the share of its rows and the number more that its
+//! options STATISTICS.REFRESH_FRACTION and REFRESH_ROWS give
+//! (`rows/options.rs`). A pass waits `PASS_SPACING` times as long as the
+//! last one took (RULES.md D407), unless the changes outnumber the rows of
+//! the last pass and REFRESH_ROWS more. A pass is made only if a plan read
+//! the statistics since the last pass began (RULES.md D473). One thread
+//! gathers at a time, and another finding them due meanwhile leaves them.
 //!
 //! A sampled pass tells the builder which run of row ids each row is of,
 //! so a value seen in one run alone counts as seen once (RULES.md D381).
 //! Each pass notes, of each column, whether its greatest value rose past
-//! the last pass's, so a column growing with insertion is known; and the
-//! planner reads the statistics told how many rows were written since
-//! and how many the table holds now (`stats/since.rs`).
+//! the last pass's, so a column growing with insertion is known. The
+//! planner reads the statistics told how many rows were written since and
+//! how many the table holds now (`stats/since.rs`).
 
 mod image;
 mod saved;
@@ -68,33 +61,34 @@ use crate::txn::{NO_TRANSACTION, TxId};
 use crate::value::compare;
 pub(super) use saved::Kept;
 
-/// \[DESIGN\] The rows a pass over a large table reads, about: three times
-/// the values a column's sample keeps (`parts::SAMPLE_VALUES`), so the
-/// sample is drawn from rows spread over the table, not from its first.
+/// \[DESIGN\] About the rows a pass over a large table reads. It is three
+/// times the values a column's sample keeps (`parts::SAMPLE_VALUES`), so
+/// the sample is drawn from rows spread over the table, not from its first.
 const SAMPLED_ROWS: u64 = 30_000;
-/// \[DESIGN\] The row ids read together by a sampled pass: a run of them
+/// \[DESIGN\] The row ids read together by a sampled pass. A run of them
 /// lies in a leaf or two, so one descent of the tree reads it.
 const CHUNK_IDS: u64 = 128;
 /// The seed of the hash choosing the runs a sampled pass reads.
 const SAMPLE_SEED: u64 = 0x2545_F491_4F6C_DD1D;
 /// \[DESIGN\] How many times as long as a pass took the next waits after
-/// it, at least: a table's passes then take at most a fiftieth of one
+/// it, at least. A table's passes then take at most a fiftieth of one
 /// thread's time (RULES.md D407).
 const PASS_SPACING: u32 = 50;
 
 /// Whether a sampled pass of a table of `rows` rows reads the run of row
-/// ids `chunk`: with a chance of `SAMPLED_ROWS` in `rows`, by a hash of
-/// the run (XXH3-64 of its number, RULES.md D460), the same each time.
+/// ids `chunk`. It does with a chance of `SAMPLED_ROWS` in `rows`, by a
+/// hash of the run (XXH3-64 of its number, RULES.md D460), the same each
+/// time.
 fn sampled(chunk: u64, rows: u64) -> bool {
     let z = crate::hash::xxhash::Words::new(SAMPLE_SEED).hash(chunk);
     z.checked_rem(rows).is_none_or(|r| r < SAMPLED_ROWS)
 }
 
-/// A run of row ids a pass reads, by their keys: from, and up to.
+/// A run of row ids a pass reads, by their keys, from and up to.
 type Run = (Bound<Vec<u8>>, Bound<Vec<u8>>);
 
-/// The runs of row ids a pass reads of the tree: every one, or of a
-/// sampled pass those numbered `chunks`.
+/// The runs of row ids a pass reads of the tree. That is every one, or of
+/// a sampled pass those numbered `chunks`.
 fn runs_of(chunks: Option<&[u64]>) -> Vec<Run> {
     let Some(chunks) = chunks else { return vec![(Bound::Unbounded, Bound::Unbounded)] };
     let run = |c: u64| (key(c.saturating_mul(CHUNK_IDS)).to_vec(), key(c.saturating_add(1).saturating_mul(CHUNK_IDS)).to_vec());
@@ -103,13 +97,14 @@ fn runs_of(chunks: Option<&[u64]>) -> Vec<Run> {
 
 /// \[DESIGN\] A table's statistics, and how much it has changed since.
 pub(super) struct Gathered {
-    /// How they are sampled and refreshed: the store's, and the table's own.
+    /// How they are sampled and refreshed, the store's and the table's own.
     base: Refresh,
     refresh: RwLock<Refresh>,
     stats: RwLock<Option<Arc<TableStats>>>,
     /// Rows inserted, updated or deleted by what has committed since the
-    /// last pass, which saw them. Not counted as they are written: a pass
-    /// cannot see an open transaction's, and would take them as seen.
+    /// last pass, which saw them. They are not counted as they are written,
+    /// as a pass cannot see an open transaction's and would take them as
+    /// seen.
     changes: AtomicU64,
     /// The rows the last pass found.
     rows: AtomicU64,
@@ -117,14 +112,15 @@ pub(super) struct Gathered {
     passes: AtomicU64,
     /// Set while a thread gathers them.
     gathering: AtomicBool,
-    /// Set for a table opened: due when first asked for.
+    /// Set for a table opened, whose statistics are due when first asked
+    /// for.
     when_asked: AtomicBool,
     /// Set as a table opened is first asked for them, until gathered.
     asked: AtomicBool,
-    /// Held by the plan making a table opened's first pass, the plans
-    /// asking meanwhile waiting on it: whether that pass was tried.
+    /// Held by the plan making a table opened's first pass, and the plans
+    /// asking meanwhile wait on it. It holds whether that pass was tried.
     first: Mutex<bool>,
-    /// Set as a planning reads them, until a pass begins: the maintenance
+    /// Set as a planning reads them, until a pass begins. The maintenance
     /// job gathers only statistics read since its last pass (RULES.md D473).
     read: AtomicBool,
     /// When it was made, which `earliest` counts from.
@@ -186,7 +182,7 @@ impl Gathered {
     }
 
     /// Takes the statistics page `page` holds, of a table opened that
-    /// holds `live` rows, if it holds any: the rows it has more or fewer
+    /// holds `live` rows, if it holds any. The rows it has more or fewer
     /// than they found are changes since their pass, so a table that
     /// changed much after its last pass gathers them again as it would
     /// have.
@@ -226,7 +222,7 @@ impl Gathered {
     }
 
     /// Whether a table opened was asked for them, or the table has changed
-    /// enough to gather them again: past the share of its rows.
+    /// enough to gather them again, past the share of its rows.
     fn due(&self) -> bool {
         let Refresh { fraction, rows: more, .. } = self.refresh();
         let rows = count(self.rows.load(Ordering::Relaxed));
@@ -234,15 +230,15 @@ impl Gathered {
     }
 
     /// Whether a plan read them since the last pass began, or a table
-    /// opened was asked for them: only then does the maintenance job
+    /// opened was asked for them. Only then does the maintenance job
     /// gather them.
     fn wanted(&self) -> bool {
         self.asked.load(Ordering::Acquire) || self.read.load(Ordering::Acquire)
     }
 
-    /// Whether a pass due may be made now: asked for, the last pass long
-    /// enough past, or the table changed past its rows, and REFRESH_ROWS
-    /// more.
+    /// Whether a pass due may be made now. It may if asked for, if the last
+    /// pass is long enough past, or if the table changed past its rows and
+    /// REFRESH_ROWS more.
     fn spaced(&self) -> bool {
         let rows = count(self.rows.load(Ordering::Relaxed));
         let past = count(self.changes.load(Ordering::Relaxed)) > rows + count(self.refresh().rows);
@@ -266,7 +262,7 @@ impl Gathered {
         self.when_asked.store(true, Ordering::Relaxed);
     }
 
-    /// The statistics of the last pass, if there was one; if none, and the
+    /// The statistics of the last pass, if there was one. If none, and the
     /// table was opened, they are due from now on.
     pub(super) fn asked_for(&self) -> Option<Arc<TableStats>> {
         let stats = self.get();
@@ -322,10 +318,10 @@ impl RowTable {
     ///
     /// # Errors
     ///
-    /// A row cannot be read; the statistics are left as they were.
+    /// A row cannot be read, and the statistics are left as they were.
     pub(super) fn gather(&self) -> Result<Arc<TableStats>> {
-        // Changes made during the pass may or may not be seen: they count
-        // towards the next.
+        // Changes made during the pass may or may not be seen, so they
+        // count towards the next.
         let begun = Instant::now();
         // Read during the pass, they are wanted by the next.
         self.gathered.read.store(false, Ordering::Release);
@@ -383,9 +379,9 @@ impl RowTable {
         (0..ends).filter(|&chunk| sampled(chunk, rows)).collect()
     }
 
-    /// Counts a row written by `tx`: at once outside a transaction, whose
-    /// writes are committed as they are made; else at its commit
-    /// (`commit_open`).
+    /// Counts a row written by `tx`. It counts at once outside a
+    /// transaction, whose writes are committed as they are made, and else
+    /// at its commit (`commit_open`).
     pub(super) fn counted_change(&self, tx: TxId) {
         if tx == NO_TRANSACTION {
             self.gathered.changed(1);
@@ -393,16 +389,17 @@ impl RowTable {
     }
 
     /// Whether its statistics are due to be gathered again, by the
-    /// database's maintenance thread (`TableStorage::maintain`): changed
-    /// enough, and read by a plan since the last pass (RULES.md D473).
+    /// database's maintenance thread (`TableStorage::maintain`). They are
+    /// if changed enough and read by a plan since the last pass (RULES.md
+    /// D473).
     pub(super) fn gather_wanted(&self) -> bool {
         self.gathered.due() && self.gathered.wanted()
     }
 
     /// Gathers the first statistics of a table opened, on the thread of
-    /// the plan first asking for them, those asking meanwhile waiting
-    /// until they are gathered (RULES.md D1092, D1158): tried once, a failure
-    /// leaving them due for the maintenance thread. A pass of the
+    /// the plan first asking for them. Those asking meanwhile wait until
+    /// they are gathered (RULES.md D1092, D1158). It is tried once, and a
+    /// failure leaves them due for the maintenance thread. A pass of the
     /// maintenance thread holds the same lock (`gather_if_due`), so the
     /// asking plan waits for it too.
     fn gather_first(&self) {
@@ -423,16 +420,16 @@ impl RowTable {
         }
     }
 
-    /// Its statistics, as a plan asks for them (`TableStorage::statistics`):
-    /// a table opened's first gathered by the asking.
+    /// Its statistics, as a plan asks for them (`TableStorage::statistics`).
+    /// A table opened's first are gathered by the asking.
     pub(super) fn statistics_asked(&self) -> Option<Arc<dyn Statistics>> {
         self.gather_first();
         self.gathered.answer(u64::try_from(self.counted.live.load(Ordering::Acquire)).unwrap_or(u64::MAX))
     }
 
     /// Gathers them if due and asked to `now`, or wanted and spaced from
-    /// the last pass, and no other thread is: whether it did. A failure
-    /// leaves them for the next call.
+    /// the last pass, and no other thread is. Returns whether it did. A
+    /// failure leaves them for the next call.
     pub(super) fn gather_if_due(&self, now: bool) -> bool {
         let gathered = &self.gathered;
         let due = gathered.due() && (now || (gathered.wanted() && gathered.spaced()));

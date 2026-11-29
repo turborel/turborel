@@ -1,4 +1,4 @@
-//! Unit tests of the B-link tree's concurrent paths, made deterministic: a
+//! Unit tests of the B-link tree's concurrent paths, made deterministic. A
 //! writer whose path was read before the tree changed, and a reader that
 //! began at an old root, are set up on one thread, as the interleavings
 //! that make them would leave them (RULES.md R-TEST-1, R-TEST-5); so are a
@@ -60,7 +60,7 @@ fn keys(tree: &BLinkTree, direction: Direction) -> Vec<Vec<u8>> {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, B-link insert (Lehman and Yao §5,
-/// §6.3 Part 3): a writer that read its path while the tree was one leaf,
+/// §6.3 Part 3). A writer that read its path while the tree was one leaf,
 /// before it grew to three levels, splits that leaf, finds no remembered
 /// parent and a root above the leaf's level, and finds the parent again
 /// from the root, without growing the tree; a writer and a deleter given a
@@ -95,7 +95,7 @@ fn stale_paths_move_right_and_find_their_parent_again() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, B-link search (Lehman and Yao §6.3
-/// Part 1): a reader that began at the root of a one-leaf tree, which then
+/// Part 1). A reader that began at the root of a one-leaf tree, which then
 /// grew to three levels, still finds every key, following right links from
 /// the old root, the leftmost leaf; and scans from it in both directions
 /// return every key in order.
@@ -117,7 +117,7 @@ fn an_old_root_still_finds_every_key() {
     tree.root.store(current, Ordering::Release);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, B-link robustness: a child at another
+/// Verifies: [DESIGN] RULES.md D31, B-link robustness. A child at another
 /// level than its parent says, and a root that is not a node, are refused
 /// with SQLCODE -916; a node too full to split (a high key longer than its
 /// page, no entries) is refused with SQLCODE -916, and the page taken for
@@ -182,10 +182,10 @@ fn leaves_after(runs: u64, per_run: u64, scattered: bool) -> usize {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, where nodes split (`node.rs`, an
-/// extension of Lehman and Yao's even split, §3.1.3(b)): runs of keys
+/// extension of Lehman and Yao's even split, §3.1.3(b)). Runs of keys
 /// inserted in order fill their leaves though they take turns, each run's
-/// first key past the end of the rightmost leaf starting a leaf of its own:
-/// two runs take no more than 2% more leaves than one run's keys alone,
+/// first key past the end of the rightmost leaf starting a leaf of its own.
+/// Two runs take no more than 2% more leaves than one run's keys alone,
 /// four no more than 20%; the same keys scattered still split in the
 /// middle, taking at least 20% more.
 #[test]
@@ -199,7 +199,7 @@ fn runs_of_keys_fill_their_leaves() {
     assert!(scattered * 100 >= one * 120, "{scattered} leaves scattered, {one} in order");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, bulk loading: entries given in key
+/// Verifies: [DESIGN] RULES.md D31, bulk loading. Entries given in key
 /// order make a tree of full leaves and the levels above, which reads
 /// back every entry, in order, and takes inserts after; a tree not empty,
 /// or entries out of order, are refused; none at all leave it empty.
@@ -224,7 +224,7 @@ fn a_tree_is_loaded_from_entries_in_order() {
     assert_eq!(empty.height().unwrap(), 1);
 }
 
-/// Verifies: [DESIGN] CONFORMANCE.md, Limits: a B-link tree counts an
+/// Verifies: [DESIGN] CONFORMANCE.md, Limits. A B-link tree counts an
 /// entry to 967 bytes at 4 KiB pages, 1,991 at 8 KiB and 16,327 at 64 KiB,
 /// with the default XXH3-64 page checksums, its value as 8 bytes at least,
 /// so an index has 959, 1,983 and 16,319 for a key and its row id.
@@ -249,7 +249,21 @@ fn the_longest_entry_is_as_documented() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a count of the entries within bounds,
+/// Verifies: [DESIGN] CONFORMANCE.md, Limits. An entry refused for its
+/// length is reported by the bytes counted, its short value as 8. A key one
+/// byte past the longest with an empty value counts one byte past the most.
+/// Reported as key and value alone, it would seem 7 bytes short of it, and
+/// the test fails.
+#[test]
+fn an_entry_refused_is_reported_by_the_bytes_counted() {
+    let (tree, _scratch) = tree("refused-counted");
+    let refused = tree.insert(&vec![2; tree.max_key() + 1], &[]).unwrap_err();
+    assert_eq!(refused.code, Code::Api);
+    let counted = format!("an entry of {} bytes", tree.max_entry() + 1);
+    assert!(refused.msg.contains(&counted), "{}", refused.msg);
+}
+
+/// Verifies: [DESIGN] RULES.md D30. A count of the entries within bounds,
 /// none copied, says what a forward scan gives, within a leaf, across
 /// leaves and past both ends, whichever bounds are given; past its most,
 /// it says none is known.
@@ -276,7 +290,7 @@ fn a_count_says_what_a_scan_gives() {
     assert_eq!(tree.scan(Bound::Unbounded, Bound::Unbounded, Direction::Forward).counted(5_000).unwrap(), Some(5_000));
 }
 
-/// Verifies: [DESIGN] RULES.md D35, a tree's tally: a scan from a key is
+/// Verifies: [DESIGN] RULES.md D35, a tree's tally. A scan from a key is
 /// a lookup, as a `get` is, and one from an end of the tree is not; its
 /// pages missed per lookup are known once as many lookups are counted as
 /// asked, none of a pool holding the tree, as none of its file's pages are
@@ -297,7 +311,7 @@ fn scans_from_a_key_are_lookups() {
     assert_eq!(tree.unheld_share(), 0.0_f64);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, reads near the last: rising, falling
+/// Verifies: [DESIGN] RULES.md D31, reads near the last. Rising, falling
 /// and absent keys each answer as `get` does, the value left in `near`,
 /// and keys in order are read from the leaf remembered or the one right of
 /// it, never missing both.
@@ -325,7 +339,7 @@ fn a_near_read_says_what_a_get_says() {
     assert_ne!(near.leaf, leaf, "the read went on to the leaves right of the first");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, reads near the last: a leaf split since
+/// Verifies: [DESIGN] RULES.md D31, reads near the last. A leaf split since
 /// it was remembered answers only for the keys it kept, and the key moved
 /// right is found by a descent.
 #[test]
@@ -344,7 +358,7 @@ fn a_near_read_finds_a_key_moved_by_a_split() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, reads near the last: a leaf freed and
+/// Verifies: [DESIGN] RULES.md D31, reads near the last. A leaf freed and
 /// made another tree's, with the same keys, answers nothing, as the
 /// tree's stamp moved when it was retired.
 #[test]
@@ -366,7 +380,7 @@ fn a_near_read_trusts_no_leaf_retired() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, reads near the last: keys that are not
+/// Verifies: [DESIGN] RULES.md D31, reads near the last. Keys that are not
 /// side by side soon stop being tried in the last leaf, still answered.
 #[test]
 fn a_near_read_of_scattered_keys_stops_trying_its_leaf() {
@@ -379,11 +393,12 @@ fn a_near_read_of_scattered_keys_stops_trying_its_leaf() {
     assert_eq!(near.misses, 8);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, reads near the last: the entry after
+/// Verifies: [DESIGN] RULES.md D31, reads near the last. The entry after
 /// the one last found is tried first, and taken only if it holds the key.
-/// MC/DC of the try, an entry after and its key the one asked: the tree's
-/// last key then one past it (no entry after), a place left by a read of
-/// another key (a key not the one asked), and the next key in order.
+/// The MC/DC cases of the try, an entry after and its key the one asked,
+/// are the tree's last key then one past it (no entry after), a place
+/// left by a read of another key (a key not the one asked), and the next
+/// key in order.
 #[test]
 fn a_near_read_tries_the_entry_after_the_last() {
     let (tree, _scratch) = tree("near-after");
@@ -402,7 +417,7 @@ fn a_near_read_tries_the_entry_after_the_last() {
 }
 
 /// The keys a visitor deciding by `decide`, of the number of entries it was
-/// shown so far, reads of `scan`: those it took, from their values, which
+/// shown so far, reads of `scan`. Those it took, from their values, which
 /// are their keys, and those given back copied, in order.
 fn visited(mut scan: Scan<&BLinkTree>, decide: impl Fn(usize) -> Visit) -> Vec<Vec<u8>> {
     let (mut read, mut shown) = (Vec::new(), 0_usize);
@@ -454,7 +469,7 @@ fn keyed(test: &str, n: u64, gone: std::ops::Range<u64>) -> (BLinkTree, Scratch)
     (tree, scratch)
 }
 
-/// Verifies: [DESIGN] RULES.md D350, entries read in place: a visit
+/// Verifies: [DESIGN] RULES.md D350, entries read in place. A visit
 /// reads, of keys taken or given back, what a forward scan gives, within a
 /// leaf, across leaves and leaves split, past both ends and past keys
 /// deleted, whichever bounds are given, however the visitor takes, gives
@@ -484,7 +499,7 @@ fn a_visit_reads_what_a_scan_gives() {
     assert_eq!(scan.visit(|_| Ok(Visit::Later)).unwrap(), Visited::Later((key(1).to_vec(), key(1).to_vec())), "shown again");
 }
 
-/// Verifies: [DESIGN] RULES.md D350: a visit of a scan backward, or of
+/// Verifies: [DESIGN] RULES.md D350. A visit of a scan backward, or of
 /// one that copied a leaf's entries already, gives each entry back copied,
 /// the rest of a forward one then read in place, in the scan's order; a
 /// visitor's error ends the scan.

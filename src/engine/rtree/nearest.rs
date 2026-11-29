@@ -4,9 +4,9 @@
 //! distance can be returned by row id. The frontier reserves its memory
 //! before growing; a cancelled caller drops it without reading the rest.
 //!
-//! The frontier holds each expanded node's items as one run (`runs.rs`):
-//! a heap built in place in linear time, ordered with the other runs by
-//! its nearest item. Expanding a node costs one heap build and one push,
+//! The frontier holds each expanded node's items as one run (`runs.rs`).
+//! A run is a heap built in place in linear time, ordered with the other
+//! runs by its nearest item. Expanding a node costs one heap build and one push,
 //! not a logarithmic push for every entry, and the entries of a leaf that
 //! a search stops before are never sifted.
 
@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering as AtomicOrder;
 
 use super::node::Node;
-use super::{Pin, RTree, Visit, corrupt};
+use super::{Pin, RTree, Visit, Visits, corrupt};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::memory::{MemoryBudget, Reservation};
@@ -39,8 +39,7 @@ pub struct Nearest {
     scratch: Node,
     held: Reservation,
     failed: bool,
-    visited: u64,
-    limit: u64,
+    visits: Visits,
     /// An insertion may enlarge a branch whose old bound is queued. Its
     /// new entry is optional to this scan; omit it if it would go back
     /// before an entry already returned. Entries held throughout remain
@@ -53,8 +52,9 @@ pub struct Nearest {
 enum Metric {
     Euclidean,
     LowerBound,
-    /// Farthest first: each priority is the negated upper bound of the
-    /// distance, so the least is popped first as with the others (D135).
+    /// Farthest first. Each priority is the negated upper bound of the
+    /// distance, so the least is popped first as with the others (RULES.md
+    /// D135).
     UpperBound,
 }
 
@@ -178,8 +178,7 @@ impl Nearest {
             scratch,
             held,
             failed: false,
-            visited: 0,
-            limit: 0,
+            visits: Visits::default(),
             last: None,
         };
         let first = Queued { distance: metric.first(), item: Item::Page(root) };
@@ -190,13 +189,7 @@ impl Nearest {
     /// Adds `visit`'s entries, and its right sibling if it split since its
     /// parent was read, as one run.
     fn expand(&mut self, visit: Visit, distance: f64) -> Result<()> {
-        self.visited = self.visited.saturating_add(1);
-        if self.visited > self.limit {
-            self.limit = self.tree.inner.pool.pages_in_use(self.tree.inner.file)?;
-            if self.visited > self.limit {
-                return Err(corrupt("its nearest-neighbour traversal contains a cycle"));
-            }
-        }
+        self.visits.count(&self.tree, "its nearest-neighbour traversal contains a cycle")?;
         self.tree.read_into(visit.id, &mut self.scratch)?;
         let node = &self.scratch;
         if node.level != visit.level {
@@ -232,16 +225,9 @@ impl Nearest {
 /// entry inside this envelope, including a root split not yet posted.
 pub(super) fn root_envelope(tree: &RTree, mut visit: Visit) -> Result<Option<Bounds>> {
     let mut envelope = None;
-    let mut visited = 0_u64;
-    let mut limit = 0_u64;
+    let mut visits = Visits::default();
     loop {
-        visited = visited.saturating_add(1);
-        if visited > limit {
-            limit = tree.inner.pool.pages_in_use(tree.inner.file)?;
-            if visited > limit {
-                return Err(corrupt("its root envelope traversal contains a cycle"));
-            }
-        }
+        visits.count(tree, "its root envelope traversal contains a cycle")?;
         let node = tree.read(visit.id)?;
         if node.level != visit.level {
             return Err(corrupt("a root envelope sibling is at the wrong level"));
@@ -253,6 +239,19 @@ pub(super) fn root_envelope(tree: &RTree, mut visit: Visit) -> Result<Option<Bou
             return Ok(envelope);
         }
         visit.id = node.right.ok_or_else(|| corrupt("a root envelope split has no sibling"))?;
+    }
+}
+
+impl RTree {
+    /// The hull of every entry, its unfinished splits' too, or none of an
+    /// empty tree. Ancestors are enlarged before an entry is inserted, so
+    /// it holds each entry committed before the call (`root_envelope`).
+    ///
+    /// # Errors
+    ///
+    /// Storage errors or malformed links.
+    pub fn envelope(&self) -> Result<Option<Bounds>> {
+        root_envelope(self, self.root()?)
     }
 }
 

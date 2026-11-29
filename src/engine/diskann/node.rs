@@ -1,21 +1,20 @@
-//! \[DESIGN\] Node records. "For each point i, we store its full precision
-//! vector x_i followed by the identities of its ≤ R neighbors. If the
-//! degree of a node is smaller than R, we pad with zeros" [DiskANN,
-//! NeurIPS 2019 §3.2]. Every record has one fixed width, so node i is at
-//! slot i mod n of chunk i / n, and its vector and edges come in one read.
+//! \[DESIGN\] Node records. The paper says "for each point i, we store its
+//! full precision vector x_i followed by the identities of its ≤ R
+//! neighbors. If the degree of a node is smaller than R, we pad with zeros"
+//! [DiskANN, NeurIPS 2019 §3.2]. Here the vector may also be stored as
+//! FLOAT16. Every record has one fixed width, so node i is at slot i mod n
+//! of chunk i / n, and its vector and edges come in one read.
 //!
-//! A record is a header (flags u8, degree u16, row id u64, version count
-//! u32, squared norm f32), the vector in its element format, then R u32
-//! neighbours. The norm is of the vector as stored, so a metric measured
-//! by norms (COSINE) reads it with the vector and sums only `q·v`.
-
-use crate::vector::kernels::squared_norm;
+//! A record is a header (flags u8, degree u16, row id u64, reference count
+//! u32, squared norm f32), the vector in its element format, and then R u32
+//! neighbours. The norm is of the vector as stored. A metric measured by
+//! norms (COSINE) so reads it with the vector and sums only `q·v`.
 
 use crate::error::{Code, Result, SqlError};
+use crate::vector::kernels::squared_norm;
+use crate::vector::{half, half_bits};
 
-use super::half::{from_half, to_half};
-
-/// The flags, degree, row id, version count and norm before the vector.
+/// The flags, degree, row id, reference count and norm before the vector.
 pub(super) const HEADER: usize = 19;
 /// Bytes of a neighbour's node number.
 const EDGE: usize = size_of::<u32>();
@@ -31,7 +30,7 @@ const FLOAT16_CODE: u8 = 2;
 const DEGREE_AT: usize = 1;
 /// Where the row id is.
 const ROW_AT: usize = 3;
-/// Where the version count is.
+/// Where the reference count is.
 const COUNT_AT: usize = 11;
 /// Where the vector's squared norm is.
 const NORM_AT: usize = 15;
@@ -40,7 +39,7 @@ pub const MOST_DEGREE: u32 = 512;
 /// The most dimensions a node's vector has.
 pub const MOST_DIMENSIONS: u32 = 65_535;
 
-/// A result of searches: inserted and not since removed as often.
+/// A result of searches, inserted and not since removed as often.
 pub(super) const LIVE: u8 = 1;
 /// Removed as often as inserted, awaiting consolidation (FreshDiskANN).
 pub(super) const TOMBSTONE: u8 = 2;
@@ -90,8 +89,8 @@ pub(super) struct Node {
     pub(super) row: u64,
     pub(super) count: u32,
     pub(super) vector: Vec<f32>,
-    /// `vector`'s squared norm as stored: set as a record is decoded, and
-    /// worked out from the stored vector as it is encoded.
+    /// `vector`'s squared norm as stored. It is set as a record is decoded,
+    /// and worked out from the stored vector as it is encoded.
     pub(super) norm: f32,
     pub(super) neighbours: Vec<u32>,
 }
@@ -139,7 +138,8 @@ impl Shape {
             return Err(SqlError::new(
                 Code::Unsupported,
                 format!(
-                    "[EXTENSION] a DiskANN node needs {record} bytes, but a page holds {capacity}: lower DISKANN.MAX_DEGREE, store FLOAT16 node vectors, or use bigger pages"
+                    "[EXTENSION] a DiskANN node needs {record} bytes, but a page holds {capacity}: lower DISKANN.MAX_DEGREE, \
+                     store FLOAT16 node vectors, or use bigger pages"
                 ),
             ));
         }
@@ -164,7 +164,7 @@ impl Shape {
         out.clear();
         match self.element {
             Element::Float32 => vector.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-            Element::Float16 => vector.iter().for_each(|v| out.extend_from_slice(&to_half(*v).to_le_bytes())),
+            Element::Float16 => vector.iter().for_each(|v| out.extend_from_slice(&half_bits(f64::from(*v)).to_le_bytes())),
         }
     }
 
@@ -204,7 +204,7 @@ impl Shape {
         out.clear();
         match self.element {
             Element::Float32 => out.extend(bytes.as_chunks::<F32>().0.iter().map(|c| f32::from_le_bytes(*c))),
-            Element::Float16 => out.extend(bytes.as_chunks::<F16>().0.iter().map(|c| from_half(u16::from_le_bytes(*c)))),
+            Element::Float16 => out.extend(bytes.as_chunks::<F16>().0.iter().map(|c| half(u16::from_le_bytes(*c)))),
         }
     }
 
@@ -221,7 +221,8 @@ impl Shape {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if the slot is short; -910 if the node breaks the shape.
+    /// SQLCODE -916 if the slot is short, and -910 if the node breaks the
+    /// shape.
     pub(super) fn encode(&self, node: &Node, record: &mut [u8]) -> Result<()> {
         let slot = record.get_mut(..self.record).ok_or_else(short)?;
         if node.neighbours.len() > self.degree || node.vector.len() != self.dims {

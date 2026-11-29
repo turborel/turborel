@@ -1,4 +1,4 @@
-//! Unit tests of a node's search over its slots (RULES.md D840): every
+//! Unit tests of a node's search over its slots (RULES.md D840). Every
 //! key, present or not, is placed where a search of the entries one by
 //! one places it, through the hints and without, under a shared prefix
 //! and past it; a node read again from its header as parsed searches the
@@ -8,7 +8,7 @@
 use super::*;
 
 /// A leaf of `n` keys of the shape `p{i:04}x`, `i` even, so the odd ones
-/// fall between them; `prefix` long keys share it.
+/// fall between them.
 fn leaf_of(n: u16) -> Vec<u8> {
     let keys: Vec<Vec<u8>> = (0..n.checked_mul(2).unwrap()).step_by(2).map(|i| format!("p{i:04}x").into_bytes()).collect();
     let entries: Vec<(&[u8], &[u8])> = keys.iter().map(|k| (k.as_slice(), &b"v"[..])).collect();
@@ -27,7 +27,7 @@ fn linear(node: &Node<'_>, key: &[u8]) -> std::result::Result<usize, usize> {
     Err(node.len())
 }
 
-/// Verifies: [DESIGN] RULES.md D840, D500: of nodes of 1, 31 (no hints),
+/// Verifies: [DESIGN] RULES.md D840, D500. Of nodes of 1, 31 (no hints),
 /// 32 and 400 entries (hints), every key present, every key between two,
 /// keys below and above all, and keys without the node's prefix are
 /// placed by the search where the entries one by one place them; a node
@@ -48,7 +48,7 @@ fn a_search_over_the_slots_places_keys_as_the_entries_do() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D840, R-ERR-2: a slot whose offset leads
+/// Verifies: [DESIGN] RULES.md D840, R-ERR-2. A slot whose offset leads
 /// past the heap fails the search that reads its tail with SQLCODE -916,
 /// never a panic; a node whose slots do not fill its end in whole slots
 /// is not rebuilt from a header parsed of other bytes.
@@ -68,7 +68,7 @@ fn a_slot_past_the_heap_is_refused_by_the_search() {
     assert!(Node::parsed_again(&content[..content.len() - 1], &parsed).is_none(), "not whole slots");
 }
 
-/// Verifies: [DESIGN] RULES.md D847: entries inserted in place into a
+/// Verifies: [DESIGN] RULES.md D847. Entries inserted in place into a
 /// node, first, last and between, read back in key order with their
 /// values, and every key is then placed by the search where the entries
 /// one by one place it, through the hints.

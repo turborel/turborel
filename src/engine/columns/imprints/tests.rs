@@ -1,22 +1,17 @@
-//! Unit tests of column imprints (`imprints.rs`): their bins, their
-//! words, and that a scan narrowed by them never leaves out a row its
+//! Unit tests of column imprints (`imprints.rs`). They test their bins,
+//! their words, and that a scan narrowed by them never leaves out a row its
 //! condition matches, of scattered, sorted and skewed values and nulls.
 
-use std::borrow::Cow;
 use std::cmp::Ordering;
-use std::sync::Arc;
 
 use super::*;
-use crate::disk::buffer::{BufferPool, FileId};
+use crate::engine::columns::fixture::{INTEGER, file, plain_pages};
 use crate::engine::columns::group::read;
 use crate::engine::columns::scan::{candidates, read_candidates, read_ordered};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
 use crate::index::Probe;
-use crate::memory::MemoryBudget;
 use crate::storage::{Condition, Row, RowId};
-use crate::value::{CompOp, Decimal, Spelled};
+use crate::value::{CompOp, Decimal};
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(20);
 const TYPES: [DataType; 3] = [INTEGER, TEXT, INTEGER];
 /// Rows of each group tested.
@@ -26,25 +21,9 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
-/// Row `n` of a group whose first column is as `shape` makes it of `n`:
-/// a text of the value, and the value again, every eleventh null and
-/// those of 400 rows in a row.
+/// Row `n` of a group whose first column is as `shape` makes it of `n`.
+/// It is followed by a text of the value, and the value again, every
+/// eleventh null and those of 400 rows in a row.
 fn row(n: i128, shape: fn(i128) -> i128) -> Row {
     let v = shape(n);
     let text = Value::Char(format!("v{:05}", v.rem_euclid(100_000)).into());
@@ -52,14 +31,14 @@ fn row(n: i128, shape: fn(i128) -> i128) -> Row {
     vec![int(v), text, last]
 }
 
-/// Scattered values, sorted ones, and skewed ones: nine in ten one value.
+/// Scattered values, sorted ones, and skewed ones, nine in ten one value.
 const SHAPES: [fn(i128) -> i128; 3] = [|n| n * 7919 % ROWS, |n| n, |n| if n % 10 == 0 { n } else { 42 }];
 
 fn compare(column: usize, op: CompOp, value: Value) -> Conjunct {
     Conjunct::Condition(Condition { columns: vec![column], probe: Probe::Compare { op, value } })
 }
 
-/// The conditions tried: comparisons of each kind, a range, IN, NOT IN,
+/// The conditions tried, comparisons of each kind, a range, IN, NOT IN,
 /// an OR, a prefix of texts, IS NULL and a condition of two columns.
 fn conditions() -> Vec<Conjunct> {
     let range = Probe::Range { equal: Vec::new(), low: Box::new((CompOp::Ge, int(100))), high: Box::new((CompOp::Lt, int(160))) };
@@ -88,28 +67,16 @@ fn conditions() -> Vec<Conjunct> {
 }
 
 /// Verifies: [DESIGN] RULES.md D511, imprints never leave out a matching
-/// row: of a group of scattered, sorted and skewed values, a text of
-/// each and a column with nulls, every row each condition matches, a
-/// comparison, a range, a prefix, IN, NOT IN, an OR, IS NULL or one of
-/// two columns, is among
-/// the runs a scan reads; imprints read back from the header; and a
-/// condition of a value rare among skewed ones reads a block or two of
-/// the part the zone maps alone keep.
+/// row. The group has scattered, sorted and skewed values, a text of each
+/// and a column with nulls. Every row each condition matches is among the
+/// runs a scan reads. The conditions are a comparison, a range, a prefix,
+/// IN, NOT IN, an OR, IS NULL and one of two columns. Imprints read back
+/// from the header. A condition of a value rare among skewed ones reads a
+/// block or two of the part the zone maps alone keep.
 #[test]
 fn imprints_never_leave_out_a_matching_row() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 4096,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 4096);
     for (s, shape) in SHAPES.into_iter().enumerate() {
         let all: Vec<Row> = (0..ROWS).map(|n| row(n, shape)).collect();
         let ids: Vec<RowId> = (1..=u64::try_from(ROWS).unwrap()).collect();
@@ -139,10 +106,10 @@ fn imprints_never_leave_out_a_matching_row() {
     assert!(narrowed <= BLOCK * 2, "a block or two of 64: {narrowed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D511, bins: of no more distinct values
-/// than bins, each is an edge; of many, the edges are fewer than the
-/// bins, ascending and apart; nulls take no bin, and a column of nulls
-/// alone has none; a value is in the bin of the first edge not below it.
+/// Verifies: [DESIGN] RULES.md D511, bins. Of no more distinct values
+/// than bins, each is an edge. Of many, the edges are fewer than the bins,
+/// ascending and apart. Nulls take no bin, and a column of nulls alone has
+/// none. A value is in the bin of the first edge not below it.
 #[test]
 fn bins_are_drawn_apart_and_ascending() {
     let few: Vec<Value> = (0..1000).map(|n| int(n % 10)).collect();
@@ -157,8 +124,9 @@ fn bins_are_drawn_apart_and_ascending() {
     assert_eq!(words, vec![0b111], "bins 0, 0, 1, none and 2");
 }
 
-/// Verifies: [DESIGN] RULES.md D511, a mask: of a condition true of a
-/// null, or a column with no bins, none; else the bins it may match.
+/// Verifies: [DESIGN] RULES.md D511, a mask. A condition true of a null,
+/// or a column with no bins, has none. Else it is the bins the condition
+/// may match. Runs less than four blocks apart are joined.
 #[test]
 fn masks_are_of_the_bins_a_condition_may_match() {
     let cut = vec![int(10), int(20), int(30)];
@@ -174,24 +142,13 @@ fn masks_are_of_the_bins_a_condition_may_match() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D511, narrowest first: of two conjuncts,
+/// Verifies: [DESIGN] RULES.md D511, narrowest first. Of two conjuncts,
 /// the one that keeps fewer rows of a group by its imprints and zone maps
 /// is judged first, whatever their order in the condition.
 #[test]
 fn conjuncts_are_ordered_narrowest_first() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 4096,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 4096);
     let all: Vec<Row> = (0..ROWS).map(|n| row(n, SHAPES[1])).collect();
     let ids: Vec<RowId> = (1..=u64::try_from(ROWS).unwrap()).collect();
     let group = Group::write(&pages, &TYPES, (&ids, &all), (&[], &[], &[])).unwrap();

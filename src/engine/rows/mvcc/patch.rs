@@ -39,10 +39,10 @@ enum Tried {
 }
 
 impl RowTable {
-    /// Row `id` given by `tx` the values `row` holds in the columns
-    /// `patch` sets, every other column kept: the row it replaced, its
-    /// columns `read` alone decoded, and the row after as `patch` takes
-    /// its image.
+    /// Gives row `id`, for `tx`, the values `row` holds in the columns
+    /// `patch` sets, and keeps every other column. It returns the row it
+    /// replaced, with only its columns `read` decoded, and gives the row
+    /// after to `patch` as its image.
     ///
     /// # Errors
     ///
@@ -55,17 +55,18 @@ impl RowTable {
         self.write_over_reading(tx, id, &whole, (Past::Snapshot, read))?.map_or_else(|| no_row(id), Ok)
     }
 
-    /// Whether a record of the table may be made of the one it replaces:
-    /// stored as it is, through no encoding, and naming no large object,
-    /// whose owners a write finds in the row.
+    /// Whether a record of the table may be made of the one it replaces.
+    /// It may if records are stored as they are, through no encoding, and
+    /// name no large object, as a write finds the owners of those in the
+    /// row.
     fn patches(&self) -> bool {
         self.sealing.passes_none() && self.lobs.columns().is_empty()
     }
 
     /// `replace_patching`'s write, if the record is made of the one it
-    /// replaces: none, and nothing written, if it is not. An entry gone or
-    /// changed as it was written is tried once more, as `write_version`
-    /// tries it.
+    /// replaces. It gives none, and writes nothing, if it is not. An entry
+    /// gone or changed as it was written is tried once more, as
+    /// `write_version` tries it.
     fn write_patched(&self, tx: TxId, id: RowId, new: (&Row, &[usize]), (read, image): (&[usize], &mut AfterImage)) -> Result<Option<Row>> {
         if !self.patches() {
             return Ok(None);
@@ -87,21 +88,21 @@ impl RowTable {
         let widened = self.widen_patched(id, record, &replaced);
         give_back(replaced);
         self.counted_change(tx);
-        // The row after, of the record written: the caller holds of it
-        // only the values it set.
+        // The row after, of the record written. The caller holds of it only
+        // the values it set.
         let imaged = self.format.image(record, new.1, image);
         widened.and(imaged).and(old).map(|old| old.map(|(was, _)| was))
     }
 
-    /// One try: row `id`'s newest version read, the record made of it in
-    /// `framed`, behind the room for its version's header, and written
-    /// over it. A deletion has no record to make one of, and its write is
+    /// One try. It reads row `id`'s newest version, makes the record of it
+    /// in `framed` behind the room for its version's header, and writes it
+    /// over that version. A deletion has no record to make one of, and its write is
     /// refused as any write over it is.
     fn try_patch(&self, (tx, open): (TxId, &Mutex<Open>), id: RowId, new: (&Row, &[usize]), framed: &mut Framed) -> Result<Tried> {
         let Some((newest, found)) = self.newest_or_frozen(id)? else { return no_row(id) };
         let descended = match found {
             Ok(descended) => descended,
-            // A frozen row's version was made for this write: it is
+            // A frozen row's version was made for this write, so it is
             // written whole, its values out of line made again.
             Err(pages) => {
                 self.free(&pages);
@@ -120,7 +121,7 @@ impl RowTable {
     }
 }
 
-// Unit tests: a patch leaves what a whole write leaves (RULES.md R-TEST-1,
+// Unit tests that a patch leaves what a whole write leaves (RULES.md R-TEST-1,
 // R-TEST-2).
 #[cfg(test)]
 mod tests;

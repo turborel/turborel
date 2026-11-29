@@ -1,46 +1,43 @@
-//! \[DESIGN\] Of the zones (see the module's documentation), a table's
-//! zones kept cold until something asks them (RULES.md D868). A table
-//! written and read by key alone, as an order entry's are, has no use for
-//! zones: no scan told a condition reads it, and no index-only scan asks
-//! whether its rows are visible. Its writes then touch no zone at all:
+//! \[DESIGN\] A table's zones kept cold until something asks for them
+//! (RULES.md D868). A table written and read by key alone has no use for
+//! zones. No scan told a condition reads it, and no index-only scan asks
+//! whether its rows are visible. Its writes then touch no zone at all, so
 //! none is made, locked, compared with or widened.
 //!
 //! A cold table has no zone, so every block of its row ids is read and
-//! none of its rows counts as visible to every reader: a zone is never
-//! narrower than its rows, as one not known is not. The first scan whose
-//! conditions read a column kept, the first plan that weighs an index-only
-//! read of the table or read that asks whether a row is visible to all,
-//! and the first count warm the table. Warming makes a
-//! zone not known for every block of row ids given so far, to be summed
-//! up by the maintenance thread as a table opened has its zones summed
-//! up, and from then on every write keeps its zone as before. A table
-//! stays warm while it is open.
+//! none of its rows counts as visible to every reader, as with a zone not
+//! known. The table is warmed by the first scan whose conditions read a
+//! column kept, the first plan that weighs an index-only read of it, the
+//! first read that asks whether a row is visible to all, and the first
+//! count. Warming makes a zone not known for every block of row ids given
+//! so far. The maintenance thread sums those up as it does for a table
+//! opened, and from then on every write keeps its zone. A table stays warm
+//! while it is open.
 //!
 //! A write that found the table cold has its row in the tree, and its id
-//! given, before it looked. Warming sets the table warm and only then
-//! reads the ids given, under the lock zones are added under, so that
-//! row's zone is one not known, summed up from the tree.
+//! given, before it looked. Warming sets the table warm and only then reads
+//! the ids given, under the lock zones are added under. So that row's zone
+//! is one not known, summed up from the tree.
 //!
-//! The versions commits supersede are counted for the table while it is
-//! cold (`Zones::owed`), by stripe, as no zone is there to count them.
+//! While the table is cold, the versions commits supersede are counted for
+//! the table by stripe (`Zones::owed`), as no zone is there to count them.
 //! Their index entries are still to be taken back, so once the table is
 //! warm no zone is settled visible until that count is back to none. A
 //! version collected is taken from its zone's count if that has one, else
 //! from the table's, so the two together are the versions left.
 //!
-//! A table opened is warm if its last checkpoint saved zones, which only
-//! a warm table has: they are read, and recovery widens them. A table of
-//! the column store is warm from the first, its scans reading by zone.
+//! A table opened is warm if its last checkpoint saved zones, which only a
+//! warm table has. They are read, and recovery widens them. A table of the
+//! column store is warm from the first, as its scans read by zone.
 //!
-//! A table opened has its zones due summed up and settled only once one
-//! is asked for after it opens, by what warms a cold table (RULES.md
-//! D1212). The table notes the first ask and tells its database
-//! (`spill/asks.rs`), whose maintenance job then notes the tables with
-//! maintenance due. A table made in this session tells nothing. Its
-//! zones a read asked wait for a write's commit, as they always did, so
-//! no plan of it changes with when the job ran. Until then the maintenance
-//! thread is not asked for, so a start does no pass over a table nothing
-//! reads. An ask after the first reads the note and writes nothing.
+//! A table opened has its zones due summed up and settled only once one is
+//! asked for after it opens, by what warms a cold table (RULES.md D1212).
+//! The table notes the first ask and tells its database (`spill/asks.rs`),
+//! whose maintenance job then notes the tables with maintenance due. A
+//! table made in this session tells nothing, so no plan of it depends on
+//! when the job ran. Until then the maintenance thread is not asked for, so
+//! a start does no pass over a table nothing reads. An ask after the first
+//! reads the note and writes nothing.
 
 use std::sync::atomic::Ordering;
 
@@ -87,17 +84,17 @@ impl Zones {
         self.warm_cold();
         // After it is warm, so a table asked is never cold.
         self.asked.store(true, Ordering::Release);
-        // [DESIGN] RULES.md D1212: a table opened was noted as the database
-        // opened, before its zones were held back; it is told of here
-        // instead, once. A table made in this session tells nothing, so
-        // no plan of it depends on when the maintenance thread ran.
+        // A table opened is told of here, once, rather than as the database
+        // opened, because its zones were held back (RULES.md D1212). A table
+        // made in this session tells nothing, so no plan of it depends on
+        // when the maintenance thread ran.
         let work = self.work.read().ok().and_then(|work| work.clone());
         if let Some(work) = work.filter(|_| self.held.load(Ordering::Acquire)) {
             work.maintenance().ask();
         }
     }
 
-    /// `warm`'s work of a table cold.
+    /// `warm`'s work, of a cold table.
     fn warm_cold(&self) {
         if !self.cold() {
             return;
@@ -106,8 +103,8 @@ impl Zones {
         if !self.cold() {
             return;
         }
-        // Warm before the ids given are read: a write that found it cold
-        // was given its id before this.
+        // Warm before the ids given are read, because a write that found it
+        // cold was given its id before this.
         self.warm.store(true, Ordering::SeqCst);
         let below = self.given.load(Ordering::SeqCst);
         self.unknown_below.fetch_max(below, Ordering::SeqCst);
@@ -122,9 +119,9 @@ impl Zones {
         }
     }
 
-    /// Counts a version superseded while the table is cold: whether it
-    /// did. One counted as the table warms is taken back, for its zone to
-    /// count, so after warming the table's count only falls.
+    /// Counts a version superseded while the table is cold, and answers
+    /// whether it did. One counted as the table warms is taken back for its
+    /// zone to count, so after warming the table's count only falls.
     pub(super) fn owe(&self) -> bool {
         if !self.cold() {
             return false;
@@ -144,7 +141,7 @@ impl Zones {
     }
 }
 
-// Unit tests: a cold table's writes touch no zone, a table warmed prunes
+// Unit tests that a cold table's writes touch no zone, a table warmed prunes
 // once summed up, and versions superseded while it was cold keep its zones
 // from being settled visible (RULES.md R-TEST-1, R-TEST-7, R-TEST-8).
 #[cfg(test)]
@@ -171,7 +168,7 @@ mod tests {
 
     /// A table of the row store of `rows` rows committed before every
     /// snapshot, the first updated and the second deleted by a
-    /// transaction committed at 2; and their ids.
+    /// transaction committed at 2. It gives the table and the rows' ids.
     fn written(rows: i128) -> (Arc<RowTable>, Vec<RowId>) {
         let table = Arc::new(RowTable::create(&files(), &TYPES, TableOptions::default()).unwrap());
         let ids: Vec<RowId> = (0..rows).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
@@ -183,11 +180,11 @@ mod tests {
         (table, ids)
     }
 
-    /// Verifies: [DESIGN] RULES.md D868: a table no scan told a condition
-    /// has read, and no read asked whether a row is visible, keeps no
-    /// zone: its inserts, an update, a deletion and their commit make
-    /// none, so none is locked, and nothing is due; a scan told a
-    /// condition of a column not kept leaves it cold, and reads every row.
+    /// Verifies: [DESIGN] RULES.md D868. A table no scan told a condition
+    /// has read, and no read asked whether a row is visible, keeps no zone.
+    /// Its inserts, an update, a deletion and their commit make none, so
+    /// none is locked, and nothing is due. A scan told a condition of a
+    /// column not kept leaves it cold, and reads every row.
     #[test]
     fn a_cold_tables_writes_touch_no_zone() {
         let (table, ids) = written(3000);
@@ -200,11 +197,11 @@ mod tests {
         assert_eq!(table.get(NO_TRANSACTION, ids[0]).unwrap().map(|r| r[0].to_string()), Some("-1".to_owned()));
     }
 
-    /// Verifies: [DESIGN] RULES.md D868, D31: the first scan told a
-    /// condition of a column kept warms the table: it reads every zone,
+    /// Verifies: [DESIGN] RULES.md D868, D31. The first scan told a
+    /// condition of a column kept warms the table. It reads every zone,
     /// each not known, and once they are summed up a scan reads only the
-    /// zones whose rows may match; a row written after the warming is held
-    /// by its zone at once. A regression test (R-TEST-7): it fails if a
+    /// zones whose rows may match. A row written after the warming is held
+    /// by its zone at once. A regression test (R-TEST-7), it fails if a
     /// table warmed takes the zones of rows written while it was cold as
     /// known.
     #[test]
@@ -222,12 +219,12 @@ mod tests {
         assert!(!reads(&table, &equal(0, 777_778), late));
     }
 
-    /// Verifies: [DESIGN] RULES.md D868, D34: a read that asks whether a
+    /// Verifies: [DESIGN] RULES.md D868, D34. A read that asks whether a
     /// row of a cold table is visible to every reader is told it is not,
-    /// and warms the table; a version superseded while the table was cold
+    /// and warms the table. A version superseded while the table was cold
     /// keeps every zone from being settled visible until it is collected,
-    /// and then the zones settle visible. MC/DC of the settling (R-TEST-8):
-    /// rows visible with such a version left, and with none.
+    /// and then the zones settle visible. MC/DC of the settling (R-TEST-8)
+    /// pairs rows visible with such a version left, and with none.
     #[test]
     fn versions_superseded_cold_keep_zones_unsettled_until_collected() {
         let table = Arc::new(RowTable::create(&files(), &TYPES, TableOptions::default()).unwrap());

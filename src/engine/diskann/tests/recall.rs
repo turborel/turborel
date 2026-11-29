@@ -16,7 +16,7 @@ fn data() -> (Vec<Vec<f32>>, Vec<Vec<f32>>) {
 /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §2.3, §3.3, §3.5] An
 /// index built by two Vamana passes and searched by BeamSearch guided by
 /// PQ codes, re-ranked by full vectors, finds at least 95% of the true 10
-/// nearest; guided by full vectors, at least 97%.
+/// nearest. Guided by full vectors, it finds at least 97%.
 #[test]
 fn two_pass_vamana_with_codes_reaches_its_recall() {
     let (points, queries) = data();
@@ -29,7 +29,7 @@ fn two_pass_vamana_with_codes_reaches_its_recall() {
 }
 
 /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §2.2, §3.3] α > 1 keeps
-/// long edges, so a search needs fewer hops than on an α = 1 graph; and a
+/// long edges, so a search needs fewer hops than on an α = 1 graph. And a
 /// beam of W = 4 needs fewer rounds of reads than W = 1, which is greedy
 /// search.
 #[test]
@@ -46,8 +46,8 @@ fn alpha_and_beam_width_cut_hops() {
 }
 
 /// Verifies: [EXTENSION] [DiskANN, NeurIPS 2019 §3.4] The nodes within C
-/// hops of the medoid are cached, capped at the share asked; searches
-/// take them from the cache; C = 0 caches nothing.
+/// hops of the medoid are cached, capped at the share asked. Searches take
+/// them from the cache. C = 0 caches nothing.
 #[test]
 fn the_hot_node_cache_serves_the_first_hops() {
     let (points, queries) = data();

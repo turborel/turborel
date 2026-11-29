@@ -1,36 +1,40 @@
 //! \[DESIGN\] Training an IVF index (vector design document §10.4, §10.6,
-//! R7.2, R10.10): a sample of its live vectors drawn, seeded k-means run,
-//! its lists written anew from every live entry, its tombstones left
-//! behind, all with no lock held, as the metric and codec run (R-ERR-4);
-//! then, holding the index, the new state put in place if no change came
-//! meanwhile, and the meta page naming it written. A bulk load trains at once on the entries given.
+//! R7.2, R10.10). A sample of its live vectors is drawn, and seeded
+//! k-means runs on it. Its lists are written anew from every live entry,
+//! and its tombstones are left behind. All this runs with no lock held, as
+//! the metric and codec run (R-ERR-4). Then, holding the index, the new
+//! state is put in place if no change came meanwhile, and the meta page is
+//! written to name it. A bulk load trains at once on the entries given.
 
-use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 
-use super::lists::{self, Layout, List};
+use super::lists::{self, Layout};
 use super::open::{free_state, used};
 use super::write::{Found, floats_of};
 use super::{
     Config, F32_BYTES, Inner, Ivf, MAX_LISTS, MIN_LISTS, RETRAIN_GROWTH, Retired, Shape, State, TRAIN_PER_LIST, kmeans, meta_bytes,
-    place_key, write_centres,
+    write_centres,
 };
 use crate::disk::pager::PageId;
 use crate::engine::hnsw::random::{Rng, vector_hash};
 use crate::engine::hnsw::{Codec, NO_PAGE, SAMPLE_MOST, grow, sample};
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
+use crate::memory::Reservation;
 use crate::sync::{lock, lock_builtin, read, write};
-use crate::vector::kernels::squared_norm;
 
-/// \[DESIGN\] Tombstones are dropped past one entry in five (R10.10's 20%).
+/// \[DESIGN\] Tombstones are dropped once they exceed one entry in five
+/// (R10.10's 20%).
 const DEAD_SHARE: u64 = 5;
 
-/// A training sample, the lists to train, and the codec now.
-type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>);
+/// A training sample, the lists to train, the codec now, and the room the
+/// sample holds of the memory budget. The room is given back only when the
+/// sample is dropped.
+type Sampled = (Vec<f32>, usize, Option<Arc<dyn Codec>>, Reservation);
 
-/// A rebuild's buffers: an entry's stored bytes, the vector they stand
-/// for, a decoded vector, a page.
+/// A rebuild's buffers. They hold an entry's stored bytes, the vector
+/// they stand for, a decoded vector and a page.
 struct Carry {
     payload: Vec<u8>,
     stored: Vec<f32>,
@@ -47,8 +51,8 @@ enum Source<'a> {
 }
 
 impl Inner {
-    /// The lists an index of `live` rows trains: as set, else sqrt(N),
-    /// at least `MIN_LISTS`.
+    /// The lists an index of `live` rows trains. It is the count set, else
+    /// sqrt(N) and at least `MIN_LISTS`.
     fn target_lists(&self, live: u64) -> usize {
         let set = self.tuning.lists.load(Relaxed);
         let auto = usize::try_from(live).unwrap_or(usize::MAX).isqrt().max(MIN_LISTS);
@@ -62,15 +66,16 @@ impl Inner {
 }
 
 impl Ivf {
-    /// Whether maintenance is due: enough rows to train, growth past
-    /// fourfold, tombstones past a fifth, or a changed count of lists.
+    /// Whether maintenance is due. It is due with enough rows to train,
+    /// growth past fourfold, tombstones past a fifth, or a changed count of
+    /// lists.
     pub fn maintenance_due(&self) -> bool {
         let inner = &*self.inner;
         let Ok(state) = read(&inner.state) else { return false };
         let rows = u64::try_from(MIN_LISTS.saturating_mul(TRAIN_PER_LIST)).unwrap_or(u64::MAX);
         let untrained = state.trained_on == 0 && state.live >= rows;
         let grown = state.trained_on > 0 && state.live >= state.trained_on.saturating_mul(RETRAIN_GROWTH);
-        let dead = state.dead > 0 && state.dead.saturating_mul(DEAD_SHARE) >= state.live.saturating_add(state.dead);
+        let dead = state.dead > 0 && state.dead.saturating_mul(DEAD_SHARE) > state.live.saturating_add(state.dead);
         let set = inner.tuning.lists.load(Relaxed);
         let relisted = state.trained_on > 0 && set != 0 && set != state.target;
         untrained || grown || dead || relisted
@@ -91,7 +96,7 @@ impl Ivf {
             let state = read(&inner.state)?;
             (Arc::clone(&state.shape), state.changes, (state.live, state.trained_on))
         };
-        let (flat, target, codec) = self.sampled(&old, counts)?;
+        let (flat, target, codec, held) = self.sampled(&old, counts)?;
         let dims = inner.dims;
         let lists = target.min(flat.len().checked_div(dims.saturating_mul(TRAIN_PER_LIST)).unwrap_or(0)).max(1);
         let centroids = if lists > 1 { kmeans::train(&inner.metric, &flat, (dims, lists), inner.seed) } else { Vec::new() };
@@ -100,7 +105,7 @@ impl Ivf {
             (None, Some(quantizer)) => Some(quantizer.train(&flat, dims, inner.seed)?),
             (None, None) => None,
         };
-        drop(flat);
+        drop((flat, held));
         // Built with no lock held, as the metric and codec run (R-ERR-4),
         // from the lists of the shape sampled, whose pages it keeps.
         let mut built = self.rebuild((centroids, codec), &Source::Lists(&old))?;
@@ -108,9 +113,9 @@ impl Ivf {
         let mut state = write(&inner.state)?;
         if state.changes != changes || !Arc::ptr_eq(&state.shape, &old) {
             drop(state);
-            // Changed meanwhile: the new lists are let go, never named by
-            // the meta page, and maintenance stays due for the next try. A
-            // failed free leaks pages only.
+            // It changed meanwhile. The new lists are let go, never named
+            // by the meta page, and maintenance stays due for the next try.
+            // A failed free leaks pages only.
             let _ = free_state(&inner.pool, inner.file, &built);
             return Ok(false);
         }
@@ -120,13 +125,13 @@ impl Ivf {
 
     /// A sample of the live vectors, as stored, at most the target lists'
     /// sample and `SAMPLE_MOST`, by reservoir sampling seeded; the lists
-    /// to train; the codec now. Read from `state`'s lists, of an index of
+    /// to train; the codec now; the sample's room. Read from `state`'s lists, of an index of
     /// `live` entries trained on `trained_on`, with no lock held.
     fn sampled(&self, state: &Shape, (live, trained_on): (u64, u64)) -> Result<Sampled> {
         let inner = &*self.inner;
         let target = inner.target_lists(live);
         let most = target.saturating_mul(inner.tuning.sample_per_list.load(Relaxed)).min(SAMPLE_MOST);
-        let _held = inner.budget.reserve(most.saturating_mul(inner.dims).saturating_mul(F32_BYTES), "an IVF index's training sample")?;
+        let held = inner.budget.reserve(most.saturating_mul(inner.dims).saturating_mul(F32_BYTES), "an IVF index's training sample")?;
         let mut rng = Rng::new(inner.seed ^ trained_on);
         let (mut flat, mut seen, mut buf, mut v) = (Vec::new(), 0_usize, Vec::new(), vec![0.0_f32; inner.dims]);
         let dims = inner.dims;
@@ -141,7 +146,7 @@ impl Ivf {
                     flat.extend_from_slice(&v);
                     return Ok(());
                 }
-                // Reservoir sampling (Vitter's Algorithm R): the n-th
+                // Reservoir sampling (Vitter's Algorithm R). The n-th
                 // vector replaces one kept with probability most / n.
                 let j = rng.below(seen);
                 if j < most {
@@ -151,7 +156,7 @@ impl Ivf {
                 Ok(())
             })?;
         }
-        Ok((flat, target, state.codec.clone()))
+        Ok((flat, target, state.codec.clone(), held))
     }
 
     /// A new state of `centroids`' lists, coded by `codec`, holding the
@@ -169,8 +174,8 @@ impl Ivf {
             target: 1,
             live: 0,
             dead: 0,
-            locate: HashMap::default(),
-            collided: HashSet::default(),
+            locate: Xxh3Map::default(),
+            collided: Xxh3Set::default(),
             changes: 0,
         };
         let filled = (|| {
@@ -220,9 +225,9 @@ impl Ivf {
         Ok(())
     }
 
-    /// Adds the live entry `e` of `old`'s lists to `state`: its stored
-    /// bytes kept if the two store alike (`same`), else its vector stored
-    /// again by `state`'s codec.
+    /// Adds the live entry `e` of `old`'s lists to `state`. Its stored
+    /// bytes are kept if the two store alike (`same`), else its vector is
+    /// stored again by `state`'s codec.
     fn carry(&self, (state, old, same): (&mut State, &Shape, bool), e: &[u8], c: &mut Carry) -> Result<()> {
         let Some((row, count, hash)) = lists::fields(e).filter(|f| f.1 > 0) else { return Ok(()) };
         let bytes = e.get(lists::ENTRY_HEAD..).unwrap_or_default();
@@ -239,8 +244,8 @@ impl Ivf {
         self.add(state, (row, count, hash), (&c.payload, &c.stored), &mut c.buf)
     }
 
-    /// Adds an entry, counted `count`, to `state`, new: counted on if it
-    /// holds it, as a load of one pair twice does.
+    /// Adds an entry, counted `count`, to the new `state`. An entry it
+    /// holds already is counted on, as a load of one pair twice needs.
     fn add(
         &self,
         state: &mut State,
@@ -257,21 +262,12 @@ impl Ivf {
             }
             return Ok(());
         }
-        let mut entry = Vec::with_capacity(state.shape.layout.width);
-        lists::entry(&mut entry, (row, count, hash), (payload, squared_norm(stored)));
-        let mut list: List = *state.lists.get(at).ok_or_else(|| super::corrupt("a list is missing"))?;
-        let page = lists::append(pages.0, pages.1, (&state.shape.layout, &mut list), &entry)?;
-        list.live = list.live.saturating_add(1);
-        if let Some(slot) = state.lists.get_mut(at) {
-            *slot = list;
-        }
-        state.live = state.live.saturating_add(1);
-        state.located(place_key(row, hash), at, page);
-        Ok(())
+        state.append_new(pages, (row, count, hash), (payload, stored), at)
     }
 
-    /// Makes `built` the index's state: its memory reserved, the meta page
-    /// naming it written, then the old state's pages freed.
+    /// Makes `built` the index's state. Its memory is reserved, and the
+    /// meta page is written to name it. Then the old state's pages are
+    /// freed.
     fn swap(&self, state: &mut State, built: State) -> Result<()> {
         let inner = &*self.inner;
         let (pool, file) = (&*inner.pool, inner.file);
@@ -286,23 +282,23 @@ impl Ivf {
             written
         })();
         if let Err(error) = published {
-            // As in `rebuild`: the meta page still names the old state.
+            // As in `rebuild`, the meta page still names the old state.
             let _ = free_state(pool, file, &built);
             return Err(error);
         }
         let old = std::mem::replace(state, built);
         // The meta page names the new state. The old one's pages are freed
-        // once no search reads them: when the last holder of its shape,
-        // maybe this, lets it go.
+        // once no search reads them, when the last holder of its shape lets
+        // it go. That holder may be this one.
         let retired = Retired { pool: Arc::clone(&inner.pool), file, directory: old.directory.clone(), centres: old.centres };
         *lock_builtin(&old.shape.retired) = Some(retired);
         drop(old);
         Ok(())
     }
 
-    /// Adds every entry of `entries` to the index, empty, which nothing
-    /// else reads or writes meanwhile: trained on them at once if they are
-    /// enough, else one list.
+    /// Adds every entry of `entries` to the empty index, which nothing else
+    /// reads or writes meanwhile. It trains on them at once if they are
+    /// enough, else it stays one list.
     ///
     /// # Errors
     ///
@@ -350,7 +346,8 @@ fn decoded(state: &Shape, bytes: &[u8], out: &mut [f32]) {
     }
 }
 
-/// Whether two states store entries alike: neither coded, or one codec.
+/// Whether two states store entries alike. They do if neither is coded,
+/// or both share one codec.
 fn codecs_match(a: Option<&Arc<dyn Codec>>, b: Option<&Arc<dyn Codec>>) -> bool {
     match (a, b) {
         (None, None) => true,

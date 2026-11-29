@@ -1,6 +1,6 @@
 //! \[DESIGN\] The pages taken out of a tree and not yet freed, noted in its
 //! meta page as well as in its epochs (RULES.md D814), so a crash loses
-//! none of them for good. The epochs' list lives in memory only: a page
+//! none of them for good. The epochs' list lives in memory only. A page
 //! taken out before a checkpoint and freed after it would be, in the
 //! checkpoint's image, neither reached by the tree nor free. A tree opened
 //! takes the pages its meta page notes as its own to free, as no
@@ -8,7 +8,7 @@
 //!
 //! A page is noted after the tree stops reaching it and unnoted before it
 //! is freed, so a meta page never notes a page the tree reaches, nor one
-//! freed and given again: a checkpoint between costs a page of space, no
+//! freed and given again. A checkpoint between costs a page of space, no
 //! more. A meta page too full to note one more costs the same.
 //!
 //! ```text
@@ -30,7 +30,7 @@ impl BLinkTree {
     ///
     /// # Errors
     ///
-    /// The buffer pool's errors; SQLCODE -916 if the meta page is malformed.
+    /// The buffer pool's errors. SQLCODE -916 if the meta page is malformed.
     pub(super) fn note_retired(&self, pages: &[PageId]) -> Result<()> {
         let _meta = self.lock_meta()?;
         let mut content = self.pool.write(self.file, self.meta)?;

@@ -1,69 +1,58 @@
-//! \[DESIGN\] A row store table's zone maps (RULES.md D31): for each block
-//! of `ZONE_ROWS` row ids, of each column kept, the least and greatest
-//! value not null its rows hold, and whether one is null; so a scan told
-//! conditions (`TableStorage::scan_where`) reads only the blocks whose rows
-//! they may match. Row ids never move, so a zone is not touched as leaves
-//! split or are taken out.
+//! \[DESIGN\] A row store table's zone maps (RULES.md D31). A zone covers a
+//! block of `ZONE_ROWS` row ids. Of each column kept it holds the least and
+//! greatest value not null its rows hold, and whether one is null. A scan
+//! told conditions (`TableStorage::scan_where`) reads only the blocks whose
+//! rows they may match. Row ids never move, so a zone is not touched as
+//! leaves split or are taken out.
 //!
-//! A zone covers every version of its rows a snapshot may read: a write
-//! widens it once it is made, before it is committed, and nothing else
+//! A zone covers every version of its rows a snapshot may read. A write
+//! widens it once the write is made, before it is committed. Nothing else
 //! changes it but the database's maintenance thread
-//! (`TableStorage::maintain`). That narrows a zone an update or a deletion
-//! left wider than its rows, summing it up again from its rows' newest
-//! versions once each is committed at or before the horizon, so no reader
-//! reads an older one: until then the zone stays as wide as the writes
-//! widened it, and no older version is read back. A write meanwhile counts
-//! a change of the zone, and its sum is then thrown away. A zone is never
-//! narrower than its rows, at most wider. A write leaves it stale only if
-//! the version it replaced may have been all that reached a bound, or the
-//! one null: a value it changed or deleted that lay strictly inside the
-//! bounds, one it kept, or one on a bound changed to a value past it, as
-//! a running total grows past the greatest, leaves every bound reached by
-//! a row's newest version still (`Zones::loosened`, RULES.md D476). It is
-//! stale only in the columns it may be wider in, and a sum up reads those
-//! columns alone, keeping the others' bounds (`zones/loose.rs`, RULES.md
-//! D770).
+//! (`TableStorage::maintain`). That thread narrows a zone an update or a
+//! deletion left wider than its rows. It sums the zone up again from its
+//! rows' newest versions once each is committed at or before the horizon,
+//! so no reader reads an older one and no older version is read back. A
+//! write meanwhile counts a change of the zone, and the sum is then thrown
+//! away. A zone is never narrower than its rows, at most wider.
 //!
-//! A change undone narrows nothing: a version put back widens its zone as
-//! a write does, and a row an insert added, taken out as the insert is
-//! undone, leaves its zone stale, to be narrowed by the maintenance
-//! thread as a deletion's is.
+//! A write leaves a zone stale only where the version it replaced may have
+//! been all that reached a bound, or the one null (`Zones::loosened`,
+//! RULES.md D476). It is stale only in the columns it may be wider in, and
+//! a sum up reads those columns alone (`zones/loose.rs`, RULES.md D770).
 //!
-//! Each zone also knows whether every row of it is visible to every
-//! reader (`Slot::visible`), as an index-only scan asks
-//! (`TableStorage::visible_to_all`, RULES.md D34): every row's newest
-//! version committed at or before the horizon, none a deletion, and no
-//! version it superseded left to collect, whose index entries would
-//! still be there (`Slot::pending`). A write makes it not, before its index
-//! entries are written, so a reader that finds a
-//! new entry finds its zone not visible; and leaves it unsettled, for the
-//! maintenance thread to settle as it sums it up, or, a zone not stale,
-//! from its rows' newest versions alone, decoding none: visible, or not,
-//! or, of a commit too recent for the horizon, again later. Collection
-//! leaving none of a zone's versions to collect, or taking out a
-//! deletion, unsettles it again; a version whose index entries it could
-//! not take back is left to collect until they are
-//! (`TableStorage::taken_back`). Kept in memory, and with the zone
-//! where its segment is saved: a table opened has a zone saved settled
-//! visible so, every other unsettled, of tables that keep no column too
-//! (`zones/saved.rs`, RULES.md D1163).
+//! A change undone narrows nothing. A version put back widens its zone as a
+//! write does. A row an insert added, taken out as the insert is undone,
+//! leaves its zone stale, for the maintenance thread to narrow.
 //!
-//! Once a pass of the maintenance thread has looked at every zone due,
-//! the zones rest for `REST`, asking for no maintenance, so writes going
-//! on cost a pass over the zones they changed a second, not one a write:
-//! a zone narrows, and is settled, that much later (`zones/summed.rs`).
-//! A zone due again about as soon as it was looked at waits twice as long
-//! each time, to a limit, so a zone written without pause is summed up
-//! once in that long (RULES.md D771).
+//! Each zone also knows whether every row of it is visible to every reader
+//! (`Slot::visible`), as an index-only scan asks
+//! (`TableStorage::visible_to_all`, RULES.md D34). That holds when every
+//! row's newest version is committed at or before the horizon, none is a
+//! deletion, and no version it superseded is left to collect
+//! (`Slot::pending`). A write makes the zone not visible before its index
+//! entries are written, so a reader that finds a new entry finds its zone
+//! not visible. The write leaves the zone unsettled, and the maintenance
+//! thread settles it (`zones/visible.rs`). A collection that leaves none of
+//! a zone's versions to collect, or takes out a deletion, unsettles it
+//! again. A version whose index entries it could not take back stays to
+//! collect until they are (`TableStorage::taken_back`).
 //!
-//! Kept in memory, and with the table's pages at each checkpoint
-//! (`zones/saved.rs`), so a table opened knows the zones its last
-//! checkpoint saved, those it did not save read whole until the
-//! maintenance thread has summed each up. That it does only once a zone
-//! of the table is asked for after it opens, so a start costs no pass
-//! over a table nothing reads (`zones/cold.rs`, RULES.md D1212). Kept are numbers, datetimes,
-//! intervals, and character strings of at most `SHORT` characters, so a
-//! zone takes a few bytes of each row.
+//! Once a pass of the maintenance thread has looked at every zone due, the
+//! zones rest for `REST` and ask for no maintenance. So writes going on
+//! cost one pass over the zones they changed each `REST`, not one a write.
+//! A zone due again soon after it was looked at waits twice as long each
+//! time, to a limit (`zones/summed.rs`, RULES.md D771).
+//!
+//! Zones are kept in memory, and saved with the table's pages at each
+//! checkpoint (`zones/saved.rs`). A table opened knows the zones its last
+//! checkpoint saved, and reads the others whole until the maintenance
+//! thread has summed each up. A zone saved settled visible opens so, and
+//! every other opens unsettled, in tables that keep no column too (RULES.md
+//! D1163). The thread sums them up only once a zone of the table is asked
+//! for after it opens, so a start costs no pass over a table nothing reads
+//! (`zones/cold.rs`, RULES.md D1212). The columns kept are numbers,
+//! booleans, datetimes, intervals, and character strings of at most `SHORT`
+//! characters, so a zone takes a few bytes of each row.
 
 use std::cmp::Ordering;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering as AtomicOrdering};
@@ -77,8 +66,8 @@ use crate::storage::{Conjunct, Conjunction, Row, RowId};
 use crate::sync::lock_builtin;
 use crate::value::{DataType, Value, compare};
 
-/// \[DESIGN\] The row ids of a zone: a thread's block of them is four
-/// (`rows/ids.rs`).
+/// \[DESIGN\] The row ids of a zone. A thread's block of row ids
+/// (`rows/ids.rs`) holds four zones.
 pub(super) const ZONE_ROWS: u64 = 1024;
 
 /// The place of the zone of row `id`.
@@ -95,35 +84,36 @@ const MOST_SUMMED: usize = 64;
 /// What a write replaced of a row, for its zone (`Zones::widen`).
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Replaced<'r> {
-    /// Nothing: the row is new.
+    /// Nothing, as the row is new.
     Nothing,
     /// A version whose values are not known, so the zone may be wider
     /// than its rows from now.
     Unknown,
     /// The row's newest version, holding these values of the columns kept.
     Row(&'r Row),
-    /// As `Row`, of a table that has frozen rows or held a group: the
-    /// version may have been read from a group, and the zones of such a
-    /// table are of its tree's rows alone, so its values are not taken to
-    /// lie within the zone's bounds (`Zone::hold_changed`).
+    /// As `Row`, of a table that has frozen rows or held a group. The
+    /// version may have been read from a group, and such a table's zones
+    /// are of its tree's rows alone. So its values are not taken to lie
+    /// within the zone's bounds (`Zone::hold_changed`).
     Outside(&'r Row),
 }
 
-/// A zone: of each column kept, its least and greatest value not null and
-/// whether one is null.
+/// A zone. Of each column kept, it holds its least and greatest value not
+/// null, and whether one is null.
 #[derive(Debug, Clone, Default)]
 struct Zone {
     bounds: Vec<Option<(Value, Value)>>,
     nulls: Vec<bool>,
-    /// Its rows, as inserts count them and a sum up counts the newest: a
-    /// deletion counts none until its zone is summed up.
+    /// Its rows, as inserts count them and a sum up counts the newest. A
+    /// deletion takes none away until its zone is summed up.
     rows: u32,
-    /// Its changes: a sum made over one is thrown away.
+    /// Its changes. A sum made over one is thrown away.
     changes: u64,
     /// Of each column kept, by its place, whether its bounds or null may
-    /// be wider than its rows, a bit each (`zones/loose.rs`): the zone is
-    /// stale if any is, every one if it is not known at all.
+    /// be wider than its rows, a bit each (`zones/loose.rs`). The zone is
+    /// stale if any bit is set, and every bit is set while it is not known.
     loose: u64,
+    /// Whether its bounds are known at all.
     known: bool,
     /// Whether its rows' visibility is to be settled (`Slot::visible`).
     unsettled: bool,
@@ -138,7 +128,7 @@ struct Zone {
 
 /// A zone as its table holds it, locked alone, so writers of different
 /// blocks of row ids, as threads are given (`rows/ids.rs`), do not wait for
-/// one another; with what is read of it without its lock.
+/// one another. Beside it is what is read of it without its lock.
 #[derive(Default)]
 pub(super) struct Slot {
     zone: Mutex<Zone>,
@@ -163,11 +153,11 @@ pub(super) struct Zones {
     growing: Mutex<()>,
     /// Zones made for row ids below this are not known until summed up.
     unknown_below: AtomicU64,
-    /// Whether zones are kept: not until one is asked for
+    /// Whether zones are kept. They are not until one is asked for
     /// (`zones/cold.rs`, RULES.md D868).
     warm: AtomicBool,
-    /// Whether a zone was asked for since the table was made or opened:
-    /// until one is, a table opened has none summed up (RULES.md D1212).
+    /// Whether a zone was asked for since the table was made or opened.
+    /// Until one is, a table opened has none summed up (RULES.md D1212).
     asked: AtomicBool,
     /// Whether the table was opened, its zones due then held back until
     /// one is asked for. Only such a table tells of its first ask.
@@ -175,7 +165,7 @@ pub(super) struct Zones {
     /// The work areas its store is attached to, once it is, which are
     /// told of the first ask (`spill/asks.rs`).
     work: Arc<RwLock<Option<Arc<WorkAreas>>>>,
-    /// The table's row ids given so far: one past them.
+    /// The table's row ids given so far, as one past the last.
     given: Arc<AtomicU64>,
     /// The versions superseded while the table was cold, not yet collected.
     owed: Live,
@@ -195,10 +185,10 @@ pub(super) struct Zones {
     /// The records of a zone's least and greatest values, of the columns
     /// kept, as they are saved.
     format: RecordFormat,
-    /// Where they are saved, if they are: not for a table that keeps none,
-    /// nor once it is dropped (`zones/saved.rs`).
+    /// Where they are saved, if they are. They are not for a table that
+    /// keeps none, nor once it is dropped (`zones/saved.rs`).
     place: Mutex<Option<Place>>,
-    /// The page listing the pages they are saved in, 0 for none: its meta
+    /// The page listing the pages they are saved in, 0 for none. Its meta
     /// page names it.
     directory: u64,
 }
@@ -252,8 +242,8 @@ fn widened(bounds: &mut Option<(Value, Value)>, v: &Value) {
 }
 
 impl Zone {
-    /// A zone of no row, known or not: settled, of no row, if known; else
-    /// to be summed up and settled. Its bounds and nulls are made as it
+    /// A zone of no row, known or not. A known one is settled. One not known
+    /// is to be summed up and settled. Its bounds and nulls are made as it
     /// first holds a row, so a zone of none, as those of a column store
     /// table's frozen rows are once summed up, takes no memory for them.
     fn empty(known: bool) -> Zone {
@@ -279,9 +269,9 @@ impl Zone {
 }
 
 impl Zones {
-    /// The zone maps of a table of columns of `types`, of no row yet; none
-    /// kept unless `keeping`; saved at `place`, if given, its directory
-    /// page.
+    /// The zone maps of a table of columns of `types`, of no row yet. None
+    /// are kept unless `keeping`. They are saved at `place`, its directory
+    /// page, if given.
     pub(super) fn new(types: &[DataType], keeping: bool, place: Option<Place>) -> Zones {
         let kept_columns: Vec<usize> =
             if keeping { types.iter().enumerate().filter(|(_, t)| kept(t)).map(|(c, _)| c).collect() } else { Vec::new() };
@@ -329,8 +319,8 @@ impl Zones {
     }
 
     /// Notes zone `at` changed since its segment was saved. The flag is
-    /// written only if clear: every write to the table notes a change, and
-    /// one flag stands for many zones, so a flag set already is read alone
+    /// written only if clear. Every write to the table notes a change, and
+    /// one flag stands for many zones, so a flag already set is only read
     /// and its cache line stays shared between the writers. A save clears
     /// it before it reads the zones (`zones/saved.rs`), so a change it did
     /// not read finds it clear and sets it.
@@ -341,8 +331,9 @@ impl Zones {
         }
     }
 
-    /// Adds the zone `zone`, under `growing`, its segment noted changed:
-    /// visible if settled, as one of no row is. Whether it was added.
+    /// Adds the zone `zone` under `growing`, and notes its segment changed.
+    /// It is visible if settled, as one of no row is. It answers whether it
+    /// was added.
     fn push(&self, zone: Zone) -> bool {
         let pushed = self.slots.push(|slot| {
             slot.visible.store(!zone.unsettled, AtomicOrdering::Release);
@@ -371,11 +362,11 @@ impl Zones {
         }
     }
 
-    /// Widens the zone of row `id` to hold `row`, once it is written, the
-    /// row's version it `replaced` taken out of it: its columns marked
-    /// loose that this may leave wider than its rows (`Zones::loosened`).
-    /// The zone is found with no lock, and locked alone (RULES.md D860).
-    /// Of a table cold, nothing is done (`zones/cold.rs`).
+    /// Widens the zone of row `id` to hold `row` once it is written, and
+    /// takes out the version it `replaced`. The columns this may leave
+    /// wider than its rows are marked loose (`Zones::loosened`). The zone
+    /// is found with no lock, and locked alone (RULES.md D860). Of a cold
+    /// table nothing is done (`zones/cold.rs`).
     pub(super) fn widen(&self, id: RowId, row: Option<&Row>, replaced: Replaced<'_>) {
         if self.cold() {
             return;
@@ -389,21 +380,21 @@ impl Zones {
         self.changed(at);
     }
 
-    /// Marks the zone of row `id` stale, an insert of it undone: the row
-    /// taken out, the zone may be wider than its rows.
+    /// Marks the zone of row `id` stale, as an insert of it is undone. With
+    /// the row taken out, the zone may be wider than its rows.
     pub(super) fn undone(&self, id: RowId) {
         self.widen(id, None, Replaced::Unknown);
     }
 
-    /// `widen`'s change of `zone`, the zone of `slot`, under its lock: not
-    /// visible from now, before the row's index entries are written, and
-    /// unsettled; under the lock a sum up settles it under, so none settles
-    /// it visible over the change.
+    /// `widen`'s change of `zone`, the zone of `slot`, under its lock. The
+    /// zone is not visible from now, before the row's index entries are
+    /// written, and is unsettled. A sum up settles it under the same lock,
+    /// so none settles it visible over the change.
     fn change(&self, slot: &Slot, zone: &mut Zone, (row, replaced): (Option<&Row>, Replaced<'_>)) {
         zone.changes = zone.changes.saturating_add(1);
-        // Written only if set, under the zone's lock, as a sum up sets it:
-        // a flag clear already is read alone, so writers of zones side by
-        // side do not pass its cache line from one to the next.
+        // Written only if set, under the zone's lock, as a sum up sets it. A
+        // flag already clear is only read, so writers of zones side by side
+        // do not pass its cache line from one to the next.
         let flag = &slot.visible;
         if flag.load(AtomicOrdering::Acquire) {
             flag.store(false, AtomicOrdering::Release);
@@ -435,13 +426,15 @@ impl Zones {
         if tests.iter().all(|test| matches!(test, Test::Any)) {
             return all;
         }
-        // Asked by a scan they may prune for: kept from now on.
+        // Asked by a scan they may prune for, so they are kept from now on.
         self.warm();
         let mut ranges: Vec<(RowId, Option<RowId>)> = Vec::new();
-        // Of the zones there are now: a row of one added meanwhile is past them.
+        // Of the zones there are now. A row of one added meanwhile is past
+        // them.
         let zones = self.slots.len();
+        let mut bounds = Vec::new();
         for (at, slot) in self.slots.first(zones).enumerate() {
-            if passes(&lock_builtin(&slot.zone), &tests) {
+            if passes(&lock_builtin(&slot.zone), &tests, &mut bounds) {
                 joined(&mut ranges, at);
             }
         }
@@ -449,15 +442,15 @@ impl Zones {
         ranges
     }
 
-    /// The share of the rows a scan told `conditions` reads, by the rows of
-    /// the zones it reads, those not known among them, as blocks of row ids
-    /// are not as full as one another (`TableStorage::scan_share`). Of
-    /// `SAMPLED` zones at most, evenly apart, so planning costs no more as
-    /// a table grows; all read if none is known to hold a row. A share is
-    /// never less than one zone of those looked at. The zones a sample
-    /// passed over may hold the rows asked for, as the rows of the order
-    /// just written lie in one zone (RULES.md D838), and a zone none of
-    /// whose rows may match now may hold rows written later, which a plan
+    /// The share of the rows a scan told `conditions` reads
+    /// (`TableStorage::scan_share`). It counts the rows of the zones it
+    /// reads, those not known among them, as blocks of row ids are not as
+    /// full as one another. It looks at `SAMPLED` zones at most, evenly
+    /// apart, so planning costs no more as a table grows. It is the whole
+    /// table if no zone looked at holds a row. A share is never less than
+    /// one zone of those looked at, because the zones a sample passed over
+    /// may hold the rows asked for (RULES.md D838). A zone none of whose
+    /// rows may match now may also hold rows written later, which a plan
     /// kept for later executions reads (D839).
     pub(super) fn share(&self, conditions: &Conjunction) -> f64 {
         let zones = self.slots.len();
@@ -467,13 +460,14 @@ impl Zones {
         let tests = prepared(conditions, &self.kept);
         let step = zones.div_ceil(SAMPLED).max(1);
         let (mut all, mut read_rows, mut sampled) = (0.0_f64, 0.0_f64, 0.0_f64);
+        let mut bounds = Vec::new();
         for slot in self.slots.first(zones).step_by(step) {
             sampled += 1.0_f64;
             let zone = lock_builtin(&slot.zone);
             // A zone not known holds as many rows as a block may.
             let rows = if zone.known { f64::from(zone.rows) } else { f64::from(u32::try_from(ZONE_ROWS).unwrap_or(u32::MAX)) };
             all += rows;
-            if passes(&zone, &tests) {
+            if passes(&zone, &tests, &mut bounds) {
                 read_rows += rows;
             }
         }
@@ -510,12 +504,13 @@ fn past(ranges: &mut Vec<(RowId, Option<RowId>)>, zones: usize) {
 
 /// How a zone is tested for one conjunct, prepared once for every zone.
 enum Test<'c> {
-    /// It reads a column not kept: every zone may match.
+    /// It reads a column not kept, so every zone may match.
     Any,
     /// Of one column, kept at this place.
     One(&'c Conjunct, usize),
-    /// Of several, each kept: each column, and its place.
-    Many(&'c Conjunct, Vec<(usize, usize)>),
+    /// Of several, each kept, with each column and its place, and the
+    /// bounds' width the conjunct reads, one past its last column.
+    Many(&'c Conjunct, Vec<(usize, usize)>, usize),
 }
 
 /// The tests of `conditions`, of the columns `kept`.
@@ -530,15 +525,21 @@ fn prepared<'c>(conditions: &'c Conjunction, kept: &[usize]) -> Vec<Test<'c>> {
             match places.as_deref() {
                 None => Test::Any,
                 Some(&[(_, at)]) => Test::One(c, at),
-                Some(_) => Test::Many(c, places.unwrap_or_default()),
+                Some(_) => {
+                    let places = places.unwrap_or_default();
+                    let width = places.iter().map(|&(column, _)| column).max().map_or(0, |last| last.saturating_add(1));
+                    Test::Many(c, places, width)
+                }
             }
         })
         .collect()
 }
 
-/// Whether a row of `zone` may pass each of `tests`: so if the zone is not
-/// known.
-fn passes(zone: &Zone, tests: &[Test<'_>]) -> bool {
+/// Whether a row of `zone` may pass each of `tests`. Every row of a zone
+/// not known may. A test of several columns lays their bounds out in
+/// `bounds`, which the caller keeps from zone to zone so it is allocated
+/// once a scan.
+fn passes(zone: &Zone, tests: &[Test<'_>], bounds: &mut Vec<Option<(Value, Value)>>) -> bool {
     if !zone.known {
         return true;
     }
@@ -546,15 +547,15 @@ fn passes(zone: &Zone, tests: &[Test<'_>]) -> bool {
         Test::Any => true,
         Test::One(Conjunct::Null { not: false, .. }, at) => zone.nulls.get(*at).copied().unwrap_or(true),
         Test::One(c, at) => c.may_match_range(zone.bounds.get(*at).and_then(Option::as_ref)),
-        Test::Many(c, places) => {
-            let width = places.iter().map(|&(column, _)| column).max().map_or(0, |last| last.saturating_add(1));
-            let mut bounds: Vec<Option<(Value, Value)>> = vec![None; width];
+        Test::Many(c, places, width) => {
+            bounds.clear();
+            bounds.resize(*width, None);
             for &(column, at) in places {
                 if let (Some(slot), Some(b)) = (bounds.get_mut(column), zone.bounds.get(at)) {
                     slot.clone_from(b);
                 }
             }
-            c.may_match(&bounds)
+            c.may_match(bounds)
         }
     })
 }
@@ -573,23 +574,23 @@ pub(super) use saved::Place;
 use saved::SEGMENT_ZONES;
 use visible::Seen;
 
-// Unit tests: zones skip blocks, keep old versions for open readers, are
+// Unit tests that zones skip blocks, keep old versions for open readers, are
 // known only once summed up after a table is opened or as a checkpoint
 // saved them, hold every row written while they are summed up, hold a
 // version put back, are narrowed after an insert is undone, and are
 // summed up as the undo store is truncated (RULES.md R-TEST-1, R-TEST-7).
 #[cfg(test)]
 mod tests;
-// Unit tests: the zones rest after a pass (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests that the zones rest after a pass (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod rested;
-// Unit tests: a zone is summed up in its loose columns alone, a hot zone
+// Unit tests that a zone is summed up in its loose columns alone, a hot zone
 // waits longer, resting zones are left alone unless asked now, and bounds
 // hold every row under writes summed up meanwhile (RULES.md R-TEST-1,
 // R-TEST-7, R-TEST-8).
 #[cfg(test)]
 mod costs;
-// Unit tests: a table opened has no zone summed up until one is asked
+// Unit tests that a table opened has no zone summed up until one is asked
 // for (RULES.md R-TEST-1, R-TEST-7, R-TEST-8).
 #[cfg(test)]
 mod asked;

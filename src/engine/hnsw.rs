@@ -1,26 +1,27 @@
 //! \[DESIGN\] HNSW, Hierarchical Navigable Small World graphs (Malkov and
 //! Yashunin, "Efficient and robust approximate nearest neighbor search
-//! using Hierarchical Navigable Small World graphs", IEEE TPAMI 2020): the
-//! vector design document's INMEMORY NEIGHBOR GRAPH (§10.1, §10.4). The
-//! graph lives in memory reserved of the database's budget (RULES.md D38,
-//! the document's R10.7), and is kept in pages so it survives a reopen
-//! without a rebuild (R14.6):
+//! using Hierarchical Navigable Small World graphs", IEEE TPAMI 2020). It
+//! is the vector design document's HNSW index (§10.1), which its DDL names
+//! INMEMORY NEIGHBOR GRAPH (§10.2), with the parameters of §10.4 and RULES.md
+//! D97. The graph lives in memory reserved of the database's budget
+//! (RULES.md D38, the document's R10.7). It is kept in pages, so it
+//! survives a reopen without a rebuild (R14.6). The pages hold two things.
 //!
-//! * an image of the whole graph (`image`), written at a checkpoint the
-//!   method takes and when maintenance finds the change log long;
-//! * a change log (`log`): every insert and remove since the image,
-//!   appended to pages before the graph changes, so the pages a database
-//!   checkpoint captures always hold the image and a prefix of the log,
-//!   which opening replays.
+//! * An image of the whole graph (`image`). It is written at a checkpoint
+//!   the method takes, and when maintenance finds the change log long.
+//! * A change log (`log`) of every insert and remove since the image. Each
+//!   record is appended to pages before the graph changes. So the pages a
+//!   database checkpoint captures always hold the image and a prefix of the
+//!   log, and opening replays that prefix.
 //!
 //! The meta page, fixed for the index's life, names both. A new image is
 //! written to new pages and the meta page last, so a checkpoint captured
 //! meanwhile holds the old image or the new, never part of one.
 //!
-//! Writers take the graph exclusively, readers share it. Removes leave
-//! tombstones, repaired and dropped by maintenance past 20% of the nodes
-//! (R10.10). A quantizer, if named, is trained once enough rows are in,
-//! and the nodes then keep codes, decoded as they are measured.
+//! Writers take the graph exclusively, and readers share it. Removes leave
+//! tombstones. Maintenance repairs and drops them once they exceed a fifth
+//! of the nodes (R10.10). A quantizer, if named, is trained once enough
+//! rows are in. The nodes then keep codes, decoded as they are measured.
 
 mod chain;
 mod fence;
@@ -45,8 +46,8 @@ pub use chain::{
 };
 use graph::{Graph, Store};
 pub use keep::{SAMPLE_MOST, sample};
-pub use log::{MEMORY_STEP, grow};
-pub use measure::{Codec, DistanceFn, Metric, NormedFn, Probe, Quantizer, SQ8, Sq8};
+pub use log::grow;
+pub use measure::{Codec, DistanceFn, Metric, Probe, Quantizer, SQ8, Sq8};
 pub use query::{Exact, Filter, RERANK_FACTOR, Search, finish};
 pub use view::TRIES;
 
@@ -60,12 +61,12 @@ use crate::memory::{MemoryBudget, Reservation};
 const META_TAG: u8 = 72;
 /// The meta page's format.
 const META_VERSION: u8 = 1;
-/// \[DESIGN\] The least M: below 2 a node has one way out of each layer.
+/// \[DESIGN\] The least M. Below 2 a node has one way out of each layer.
 pub const MIN_M: usize = 2;
-/// \[DESIGN\] The most M: past 512 a node's lists outgrow what search
-/// gains from them, and M0 = 2M stays within a `u16` degree.
+/// \[DESIGN\] The most M. Past 512 a node's lists outgrow what search gains
+/// from them, and M0 = 2M stays within a `u16` degree.
 pub const MAX_M: usize = 512;
-/// \[DESIGN\] The most dimensions an index holds: the vector type's limit.
+/// \[DESIGN\] The most dimensions an index holds, the vector type's limit.
 pub const MAX_DIMS: usize = 65_535;
 
 /// How an index is built and searched.
@@ -73,7 +74,7 @@ pub const MAX_DIMS: usize = 65_535;
 pub struct Config {
     /// Each vector's dimensions.
     pub dims: usize,
-    /// M: the most neighbours on an upper layer; layer 0 keeps M0 = 2M.
+    /// M, the most neighbours on an upper layer. Layer 0 keeps M0 = 2M.
     pub m: usize,
     /// efConstruction.
     pub ef_construction: usize,
@@ -139,8 +140,8 @@ impl Hnsw {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 for an M or dimension count out of range; the buffer
-    /// pool's; -918 if the budget refuses.
+    /// SQLCODE -910 for an M or dimension count out of range, the buffer
+    /// pool's, and -918 if the budget refuses.
     pub fn create(
         pool: Arc<BufferPool>,
         file: FileId,
@@ -153,7 +154,7 @@ impl Hnsw {
         let graph = Graph::new(config.dims, (config.m, config.m.saturating_mul(2)), Store::Full(Vec::new()));
         let mut image = ChainWriter::new(&pool, file)?;
         if let Err(error) = image::write(&graph, &[], &mut image) {
-            // Unpublished pages have no readers; a failed free leaks pages only.
+            // Unpublished pages have no readers, so a failed free leaks pages only.
             let _ = image.abandon();
             return Err(error);
         }
@@ -167,7 +168,7 @@ impl Hnsw {
         let (meta, log) = match made {
             Ok(made) => made,
             Err(error) => {
-                // As above: nothing refers to them yet.
+                // As above, nothing refers to them yet.
                 let _ = free_pages(&pool, file, &pages);
                 return Err(error);
             }
@@ -224,11 +225,6 @@ impl Hnsw {
         self.inner.meta
     }
 
-    /// Its metric's name.
-    pub fn metric(&self) -> &str {
-        self.inner.metric.name()
-    }
-
     /// Each vector's dimensions.
     pub fn dims(&self) -> usize {
         self.inner.dims
@@ -261,8 +257,9 @@ fn validate(config: &Config) -> Result<()> {
     Ok(())
 }
 
-/// The meta page: tag, version, dimensions, M, seed, train rows, the
-/// metric's and quantizer's names, the image's and log's first pages.
+/// The meta page. It holds the tag, the version, the dimensions, M, the
+/// seed, the train rows, the metric's and quantizer's names, and the
+/// image's and log's first pages.
 fn meta_bytes(config: &Config, (metric, quantizer): (&str, Option<&str>), (image, log): (PageId, PageId)) -> Vec<u8> {
     let mut bytes = vec![META_TAG, META_VERSION];
     bytes.put_u32(u32::try_from(config.dims).unwrap_or(u32::MAX));

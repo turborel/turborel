@@ -1,15 +1,15 @@
 //! \[DESIGN\] The segments a table's loads write their groups to (RULES.md
 //! D1146). A load writes each group it makes as an extent appended to a
 //! segment of its own, a block file of the database's `groups` directory,
-//! never through the buffer pool as dirty pages, so neither the pool nor a
-//! checkpoint carries a load's pages: a checkpoint syncs the segments
+//! never through the buffer pool as dirty pages. So neither the pool nor a
+//! checkpoint carries a load's pages. A checkpoint syncs the segments
 //! appended to since the last, before its batch is committed, and the
 //! pool reads their blocks as it reads any block file's, clean.
 //!
-//! A segment is named for its table and a number the database gives once:
-//! `g<table>-<n>`, its table its meta page's number. Each loading stream
+//! A segment is named `g<table>-<n>` for its table, by its meta page's
+//! number, and a number the database gives once. Each loading stream
 //! takes a segment no other is appending to, so its extents follow one
-//! another, and gives it back as its load ends; a segment past
+//! another, and gives it back as its load ends. A segment past
 //! `SEGMENT_BYTES` takes no more. A segment no group of its table's stored
 //! directory names, and no stream holds, is removed after a checkpoint
 //! and as its table is opened. Opened, a segment is read from the end of
@@ -36,17 +36,19 @@ use crate::memory::Reservation;
 use crate::spill::WorkAreas;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The bytes past which a segment takes no more extents: 1 GiB.
-/// Bounded below by the groups it should hold, as a group of 65,536 rows
-/// of a wide table takes some 20 MB, so about fifty; and above by the
-/// space a segment holds once most of its groups are gone, as a segment
-/// is given back only whole, when no group names it. At this size a table
-/// of a billion rows of 300 bytes is a few hundred files, and the syncs of
-/// a checkpoint are one a stream that wrote since, whatever the size.
+/// \[DESIGN\] The bytes past which a segment takes no more extents, 1 GiB.
+/// It is bounded below by the groups it should hold. A group of 65,536 rows
+/// of a wide table takes some 20 MB, so it holds about fifty. It is bounded
+/// above by the space a segment holds once most of its groups are gone,
+/// because a segment is given back only whole, when no group names it. At
+/// this size a table of a billion rows of 300 bytes is a few hundred files.
+/// A checkpoint syncs one segment a stream that wrote since, whatever the
+/// size.
 pub const SEGMENT_BYTES: u64 = 1 << 30;
 
-/// \[DESIGN\] Where a database's segments are: its `groups` directory, on
-/// the file system its files are written to as they are, not shadowed.
+/// \[DESIGN\] Where a database's segments are. That is its `groups`
+/// directory, on the file system its files are written to as they are, not
+/// shadowed.
 pub struct SegmentPlace {
     fs: Arc<dyn FileSystem>,
     dir: PathBuf,
@@ -61,8 +63,8 @@ pub struct SegmentPlace {
     /// captured, kept once it is committed.
     captured: Mutex<Vec<(Weak<Extents>, Vec<u64>)>>,
     /// The segments of tables dropped, removed once a checkpoint captured
-    /// after the drop is committed: those dropped before the capture under
-    /// way, and those since.
+    /// after the drop is committed. The first holds those dropped before the
+    /// capture under way, and the second those since.
     dropped: Mutex<(Vec<PathBuf>, Vec<PathBuf>)>,
 }
 
@@ -117,8 +119,8 @@ impl SegmentPlace {
         tables.iter().filter_map(Weak::upgrade).collect()
     }
 
-    /// A checkpoint's capture, writers held: the segments each table's
-    /// directory names, kept by the sweep after it is committed.
+    /// A checkpoint's capture, with writers held. It notes the segments each
+    /// table's directory names, which the sweep after it is committed keeps.
     pub fn capture(&self) {
         let named = self.open_tables().iter().map(|t| (Arc::downgrade(t), lock_builtin(&t.named).clone())).collect();
         *lock_builtin(&self.captured) = named;
@@ -128,8 +130,8 @@ impl SegmentPlace {
     }
 
     /// Syncs every segment appended to since it was last, as `durability`
-    /// says: before a checkpoint's batch, whose directories may name their
-    /// extents, is committed.
+    /// says. It is called before a checkpoint's batch, whose directories
+    /// may name their extents, is committed.
     ///
     /// # Errors
     ///
@@ -147,6 +149,7 @@ impl SegmentPlace {
         }
         for (table, kept) in std::mem::take(&mut *lock_builtin(&self.captured)) {
             if let Some(table) = table.upgrade() {
+                // Not told `all`, it reads no directory, so it cannot fail.
                 let _ = table.sweep(&kept, false);
             }
         }
@@ -164,7 +167,7 @@ fn named(path: &std::path::Path) -> Option<(u64, u64)> {
     Some((table.parse().ok()?, n.parse().ok()?))
 }
 
-/// \[DESIGN\] A segment open: its file, as the pool reads it.
+/// \[DESIGN\] A segment open, with its file as the pool reads it.
 pub(in crate::engine::rows) struct Segment {
     pub(in crate::engine::rows) n: u64,
     pub(in crate::engine::rows) blocks: Arc<BlockFile>,
@@ -185,6 +188,8 @@ pub(in crate::engine::rows) struct Extents {
     /// The database's work areas, whose budget a group in memory is
     /// charged to until it is written and logged (RULES.md D1149).
     work: OnceLock<Work>,
+    /// The file its loads' extents are read back from (`loaded.rs`).
+    pub(super) held: Mutex<Option<super::loaded::Held>>,
 }
 
 /// The work areas of a store, once it is attached.
@@ -195,6 +200,7 @@ impl Extents {
     /// checkpoint syncs and sweeps.
     pub(in crate::engine::rows) fn place(self: &Arc<Self>, place: Arc<SegmentPlace>, table: u64) {
         lock_builtin(&place.tables).push(Arc::downgrade(self));
+        // A table is placed once, as it is made or opened.
         let _ = self.place.set((place, table));
     }
 
@@ -206,8 +212,8 @@ impl Extents {
         *lock_builtin(&self.named) = named;
     }
 
-    /// Notes its table dropped: each of its segments removed once a
-    /// checkpoint captured from now on is committed, as the last one
+    /// Notes its table dropped. Each of its segments is removed once a
+    /// checkpoint captured from then on is committed, as the last one
     /// committed may name them.
     pub(in crate::engine::rows) fn dropped(&self) {
         let Some((place, table)) = self.placed() else { return };
@@ -216,8 +222,8 @@ impl Extents {
         lock_builtin(&place.dropped).1.extend(own);
     }
 
-    /// Where its segments are, if anywhere: a table of a store in memory
-    /// writes its loads' groups to pages.
+    /// Where its segments are, if anywhere. A table of a store in memory
+    /// has none, and writes its loads' groups to pages.
     pub(in crate::engine::rows) fn placed(&self) -> Option<&(Arc<SegmentPlace>, u64)> {
         self.place.get()
     }
@@ -234,8 +240,7 @@ impl Extents {
     }
 
     /// Syncs each of its segments appended to since it was last, as
-    /// `durability` says: before a checkpoint's batch, whose directories
-    /// may name their extents, is committed.
+    /// `durability` says, before a checkpoint's batch is committed.
     ///
     /// # Errors
     ///
@@ -251,9 +256,9 @@ impl Extents {
         Ok(())
     }
 
-    /// Removes its segments none of `kept` is, no entry holds and no stream
-    /// appends to: those open, and, if `all`, every other file of its own in
-    /// the directory.
+    /// Removes its open segments that are not in `kept`, that no entry
+    /// holds and that no stream appends to. If `all`, it also removes every
+    /// other file of its own in the directory that is not in `kept`.
     ///
     /// # Errors
     ///
@@ -280,8 +285,8 @@ impl Extents {
 }
 
 impl RowTable {
-    /// Where the pages of `entry`'s group are: its segment's extent, or
-    /// its table's file.
+    /// Where the pages of `entry`'s group are, its segment's extent or its
+    /// table's file.
     ///
     /// # Errors
     ///
@@ -300,10 +305,10 @@ impl RowTable {
         Ok(Pages { file, base, ..self.group_pages()? })
     }
 
-    /// The entries of `summaries`, of a directory as stored: each segment
-    /// they name opened as read from the end of the last extent they name
-    /// in it, so what was written past it is cut off or passed over, and
-    /// every other segment of the table removed.
+    /// The entries of `summaries`, of a directory as stored. Each segment
+    /// they name is opened as read from the end of the last extent they
+    /// name in it, so what was written past it is cut off or passed over.
+    /// Every other segment of the table is removed.
     ///
     /// # Errors
     ///
@@ -331,7 +336,8 @@ impl RowTable {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it has no segments; as `BlockFile::open_from`.
+    /// SQLCODE -916 if the table has no segments, and as
+    /// `BlockFile::open_from`.
     pub(in crate::engine::rows) fn segment(&self, n: u64, valid: u64) -> Result<Arc<Segment>> {
         let mut open = lock_builtin(&self.frozen.extents.open);
         if let Some(segment) = open.get(&n) {
@@ -351,9 +357,9 @@ impl RowTable {
         Arc::new(Segment { n, blocks, file, taken: AtomicBool::new(taken), dirty: AtomicBool::new(false) })
     }
 
-    /// A segment for a stream to append extents of about `bytes` to, none
-    /// other appending to it: one with room, else a new one. None if the
-    /// table has no segments.
+    /// A segment for a stream to append extents of about `bytes` to, that
+    /// no other stream appends to. It is one with room, else a new one. None
+    /// if the table has no segments.
     ///
     /// # Errors
     ///
@@ -362,8 +368,11 @@ impl RowTable {
         let Some((place, table)) = self.frozen.extents.placed() else { return Ok(None) };
         let mut open = lock_builtin(&self.frozen.extents.open);
         let room = |s: &Arc<Segment>| s.blocks.end().0.saturating_add(bytes) <= SEGMENT_BYTES;
-        if let Some(free) = open.values().find(|s| room(s) && !s.taken.swap(true, Ordering::AcqRel)) {
-            return Ok(Some(Arc::clone(free)));
+        for segment in open.values().filter(|s| room(s)) {
+            let was_taken = segment.taken.swap(true, Ordering::AcqRel);
+            if !was_taken {
+                return Ok(Some(Arc::clone(segment)));
+            }
         }
         let n = place.next.fetch_add(1, Ordering::AcqRel);
         let blocks = BlockFile::create(&*place.fs, &place.path(*table, n), place.hash(), Pipeline::none(), BlockOptions::default())?;
@@ -379,7 +388,7 @@ impl Segment {
         self.taken.store(false, Ordering::Release);
     }
 
-    /// Appends `extent`: where it starts.
+    /// Appends `extent`, and gives where it starts.
     ///
     /// # Errors
     ///
@@ -398,6 +407,7 @@ impl super::Frozen {
         if let Some(place) = place {
             self.extents.place(Arc::clone(place), table);
         }
+        // Set once, as the table is made or opened.
         let _ = self.extents.work.set(Arc::clone(work));
         self
     }

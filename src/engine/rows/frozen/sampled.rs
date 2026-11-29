@@ -1,11 +1,11 @@
 //! \[DESIGN\] The frozen rows a pass over a table reads (RULES.md D31,
-//! D473, D1092): every one, or of a sampled pass those of the runs of row
-//! ids it chose. A sampled pass costs its sample, not the table: a group
-//! none of whose row ids is in a run chosen is passed over with its header
-//! unread, and of a group whose rows are every id of its range in order
-//! the places of a run's rows are reckoned from its ids, none of the
-//! group's ids listed. Of a group in another order its ids are read, and
-//! those of the runs chosen picked out.
+//! D473, D1092). That is every one, or, of a sampled pass, those of the
+//! runs of row ids it chose. A sampled pass costs its sample, not the
+//! table. A group none of whose row ids is in a run chosen is passed over
+//! with its header unread. Of a group whose rows are every id of its range
+//! in order, the places of a run's rows are reckoned from its ids, so none
+//! of the group's ids is listed. Of a group in another order, its ids are
+//! read and those of the runs chosen picked out.
 
 use super::merge::VECTOR_ROWS;
 use super::{Directory, Entry};
@@ -14,8 +14,8 @@ use crate::engine::rows::{RowTable, corrupt, key};
 use crate::error::Result;
 use crate::storage::{Row, RowId};
 
-/// The runs of row ids a sampled pass chose: their numbers, in order, each
-/// run the `ids` row ids from its number times `ids`.
+/// The runs of row ids a sampled pass chose, by their numbers, in order.
+/// Each run is the `ids` row ids from its number times `ids`.
 #[derive(Clone, Copy)]
 pub(in crate::engine::rows) struct Chosen<'a> {
     pub(in crate::engine::rows) runs: &'a [u64],
@@ -78,7 +78,7 @@ impl RowTable {
         // Each span of positions to decode, with its rows' ids.
         let mut spans: Vec<((u32, u32), Vec<RowId>)> = Vec::new();
         if group.ids.is_empty() {
-            // Every id of its range, in order: a row's place is its id
+            // Every id of its range, in order, so a row's place is its id
             // past the first.
             for (first, last) in wanted {
                 let mut from = first;
@@ -91,7 +91,7 @@ impl RowTable {
         } else {
             let ids = group.row_ids(&pages)?;
             for (from, to) in kept_runs(&ids, &|id| chosen.is_none_or(|c| c.holds(id))) {
-                let span = (place(u64::try_from(from).unwrap_or(u64::MAX))?, u32::try_from(to).unwrap_or(u32::MAX));
+                let span = (place(u64::try_from(from).unwrap_or(u64::MAX))?, place(u64::try_from(to).unwrap_or(u64::MAX))?);
                 spans.push((span, ids.get(from..to).unwrap_or_default().to_vec()));
             }
         }
@@ -129,17 +129,17 @@ pub(super) fn kept_runs(ids: &[RowId], keep: &impl Fn(RowId) -> bool) -> Vec<(us
     runs
 }
 
-// Unit tests: the row ids of the runs a sampled pass chose that lie in a
+// Unit tests of the row ids of the runs a sampled pass chose that lie in a
 // group's range (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::Chosen;
 
-    /// Verifies: [DESIGN] RULES.md D1092, the runs chosen of a group: of
+    /// Verifies: [DESIGN] RULES.md D1092, the runs chosen of a group. Of
     /// runs of 128 row ids, those overlapping a range of ids are given,
-    /// each cut to the range, in order; a range between runs holds none;
-    /// and a row id is held by its run alone. Boundaries: a range ending
-    /// on a run's first id, and one beginning on a run's last.
+    /// each cut to the range, in order. A range between runs holds none,
+    /// and a row id is held by its run alone. The boundaries are a range
+    /// ending on a run's first id, and one beginning on a run's last.
     #[test]
     fn the_runs_chosen_are_cut_to_a_groups_range() {
         let chosen = Chosen { runs: &[1, 2, 5], ids: 128 };

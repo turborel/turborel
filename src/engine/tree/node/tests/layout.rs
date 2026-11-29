@@ -1,4 +1,4 @@
-//! Unit tests of the node layout of RULES.md D500: prefixes kept once,
+//! Unit tests of the node layout of RULES.md D500. Prefixes kept once,
 //! key heads beside the slots, hints over the heads, and the tree a node
 //! names, read back and searched as the keys they stand for.
 
@@ -36,7 +36,7 @@ fn finds(content: &[u8], keys: &[Vec<u8>], probes: &[Vec<u8>]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D500, prefix truncation: a node keeps once
+/// Verifies: [DESIGN] RULES.md D500, prefix truncation. A node keeps once
 /// what its first key shares with its last, after its high key, and gives
 /// every key back whole; a key without the prefix is found below or above
 /// every entry; a key inserted below the first or above the last that
@@ -68,10 +68,10 @@ fn prefixes_are_kept_once_and_keys_read_whole() {
     assert_eq!(keys(&rightmost), [&b"index 0011 a"[..], b"index 0012 b", b"index 0020"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D500, key heads and hints: in nodes of
+/// Verifies: [DESIGN] RULES.md D500, key heads and hints. In nodes of
 /// keys of every length from none to past a head, sharing prefixes and
 /// heads, many with zero bytes, every key is found at its place and
-/// every other at where it would go: as built, with hints and without,
+/// every other at where it would go. As built, with hints and without,
 /// and after inserts and removals in place, which sample the hints again.
 #[test]
 fn heads_and_hints_find_every_key() {
@@ -106,7 +106,7 @@ fn heads_and_hints_find_every_key() {
     finds(&compact_in(&content, 0).unwrap(), &held, &probes);
 }
 
-/// Verifies: [DESIGN] RULES.md D500, a node names its tree: a node built,
+/// Verifies: [DESIGN] RULES.md D500, a node names its tree. A node built,
 /// both halves of its split, a node compacted and a leaf deleted keep the
 /// tree's meta page; a damaged prefix length past the node is refused.
 #[test]

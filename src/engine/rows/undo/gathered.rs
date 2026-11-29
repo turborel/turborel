@@ -2,8 +2,8 @@
 //! threads, and the pins of each batch, counted by batch (RULES.md D31,
 //! D873). Every first change of a row by a transaction appends a version,
 //! in every table of the store. With one batch gathered at a time, each
-//! append took the store's one lock of its batches, and then the one lock
-//! of its pins to add the position to a map of them all.
+//! append would take the store's one lock of its batches, and then the one
+//! lock of its pins to add the position to a map of them all.
 //!
 //! So each stripe of threads gathers a batch of its own, under a lock only
 //! its threads take, and a batch's number is taken from the store as the
@@ -15,8 +15,7 @@
 //! shares.
 //!
 //! A release is marked by the version's place in its batch, a bit each,
-//! so releasing a position twice counts once, as taking a position out of
-//! a map did.
+//! so releasing a position twice counts once, as a map of positions would.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -31,9 +30,9 @@ const STRIPES: usize = 16;
 /// The bits of a word of a batch's released versions.
 const WORD_BITS: usize = 64;
 
-/// The batch a stripe gathers: its number, none before its first version
-/// and once it is taken to be written, how many versions it holds, and
-/// their bytes.
+/// The batch a stripe gathers. It holds its number, none before its first
+/// version and once it is taken to be written, how many versions it holds,
+/// and their bytes.
 #[derive(Debug, Default)]
 pub(super) struct Gathering {
     pub(super) number: Option<u64>,
@@ -63,28 +62,28 @@ impl Stripes {
         Stripes { stripes: (0..STRIPES).map(|_| Alone::default()).collect() }
     }
 
-    /// This thread's stripe: for tests of threads on stripes apart.
+    /// This thread's stripe, for tests of threads on stripes apart.
     #[cfg(test)]
     pub(super) fn of_thread() -> usize {
         thread_stripe(STRIPES)
     }
 
-    /// The batch this thread's stripe gathers, held; none if the stripe is
-    /// missing, which `new` prevents.
+    /// The batch this thread's stripe gathers, held. It is none if the
+    /// stripe is missing, which `new` prevents.
     pub(super) fn mine(&self) -> Option<MutexGuard<'_, Gathering>> {
         self.stripes.get(thread_stripe(STRIPES)).map(|stripe| lock_builtin(&stripe.0))
     }
 
-    /// Every stripe's batch, held, in the stripes' order: while they are,
-    /// no version is appended and no batch begun or taken.
+    /// Every stripe's batch, held, in the stripes' order. While they are
+    /// held, no version is appended and no batch begun or taken.
     pub(super) fn all(&self) -> Vec<MutexGuard<'_, Gathering>> {
         self.stripes.iter().map(|stripe| lock_builtin(&stripe.0)).collect()
     }
 }
 
-/// The pins of one batch: which of its versions are released, how many,
-/// how many it holds, once it is taken to be written, and until then the
-/// count its stripe keeps of them.
+/// The pins of one batch. They hold which of its versions are released,
+/// how many, how many it holds once it is taken to be written, and until
+/// then the count its stripe keeps of them.
 #[derive(Debug, Default)]
 struct Pins {
     released: Vec<u64>,
@@ -94,7 +93,8 @@ struct Pins {
 }
 
 impl Pins {
-    /// Marks the version at `index` released: whether it was not already.
+    /// Marks the version at `index` released, and answers whether it was
+    /// not already.
     fn release(&mut self, index: usize) -> bool {
         let (word, bit) = (index.checked_div(WORD_BITS).unwrap_or(0), index.checked_rem(WORD_BITS).unwrap_or(0));
         if self.released.len() <= word {
@@ -108,7 +108,7 @@ impl Pins {
     }
 }
 
-/// The pins of the store's batches, by batch number: of each batch begun
+/// The pins of the store's batches, by batch number, of each batch begun
 /// and still needed. A batch written with every version released is taken
 /// out, so the batches written here each hold a pinned version.
 #[derive(Default)]
@@ -123,8 +123,9 @@ impl Pinned {
         lock_builtin(&self.batches).insert(number, Pins { appended: Arc::clone(&stripe.appended), ..Pins::default() });
     }
 
-    /// Batch `number` is taken to be written, holding `total` versions:
-    /// whether every one is released already, so it is needed no more.
+    /// Batch `number` is taken to be written, holding `total` versions. It
+    /// answers whether every one is released already, so it is needed no
+    /// more.
     pub(super) fn close(&self, number: u64, total: usize) -> bool {
         let mut batches = lock_builtin(&self.batches);
         let Some(pins) = batches.get_mut(&number) else { return false };
@@ -136,9 +137,10 @@ impl Pinned {
         done
     }
 
-    /// Releases the version at `index` of batch `number`: whether the
-    /// batch is needed no more for it, one written then taken out, one
-    /// still gathered left for a truncation to give up. A version released
+    /// Releases the version at `index` of batch `number`. It answers
+    /// whether the batch is needed no more for it. One written is then
+    /// taken out, and one still gathered is left for a truncation to give
+    /// up. A version released
     /// already, or of a batch no longer kept, changes nothing.
     pub(super) fn release(&self, number: u64, index: usize) -> bool {
         let mut batches = lock_builtin(&self.batches);

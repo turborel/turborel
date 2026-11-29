@@ -1,7 +1,7 @@
-//! \[DESIGN\] The column layout's chunks (RULES.md D31): the values of one
-//! column of a frozen row group, a run of consecutive rows to a page, each
-//! value as its type writes it in a record (`SqlType::encode_record`), so
-//! every type, a plug-in's too, is kept.
+//! \[DESIGN\] The column layout's chunks (RULES.md D31). A chunk holds the
+//! values of one column of a frozen row group, a run of consecutive rows
+//! to a page. Each value is as its type writes it in a record
+//! (`SqlType::encode_record`), so every type, a plug-in's too, is kept.
 //!
 //! ```text
 //! chunk:     kind u8 | count u32 | nulls, ceil(count / 8) bytes, a bit set
@@ -9,17 +9,24 @@
 //!            (`encoded.rs`)
 //! ```
 //!
-//! Integers are little-endian. Of the encodings that hold a chunk's values,
-//! the one that takes fewest bytes is chosen, and a chunk holds as many
-//! values as its page does so encoded; or, not compressed, fixed if its
-//! type has a width in a record and every value is written in it, else
-//! varying. Built on:
+//! Integers are little-endian. Of the encodings that can hold a chunk's
+//! values, the one that takes fewest bytes is chosen, and a chunk holds as
+//! many values as its page does so encoded. A chunk not compressed is fixed
+//! if its type has a width in a record and every value is written in it,
+//! and varying if not.
 //!
-//! * `group`: a frozen row group, its row ids, its chunks, the least and
-//!   greatest value and nulls of each, and the pages they are on;
-//! * `scan`: the rows of a group a reader asks for, chunks a condition
-//!   cannot match left unread;
-//! * `ahead`: the pages a scan of groups will read, read ahead.
+//! * `group` is a frozen row group. It holds its row ids, its chunks, the
+//!   least and greatest value and nulls of each, and the pages they are on.
+//! * `cache` keeps the headers of groups read recently.
+//! * `scan` reads the rows of a group a reader asks for and leaves unread
+//!   the chunks a condition cannot match.
+//! * `judged` judges a scan's conjuncts of its own columns, and `prepared`
+//!   opens each chunk once for the runs read of it.
+//! * `bloom`, `imprints` and `sketch` are the summaries a scan skips by.
+//! * `ahead` reads ahead the pages a scan of groups will read.
+//! * `encoded`, `alp`, `fsst`, `runs`, `packed` and `texts` write and read
+//!   the encodings, and `fields` holds a column's values as a group
+//!   writes them.
 
 pub mod ahead;
 mod alp;
@@ -27,6 +34,8 @@ mod bloom;
 pub mod cache;
 mod encoded;
 mod fields;
+#[cfg(test)]
+pub(crate) mod fixture;
 mod fsst;
 pub mod group;
 pub mod imprints;
@@ -42,17 +51,20 @@ pub(crate) use encoded::{coded_name, kind_name};
 pub use fields::Fields;
 pub(crate) use packed::unpack_words;
 
+use std::sync::Arc;
+
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Mask;
 use crate::value::{CharUnits, DataType, Value};
 
 use encoded::Body;
-use fsst::{Symbols, Tables};
+use fsst::Symbols;
 
 /// Bytes of a count, a width or an offset.
 const WORD: usize = 4;
-/// Bytes before the nulls.
+/// Bytes before the nulls, the kind and the count.
 const HEADER: usize = 1 + WORD;
+/// Bits of a byte of the null bitmap.
 const BITS: usize = 8;
 
 fn corrupt(why: &str) -> SqlError {
@@ -95,51 +107,36 @@ impl<'a> Chunk<'a> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if they are not one.
+    /// SQLCODE -916 if they are not one, or its texts are coded by its
+    /// group's table of symbols, which this is not given.
     pub fn parse(bytes: &'a [u8]) -> Result<Chunk<'a>> {
-        Chunk::parse_with(bytes, Tables::default())
+        Chunk::parse_with(bytes, None)
     }
 
-    /// \[DESIGN\] (RULES.md D1342) The chunk `bytes` hold, that `zone`
-    /// describes: of texts coded by their group's table of symbols, by the
-    /// one the zone holds.
+    /// \[DESIGN\] (RULES.md D1342) The chunk `bytes` hold, which `zone`
+    /// describes. Texts coded by their group's table of symbols are read
+    /// by the table the zone holds.
     ///
     /// # Errors
     ///
     /// SQLCODE -916 if they are not one, or its texts are coded by a
     /// table its group does not hold.
     pub fn parse_of(bytes: &'a [u8], zone: &'a group::Zone) -> Result<Chunk<'a>> {
-        Chunk::parse_with(bytes, Tables { group: zone.table.as_ref(), own: None })
+        Chunk::parse_with(bytes, zone.table.as_ref())
     }
 
-    /// The chunk `bytes` hold, of texts coded by one of `tables`: its
-    /// group's, or its own with the bytes it takes, read of the same
-    /// bytes before (`prepared.rs`).
+    /// The chunk `bytes` hold, whose texts are coded by `table`, its
+    /// group's.
     ///
     /// # Errors
     ///
     /// As `parse_of`.
-    fn parse_with(bytes: &'a [u8], tables: Tables<'a>) -> Result<Chunk<'a>> {
+    fn parse_with(bytes: &'a [u8], table: Option<&'a Arc<Symbols>>) -> Result<Chunk<'a>> {
         let kind = bytes.first().copied().ok_or_else(|| corrupt("it is empty"))?;
         let count = read_word(bytes, 1)?;
         let nulls_end = HEADER.checked_add(nulls_len(count)).ok_or_else(|| corrupt("its count is too large"))?;
         let nulls = bytes.get(HEADER..nulls_end).ok_or_else(|| corrupt("it is too short"))?;
-        Ok(Chunk { count, nulls, body: encoded::body(kind, count, (bytes, nulls_end), tables)? })
-    }
-
-    /// Of texts coded by a table of symbols of the chunk's own, the table
-    /// and the bytes it takes, to give when its bytes are parsed again.
-    fn table(&self) -> Option<(Box<Symbols>, usize)> {
-        match &self.body {
-            Body::Fsst(coded) => coded.table(),
-            Body::Fixed { .. }
-            | Body::Varying { .. }
-            | Body::Constant { .. }
-            | Body::Frame { .. }
-            | Body::Dictionary { .. }
-            | Body::Runs(_)
-            | Body::Alp(_) => None,
-        }
+        Ok(Chunk { count, nulls, body: encoded::body(kind, count, (bytes, nulls_end), table)? })
     }
 
     /// How many values it holds.
@@ -161,7 +158,7 @@ impl<'a> Chunk<'a> {
     /// \[DESIGN\] Its values at positions `from` to `to`, each an exact
     /// number's units or an approximate number's bits, as integers pushed
     /// to `units`, and whether each is null to `nulls`
-    /// (`encoded::Body::ints`): none if its encoding does not hold them.
+    /// (`encoded::Body::ints`). None if its encoding does not hold them.
     pub fn ints(&self, (from, to): (usize, usize), (units, nulls): (&mut Vec<i64>, &mut Mask)) -> Option<()> {
         self.ints_with((from, to), (units, nulls), (None, &crate::kernels::Portable))
     }
@@ -184,8 +181,8 @@ impl<'a> Chunk<'a> {
 
     /// \[DESIGN\] (RULES.md D354) Whether each of its values at positions
     /// `from` to `to` is null, its bitmap's bits added to `nulls` as they
-    /// are, a word at a time (`Mask::append`): none set at once if no bit
-    /// of the range's bytes is.
+    /// are, a word at a time (`Mask::append`). If no bit of the range's
+    /// bytes is set, all are added unset at once.
     fn nulls_of(&self, (from, to): (usize, usize), nulls: &mut Mask) {
         let (first, last) = (bit_of(from).0, bit_of(to.saturating_add(BITS.saturating_sub(1))).0);
         let count = to.saturating_sub(from);
@@ -198,7 +195,7 @@ impl<'a> Chunk<'a> {
 
     /// \[DESIGN\] (RULES.md D354) Its values at positions `from` to `to`,
     /// truth values, each true one's bit added to `bits`, a null's unset,
-    /// and whether each is null to `nulls` (`nulls_of`): none if a value
+    /// and whether each is null to `nulls` (`nulls_of`). None if a value
     /// not null is not a truth value as a record writes it.
     pub fn bools(&self, (from, to): (usize, usize), (bits, nulls): (&mut Mask, &mut Mask)) -> Option<()> {
         if to > self.count || from > to {
@@ -216,12 +213,12 @@ impl<'a> Chunk<'a> {
         Some(())
     }
 
-    /// \[DESIGN\] (RULES.md D1171) As `ints`, of runs or one value, and
-    /// where each run among positions `from` to `to` ends, past `base`,
-    /// pushed to `ends`, of one reading (`encoded::Body::ints_ending`):
-    /// whether its encoding keeps its values so, nothing pushed if not;
-    /// none if they are not there. Its runs are unpacked into `unpacked`
-    /// (`runs::Unpacked`, RULES.md D1315).
+    /// \[DESIGN\] (RULES.md D1171) As `ints`, of runs or one value. Where
+    /// each run among positions `from` to `to` ends, past `base`, is pushed
+    /// to `ends` in the same reading (`encoded::Body::ints_ending`). Its
+    /// runs are unpacked into `unpacked` (`runs::Unpacked`, RULES.md D1315).
+    /// It returns whether its encoding keeps its values so, and nothing is
+    /// pushed if not. None if the positions are not there.
     pub(super) fn ints_ending(
         &self,
         (from, to): (usize, usize),
@@ -241,9 +238,10 @@ impl<'a> Chunk<'a> {
 
     /// \[DESIGN\] (RULES.md D1430) Of runs, or one value, with no null at
     /// positions `from` to `to`, the rows among them whose value `keeps`
-    /// pushed to `kept`, their places past `base` (`Body::kept_ending`):
-    /// whether its encoding keeps its values so and none of them is null,
-    /// nothing pushed if not; none if they are not there.
+    /// are pushed to `kept`, as their places past `base`
+    /// (`Body::kept_ending`). It returns whether its encoding keeps its
+    /// values so and none of them is null, and nothing is pushed if not.
+    /// None if the positions are not there.
     pub(super) fn kept_of_runs(
         &self,
         (from, to): (usize, usize),
@@ -263,10 +261,10 @@ impl<'a> Chunk<'a> {
 
     /// \[DESIGN\] (RULES.md D1340) Of runs, its values at `positions`,
     /// which ascend from `low` to `high`, pushed to `units`, and whether
-    /// each is null to `nulls`, the runs they span unpacked into
-    /// `unpacked` where they are dense among them (`Runs::ints_at`):
-    /// whether its encoding keeps its values as runs, nothing pushed if
-    /// not; none if they are not there.
+    /// each is null to `nulls`. The runs they span are unpacked into
+    /// `unpacked` where they are dense among them (`Runs::ints_at`). It
+    /// returns whether its encoding keeps its values as runs, and nothing
+    /// is pushed if not. None if the positions are not there.
     pub(super) fn ints_among(
         &self,
         positions: impl ExactSizeIterator<Item = usize> + Clone,
@@ -297,10 +295,11 @@ impl<'a> Chunk<'a> {
 }
 
 /// \[DESIGN\] Of a character string type, the characters a value of it is
-/// padded to as it is read, if any: a CHARACTER string's length, written
-/// without its trailing spaces (`record.rs`), a VARCHAR's none, written as
-/// it is; none of any other type, nor of CHARACTER whose length is in
-/// octets, each of whose values is padded to its own number of characters.
+/// padded to as it is read. A CHARACTER string is written without its
+/// trailing spaces (`record.rs`) and padded to its length. A VARCHAR is
+/// written as it is and padded to none. Any other type gives none, and so
+/// does CHARACTER whose length is in octets, because each of its values is
+/// padded to its own number of characters.
 pub fn padding(t: &DataType) -> Option<Option<usize>> {
     match t {
         DataType::Character { length, units: CharUnits::Characters } => usize::try_from(*length).ok().map(Some),
@@ -330,8 +329,8 @@ pub fn padding(t: &DataType) -> Option<Option<usize>> {
 }
 
 /// Pushes `s` to `text`, padded with spaces to `pad` characters if given
-/// (`padding`): a CHARACTER string, written without its trailing spaces,
-/// as it is read [X3.135-1986 §8.7 GR7b] (`record.rs`).
+/// (`padding`). So a CHARACTER string written without its trailing spaces
+/// is read with them [X3.135-1986 §8.7 GR7b] (`record.rs`).
 pub fn padded(text: &mut String, s: &str, pad: Option<usize>) {
     text.push_str(s);
     if let Some(length) = pad {
@@ -340,9 +339,9 @@ pub fn padded(text: &mut String, s: &str, pad: Option<usize>) {
     }
 }
 
-// Unit tests: chunks read back as written, fixed and varying, with nulls;
-// how many values fit; malformed chunks refused; each compressed encoding
-// chosen and read back, one value at a time and as integers, texts or
-// codes at once (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of chunks read back as written, fixed and varying, with
+// nulls, of how many values fit, of malformed chunks refused, and of each
+// compressed encoding chosen and read back, one value at a time and as
+// integers, texts or codes at once (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

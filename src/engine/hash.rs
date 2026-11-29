@@ -1,51 +1,51 @@
 //! \[DESIGN\] A hash table over the buffer pool, by linear hashing (Litwin,
-//! "Linear Hashing: A New Tool for File and Table Addressing", VLDB 1980):
-//! keys and values are bytes, a key may have many values, and the table
+//! "Linear Hashing: A New Tool for File and Table Addressing", VLDB 1980).
+//! Keys and values are bytes, and a key may have many values. The table
 //! grows and shrinks a bucket at a time as it fills and empties, with no
 //! directory to double. Its pages are those of one pager file, read and
 //! written through the pool, so a table larger than the pool's frames
-//! lives in its file: what the hash index method keeps, and where a
-//! statement's operators spill (RULES.md D38).
+//! lives in its file. The hash index method keeps its entries in one, and
+//! a statement's operators spill to one (RULES.md D38).
 //!
-//! * **Buckets.** Bucket b is a chain of pages (`hash/bucket.rs`), its
-//!   entries in the order added, found in a page by a binary search of
-//!   their hashes. With 2^L + s buckets, at level L with split pointer s, a
-//!   key whose hash is h is in bucket h mod 2^L, or, if that is below s,
-//!   already split, in h mod 2^(L+1).
-//! * **Growing.** When an insert overflows its bucket's page and the
-//!   entries take more than three quarters of a page a bucket, bucket s
-//!   splits: its entries for which h mod 2^(L+1) is s + 2^L move, in order,
-//!   to a new bucket of that number, and s goes on, to 0 at the next level
-//!   once every bucket of this one has split.
-//! * **Shrinking.** When a remove empties a page and the entries take less
-//!   than a quarter of a page a bucket, the last bucket merges back into
-//!   the one it split from, its entries after those there, and its pages
-//!   are freed.
-//! * **Order.** All a key's entries are in one bucket, in the order added,
-//!   through splits and merges: `get` gives them so, and `values` too, a
-//!   page at a time (`hash/values.rs`).
-//! * **A search of a key locks nothing.** It reads the shape (level and
-//!   split pointer, one word) and the bucket's first page (the directory, in
-//!   memory), then the chain a page at a time under the pool's latch, and
-//!   checks the shape's version is as it was: a split or merge, which moves
-//!   entries between pages and frees pages, makes the version odd while it
-//!   does, and a reader that overlapped one reads again. A scan of every
-//!   entry reads a bucket at a time, under its stripe's lock, the shape not
-//!   changing while it lives (`hash/scan.rs`).
-//! * **Writers** of a bucket hold its stripe's lock, so writers of
+//! * Bucket b is a chain of pages (`hash/bucket.rs`). Its entries are in
+//!   the order added, and found in a page by a binary search of their
+//!   hashes. With 2^L + s buckets, at level L with split pointer s, a key
+//!   whose hash is h is in bucket h mod 2^L. If that is below s, and so
+//!   already split, it is in h mod 2^(L+1).
+//! * The table grows when an insert overflows its bucket's page and the
+//!   entries take more than three quarters of a page a bucket. Bucket s
+//!   then splits. Its entries for which h mod 2^(L+1) is s + 2^L move, in
+//!   order, to a new bucket of that number. Then s goes on, and goes to 0
+//!   at the next level once every bucket of this one has split.
+//! * The table shrinks when a remove empties a page and the entries take
+//!   less than a quarter of a page a bucket. The last bucket merges back
+//!   into the one it split from, its entries after those there, and its
+//!   pages are freed.
+//! * All a key's entries are in one bucket, in the order added, through
+//!   splits and merges. `get` gives them so, and `values` does too, a page
+//!   at a time (`hash/values.rs`).
+//! * A search of a key locks nothing. It reads the shape (level and split
+//!   pointer, one word) and the bucket's first page (the directory, in
+//!   memory). Then it reads the chain a page at a time under the pool's
+//!   latch, and checks that the shape's version is as it was. A split or
+//!   merge moves entries between pages and frees pages, so it makes the
+//!   version odd while it works. A reader that overlapped one reads again.
+//!   A scan of every entry reads a bucket at a time, under its stripe's
+//!   lock, and the shape does not change while it lives (`hash/scan.rs`).
+//! * The writers of a bucket hold its stripe's lock, so writers of
 //!   different stripes go on together. An insert appends to its chain's
 //!   last page, which the table keeps in memory once found, so a key of
-//!   many entries costs no walk of its chain; only a split or merge, which
+//!   many entries costs no walk of its chain. Only a split or merge, which
 //!   rewrites the chains, forgets it. A split or merge holds the locks of
-//!   the buckets it changes, and one change of shape is made at a time,
-//!   none waited for: a writer that finds one under way leaves the next
+//!   the buckets it changes. One change of shape is made at a time, and
+//!   none is waited for. A writer that finds one under way leaves the next
 //!   to the writer after it. The entry and byte counts are kept by stripe.
 //!
-//! The directory, bucket number to first page, is kept in directory pages
-//! that the meta page lists, and in memory. It holds as many buckets as
-//! the meta page lists directory pages of page numbers, rounded up to a
-//! whole segment; past that the
-//! table stops splitting, its chains growing longer instead.
+//! The directory maps a bucket number to its first page. It is kept in
+//! directory pages that the meta page lists, and in memory. It holds as
+//! many buckets as fit in as many directory pages as the meta page can
+//! list, rounded up to a whole segment. Past that the table stops
+//! splitting, and its chains grow longer instead.
 
 mod bucket;
 mod directory;
@@ -71,9 +71,18 @@ use crate::sync::lock_builtin;
 
 /// The format of the meta page.
 const FORMAT: u8 = 1;
-/// Bytes of the meta page before its directory pages: format u8, level u8,
-/// split u64, entries u64, bytes u64, directory pages u32.
+/// Where each field of the meta page begins. The fields are the format u8,
+/// level u8, split u64, entries u64, bytes u64 and directory pages u32. The
+/// directory pages' numbers follow, a u64 each.
+const LEVEL_AT: usize = 1;
+const SPLIT_AT: usize = 2;
+const ENTRIES_AT: usize = 10;
+const BYTES_AT: usize = 18;
+const LISTED_AT: usize = 26;
+/// Bytes of the meta page before its directory pages.
 const META_HEADER: usize = 30;
+/// Bytes of a page number, and of each count the meta page holds.
+const WORD: usize = 8;
 /// Stripes of bucket locks and counts.
 const STRIPES: u64 = 64;
 /// Buckets of a segment of the directory in memory.
@@ -84,13 +93,14 @@ fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a hash table is malformed: {why}"))
 }
 
-/// The hash of `key`: the same on every platform and run, as it places
-/// entries in a file.
+/// The hash of `key`. It is the same on every platform and run, as it
+/// places entries in a file.
 fn hash(key: &[u8]) -> u64 {
     xxh3_64(key)
 }
 
-/// Adds `n` to `counter`, which wraps: the counts are summed over stripes.
+/// Adds `n` to `counter`, which wraps. One stripe's count may go below
+/// zero, and only the sum over the stripes means anything.
 fn add(counter: &AtomicU64, n: i64) {
     if n >= 0 {
         counter.fetch_add(n.unsigned_abs(), Ordering::AcqRel);
@@ -99,8 +109,8 @@ fn add(counter: &AtomicU64, n: i64) {
     }
 }
 
-/// A stripe: the lock its buckets' writers hold, and the counts it keeps,
-/// alone on its cache lines.
+/// A stripe. It holds the lock its buckets' writers hold and the counts it
+/// keeps, alone on its cache lines.
 #[repr(align(128))]
 #[derive(Default)]
 struct Stripe {
@@ -123,33 +133,33 @@ pub struct HashTable {
     version: AtomicU64,
     /// The first page of each bucket, in segments of `SEGMENT`.
     heads: Box<[OnceLock<Box<[AtomicU64]>>]>,
-    /// The directory pages; held while the shape changes.
+    /// The directory pages, held while the shape changes.
     directory: Mutex<Vec<PageId>>,
     stripes: Box<[Stripe]>,
-    /// Scans of every bucket under way (`hash/scan.rs`): while any is, the
+    /// Scans of every bucket under way (`hash/scan.rs`). While any is, the
     /// shape does not change.
     scans: AtomicU64,
     /// The last page of each bucket's chain an insert found, 0 if none,
-    /// in segments as `heads`: set and read under the bucket's writers'
-    /// lock, forgotten by a split or merge of it.
+    /// in segments as `heads`. It is set and read under the bucket's
+    /// writers' lock, and forgotten by a split or merge of it.
     tails: Box<[OnceLock<Box<[AtomicU64]>>]>,
 }
 
 /// Entries, each with its key's hash.
 type Hashed = Vec<(u64, Entry)>;
 
-/// What a write of a bucket did: its result, and the entries and bytes it
-/// added, or removed.
+/// What a write of a bucket did. It is the write's result, and the entries
+/// and bytes it added, negative if it removed them.
 type Written<T> = (T, i64, i64);
 
 impl HashTable {
-    /// Creates an empty table in pager file `file` of `pool`: its meta page,
-    /// a directory page and one empty bucket.
+    /// Creates an empty table in pager file `file` of `pool`. It has a meta
+    /// page, a directory page and one empty bucket.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `file` is not a registered pager file; the buffer
-    /// pool's errors.
+    /// SQLCODE -910 if `file` is not a registered pager file, and the
+    /// buffer pool's errors.
     pub fn create(pool: Arc<BufferPool>, file: FileId) -> Result<HashTable> {
         let head = Self::new_page(&pool, file, bucket::empty())?;
         let directory = Self::new_page(&pool, file, head.0.to_le_bytes().to_vec())?;
@@ -165,17 +175,17 @@ impl HashTable {
     /// # Errors
     ///
     /// SQLCODE -916 if `meta` is not a table's meta page, or its directory
-    /// does not hold its buckets; as `create`.
+    /// does not hold its buckets. Otherwise as `create`.
     pub fn open(pool: Arc<BufferPool>, file: FileId, meta: PageId) -> Result<HashTable> {
         let page = pool.read(file, meta.0)?.to_vec();
-        let u64_at = |at: usize| page.get(at..at.saturating_add(8)).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes);
+        let u64_at = |at: usize| page.get(at..at.saturating_add(WORD)).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes);
         let (Some(&FORMAT), Some(&level), Some(split), Some(entries), Some(bytes)) =
-            (page.first(), page.get(1), u64_at(2), u64_at(10), u64_at(18))
+            (page.first(), page.get(LEVEL_AT), u64_at(SPLIT_AT), u64_at(ENTRIES_AT), u64_at(BYTES_AT))
         else {
             return Err(corrupt(&format!("page {} is not a meta page of this format", meta.0)));
         };
-        let listed = page.get(26..30).and_then(|b| b.try_into().ok()).map_or(0, u32::from_le_bytes);
-        let at = |d: u32| META_HEADER.saturating_add(usize::try_from(d).unwrap_or(usize::MAX).saturating_mul(8));
+        let listed = page.get(LISTED_AT..META_HEADER).and_then(|b| b.try_into().ok()).map_or(0, u32::from_le_bytes);
+        let at = |d: u32| META_HEADER.saturating_add(usize::try_from(d).unwrap_or(usize::MAX).saturating_mul(WORD));
         let directory: Vec<PageId> = (0..listed)
             .map(|d| u64_at(at(d)).map(PageId))
             .collect::<Option<_>>()
@@ -185,7 +195,7 @@ impl HashTable {
         let mut b = 0_u64;
         for d in &directory {
             let ids = table.pool.read(file, d.0)?;
-            for id in ids.as_chunks::<8>().0 {
+            for id in ids.as_chunks::<WORD>().0 {
                 table.set_head(b, PageId(u64::from_le_bytes(*id)));
                 b = b.saturating_add(1);
             }
@@ -200,10 +210,10 @@ impl HashTable {
         Ok(table)
     }
 
-    /// It, counting `entries` entries taking `bytes` bytes: those recorded
-    /// with its pages at a checkpoint (`counts`), which its meta page,
-    /// written only as it grows or shrinks and when persisted, may hold
-    /// older.
+    /// It, counting `entries` entries taking `bytes` bytes. Those are the
+    /// counts recorded with its pages at a checkpoint (`counts`). Its meta
+    /// page is written only as it grows or shrinks and when persisted, so it
+    /// may hold older ones.
     #[must_use]
     pub fn counted(self, (entries, bytes): (u64, u64)) -> HashTable {
         for s in &self.stripes {
@@ -224,8 +234,8 @@ impl HashTable {
 
     fn with(pool: Arc<BufferPool>, (file, meta): (FileId, PageId), shape: Shape, directory: Vec<PageId>) -> Result<HashTable> {
         let capacity = pool.capacity(file)?;
-        let per_page = capacity.checked_div(8).unwrap_or(0);
-        let max_buckets = capacity.saturating_sub(META_HEADER).checked_div(8).unwrap_or(0).saturating_mul(per_page);
+        let per_page = capacity.checked_div(WORD).unwrap_or(0);
+        let max_buckets = capacity.saturating_sub(META_HEADER).checked_div(WORD).unwrap_or(0).saturating_mul(per_page);
         let heads: Box<[OnceLock<Box<[AtomicU64]>>]> = (0..max_buckets.div_ceil(SEGMENT).max(1)).map(|_| OnceLock::new()).collect();
         let stripes = (0..STRIPES).map(|_| Stripe::default()).collect();
         let (shape, version, directory) = (AtomicU64::new(shape.packed()), AtomicU64::new(0), Mutex::new(directory));
@@ -244,8 +254,8 @@ impl HashTable {
         self.meta
     }
 
-    /// The most bytes a key and its value may take together: an entry fits
-    /// a page.
+    /// The most bytes a key and its value may take together, so that an
+    /// entry fits a page.
     pub fn max_entry(&self) -> usize {
         self.capacity.saturating_sub(bucket::HEADER).saturating_sub(bucket::ENTRY_OVERHEAD).min(usize::from(u16::MAX))
     }
@@ -333,9 +343,9 @@ impl HashTable {
     }
 
     /// Runs `write` on the first page of the bucket of a key whose hash is
-    /// `h`, under its stripe's lock, the bucket found again if a split
-    /// moved the key while it waited; and adds to its stripe's counts what
-    /// `write` says.
+    /// `h`, under its stripe's lock. The bucket is found again if a split
+    /// moved the key while it waited. Then it adds to its stripe's counts
+    /// what `write` says.
     fn in_bucket<T>(&self, h: u64, write: impl Fn(u64, PageId) -> Result<Written<T>>) -> Result<T> {
         loop {
             let b = self.current().bucket(h);
@@ -356,7 +366,7 @@ impl HashTable {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it takes more than `max_entry` bytes; the buffer
+    /// SQLCODE -910 if it takes more than `max_entry` bytes, and the buffer
     /// pool's errors.
     pub fn insert(&self, key: &[u8], value: &[u8]) -> Result<()> {
         let n = key.len().saturating_add(value.len());
@@ -369,8 +379,9 @@ impl HashTable {
     }
 
     /// Appends the entry to the chain of bucket `b`, which begins at
-    /// `head`: to its last page, or to a new page after it; whether one was
-    /// added. Its writers' lock held, the last page found is kept.
+    /// `head`. It goes to the last page, or to a new page after it. Returns
+    /// whether a page was added. The writers' lock is held, so the last page
+    /// found is kept.
     fn append(&self, (b, head): (u64, PageId), entry: (&[u8], &[u8]), f: u32) -> Result<bool> {
         let mut at = self.tail(b).unwrap_or(head);
         while let Some(n) = bucket::next(&self.pool.read(self.file, at.0)?)? {
@@ -393,7 +404,7 @@ impl HashTable {
     ///
     /// # Errors
     ///
-    /// The buffer pool's errors; SQLCODE -916 if a page is malformed.
+    /// The buffer pool's errors, and SQLCODE -916 if a page is malformed.
     pub fn get(&self, key: &[u8]) -> Result<Vec<Vec<u8>>> {
         let h = hash(key);
         loop {
@@ -410,7 +421,8 @@ impl HashTable {
     }
 
     /// The values of `key` of fragment `f` in bucket `b`, read while the
-    /// version is `before`: what is read after it changes is not kept.
+    /// version is `before`. The read stops once the version changes, and
+    /// the caller then reads again.
     fn read_bucket(&self, b: u64, (key, f): (&[u8], u32), before: u64) -> Result<Vec<Vec<u8>>> {
         let mut at = Some(self.head(b)?);
         let mut out = Vec::new();
@@ -425,7 +437,8 @@ impl HashTable {
         Ok(out)
     }
 
-    /// Removes the first entry of `key` and `value`; whether there was one.
+    /// Removes the first entry of `key` and `value`, and returns whether
+    /// there was one.
     ///
     /// # Errors
     ///
@@ -452,18 +465,8 @@ impl HashTable {
     /// The pages of the chain that begins at `head`, and its entries, each
     /// with its key's hash.
     fn chain(&self, head: PageId) -> Result<(Vec<PageId>, Hashed)> {
-        let (mut pages, mut entries) = (Vec::new(), Vec::new());
-        let mut at = Some(head);
-        while let Some(p) = at {
-            if pages.contains(&p) {
-                return Err(corrupt(&format!("page {} is in its chain twice", p.0)));
-            }
-            let page = self.pool.read(self.file, p.0)?;
-            entries.extend(bucket::entries(&page)?.into_iter().map(|e| (hash(&e.0), e)));
-            at = bucket::next(&page)?;
-            pages.push(p);
-        }
-        Ok((pages, entries))
+        let (pages, entries) = self.read_chain(head, usize::MAX)?;
+        Ok((pages, entries.unwrap_or_default()))
     }
 
     /// Whether the entries take more than three quarters of a page a
@@ -493,9 +496,9 @@ impl HashTable {
         Ok(())
     }
 
-    /// Splits bucket s: its entries for the new bucket written to a chain
-    /// of its own, then, the shape changed, those that stay written over
-    /// its chain, a page at a time (`hash/rewrite.rs`).
+    /// Splits bucket s. Its entries for the new bucket are written to a
+    /// chain of their own. Then the shape is changed, and those that stay
+    /// are written over its chain, a page at a time (`hash/rewrite.rs`).
     fn split(&self, directory: &mut Vec<PageId>) -> Result<()> {
         let shape = self.current();
         let (from, image, grown) = (shape.split, shape.buckets(), shape.grown());
@@ -538,8 +541,8 @@ impl HashTable {
         Ok(())
     }
 
-    /// Merges the last bucket into the one it split from: its entries,
-    /// then the last's, written over its chain, a page at a time
+    /// Merges the last bucket into the one it split from. Its entries, then
+    /// the last's, are written over its chain, a page at a time
     /// (`hash/rewrite.rs`).
     fn merge(&self, directory: &mut Vec<PageId>) -> Result<()> {
         let shape = self.current();
@@ -561,12 +564,12 @@ impl HashTable {
         self.write_meta(directory, after)
     }
 
-    /// Frees every page of the table, its meta page too: for a table no one
-    /// reads or writes again.
+    /// Frees every page of the table, its meta page too. It is for a table
+    /// no one reads or writes again.
     ///
     /// # Errors
     ///
-    /// The buffer pool's errors; SQLCODE -916 if a chain is malformed.
+    /// The buffer pool's errors, and SQLCODE -916 if a chain is malformed.
     pub fn free(&self) -> Result<()> {
         let directory = lock_builtin(&self.directory);
         for b in 0..self.current().buckets() {

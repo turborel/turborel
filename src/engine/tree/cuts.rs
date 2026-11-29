@@ -1,12 +1,11 @@
-//! \[DESIGN\] Keys a range of a tree is cut at, for scans of its parts run
-//! apart (RULES.md D297). The keys of the tree's inner nodes split its
-//! leaves' keys into runs of about a leaf's or more, so the range is cut
-//! at those of the highest level that holds enough of them within it,
-//! read level by level down from the root and no further than the level
-//! above the leaves. A node split or emptied while they are read leaves
-//! its keys out or in, which makes the parts less even, never wrong, since any
-//! keys in order cut a range into parts that together hold each of its
-//! keys once, as a scan of each reads its own (`scan.rs`).
+//! \[DESIGN\] Keys a range of a tree is cut at, so scans of its parts can
+//! run apart (RULES.md D297). The keys of the inner nodes split the leaves'
+//! keys into runs of a leaf or more. So the range is cut at the keys of the
+//! highest level that holds enough of them within it. The levels are read
+//! down from the root, no further than the level above the leaves. A node
+//! split or emptied meanwhile makes the parts less even, never wrong. Any
+//! keys in order cut a range into parts that together hold each key once
+//! (`scan.rs`).
 
 use std::ops::Bound;
 use std::sync::atomic::Ordering;
@@ -16,14 +15,14 @@ use super::node::{KeyRef, Node};
 use crate::disk::pager::PageId;
 use crate::error::Result;
 
-/// \[DESIGN\] The most nodes of one level read for cuts: a level of more
+/// \[DESIGN\] The most nodes of one level read for cuts. A level of more
 /// has keys enough above it.
 const MOST_NODES: usize = 4096;
 
 impl BLinkTree {
     /// Up to about `most` keys within `lower` and `upper`, in order, each
-    /// above the one before: what cuts the range into parts of about as
-    /// many keys each.
+    /// above the one before. They cut the range into parts of about as many
+    /// keys each.
     ///
     /// # Errors
     ///

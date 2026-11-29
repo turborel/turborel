@@ -44,8 +44,8 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// The node `bytes` hold, which `parsed` was taken of; none if they
-    /// are too short for it, so are not those bytes.
+    /// The node `bytes` hold, which `parsed` was taken of. It is none if
+    /// they are too short for it, and so are not those bytes.
     pub(crate) fn parsed_again(bytes: &'a [u8], parsed: &Parsed) -> Option<Node<'a>> {
         let part = |(at, len): (usize, usize)| bytes.get(at..at.checked_add(len)?);
         let (front, slotted) = split_slots(bytes, parsed.slots)?;

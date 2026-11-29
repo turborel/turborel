@@ -3,7 +3,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::super::{MOST_OWN, MOST_SYMBOLS, Table, Tables};
+use super::super::{MOST_OWN, MOST_SYMBOLS, Table};
 use super::*;
 use crate::value::LikePattern;
 use crate::value::like::fixtures::{PATTERNS, strings};
@@ -36,9 +36,9 @@ fn straddled() -> Table {
 
 /// Verifies: [X3.135-1986 §5.14 GR5] (RULES.md D1251) a pattern's steps
 /// match every string of three octets, of seven at most, by its codes
-/// alone, as the pattern matches the string: by a table of symbols the
-/// pieces straddle, with octets escaped, and by a table chosen of the
-/// strings themselves, of symbols of several octets. Each shape of
+/// alone, as the pattern matches the string. That holds by a table of
+/// symbols the pieces straddle, with octets escaped, and by a table
+/// chosen of the strings themselves, of symbols of several octets. Each shape of
 /// pattern is among them, a piece that begins again inside itself and a
 /// last piece found more than once too.
 #[test]
@@ -64,17 +64,17 @@ fn steps_match_codes_as_the_pattern_matches_their_text() {
 }
 
 /// A table of a symbol pieces end inside, a start of it and its first
-/// octet: `b` and `c` alone are escaped.
+/// octet, so `b` and `c` alone are escaped.
 fn nested() -> Table {
     Table::of([&b"xabcx"[..], b"ab", b"x"].map(<[u8]>::to_vec).to_vec())
 }
 
 /// Verifies: [X3.135-1986 §5.14 GR5] (RULES.md D1251) a piece that ends
 /// inside a symbol is found, the octets after it in the symbol stepping
-/// on: into the state that accepts whatever follows, into the piece
-/// after it, which may end in the same symbol, and into a last piece,
-/// which the symbol's own octets past it then leave; a first piece and
-/// a pattern of no `%` inside one symbol too.
+/// on. They step into the state that accepts whatever follows, into the
+/// piece after it, which may end in the same symbol, and into a last
+/// piece, which the symbol's own octets past it then leave. A first piece
+/// and a pattern of no `%` inside one symbol are found too.
 #[test]
 fn a_piece_is_found_inside_a_symbol() {
     let table = nested();
@@ -92,9 +92,9 @@ fn a_piece_is_found_inside_a_symbol() {
 
 /// Verifies: [X3.135-1986 §5.14 GR2a, GR5] (RULES.md D1251) an escaped
 /// octet steps the machine by itself, the escape stepping nothing, so a
-/// piece is found across a symbol and an escaped octet; an escaped
-/// octet 255 quotes nothing; and an ESCAPE character's `%` is an octet
-/// of a piece like any other.
+/// piece is found across a symbol and an escaped octet. An escaped octet
+/// 255 quotes nothing. An ESCAPE character's `%` is an octet of a piece
+/// like any other.
 #[test]
 fn an_escaped_octet_steps_by_itself() {
     let table = nested();
@@ -133,16 +133,16 @@ impl Kernels for Skipping {
 }
 
 /// Patterns whose start `x`, the filler of a text, leaves or not, of
-/// pieces first, last and between: of `%ab`, a state the filler leaves
+/// pieces first, last and between. Of `%ab`, the filler leaves a state
 /// for the start, which a skip of the start's stops would pass over.
 const SKIPPED: [&str; 11] = ["%ab%", "%ab", "%aab", "%a%b%", "%c%", "ab%", "%", "a%b%c", "%bc%", "%x", "x%"];
 
 /// A check of a text's codes, named by what the second makes.
 type Check<'a> = dyn Fn(&mut Vec<u8>, &dyn Fn() -> String) + 'a;
 
-/// The texts of `len` codes `same` checks: every code value at each
-/// place either side of a step's edges after runs of 0 to 3 escapes, and
-/// the text ended in runs of 1 to 4.
+/// The texts of `len` codes `same` checks. They are every code value at
+/// each place either side of a step's edges after runs of 0 to 3 escapes,
+/// and the text ended in runs of 1 to 4.
 fn each_text_of(len: usize, same: &Check<'_>) {
     for place in [0_usize, 1, 30, 31, 32, 33, 62, 63, 64].into_iter().filter(|&at| at < len) {
         for run in (0..=3).filter(|&r| r <= place) {
@@ -163,11 +163,11 @@ fn each_text_of(len: usize, same: &Check<'_>) {
 
 /// Verifies: [X3.135-1986 §5.14 GR2a, GR5] (RULES.md D1359) a pattern's
 /// steps match a text with each run of their start skipped as they do
-/// reading each code: of every code value, codes of no symbol among
-/// them, at each place either side of a step's edges of 31, 32, 33, 63,
-/// 64 and 65 codes, after runs of 0 to 3 escapes, an even run quoting an
-/// escape, and of texts that end in runs of escapes; the codes after a
-/// text, which a skip may read, never judged.
+/// reading each code. That holds of every code value, codes of no symbol
+/// among them, at each place either side of a step's edges of 31, 32, 33,
+/// 63, 64 and 65 codes, after runs of 0 to 3 escapes, an even run quoting
+/// an escape. It holds of texts that end in runs of escapes. The codes
+/// after a text, which a skip may read, are never judged.
 #[test]
 fn a_skipped_start_matches_as_each_code_read() {
     let symbols = read(&nested());
@@ -187,7 +187,7 @@ fn a_skipped_start_matches_as_each_code_read() {
     assert!(skipping.0.load(Ordering::Relaxed) > 0, "skipped");
 }
 
-/// Verifies: [DESIGN] RULES.md D1359: a text is skipped once a run of
+/// Verifies: [DESIGN] RULES.md D1359. A text is skipped once a run of
 /// the start, from its first code and again where a step returns to the
 /// start.
 #[test]
@@ -210,10 +210,10 @@ fn each_run_of_the_start_is_skipped_once() {
     assert_eq!(counted(&codes), (Some(true), 3), "three runs");
 }
 
-/// Verifies: [DESIGN] RULES.md D1251: codes that end in an escape, or
+/// Verifies: [DESIGN] RULES.md D1251. Codes that end in an escape, or
 /// hold a code of no symbol, match as none, so their chunk is decoded
-/// and raises what is malformed; but not past where the text is known
-/// to match or not, where no more of it is read. A table of every
+/// and raises what is malformed. That is not so past where the text is
+/// known to match or not, where no more of it is read. A table of every
 /// symbol a table holds leaves no code but the escape of no symbol.
 #[test]
 fn malformed_codes_match_as_none() {
@@ -238,34 +238,20 @@ fn malformed_codes_match_as_none() {
     assert_eq!(fewer.matches(&[64]), None, "and none past it");
 }
 
-/// The bytes of a chunk of no value that holds `table` in itself.
-fn holding(table: &Table) -> Vec<u8> {
-    let mut bytes = Vec::new();
-    table.write(&mut bytes);
-    bytes.extend_from_slice(&[0; 4]);
-    bytes
-}
-
-/// The texts of the chunk `bytes` hold, of no value, read by its own
-/// table.
-fn own(bytes: &[u8]) -> Coded<'_> {
-    Coded::parse(bytes, 0, Tables::default()).unwrap()
-}
-
 /// The texts of the chunk `marked` holds, of no value, read by `group`.
 fn shared<'a>(marked: &'a [u8], group: &'a Arc<Symbols>) -> Coded<'a> {
-    Coded::parse(marked, 0, Tables { group: Some(group), own: None }).unwrap()
+    Coded::parse(marked, 0, Some(group)).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D1251: a scan's steps are made once a
-/// LIKE and a table of symbols, found again while its chunks' tables are
-/// the same, made again of another table, by which they match as that
-/// table codes, and kept apart by the LIKE's place.
+/// Verifies: [DESIGN] RULES.md D1251. A scan's steps are made once a LIKE
+/// and a table of symbols, and found again while its chunks' tables are
+/// the same. They are made again of another table, by which they match as
+/// that table codes. They are kept apart by the LIKE's place.
 #[test]
 fn steps_are_made_once_a_pattern_and_a_table() {
     let (one, other) = (Table::of(vec![b"ab".to_vec(), b"c".to_vec()]), Table::of(vec![b"c".to_vec(), b"ab".to_vec()]));
-    let (one_held, other_held) = (holding(&one), holding(&other));
-    let (first, second) = (own(&one_held), own(&other_held));
+    let (one, other, marked) = (Arc::new(read(&one)), Arc::new(read(&other)), [0_u8; 5]);
+    let (first, second) = (shared(&marked, &one), shared(&marked, &other));
     let machine = LikePattern::new("%ab%", None).unwrap().machine().unwrap();
     let ends = LikePattern::new("%c", None).unwrap().machine().unwrap();
     let mut stepped = Stepped::default();
@@ -282,37 +268,29 @@ fn steps_are_made_once_a_pattern_and_a_table() {
     assert_eq!(stepped.made, 3, "each kept by its place");
 }
 
-/// Verifies: [DESIGN] RULES.md D1342: the steps of a LIKE over chunks
+/// Verifies: [DESIGN] RULES.md D1342. The steps of a LIKE over chunks
 /// coded by their group's table are found again by the table being the
-/// very one, each chunk of the group giving it, and made again of the
-/// next group's table, by which its codes match as that table codes, of
-/// a chunk that holds a table in itself, found again by its symbols, and
-/// again of the group's after that; a chunk coded by its group's table
-/// read with none is refused.
+/// very one, each chunk of the group giving it. They are made again of
+/// the next group's table, by which its codes match as that table codes.
+/// A table of the same symbols that is not the very one makes them again.
+/// A chunk coded by its group's table read with none is refused.
 ///
-/// Decision `Of::is`: a group's table held and the same given, found; a
-/// group's held and another group's given, made; a group's held and a
-/// chunk's own given, made; a chunk's own held and a group's given, made.
+/// The decision in `Stepped::of` is shown so. A group's table held and
+/// the same given is found. A group's held and another given is made.
 #[test]
 fn steps_of_a_groups_table_are_found_by_the_table_itself() {
     let (table, other) = (Table::of(vec![b"ab".to_vec(), b"c".to_vec()]), Table::of(vec![b"c".to_vec(), b"ab".to_vec()]));
-    let (one, next) = (Arc::new(read(&table)), Arc::new(read(&other)));
-    let (marked, held) = ([0_u8; 5], holding(&table));
+    let (one, next, alike) = (Arc::new(read(&table)), Arc::new(read(&other)), Arc::new(read(&table)));
+    let marked = [0_u8; 5];
     let machine = LikePattern::new("%ab%", None).unwrap().machine().unwrap();
     let mut stepped = Stepped::default();
     for _ in 0_u8..3_u8 {
         assert_eq!(stepped.of(4, &shared(&marked, &one), &machine).unwrap().matches(&[1, 0]), Some(true));
     }
     assert_eq!(stepped.made, 1, "found again by each chunk of the group");
+    assert_eq!(stepped.of(4, &shared(&marked, &alike), &machine).unwrap().matches(&[0]), Some(true));
+    assert_eq!(stepped.made, 2, "made again of a table of the same symbols, not the very one");
     assert_eq!(stepped.of(4, &shared(&marked, &next), &machine).unwrap().matches(&[0]), Some(false), "code 0 is `c` by the next");
-    assert_eq!(stepped.made, 2, "made again of the next group's table");
-    let alone = shared(&held, &next);
-    assert!(alone.shared().is_none(), "a chunk that holds a table is read by its own");
-    assert_eq!(stepped.of(4, &alone, &machine).unwrap().matches(&[0]), Some(true));
-    assert_eq!(stepped.made, 3, "made of a chunk's own table");
-    assert_eq!(stepped.of(4, &own(&held), &machine).unwrap().matches(&[0]), Some(true));
-    assert_eq!(stepped.made, 3, "found again by its symbols");
-    assert_eq!(stepped.of(4, &shared(&marked, &next), &machine).unwrap().matches(&[1]), Some(true));
-    assert_eq!(stepped.made, 4, "made again of the group's");
-    assert!(Coded::parse(&marked, 0, Tables::default()).is_err(), "no table to read it by");
+    assert_eq!(stepped.made, 3, "made again of the next group's table");
+    assert!(Coded::parse(&marked, 0, None).is_err(), "no table to read it by");
 }

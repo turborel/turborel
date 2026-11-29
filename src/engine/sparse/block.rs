@@ -1,20 +1,21 @@
-//! \[DESIGN\] A posting block of the sparse inverted index: up to a block
-//! size of (row, weight) postings of one dimension, rows ascending, kept
-//! as one value of the index's tree. Its layout, little-endian:
+//! \[DESIGN\] A posting block of the sparse inverted index. It holds up to
+//! a block size of (row, weight) postings of one dimension, rows
+//! ascending, kept as one value of the index's tree. Its layout is
+//! little-endian.
 //!
 //! | Offset | Bytes | Field |
 //! |---|---|---|
 //! | 0 | 1 | format, 1 |
-//! | 1 | 1 | weight quantization: 0 FLOAT32, 1 FLOAT16, 2 UINT8 |
+//! | 1 | 1 | weight quantization, 0 FLOAT32, 1 FLOAT16, 2 UINT8 |
 //! | 2 | 2 | postings |
 //! | 4 | 4 | greatest weight, a bound of the weights inserted |
 //! | 8 | 4 | least weight, likewise |
-//! | 12 | 4 | error: the most a stored weight is from the weight inserted |
+//! | 12 | 4 | error, the most a stored weight is from the weight inserted |
 //! | 16 | 1 | bits of each row delta |
 //! | 17 | 1-10 | first row, LEB128 |
 //! | . | 1-10 | last row less the first, LEB128 |
 //! | . | . | row deltas, bit-packed, low bits first |
-//! | . | . | weights: 4, 2 or 1 bytes each |
+//! | . | . | weights, 4, 2 or 1 bytes each |
 //!
 //! Row ids are delta-coded and bit-packed at the width of the greatest
 //! delta, as frame-of-reference coding packs integers (Goldstein,
@@ -22,17 +23,17 @@
 //! A delta of 0 is a second posting of one row, another version's.
 //!
 //! FLOAT16 weights are scaled by the block's greatest magnitude first, so
-//! none overflows a half; UINT8 weights are 255 even steps from the least
-//! weight to the greatest. The greatest and least weights are kept exactly:
-//! they are the block-max bounds of Block-Max WAND (`wand.rs`), which must
-//! bound the weights inserted, not those stored. The error is kept so a
+//! none overflows a half. UINT8 weights are 255 even steps from the least
+//! weight to the greatest. The greatest and least weights are kept exactly,
+//! as they are the block-max bounds of Block-Max WAND (`wand.rs`), which
+//! must bound the weights inserted, not those stored. The error is kept so a
 //! score from stored weights can be widened into a bound of the true one.
 //! Each re-encoding adds what it measures to the error inherited, so the
 //! error bounds the distance from every weight ever inserted.
 
-use super::half::{from_half, to_half};
 use super::vector::narrow;
 use crate::error::{Code, Result, SqlError};
+use crate::vector::{half, half_bits};
 
 /// The block format.
 const BLOCK_FORMAT: u8 = 1;
@@ -68,9 +69,12 @@ pub enum Quantization {
 pub const QUANTIZATIONS: [&str; 3] = ["FLOAT32", "FLOAT16", "UINT8"];
 
 impl Quantization {
+    /// Every quantization, in code order.
+    const ALL: [Quantization; 3] = [Quantization::Float32, Quantization::Float16, Quantization::Uint8];
+
     /// The quantization `name` names, whatever its case.
     pub fn named(name: &str) -> Option<Quantization> {
-        [Quantization::Float32, Quantization::Float16, Quantization::Uint8].into_iter().find(|q| q.name().eq_ignore_ascii_case(name))
+        Quantization::ALL.into_iter().find(|q| q.name().eq_ignore_ascii_case(name))
     }
 
     /// Its option value.
@@ -92,11 +96,9 @@ impl Quantization {
         }
     }
 
-    fn of_code(code: u8) -> Result<Quantization> {
-        [Quantization::Float32, Quantization::Float16, Quantization::Uint8]
-            .into_iter()
-            .find(|q| q.code() == code)
-            .ok_or_else(|| corrupt("its weight quantization is unknown"))
+    /// The quantization of code `code`, if there is one.
+    pub fn of_code(code: u8) -> Option<Quantization> {
+        Quantization::ALL.into_iter().find(|q| q.code() == code)
     }
 
     /// The bytes of each weight.
@@ -152,7 +154,7 @@ impl Header {
         if format != BLOCK_FORMAT {
             return Err(corrupt("its format is not 1"));
         }
-        let quantization = Quantization::of_code(code)?;
+        let quantization = Quantization::of_code(code).ok_or_else(|| corrupt("its weight quantization is unknown"))?;
         let count = usize::from(u16::from_le_bytes([c0, c1]));
         let (max, min, error) = (f32::from_le_bytes(*max), f32::from_le_bytes(*min), f32::from_le_bytes(*error));
         if count == 0 || !(max.is_finite() && min.is_finite() && min <= max && error.is_finite() && error >= 0.0_f32) {
@@ -170,11 +172,12 @@ impl Header {
     }
 }
 
-/// A block's postings, decoded: rows ascending, each with its weight as
-/// stored, in double precision; the bounds of the weights inserted.
+/// A block's postings, decoded. The rows are ascending, each with its
+/// weight as stored, in double precision, and the bounds are those of the
+/// weights inserted.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Postings {
-    /// The rows, ascending; a row twice is two versions'.
+    /// The rows, ascending. A row twice is two versions'.
     pub rows: Vec<u64>,
     /// The weights, as stored.
     pub weights: Vec<f64>,
@@ -212,8 +215,8 @@ impl Postings {
     }
 
     /// Takes away `row`'s posting whose weight is nearest `weight`, if it
-    /// has one: of two versions' postings of the row, the one inserted with
-    /// it, or one alike. Whether it had one.
+    /// has one, and gives whether it had. Of two versions' postings of the
+    /// row, that is the one inserted with it, or one alike.
     pub fn remove(&mut self, row: u64, weight: f32) -> bool {
         let start = self.rows.partition_point(|&r| r < row);
         let end = self.rows.partition_point(|&r| r <= row);
@@ -230,15 +233,15 @@ impl Postings {
 
     /// Where it may be cut in two nearest its middle, never between two
     /// postings of one row, so a reader skipping rows it has passed never
-    /// skips a version's; none if every posting is one row's.
+    /// skips a version's. None if every posting is one row's.
     pub fn halfway(&self) -> Option<usize> {
         let middle = self.rows.len().checked_div(2)?;
         let parts = |at: usize| at > 0 && at < self.rows.len() && self.rows.get(at.wrapping_sub(1)) != self.rows.get(at);
         (0..=middle).find_map(|step| [middle.checked_add(step), middle.checked_sub(step)].into_iter().flatten().find(|&at| parts(at)))
     }
 
-    /// Cuts it at `at`: the postings before, and those from it, each with
-    /// its bounds and error.
+    /// Cuts it at `at` into the postings before and those from it, each
+    /// with its bounds and error.
     pub fn split(mut self, at: usize) -> (Postings, Postings) {
         let rows = self.rows.split_off(at.min(self.rows.len()));
         let weights = self.weights.split_off(at.min(self.weights.len()));
@@ -319,7 +322,7 @@ impl Postings {
 }
 
 /// The step of UINT8 weights from `min` to `max`, and the scale of FLOAT16
-/// ones: never zero.
+/// ones. Neither is ever zero.
 fn scales(min: f32, max: f32) -> (f64, f64) {
     let step = (f64::from(max) - f64::from(min)) / BYTE_STEPS;
     let scale = f64::from(max.abs().max(min.abs()));
@@ -333,7 +336,7 @@ fn weights_of(stored: &[u8], header: &Header) -> Vec<f64> {
     match header.quantization {
         Quantization::Float32 => stored.as_chunks::<FLOAT32_BYTES>().0.iter().map(|&b| f64::from(f32::from_le_bytes(b))).collect(),
         Quantization::Float16 => {
-            stored.as_chunks::<FLOAT16_BYTES>().0.iter().map(|&b| f64::from(from_half(u16::from_le_bytes(b))) * scale).collect()
+            stored.as_chunks::<FLOAT16_BYTES>().0.iter().map(|&b| f64::from(half(u16::from_le_bytes(b))) * scale).collect()
         }
         Quantization::Uint8 => stored.iter().map(|&q| base + f64::from(q) * step).collect(),
     }
@@ -354,9 +357,9 @@ fn stored_weights(postings: &Postings, quantization: Quantization) -> (Vec<u8>, 
                 f64::from(single)
             }
             Quantization::Float16 => {
-                let half = to_half(narrow(weight / scale));
-                out.extend_from_slice(&half.to_le_bytes());
-                f64::from(from_half(half)) * scale
+                let bits = half_bits(f64::from(narrow(weight / scale)));
+                out.extend_from_slice(&bits.to_le_bytes());
+                f64::from(half(bits)) * scale
             }
             Quantization::Uint8 => {
                 let code = byte_of(((weight - base) / step).round());
@@ -377,8 +380,8 @@ fn byte_of(x: f64) -> u8 {
     u8::try_from((clamped + OFFSET).to_bits() & 0xff).unwrap_or(u8::MAX)
 }
 
-/// The least single at least `x`, which is finite and not negative; its
-/// greatest finite single past that.
+/// The least single at least `x`, for an `x` finite and not negative. Past
+/// the greatest finite single, it is that single.
 fn round_up(x: f64) -> f32 {
     let near = narrow(x);
     if f64::from(near) < x { near.next_up().min(f32::MAX) } else { near }
@@ -459,7 +462,10 @@ impl BitReader<'_> {
         loop {
             let byte = *self.bytes.get(self.at).ok_or_else(|| corrupt("its first row is cut short"))?;
             self.at = self.at.saturating_add(1);
-            let part = u64::from(byte & !LEB_MORE).checked_shl(shift).filter(|_| shift < ROW_BITS);
+            // A payload bit shifted past the row's 64 makes the row too long, so
+            // the part must shift back to the payload it came from.
+            let payload = u64::from(byte & !LEB_MORE);
+            let part = payload.checked_shl(shift).filter(|p| shift < ROW_BITS && p.checked_shr(shift) == Some(payload));
             value |= part.ok_or_else(|| corrupt("its first row is too long"))?;
             if byte & LEB_MORE == 0 {
                 return Ok(value);

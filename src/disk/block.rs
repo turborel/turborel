@@ -57,6 +57,7 @@ use std::time::Duration;
 pub use counts::BlockCounts;
 use counts::{Counters, add};
 pub use cursor::Cursor;
+pub(crate) use format::LEN_BYTES;
 pub use format::{FORMAT_VERSION, HEADER_LEN};
 pub use parts::{frame_onto, framed_len};
 pub use stream::{Available, BlockReader, BlockWriter, STREAM_HEADER};
@@ -540,8 +541,8 @@ impl BlockFile {
         if at.0 <= HEADER_LEN {
             return Ok(None);
         }
-        let mut trailer = [0; format::LEN_BYTES];
-        let trailer_at = at.0.checked_sub(u64::try_from(format::LEN_BYTES).unwrap_or(u64::MAX)).ok_or_else(|| self.beyond())?;
+        let mut trailer = [0; LEN_BYTES];
+        let trailer_at = at.0.checked_sub(u64::try_from(LEN_BYTES).unwrap_or(u64::MAX)).ok_or_else(|| self.beyond())?;
         self.file.read_exact_at(&mut trailer, trailer_at)?;
         let len = usize::try_from(u32::from_le_bytes(trailer)).unwrap_or(usize::MAX);
         let frame = u64::try_from(format::frame_len(len, self.hash.digest_len())).unwrap_or(u64::MAX);
@@ -563,7 +564,7 @@ impl BlockFile {
     /// read, the rest, if any, in a second.
     fn block_at(&self, at: u64, limit: u64, out: &mut Vec<u8>) -> Result<Found> {
         let digest_len = self.hash.digest_len();
-        let prefix_len = format::LEN_BYTES.saturating_add(digest_len);
+        let prefix_len = LEN_BYTES.saturating_add(digest_len);
         let before_limit = usize::try_from(limit.saturating_sub(at)).unwrap_or(usize::MAX);
         if before_limit < prefix_len {
             return Ok(Found::Invalid("it would extend past the end of the blocks".into()));
@@ -583,7 +584,7 @@ impl BlockFile {
             self.file.read_exact_at(rest, at.saturating_add(u64::try_from(first).unwrap_or(u64::MAX)))?;
         }
         out.truncate(frame);
-        let digest = out.get(format::LEN_BYTES..prefix_len).unwrap_or_default();
+        let digest = out.get(LEN_BYTES..prefix_len).unwrap_or_default();
         if !format::verify(&*self.hash, len, digest, out.get(prefix_len..).unwrap_or_default()) {
             return Ok(Found::Invalid("it fails its checksum".into()));
         }

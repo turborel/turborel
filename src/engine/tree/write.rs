@@ -1,6 +1,6 @@
-//! \[DESIGN\] Reads and writes of one key of a B-link tree (RULES.md
-//! D31): a writer goes down locking nothing, locks the leaf, moves right
-//! past splits, and changes it in place or splits it, posting the split up
+//! \[DESIGN\] Reads and writes of one key of a B-link tree (RULES.md D31).
+//! A writer goes down locking nothing, locks the leaf, and moves right past
+//! splits. It changes the leaf in place or splits it, posting the split up
 //! the tree (`tree.rs`, §5).
 
 use std::cell::Cell;
@@ -46,7 +46,7 @@ pub enum Updated {
 }
 
 /// \[DESIGN\] The most bytes of the buffer a thread keeps for the values
-/// its changes put: an entry is at most a quarter of a page, and the
+/// its changes put. An entry is at most a quarter of a page, and the
 /// largest page is 64 KiB.
 const KEPT_BYTES: usize = 65_536;
 
@@ -57,10 +57,11 @@ thread_local! {
 
 /// What a write did.
 pub(super) enum Written {
-    /// Nothing: the key was present for an insert, absent for a replace.
+    /// Nothing, as the key was present for an insert or absent for a
+    /// replace.
     Refused,
-    /// The change: the value a `Mode::Replace` replaced, and the leaf the
-    /// entry is in.
+    /// The change made. It holds the value a `Mode::Replace` replaced, and
+    /// the leaf the entry is in.
     Done(Option<Vec<u8>>, PageId),
 }
 
@@ -69,7 +70,7 @@ impl BLinkTree {
     ///
     /// # Errors
     ///
-    /// The buffer pool's errors; SQLCODE -916 if a node is malformed.
+    /// The buffer pool's errors. SQLCODE -916 if a node is malformed.
     pub fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>> {
         let op = self.epochs.guard();
         let mut path = Path { tallied: true, ..Path::default() };
@@ -81,7 +82,7 @@ impl BLinkTree {
     /// (`replace_found`), which then starts from the leaf this read
     /// reached (RULES.md D446). A table's row is read from the leaf noted
     /// for it, if that leaf answers, with no descent (`near.rs`, RULES.md
-    /// D853): the read of the row before its update noted it.
+    /// D853). The read of the row before its update noted it.
     ///
     /// # Errors
     ///
@@ -91,8 +92,8 @@ impl BLinkTree {
         Ok(self.get_for_write_into(key, &mut value)?.map(|found| (value, found)))
     }
 
-    /// \[DESIGN\] As `get_for_write`, the value found left in `into`,
-    /// cleared first, so a caller that keeps a buffer from write to write
+    /// \[DESIGN\] As `get_for_write`, but the value found is left in `into`,
+    /// cleared first. So a caller that keeps a buffer from write to write
     /// allocates none for the value (RULES.md D865).
     ///
     /// # Errors
@@ -111,10 +112,10 @@ impl BLinkTree {
         Ok(found.then_some(Descended { path, leaf, stamp }))
     }
 
-    /// As `replace_if`, from where `get_for_write`'s read reached: the
-    /// leaf it found is still in the tree while no leaf was retired since
-    /// (`reclaim.rs`), split or not, which the write moves right across;
-    /// else a descent of its own.
+    /// As `replace_if`, from where `get_for_write`'s read reached. The leaf
+    /// it found is still in the tree while no leaf was retired since
+    /// (`reclaim.rs`), split or not, and the write moves right across a
+    /// split. Otherwise the write makes a descent of its own.
     ///
     /// # Errors
     ///
@@ -130,10 +131,11 @@ impl BLinkTree {
     }
 
     /// As `replace_if`, from the leaf `near` holds after a `get_near` of
-    /// `key` (`near.rs`): it is still in the tree while no leaf was retired
-    /// since, split or not, which the write moves right across; else a
-    /// descent of its own. A leaf left by a read of another key may not
-    /// hold `key`, so a write refused from it descends too.
+    /// `key` (`near.rs`). The leaf is still in the tree while no leaf was
+    /// retired since, split or not, and the write moves right across a
+    /// split. Otherwise the write makes a descent of its own. A leaf left by
+    /// a read of another key may not hold `key`, so a write refused from it
+    /// descends too.
     ///
     /// # Errors
     ///
@@ -155,19 +157,19 @@ impl BLinkTree {
         Ok(true)
     }
 
-    /// Adds `key` with `value`; whether it did: not if `key` is already in
-    /// the tree, which is left as it was.
+    /// Adds `key` with `value`, and returns whether it did. It does not if
+    /// `key` is already in the tree, which is then left as it was.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the entry is longer than `max_entry`; as `get`.
+    /// SQLCODE -910 if the entry is longer than `max_entry`, and as `get`.
     pub fn insert(&self, key: &[u8], value: &[u8]) -> Result<bool> {
         Ok(matches!(self.write(key, value, Mode::Insert)?, Written::Done(..)))
     }
 
-    /// Replaces the value of `key` with `value`; the value replaced, read
-    /// under the leaf's lock, so two writers never both see it: none if
-    /// `key` is not in the tree.
+    /// Replaces the value of `key` with `value`, and returns the value
+    /// replaced, read under the leaf's lock, so two writers never both see
+    /// it. It returns none if `key` is not in the tree.
     ///
     /// # Errors
     ///
@@ -180,7 +182,7 @@ impl BLinkTree {
     }
 
     /// Replaces the value of `key` with `value` if it is still `expected`,
-    /// compared under the leaf's lock; whether it did.
+    /// compared under the leaf's lock. It returns whether it did.
     ///
     /// # Errors
     ///
@@ -190,7 +192,7 @@ impl BLinkTree {
     }
 
     /// Removes `key` if its value is still `expected`, compared under the
-    /// leaf's lock; whether it did.
+    /// leaf's lock. It returns whether it did.
     ///
     /// # Errors
     ///
@@ -202,9 +204,9 @@ impl BLinkTree {
         Ok(self.delete_from((op.within(), &path), leaf, key, Some(expected))?.is_some())
     }
 
-    /// Removes `key`; its value, read under the leaf's lock: none if it was
-    /// not in the tree. A leaf it empties, or leaves sparse, is taken out
-    /// (`reclaim.rs`, `merge.rs`).
+    /// Removes `key`, and returns its value, read under the leaf's lock, or
+    /// none if it was not in the tree. A leaf it empties, or leaves sparse,
+    /// is taken out (`reclaim.rs`, `merge.rs`).
     ///
     /// # Errors
     ///
@@ -217,10 +219,10 @@ impl BLinkTree {
     }
 
     /// The rest of `delete`, from `leaf`, reached by `path`, which may have
-    /// split since it was read; only if the value is `expected`, if given,
-    /// and then an empty value stands for the one removed.
-    /// The leaf is searched, the value compared and the entry removed
-    /// under one latch (`here.rs`).
+    /// split since it was read. If `expected` is given, the entry is removed
+    /// only if its value is that, and an empty value then stands for the
+    /// one removed. The leaf is searched, the value compared and the entry
+    /// removed under one latch (`here.rs`).
     pub(super) fn delete_from(
         &self,
         (within, path): (Within<'_>, &Path),
@@ -236,17 +238,17 @@ impl BLinkTree {
         if expected.is_some_and(|expected| expected != old) {
             return Ok(None);
         }
-        // Only a delete of whatever is there gives the value back: one of
-        // a value expected has it, and copies none.
+        // Only a delete of whatever is there gives the value back. One of a
+        // value expected has it already, and copies none.
         let old = if expected.is_some() { Vec::new() } else { old.to_vec() };
         self.removed((within, path), held, page, (key, at))?;
         Ok(Some(old))
     }
 
     /// Removes entry `at`, of `key`, of the leaf `held`, latched for
-    /// writing as `page`, reached by `path`; takes the leaf out, its
-    /// entries merged into its right neighbour, if that leaves it empty or
-    /// sparse (`merge.rs`), once its latch and its lock are released.
+    /// writing as `page`, reached by `path`. If that leaves the leaf empty
+    /// or sparse, the leaf is taken out once its latch and its lock are
+    /// released, its entries merged into its right neighbour (`merge.rs`).
     fn removed<'a>(
         &'a self,
         (within, path): (Within<'_>, &Path),
@@ -263,23 +265,24 @@ impl BLinkTree {
     }
 
     /// Changes `key`'s entry as `change` says, given its value, or none if
-    /// there is none: in one descent, `change` called under the leaf's
-    /// lock, so no other writer changes the entry in between. `change` must
-    /// not use the tree.
+    /// there is none. It takes one descent, and `change` is called under the
+    /// leaf's lock, so no other writer changes the entry in between.
+    /// `change` must not use the tree.
     ///
     /// # Errors
     ///
-    /// `change`'s errors; as `insert`.
+    /// `change`'s errors, and as `insert`.
     pub fn update(&self, key: &[u8], change: impl FnOnce(Option<&[u8]>) -> Result<Update>) -> Result<()> {
         self.update_alone(key, 0, change).map(drop)
     }
 
-    /// \[DESIGN\] As `update`, and whether, under the leaf's lock, no
-    /// other entry of the tree begins with `key`'s first `prefix` bytes:
-    /// found of the entries beside its place in its leaf; so not if its
-    /// place is first in the leaf, the leaf before beyond reach, nor if it
-    /// is last and the leaf's high key begins with them, an entry of the
-    /// leaf after then possibly so (`Index::insert_alone`).
+    /// \[DESIGN\] As `update`, and returns whether, under the leaf's lock, no
+    /// other entry of the tree begins with `key`'s first `prefix` bytes.
+    /// That is found from the entries beside its place in its leaf. So it
+    /// is false if its place is first in the leaf, as the leaf before is
+    /// beyond reach. It is false too if its place is last and the leaf's
+    /// high key begins with those bytes, as an entry of the leaf after may
+    /// then begin with them (`Index::insert_alone`).
     ///
     /// # Errors
     ///
@@ -297,10 +300,10 @@ impl BLinkTree {
         })
     }
 
-    /// \[DESIGN\] As `update_alone`, `change` writing the value it puts
+    /// \[DESIGN\] As `update_alone`, but `change` writes the value it puts
     /// into the buffer it is given, empty, which the thread keeps from one
-    /// such change to the next (RULES.md D865): a change that puts a value
-    /// allocates none for it.
+    /// such change to the next (RULES.md D865). So a change that puts a
+    /// value allocates none for it.
     ///
     /// # Errors
     ///
@@ -320,7 +323,7 @@ impl BLinkTree {
         alone
     }
 
-    /// `update_alone_into`, the value put written into `value`.
+    /// `update_alone_into`, with the value put written into `value`.
     fn updated_into(
         &self,
         key: &[u8],
@@ -334,8 +337,8 @@ impl BLinkTree {
         let leaf = self.leaf_for_write(within, key, &mut path)?;
         let mut held = self.lock(within, leaf)?;
         let begins = key.get(..prefix).unwrap_or(key);
-        // Searched, shown to `change` where it lies, and changed under one
-        // latch (`here.rs`).
+        // The leaf is searched, the value shown to `change` where it lies,
+        // and the entry changed under one latch (`here.rs`).
         let mut page = self.latched_covering(within, &mut held, key)?;
         let (found, alone, update) = {
             let node = Node::parse(&page)?;
@@ -362,11 +365,11 @@ impl BLinkTree {
         self.posted((within, &path), held, key, splits).map(|_| alone)
     }
 
-    /// The leaf a writer of `key` locks, `path` the way to it: its page
-    /// number read from its parent, the leaf itself not read, as the
-    /// writer reads it once it owns it, moving right past a split or a
-    /// leaf taken out, as from a leaf read (RULES.md D840). A root that is
-    /// a leaf is the leaf.
+    /// The leaf a writer of `key` locks, with `path` the way to it. Its page
+    /// number is read from its parent, and the leaf itself is not read. The
+    /// writer reads it once it owns it and moves right past a split or a
+    /// leaf taken out, as from a leaf read (RULES.md D840). A root that is a
+    /// leaf is the leaf.
     pub(super) fn leaf_for_write(&self, within: Within<'_>, key: &[u8], path: &mut Path) -> Result<PageId> {
         path.above_leaf = true;
         let found = self.descend((within, Target::Key(key)), 0, path, |node| match node.level {
@@ -385,12 +388,12 @@ impl BLinkTree {
 
     /// Refuses an entry longer than `max_entry`.
     pub(super) fn fits(&self, key: &[u8], value: &[u8]) -> Result<()> {
-        if key.len().saturating_add(value.len().max(CHILD)) > self.max_entry() {
+        let counted = key.len().saturating_add(value.len().max(CHILD));
+        if counted > self.max_entry() {
             return Err(SqlError::new(
                 Code::Api,
                 format!(
-                    "[DESIGN] an entry of {} bytes is longer than a B-link tree's {} bytes",
-                    key.len().saturating_add(value.len()),
+                    "[DESIGN] an entry of {counted} bytes, its value counted as 8 at least, is longer than a B-link tree's {} bytes",
                     self.max_entry()
                 ),
             ));
@@ -408,18 +411,19 @@ impl BLinkTree {
             None => self.leaf_for_write(op.within(), key, &mut path)?,
         };
         let written = self.write_from((op.within(), &path), leaf, (key, value), mode)?;
-        // A table's row: its leaf noted for its index entries (`hints.rs`).
+        // A table's row has its leaf noted for its index entries
+        // (`hints.rs`).
         if let (Written::Done(_, into), Some(row)) = (&written, self.row_of(key)) {
             super::hints::note(row, into.0);
         }
         Ok(written)
     }
 
-    /// The rest of `write`, from `leaf`, reached by `path`: either may be
-    /// out of date, the leaf split or the tree grown since they were read.
-    /// The leaf is searched and changed under one latch (`here.rs`); one
-    /// that no longer covers `key` is moved right from, and the leaf
-    /// reached is written the same way.
+    /// The rest of `write`, from `leaf`, reached by `path`. Either may be out
+    /// of date, the leaf split or the tree grown since they were read. The
+    /// leaf is searched and changed under one latch (`here.rs`). One that no
+    /// longer covers `key` is moved right from, and the leaf reached is
+    /// written the same way.
     pub(super) fn write_from(
         &self,
         (within, path): (Within<'_>, &Path),
@@ -444,8 +448,8 @@ impl BLinkTree {
     }
 
     /// Posts `splits`, those a change of `key` in the leaf `held` caused,
-    /// up the tree from `path`. The leaf the entry is in: the right page
-    /// of the highest separator it is past, if any.
+    /// up the tree from `path`. It returns the leaf the entry is in, the
+    /// right page of the highest separator it is past, if any.
     pub(super) fn posted<'a>(
         &'a self,
         (within, path): (Within<'_>, &Path),
@@ -464,10 +468,10 @@ impl BLinkTree {
 
     /// Posts `splits` of node `held`, reached by `path`, to the level
     /// above, and the splits that causes, up the tree. The child's lock is
-    /// released only once the first parent's is held and moved right
-    /// (§5); a further split of one change, its page reached meanwhile
-    /// through the right links, is posted after, as a split past the top
-    /// of a path is (`fit.rs`).
+    /// released only once the first parent's is held and moved right (§5).
+    /// A further split of one change, its page reached meanwhile through
+    /// the right links, is posted after, as a split past the top of a path
+    /// is (`fit.rs`).
     fn post<'a>(&'a self, within: Within<'_>, path: &Path, held: NodeLock<'a>, splits: Vec<Split>) -> Result<()> {
         let mut held = Some(held);
         for done in splits {
@@ -483,9 +487,9 @@ impl BLinkTree {
 }
 
 /// Whether no entry beside the place `found` of a key in `node` begins
-/// with `begins`: not if the place is first in the node, the node before
-/// beyond reach, nor if it is last and the node's high key begins with
-/// them (`BLinkTree::update_alone`).
+/// with `begins`. It is false if the place is first in the node, as the
+/// node before is beyond reach. It is false too if the place is last and
+/// the node's high key begins with `begins` (`BLinkTree::update_alone`).
 pub(super) fn alone_at(node: &Node<'_>, found: std::result::Result<usize, usize>, begins: &[u8]) -> Result<bool> {
     let (before, after) = match found {
         Ok(at) => (at.checked_sub(1), at.saturating_add(1)),
@@ -512,9 +516,9 @@ fn value_of(leaf: &Node<'_>, key: &[u8]) -> Result<Option<Vec<u8>>> {
     }
 }
 
-/// \[DESIGN\] Where `BLinkTree::get_for_write` found a key: the path to
-/// its leaf, none if the leaf was the one noted for its row, the leaf, and
-/// the tree's stamp then.
+/// \[DESIGN\] Where `BLinkTree::get_for_write` found a key. It holds the path
+/// to its leaf, empty if the leaf was the one noted for its row, the leaf,
+/// and the tree's stamp then.
 pub struct Descended {
     pub(super) path: Path,
     pub(super) leaf: PageId,

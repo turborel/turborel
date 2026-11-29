@@ -1,30 +1,30 @@
-//! \[EXTENSION\] Top-k and range search by dot product: Block-Max WAND,
-//! after Ding and Suel, "Faster Top-k Document Retrieval Using Block-Max
-//! Indexes", SIGIR 2011, §4, over WAND, after Broder, Carmel, Herscovici,
-//! Soffer and Zien, "Efficient Query Evaluation using a Two-Level
-//! Retrieval Process", CIKM 2003. The vector design's §10.4 asks for it:
-//! "query by block-max WAND; exact on the sparse dot product".
+//! \[EXTENSION\] Top-k and range search by dot product. It is Block-Max
+//! WAND, after Ding and Suel, "Faster Top-k Document Retrieval Using
+//! Block-Max Indexes", SIGIR 2011, §4, over WAND, after Broder, Carmel,
+//! Herscovici, Soffer and Zien, "Efficient Query Evaluation using a
+//! Two-Level Retrieval Process", CIKM 2003. The vector design's §10.4 asks for it
+//! with "query by block-max WAND; exact on the sparse dot product".
 //!
 //! Cursors are kept in row order. The pivot is the first cursor at which
-//! the dimensions' bounds summed pass the threshold: no row before it can
+//! the dimensions' bounds summed pass the threshold. No row before it can
 //! pass. The cursors up to it are moved shallowly to the pivot's row, and
-//! their blocks' bounds summed; if those do not pass either, every row up
+//! their blocks' bounds summed. If those do not pass either, every row up
 //! to the nearest block end is skipped undecoded. Otherwise the pivot's
 //! row is scored, or the cursors before it are moved to it.
 //!
 //! Scores are summed in double precision. A row's score from stored
 //! weights is widened by their blocks' errors into a bound of its true
-//! score; a row whose bound passes is scored again by the caller, if it
+//! score. A row whose bound passes is scored again by the caller, if it
 //! gives a rescoring, from the row itself, and that exact score is the one
 //! kept. So with a rescoring the top k are exactly a brute force's, ties
-//! going to the lower row; without, with FLOAT32 weights too.
+//! going to the lower row. Without one, so are those of FLOAT32 weights.
 //!
 //! A row with several versions indexed, which only the caller can tell
 //! apart, has the most of each dimension's postings over its versions as
-//! its score unrescored: a bound, not exact.
+//! its score unrescored. That is a bound, not exact.
 //!
-//! Negative weights are allowed: a dimension's bound is the most it adds,
-//! 0 if that is negative, as a row without it gets 0 of it. Rows sharing
+//! Negative weights are allowed. A dimension's bound is the most it adds,
+//! or 0 if that is negative, as a row without it gets 0 of it. Rows sharing
 //! no dimension with the query score 0 and are never visited, so a search
 //! whose k-th score, or whose least score asked, is not above 0 says it is
 //! incomplete, for the caller to search exactly instead.
@@ -44,15 +44,16 @@ use crate::storage::RowId;
 const BOUND_SLACK: f64 = 1.0e-9;
 /// \[DESIGN\] The least a bound is widened by, past rounding near 0.
 const LEAST_SLACK: f64 = 1.0e-30;
-/// \[DESIGN\] The bytes a cursor holds: a block and its postings decoded.
+/// \[DESIGN\] The bytes a cursor holds, a block and its postings decoded.
 const CURSOR_BYTES: usize = 16_384;
 /// \[DESIGN\] The bytes a hit held takes.
 const HIT_BYTES: usize = 32;
 /// \[DESIGN\] The hits a range search gathers between reservations.
 const RANGE_BATCH: usize = 1_024;
 
-/// \[EXTENSION\] A row found, and its score: exact if from its row (a
-/// rescoring) or from FLOAT32 weights, else from weights as stored.
+/// \[EXTENSION\] A row found, and its score. The score is exact if from its
+/// row (a rescoring) or from FLOAT32 weights, else it is from weights as
+/// stored.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Hit {
     /// The row.
@@ -64,32 +65,34 @@ pub struct Hit {
 }
 
 /// \[EXTENSION\] What a search found, best first, and whether it is
-/// complete: whether no row it did not visit could be among them.
+/// complete, so that no row it did not visit could be among them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Found {
     /// The rows, by score descending, then row ascending.
     pub hits: Vec<Hit>,
     /// False if rows sharing no dimension with the query could be among
-    /// them: the caller searches exactly instead (R9.2).
+    /// them. The caller then searches exactly instead (R9.2).
     pub complete: bool,
 }
 
-/// A rescoring: the exact score of a row, or none if the row is not to
-/// be kept, as one not visible or not meeting a condition.
+/// A rescoring. It gives the exact score of a row, or none if the row is
+/// not to be kept, as one not visible or not meeting a condition.
 pub type Rescore<'a> = &'a mut dyn FnMut(RowId) -> Result<Option<f64>>;
 
-/// An in-filter: whether a row qualifies, as `Index::approximate`'s
-/// `RowFilter` answers, asked holding no latch of the index.
+/// An in-filter. It answers whether a row qualifies, as
+/// `Index::approximate`'s `RowFilter` does, asked holding no latch of the
+/// index.
 pub type Filter<'a> = &'a mut dyn FnMut(RowId) -> Result<bool>;
 
-/// \[EXTENSION\] How a search is asked: an in-filter of rows, asked only
-/// of a row whose bound passes, before it is rescored, and a rescoring.
+/// \[EXTENSION\] How a search is asked. It has an in-filter of rows, asked
+/// only of a row whose bound passes, before it is rescored, and a
+/// rescoring.
 #[derive(Default)]
 pub struct Ask<'a> {
-    /// Rows to keep; none keeps every row.
+    /// Rows to keep. None keeps every row.
     pub filter: Option<Filter<'a>>,
-    /// The exact score of a row whose bound passes; none takes the score
-    /// of the weights stored.
+    /// The exact score of a row whose bound passes. None takes the score of
+    /// the weights stored.
     pub rescore: Option<Rescore<'a>>,
 }
 
@@ -110,7 +113,7 @@ fn passes(bound: f64, collect: &dyn Collect) -> bool {
     if collect.strict() { widened > threshold } else { widened >= threshold }
 }
 
-/// A hit, ordered so the worst is greatest: the heap's top.
+/// A hit, ordered so the worst is greatest and so at the heap's top.
 struct Worst(Hit);
 
 impl Ord for Worst {
@@ -189,8 +192,8 @@ impl SparseTree {
     ///
     /// # Errors
     ///
-    /// The tree's and the rescoring's; SQLCODE -918 if its cursors and
-    /// hits cannot be reserved of `budget`.
+    /// The tree's and the rescoring's. SQLCODE -918 if its cursors and hits
+    /// cannot be reserved of `budget`.
     pub fn top_k(&self, query: &SparseVector, k: usize, ask: Ask<'_>, budget: &Arc<MemoryBudget>) -> Result<Found> {
         let heap = k.saturating_mul(HIT_BYTES);
         let _held = budget.reserve(heap.saturating_add(query.nnz().saturating_mul(CURSOR_BYTES)), "a sparse index search")?;
@@ -205,7 +208,7 @@ impl SparseTree {
     }
 
     /// Every row of a dot product with `query` of at least `least`, kept
-    /// by `ask`, best first: a range search (§9.4), complete only if
+    /// by `ask`, best first. It is a range search (§9.4), complete only if
     /// `least` is above 0.
     ///
     /// # Errors
@@ -258,9 +261,9 @@ impl SparseTree {
     }
 }
 
-/// The pivot: the first cursor, in row order, at which the dimensions'
-/// bounds summed pass the threshold, past any after it at its row; and
-/// its row. None if no row can pass.
+/// The pivot and its row. The pivot is the first cursor, in row order, at
+/// which the dimensions' bounds summed pass the threshold, moved past any
+/// after it at its row. None if no row can pass.
 fn pivot(cursors: &[Cursor], collect: &dyn Collect) -> Option<(usize, u64)> {
     let mut sum = 0.0_f64;
     for (at, cursor) in cursors.iter().enumerate() {
@@ -275,7 +278,7 @@ fn pivot(cursors: &[Cursor], collect: &dyn Collect) -> Option<(usize, u64)> {
 }
 
 /// Skips the rows from `doc` to the nearest end of the pivot's and its
-/// predecessors' blocks, or the next cursor's row if nearer: no row there
+/// predecessors' blocks, or the next cursor's row if nearer. No row there
 /// can pass, as their blocks' bounds do not.
 fn skip(cursors: &mut [Cursor], pivot: usize, doc: u64) -> Result<()> {
     let ends = cursors.iter().take(pivot.saturating_add(1)).map(|c| c.block_last().map_or(u64::MAX, |l| l.saturating_add(1)));
