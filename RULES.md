@@ -2467,9 +2467,9 @@ paths by the same engine as the query operators (D90).
 
 #### D33. Schema changes are transactional
 
-These statements all run in transactions: CREATE SCHEMA run by a session
-[ISO/IEC 9075:1992 §20.1 GR6b ii, iii], CREATE TABLE, CREATE VIEW, GRANT,
-REVOKE (D47), DROP SCHEMA, DROP TABLE, DROP VIEW and ALTER TABLE. SQL-92
+CREATE SCHEMA run by a session [ISO/IEC 9075:1992 §20.1 GR6b ii, iii],
+CREATE TABLE, CREATE VIEW, GRANT, REVOKE (D47), DROP SCHEMA, DROP TABLE,
+DROP VIEW and ALTER TABLE all run in transactions. SQL-92
 lets schema statements and data statements share a transaction [§4.28],
 and a schema change that cannot be undone is a trap.
 
@@ -3865,8 +3865,8 @@ A later value that would choose another path, as a range of the whole
 table would, gets the learned plan, which gives the same rows at another
 cost.
 
-A kept plan holds while these are unchanged: the snapshot's generation,
-the catalog read, and the session's identity, schema, zone and settings.
+A kept plan holds while the snapshot's generation, the catalog read, and
+the session's identity, schema, zone and settings are unchanged.
 Otherwise the statement is bound again against the current definitions
 [§17.6 GR10], so a revoked privilege is missing at the next execution. A
 binding that reads a value, such as CURRENT_DATE, is never kept.
@@ -5615,9 +5615,9 @@ dropped and made again, the text is embedded again, and `i` is set
 READY. Another option of a vector part goes to i_VECTORS too, and REBUILD
 rebuilds it.
 
-These are -103: two columns and a MODEL, a CHUNKER or MODE with no MODEL,
-a MODEL taken away, a table whose primary key is not one column, and the
-name of a helper already taken. One column and no MODEL is -900.
+Two columns and a MODEL, a CHUNKER or MODE with no MODEL, a MODEL taken
+away, a table whose primary key is not one column, and the name of a
+helper already taken are -103. One column and no MODEL is -900.
 
 HYBRID_SEARCH (`parser/query/hybrid_search.rs`) is a table reference of
 its own. The binder (`binder/hybrid_search.rs`) writes the query it
