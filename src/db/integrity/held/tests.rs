@@ -93,3 +93,14 @@ fn asserted_rows_are_read_back(checks: &[Check]) {
     assert_eq!((kept, format!("{was:?}")), (5_u64, format!("{:?}", Some(old()))));
     assert!(checks[2].bytes() > checks[1].bytes(), "the row before counted");
 }
+
+/// Verifies: [DESIGN] RULES.md D38. A regression test. A column past
+/// `u32::MAX` of an update is read back as it was. Its record cut it to
+/// `u32::MAX` before.
+#[test]
+fn a_column_past_u32_is_read_back() {
+    let far = usize::try_from(u64::from(u32::MAX).saturating_add(1)).unwrap_or(usize::MAX);
+    let effect = Effect::Updated { table: named("T"), id: 1, old: old(), columns: vec![far] };
+    let (Effect::Updated { columns, .. }, _) = again(&effect) else { panic!("not updated") };
+    assert_eq!(columns, vec![far]);
+}

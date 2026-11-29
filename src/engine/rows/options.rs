@@ -371,7 +371,8 @@ pub(super) fn encodings_of(desc: &TableDesc) -> String {
 }
 
 /// `base`, how a table's statistics are kept, with the options `desc` sets.
-pub(super) fn refresh_of(desc: &TableDesc, base: Refresh) -> Refresh {
+#[must_use]
+pub fn refresh_of(desc: &TableDesc, base: Refresh) -> Refresh {
     resolved(desc, TableOptions { statistics: base, ..TableOptions::default() }).statistics
 }
 

@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use crate::catalog::QualifiedName;
 use crate::db::State;
-use crate::engine::rows::{DEFAULT_REFRESH_FRACTION, DEFAULT_REFRESH_ROWS};
+use crate::engine::rows::{Refresh, refresh_of};
 use crate::index::Probe;
 use crate::physical::{JoinProbe, Plan, Preserved, Seen};
 use crate::stats::Statistics;
@@ -92,7 +92,7 @@ impl Learnt {
         if reads.iter().zip(self.known.iter()).any(|(t, &known)| !known && st.statistics(t).is_some()) {
             return Fit::Moved;
         }
-        if !reads.iter().zip(self.rows.iter()).any(|(t, &was)| drifted(was, st.row_count(t).unwrap_or(0))) {
+        if !reads.iter().zip(self.rows.iter()).any(|(t, &was)| drifted(was, looked.rows(t), refresh(st, t))) {
             return Fit::Still;
         }
         let Some(kept) = &self.probes else { return Fit::Moved };
@@ -135,13 +135,19 @@ fn rows_of(looked: Looked<'_>, reads: &[QualifiedName]) -> Arc<[usize]> {
     reads.iter().map(|t| looked.rows(t)).collect()
 }
 
+/// The refresh of `table`'s statistics, as its options set it, else the
+/// defaults.
+fn refresh(st: &State, table: &QualifiedName) -> Refresh {
+    st.catalog.table(table).map_or_else(Refresh::default, |desc| refresh_of(desc, Refresh::default()))
+}
+
 /// \[DESIGN\] Whether a table of `was` rows that now has `now` gained or
-/// lost more than its statistics are gathered again for by default
+/// lost more than its statistics are gathered again for by `refresh`
 /// (`STATISTICS.REFRESH_FRACTION` of them and `REFRESH_ROWS`), so a plan
 /// learned follows what the statistics follow.
-fn drifted(was: usize, now: usize) -> bool {
-    let least = u32::try_from(DEFAULT_REFRESH_ROWS).map_or(f64::MAX, f64::from);
-    cost_of(now.abs_diff(was)) > cost_of(was) * DEFAULT_REFRESH_FRACTION + least
+fn drifted(was: usize, now: usize, refresh: Refresh) -> bool {
+    let least = u32::try_from(refresh.rows).map_or(f64::MAX, f64::from);
+    cost_of(now.abs_diff(was)) > cost_of(was) * refresh.fraction + least
 }
 
 /// Whether each table of `reads` has statistics.
@@ -248,9 +254,27 @@ mod tests {
     /// bound it has not.
     #[test]
     fn a_table_drifts_past_its_statistics_refresh() {
-        assert!(!drifted(1000, 1150) && drifted(1000, 1151));
-        assert!(!drifted(1000, 850) && drifted(1000, 849));
-        assert!(!drifted(0, 50) && drifted(0, 51));
+        let by = Refresh::default();
+        assert!(!drifted(1000, 1150, by) && drifted(1000, 1151, by));
+        assert!(!drifted(1000, 850, by) && drifted(1000, 849, by));
+        assert!(!drifted(0, 50, by) && drifted(0, 51, by));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D45. A regression test. A table drifts
+    /// by its own STATISTICS.REFRESH_FRACTION and REFRESH_ROWS where it
+    /// sets them. The defaults were used before.
+    #[test]
+    fn a_table_drifts_by_its_own_refresh_options() {
+        let db = crate::db::Database::new();
+        db.schema(
+            "CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (K INTEGER) \
+             WITH (STATISTICS.REFRESH_FRACTION = 0.5, STATISTICS.REFRESH_ROWS = 0)",
+        )
+        .unwrap();
+        let st = db.snapshot().unwrap();
+        let table = QualifiedName { auth: "S".into(), ident: "T".into() };
+        let by = refresh(&st, &table);
+        assert!(!drifted(1000, 1200, by) && drifted(1000, 1501, by), "a half of its rows, not a tenth and 50");
     }
 
     /// Verifies: [DESIGN] RULES.md D613. A probe outgrows its plan once its

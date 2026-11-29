@@ -128,11 +128,7 @@ impl State {
             }
             let ix = self.bound_derived(ix, &desc)?;
             if let Some(own) = adoptable(catalog, &ix) {
-                self.rename_index(catalog, &own, &ix.name);
-                if let Some(old) = catalog.index(&ix.name).cloned() {
-                    catalog.remove_index(&ix.name);
-                    catalog.add_index(IndexDesc { unique: ix.unique, nulls: ix.nulls, ..old });
-                }
+                self.rename_index(catalog, (own.as_str(), ix.name.as_str()), |old| IndexDesc { unique: ix.unique, nulls: ix.nulls, ..old });
                 continue;
             }
             let kept = made.and_then(|m| m.indexes.iter().find(|(n, _)| *n == ix.name)).map(|(_, s)| Arc::clone(s));
@@ -152,11 +148,12 @@ impl State {
         Ok(())
     }
 
-    /// Renames the index `from` of `catalog` `to`, keeping its structure.
-    fn rename_index(&mut self, catalog: &mut dyn Catalog, from: &str, to: &str) {
+    /// Renames the index `from` of `catalog` `to`, keeping its structure,
+    /// its descriptor changed as `with` changes it.
+    fn rename_index(&mut self, catalog: &mut dyn Catalog, (from, to): (&str, &str), with: impl FnOnce(IndexDesc) -> IndexDesc) {
         let Some(old) = catalog.index(from).cloned() else { return };
         catalog.remove_index(from);
-        catalog.add_index(IndexDesc { name: to.to_owned(), ..old });
+        catalog.add_index(with(IndexDesc { name: to.to_owned(), ..old }));
         if let Some(structure) = self.indexes.remove(from) {
             self.indexes.insert(to.to_owned(), structure);
         }
@@ -170,6 +167,7 @@ impl State {
     ///
     /// SQLCODE -103 if it is no partition of `qn`, or a foreign key
     /// references `qn` or a table above it, whose rows it would take away.
+    /// SQLCODE -910 if no plain name is free for an index (`plain_name`).
     pub(in crate::db) fn detach_partition(
         &mut self,
         (qn, names): (&QualifiedName, &str),
@@ -195,12 +193,8 @@ impl State {
         for (leaf, derived) in leaves.iter().zip(before) {
             let kept: Vec<String> = derived_of(&*catalog, leaf).into_iter().map(|ix| ix.name).collect();
             for name in derived.iter().filter(|n| !kept.contains(n)) {
-                let plain = plain_name(&*catalog, name, leaf);
-                self.rename_index(&mut *catalog, name, &plain);
-                if let Some(ix) = catalog.index(&plain).cloned() {
-                    catalog.remove_index(&plain);
-                    catalog.add_index(IndexDesc { unique: false, ..ix });
-                }
+                let plain = plain_name(&*catalog, name, leaf)?;
+                self.rename_index(&mut *catalog, (name.as_str(), plain.as_str()), |ix| IndexDesc { unique: false, ..ix });
             }
         }
         // The global indexes of both trees, as each needs them (RULES.md D157).
@@ -230,13 +224,20 @@ fn adoptable(catalog: &dyn Catalog, ix: &IndexDesc) -> Option<String> {
 /// The ordinary name the index `name`, of a template, of the partition
 /// `leaf` detached, takes. It is the template's name and the table's,
 /// joined by an underscore. Else it is that name and a number free.
-fn plain_name(catalog: &dyn Catalog, name: &str, leaf: &QualifiedName) -> String {
+///
+/// # Errors
+///
+/// SQLCODE -910 if no number up to `u32::MAX` is free, which a catalog
+/// holding fewer indexes than that never sees.
+fn plain_name(catalog: &dyn Catalog, name: &str, leaf: &QualifiedName) -> Result<String> {
     let base = format!("{}_{}", template_of(name).unwrap_or(name), leaf.ident);
     if catalog.index(&base).is_none() {
-        return base;
+        return Ok(base);
     }
-    // A catalog holds fewer indexes than this.
-    (2_u64..=u64::from(u32::MAX)).map(|n| format!("{base}_{n}")).find(|n| catalog.index(n).is_none()).unwrap_or(base)
+    (2_u64..=u64::from(u32::MAX))
+        .map(|n| format!("{base}_{n}"))
+        .find(|n| catalog.index(n).is_none())
+        .ok_or_else(|| api(format!("[DESIGN] no name {base}_n is free for the index {name} of the partition detached")))
 }
 
 /// The rows of the table `attached`, attached to a tree in `next`, as

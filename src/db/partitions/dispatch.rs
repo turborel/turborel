@@ -23,15 +23,20 @@ pub(crate) struct Dispatched {
 
 impl Dispatched {
     /// The partitions of `table` in `st`'s tree.
-    pub(crate) fn of(st: &State, table: &QualifiedName) -> Dispatched {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if a partition's storage is not open. It is refused,
+    /// because its rows would else read as none.
+    pub(crate) fn of(st: &State, table: &QualifiedName) -> Result<Dispatched> {
         let p = st.catalog.partitioning();
         let mut leaves = HashMap::new();
         for leaf in p.leaves(table) {
-            if let (Some(of), Ok(storage)) = (p.of(&leaf), st.storage_of(&leaf)) {
-                leaves.insert(of.id, Arc::clone(storage));
+            if let Some(of) = p.of(&leaf) {
+                leaves.insert(of.id, Arc::clone(st.storage_of(&leaf)?));
             }
         }
-        Dispatched { leaves }
+        Ok(Dispatched { leaves })
     }
 
     /// The storage of the partition `id` names, if in the tree, and the

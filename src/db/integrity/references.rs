@@ -74,14 +74,22 @@ impl State {
     ) -> Result<()> {
         // Values compare by each column's collation, as an index of it holds them.
         let wanted = self.normal(table, columns, values)?;
-        let of_row = |row: &Row| project(row, columns).map(|v| self.normal(table, columns, &v));
-        let equal = |row: &Row| of_row(row).is_some_and(|v| v.is_ok_and(|v| v.iter().zip(&wanted).all(|(x, y)| equals(x, y))));
+        // A row's values that cannot be collated fail the search. They are
+        // never taken as unequal, which would decide the constraint wrongly.
+        let equal = |row: &Row| -> Result<bool> {
+            let Some(v) = project(row, columns) else { return Ok(false) };
+            Ok(self.normal(table, columns, &v)?.iter().zip(&wanted).all(|(x, y)| equals(x, y)))
+        };
         let index = self
             .catalog
             .indexes(table)
             .into_iter()
             .find(|ix| ix.columns.len() == columns.len() && ix.columns.iter().all(|c| columns.contains(c)));
-        let Some(ix) = index else { return self.each_row_where(tx, table, &equal, each) };
+        let Some(ix) = index else {
+            return self.each_row_where(tx, table, &|_| true, &mut |id, row| {
+                if equal(&row)? { each(id, row) } else { Ok(ControlFlow::Continue(())) }
+            });
+        };
         self.read_lock(tx, table)?;
         let storage = self.storage_of(table)?;
         let key: Option<Vec<Value>> =
@@ -93,9 +101,11 @@ impl State {
         let mut near = Near::default();
         for found in Arc::clone(self.index_of(&ix.name)?).key_rows(&key) {
             let id = found?;
-            if let Some(row) = storage.get_near(tx.id, id, None, &mut near)?.filter(|r| equal(r))
-                && each(id, row)?.is_break()
-            {
+            let Some(row) = storage.get_near(tx.id, id, None, &mut near)? else { continue };
+            if !equal(&row)? {
+                continue;
+            }
+            if each(id, row)?.is_break() {
                 break;
             }
         }
@@ -116,7 +126,10 @@ impl State {
         let all: Vec<usize> = (0..width).collect();
         for read in Arc::clone(self.storage_of(table)?).scan(tx.id, &all) {
             let (id, row) = read?;
-            if keep(&row) && each(id, row)?.is_break() {
+            if !keep(&row) {
+                continue;
+            }
+            if each(id, row)?.is_break() {
                 break;
             }
         }

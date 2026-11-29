@@ -68,8 +68,12 @@ impl State {
     /// Whether a row deleted of `table` may have edges to act on. It may if
     /// `table` is a node table of a schema with an edge table.
     pub(super) fn has_edges(&self, table: &QualifiedName) -> bool {
-        let edges = |t: &&TableDesc| t.name.auth == table.auth && t.native() == Some(NativeKind::Edge);
-        self.catalog.table(table).is_some_and(|t| t.native() == Some(NativeKind::Node)) && self.catalog.tables().iter().any(edges)
+        self.catalog.table(table).is_some_and(|t| t.native() == Some(NativeKind::Node)) && !self.edge_tables(&table.auth).is_empty()
+    }
+
+    /// The edge tables of the schema `schema`.
+    fn edge_tables(&self, schema: &str) -> Vec<&TableDesc> {
+        self.catalog.tables().into_iter().filter(|t| t.name.auth == schema && t.native() == Some(NativeKind::Edge)).collect()
     }
 
     /// [GS R12.1] Deletes the edges of node `old`, a row deleted of node
@@ -80,14 +84,7 @@ impl State {
         let Some(Value::Char(id)) = self.catalog.table(node).and_then(|t| t.pseudo_column(NODE_ID)).and_then(|at| old.get(at)) else {
             return Ok(());
         };
-        let edge_tables: Vec<TableDesc> = self
-            .catalog
-            .tables()
-            .into_iter()
-            .filter(|t| t.name.auth == node.auth && t.native() == Some(NativeKind::Edge))
-            .cloned()
-            .collect();
-        for e in &edge_tables {
+        for e in self.edge_tables(&node.auth) {
             let edges = self.edges_of(tx, e, id)?;
             if edges.is_empty() {
                 continue;
@@ -130,7 +127,8 @@ impl State {
         let mut rows = Vec::new();
         for edge in ids {
             let Some(row) = storage.get(tx.id, edge)? else { continue };
-            if ends.iter().any(|&at| matches!(row.get(at), Some(Value::Char(v)) if v.as_str() == id)) {
+            let is_end = |at: usize| if let Some(Value::Char(v)) = row.get(at) { v.as_str() == id } else { false };
+            if ends.iter().any(|&at| is_end(at)) {
                 rows.push((edge, row));
             }
         }

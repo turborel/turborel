@@ -27,7 +27,7 @@ pub(super) use prune::written_members;
 pub(crate) mod write;
 pub(super) use write::move_row;
 
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, RwLock};
 
 use super::{Database, State};
 use crate::catalog::{EXPRESSION_PART, IndexDesc, KeyExpression, PartitionKey, QualifiedName, TableDesc};
@@ -35,6 +35,7 @@ use crate::diagnostics::Extension;
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::authorization_identifier;
 use crate::partition::{PartitionStrategy, builtin};
+use crate::sync;
 use crate::value::DataType;
 
 /// The strategies registered, beside the built-in, and the routes made of
@@ -47,23 +48,31 @@ pub(crate) struct SharedStrategies {
 
 impl SharedStrategies {
     /// The strategy named `name`. It is a built-in one, else one registered.
-    pub(crate) fn named(&self, name: &str) -> Option<Arc<dyn PartitionStrategy>> {
-        if let Some(s) = builtin().into_iter().find(|s| s.name() == name) {
-            return Some(s);
-        }
-        self.registered.read().unwrap_or_else(PoisonError::into_inner).iter().find(|s| s.name() == name).cloned()
-    }
-
-    /// Adds `strategy`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if one of its name is built in or registered.
-    fn add(&self, strategy: Arc<dyn PartitionStrategy>) -> Result<()> {
-        if self.named(strategy.name()).is_some() {
-            return Err(SqlError::new(Code::Api, format!("[DESIGN] a partition strategy {} is registered already", strategy.name())));
+    /// SQLCODE -910 if the lock on those registered is poisoned.
+    pub(crate) fn named(&self, name: &str) -> Result<Option<Arc<dyn PartitionStrategy>>> {
+        if let Some(s) = builtin().into_iter().find(|s| s.name() == name) {
+            return Ok(Some(s));
         }
-        self.registered.write().unwrap_or_else(PoisonError::into_inner).push(strategy);
+        Ok(sync::read(&self.registered)?.iter().find(|s| s.name() == name).cloned())
+    }
+
+    /// Adds `strategy`. The name is checked and the strategy added under
+    /// one lock, so two of one name are never both added.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if one of its name is built in or registered, or if the
+    /// lock is poisoned.
+    fn add(&self, strategy: Arc<dyn PartitionStrategy>) -> Result<()> {
+        let mut registered = sync::write(&self.registered)?;
+        let name = strategy.name();
+        if builtin().iter().any(|s| s.name() == name) || registered.iter().any(|s| s.name() == name) {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] a partition strategy {name} is registered already")));
+        }
+        registered.push(strategy);
         Ok(())
     }
 }
@@ -116,7 +125,7 @@ impl State {
             }
             Some(_) | None => None,
         };
-        self.strategies.named(name).or_else(brought).ok_or_else(|| {
+        self.strategies.named(name)?.or_else(brought).ok_or_else(|| {
             SqlError::new(Code::SyntaxRule, format!("[EXTENSION] no partition strategy {name} is registered (RULES.md D154)"))
         })
     }

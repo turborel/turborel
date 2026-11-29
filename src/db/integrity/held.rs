@@ -8,7 +8,7 @@
 //! name:   its schema's name, then its own, each a u32 length and UTF-8
 //! effect: 0 inserted, 1 updated, 2 deleted (u8); its table's name; its
 //!         row's id u64; then, updated or deleted, the old row; then,
-//!         updated, the columns given values, a u32 count and each u32
+//!         updated, the columns given values, a u64 count and each u64
 //! check:  its kind (u8), then by kind
 //!         0 row, 1 unique: the table's and the constraint's names, the
 //!           row's id u64
@@ -55,13 +55,14 @@ fn name(r: &mut Reader<'_>) -> Result<QualifiedName> {
     Ok(QualifiedName { auth: r.str()?, ident: r.str()? })
 }
 
-/// A count or a column, as a record holds it.
+/// A count or a column, as a record holds it. It is a u64, which holds
+/// every usize, so none is cut short.
 fn put_usize(out: &mut Vec<u8>, n: usize) {
-    out.put_u32(u32::try_from(n).unwrap_or(u32::MAX));
+    out.put_u64(u64::try_from(n).unwrap_or(u64::MAX));
 }
 
 fn usize_of(r: &mut Reader<'_>) -> Result<usize> {
-    usize::try_from(r.u32()?).map_err(|_| r.corrupt("a number past the machine's"))
+    usize::try_from(r.u64()?).map_err(|_| r.corrupt("a number past the machine's"))
 }
 
 impl ListItem for Effect {

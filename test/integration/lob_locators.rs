@@ -51,7 +51,7 @@ fn locator(l: u32) -> Value {
 fn a_locator_is_valid_until_its_transaction_ends() {
     let (db, text) = lobs();
     let a = db.session("A");
-    let l = a.locator_of(clob(&a, 1));
+    let l = a.locator_of(clob(&a, 1)).unwrap();
     assert_eq!(a.read_lob(l, (0, 6), false).unwrap(), "ükkkk".as_bytes()[..6].to_vec(), "octets");
     let chars: String = text.chars().skip(699_990).collect();
     assert_eq!(a.read_lob(l, (699_990, 100), true).unwrap(), chars.as_bytes(), "characters, to the end");
@@ -62,7 +62,7 @@ fn a_locator_is_valid_until_its_transaction_ends() {
     );
     a.commit().unwrap();
     assert_eq!(state(a.read_lob(l, (0, 1), false)), Some("0F001".to_owned()), "ended by the commit");
-    let l = a.locator_of(clob(&a, 1));
+    let l = a.locator_of(clob(&a, 1)).unwrap();
     a.rollback().unwrap();
     assert_eq!(state(a.located(l)), Some("0F001".to_owned()), "ended by the rollback");
 }
@@ -79,7 +79,7 @@ fn free_locator_and_hold_locator_14_17_14_18() {
     let a = db.session("A");
     let freeing = a.prepare("FREE LOCATOR ?").unwrap();
     let holding = a.prepare("HOLD LOCATOR ?, ?").unwrap();
-    let (freed, held, other) = (a.locator_of(clob(&a, 1)), a.locator_of(clob(&a, 1)), a.locator_of(clob(&a, 1)));
+    let (freed, held, other) = (a.locator_of(clob(&a, 1)).unwrap(), a.locator_of(clob(&a, 1)).unwrap(), a.locator_of(clob(&a, 1)).unwrap());
     a.execute_prepared(&freeing, &[locator(freed)]).unwrap();
     assert_eq!(state(a.located(freed)), Some("0F001".to_owned()));
     assert_eq!(state(a.execute_prepared(&freeing, &[locator(freed)])), Some("0F001".to_owned()), "freed already");
@@ -105,7 +105,7 @@ fn a_value_made_by_pieces_is_sent_by_its_locator() {
     let (db, _) = lobs();
     let a = db.session("A");
     let made: String = (0..400_000).map(|i| if i % 4 == 0 { '漢' } else { 'z' }).collect();
-    let l = a.create_lob(LobKind::Character);
+    let l = a.create_lob(LobKind::Character).unwrap();
     for piece in made.as_bytes().chunks(100_001) {
         a.append_lob(l, piece).unwrap();
     }
@@ -127,7 +127,7 @@ fn a_read_committed_locator_keeps_its_value() {
     let (db, text) = lobs();
     let a = db.session("A");
     a.run("SET TRANSACTION ISOLATION LEVEL READ COMMITTED").unwrap();
-    let l = a.locator_of(clob(&a, 1));
+    let l = a.locator_of(clob(&a, 1)).unwrap();
     let b = db.session("A");
     b.run("UPDATE T SET C = 'new'").unwrap();
     b.commit().unwrap();

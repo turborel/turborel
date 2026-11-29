@@ -12,7 +12,7 @@
 use super::super::indexes::{IndexSpec, key_positions};
 use super::super::{Database, State, api};
 use crate::catalog::{DERIVED_SEPARATOR, IndexDesc, IndexTemplate, PartitionDesc, QualifiedName, derived_index_name};
-use crate::error::Result;
+use crate::error::{Result, SqlError};
 use crate::log::record::Change;
 use crate::storage::chosen;
 use crate::txn::LockMode;
@@ -21,7 +21,8 @@ use crate::value::Value;
 impl Database {
     /// Makes the template `spec` describes, of the partitioned table it
     /// names. Its index is built on each partition, then it is recorded and
-    /// logged. If one fails, those built are dropped.
+    /// logged. If one fails, those built are dropped, and if that fails
+    /// too the error says so.
     ///
     /// # Errors
     ///
@@ -47,14 +48,16 @@ impl Database {
                 st.log_definition(Some(&holder), spec.change())
             })
         });
-        if done.is_err() {
-            for name in &built {
-                // The first error is the one reported, so a failed drop of
-                // an index built here is not.
-                let _ = self.change(|st| st.drop_index(name));
+        let Err(e) = done else { return Ok(()) };
+        // The indexes built are dropped in one change. If that fails, the
+        // error says so, and the operator is told (`noted`).
+        let undone = self.noted(self.change(|st| built.iter().try_for_each(|name| st.drop_index(name))));
+        Err(match undone {
+            Ok(()) => e,
+            Err(left) => {
+                SqlError { msg: format!("{} Its partitions' indexes are left, because dropping them failed. {}", e.msg, left.msg), ..e }
             }
-        }
-        done
+        })
     }
 }
 

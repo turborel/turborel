@@ -9,6 +9,7 @@ use std::collections::HashSet;
 
 use crate::db::{Cursor, Session};
 use crate::error::{Code, Result, SqlError};
+use crate::stats::parts::count;
 use crate::value::Value;
 
 /// The distance function a report searches by.
@@ -30,8 +31,8 @@ impl AccuracyReport {
     /// approximate search found too, and 1 when exact search found none.
     #[must_use]
     pub fn recall(&self) -> f64 {
-        let (Ok(found), Ok(expected)) = (u32::try_from(self.found), u32::try_from(self.expected)) else { return 0.0 };
-        if expected == 0 { 1.0 } else { f64::from(found) / f64::from(expected) }
+        let wide = |n: usize| count(u64::try_from(n).unwrap_or(u64::MAX));
+        if self.expected == 0 { 1.0 } else { wide(self.found) / wide(self.expected) }
     }
 }
 
@@ -87,4 +88,20 @@ fn keys(mut cursor: Cursor) -> Result<Vec<String>> {
         rows.push(row.iter().map(ToString::to_string).collect::<Vec<_>>().join(","));
     }
     Ok(rows)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AccuracyReport;
+
+    /// Verifies: [EXTENSION] vector design document §10.6. A regression
+    /// test. A recall of counts past `u32::MAX` is their share. It was 0
+    /// before.
+    #[test]
+    fn a_recall_of_counts_past_u32_is_their_share() {
+        let found = usize::try_from(u32::MAX).unwrap_or(usize::MAX);
+        let report = AccuracyReport { queries: 1, expected: found.saturating_mul(2), found };
+        assert!((report.recall() - 0.5_f64).abs() < 1e-9_f64, "{}", report.recall());
+        assert!((AccuracyReport { queries: 0, expected: 0, found: 0 }.recall() - 1.0).abs() < f64::EPSILON);
+    }
 }

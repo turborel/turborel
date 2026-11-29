@@ -21,10 +21,10 @@ fn long(text: &str) -> bool {
 /// `done`, the completion of a definition written `text`, with the warning
 /// `found` finds in it, if it completed without one.
 pub(super) fn warned(done: Completion, text: &str, found: impl FnOnce() -> Option<SqlState>) -> Completion {
-    match done {
-        Completion::Success if long(text) => found().map_or(Completion::Success, Completion::Warning),
-        Completion::Success | Completion::Warning(_) | Completion::NoData => done,
+    if matches!(done, Completion::Success) && long(text) {
+        return found().map_or(Completion::Success, Completion::Warning);
     }
+    done
 }
 
 /// [§11.9 GR2] The warning of a `<search condition>` `text` too long.

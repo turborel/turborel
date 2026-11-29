@@ -66,7 +66,7 @@ impl Outputs {
         }
         let mut given = values.into_iter();
         let all = given.len().saturating_add(self.only.len());
-        (0..all).map(|i| if self.only.contains(&i) { Value::Null } else { given.next().unwrap_or(Value::Null) }).collect()
+        (0..all).map(|i| if self.only.binary_search(&i).is_ok() { Value::Null } else { given.next().unwrap_or(Value::Null) }).collect()
     }
 
     /// The output parameters' values, as an execution with `params` left

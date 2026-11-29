@@ -6,7 +6,7 @@
 //! bound, and each of its ancestors' bounds, holds.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use super::BoundPartitionKey;
 use crate::catalog::{Catalog, MAX_PARTITION_DEPTH, PartitionBound, QualifiedName};
@@ -16,6 +16,7 @@ use crate::db::{State, StatementContext, set_columns};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::exec::Runner;
 use crate::storage::{Row, RowId};
+use crate::sync::lock;
 use crate::txn::{Again, Txn};
 
 /// How rows are routed among one partitioned table's partitions. It holds
@@ -33,6 +34,14 @@ pub(crate) struct Route {
 #[derive(Default)]
 pub(crate) struct Routes(Mutex<Option<Kept>>);
 
+/// Where a row goes down a partitioned table's tree.
+enum Routed {
+    /// To this table, which holds it.
+    To(QualifiedName),
+    /// Nowhere, because no partition of this table holds it.
+    Nowhere(QualifiedName),
+}
+
 /// The routes made of one catalog, with it.
 type Kept = (Arc<dyn Catalog>, HashMap<QualifiedName, Arc<Route>>);
 
@@ -49,7 +58,7 @@ impl State {
         }
         let routes = &self.strategies.routes;
         {
-            let held = routes.0.lock().unwrap_or_else(PoisonError::into_inner);
+            let held = lock(&routes.0)?;
             if let Some((catalog, kept)) = held.as_ref()
                 && Arc::ptr_eq(catalog, &self.catalog)
                 && let Some(route) = kept.get(table)
@@ -69,7 +78,7 @@ impl State {
             }
         }
         let route = Arc::new(Route { key, partitions, default });
-        let mut held = routes.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock(&routes.0)?;
         if held.as_ref().is_none_or(|(catalog, _)| !Arc::ptr_eq(catalog, &self.catalog)) {
             *held = Some((Arc::clone(&self.catalog), HashMap::new()));
         }
@@ -88,14 +97,28 @@ impl State {
     /// SQLCODE -201, SQLSTATE 23T01, if no partition holds it. A key
     /// expression's errors.
     pub(crate) fn route_row(&self, table: &QualifiedName, row: &Row) -> Result<QualifiedName> {
+        match self.routed(table, row)? {
+            Routed::To(leaf) => Ok(leaf),
+            Routed::Nowhere(at) => Err(no_partition(format!("[EXTENSION] no partition of {at} holds the row (RULES.md D155)"))),
+        }
+    }
+
+    /// Where `row` written to `table` goes, as `route_row` says, or the
+    /// table none of whose partitions holds it.
+    ///
+    /// # Errors
+    ///
+    /// A key expression's errors, and the strategy's.
+    fn routed(&self, table: &QualifiedName, row: &Row) -> Result<Routed> {
         let mut at = table.clone();
         for _ in 0..=MAX_PARTITION_DEPTH {
-            let Some(route) = self.route_of(&at)? else { return Ok(at) };
+            let Some(route) = self.route_of(&at)? else { return Ok(Routed::To(at)) };
             let key = route.key.key.computed_key(row)?;
             let bounds: Vec<&PartitionBound> = route.partitions.iter().map(|(_, b)| b).collect();
             let found = route.key.strategy.route(&bounds, &key.0)?;
             let next = found.and_then(|k| route.partitions.get(k)).map(|(t, _)| t).or(route.default.as_ref());
-            at = next.cloned().ok_or_else(|| no_partition(format!("[EXTENSION] no partition of {at} holds the row (RULES.md D155)")))?;
+            let Some(next) = next else { return Ok(Routed::Nowhere(at)) };
+            at = next.clone();
         }
         Err(SqlError::new(Code::Api, format!("[DESIGN] the tree of {table} is deeper than {MAX_PARTITION_DEPTH}")))
     }
@@ -120,17 +143,30 @@ impl State {
     /// # Errors
     ///
     /// SQLCODE -201, SQLSTATE 23T01, if one does not. SQLCODE -910 if
-    /// `table` is partitioned, because it holds no rows.
+    /// `table` is partitioned, because it holds no rows. A key
+    /// expression's errors, and the strategy's, as they are.
     pub(crate) fn check_holds(&self, table: &QualifiedName, row: &Row) -> Result<()> {
-        let p = self.catalog.partitioning();
-        if p.is_partitioned(table) {
-            return Err(SqlError::new(Code::Api, format!("[DESIGN] {table} is partitioned: its rows are its partitions'")));
-        }
-        let Some(root) = p.ancestors(table).pop() else { return Ok(()) };
-        if self.route_row(&root, row).ok().as_ref() == Some(table) {
+        if self.holds(table, row)? {
             return Ok(());
         }
         Err(no_partition(format!("[EXTENSION] the partition {table} does not hold the row, by its bound (RULES.md D155)")))
+    }
+
+    /// Whether the partition `table` holds `row`, as `check_holds` checks.
+    ///
+    /// # Errors
+    ///
+    /// As `check_holds`, but for a row not held.
+    fn holds(&self, table: &QualifiedName, row: &Row) -> Result<bool> {
+        let p = self.catalog.partitioning();
+        if p.is_partitioned(table) {
+            return Err(SqlError::new(Code::Api, format!("[DESIGN] {table} is partitioned, so its rows are its partitions'")));
+        }
+        let Some(root) = p.ancestors(table).pop() else { return Ok(true) };
+        Ok(match self.routed(&root, row)? {
+            Routed::To(leaf) => leaf == *table,
+            Routed::Nowhere(_) => false,
+        })
     }
 
     /// Inserts `row`, a row an UPDATE or MERGE moved out of its partition,
@@ -155,9 +191,17 @@ impl State {
     /// partition of its tree, is to be moved to another partition. It is
     /// if its key leaves the partition's bounds, and the statement names
     /// the partitioned table, whose tree it is routed in again.
-    pub(crate) fn moves(&self, (named, table): (&QualifiedName, &QualifiedName), row: &Row) -> bool {
+    ///
+    /// # Errors
+    ///
+    /// A key expression's errors, and the strategy's. They are never taken
+    /// as a key that leaves its partition.
+    pub(crate) fn moves(&self, (named, table): (&QualifiedName, &QualifiedName), row: &Row) -> Result<bool> {
         let p = self.catalog.partitioning();
-        named != table && p.is_partitioned(named) && p.of(table).is_some() && self.check_holds(table, row).is_err()
+        if named == table || !p.is_partitioned(named) || p.of(table).is_none() {
+            return Ok(false);
+        }
+        Ok(!self.holds(table, row)?)
     }
 }
 

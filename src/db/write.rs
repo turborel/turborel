@@ -499,7 +499,7 @@ pub(super) fn update_rows(cx: StatementContext<'_>, w: Written, effects: &mut Ef
             return effects.reserved(&w.bound.table, new);
         }
         // [EXTENSION] A row whose key moves goes to another partition (RULES.md D155).
-        if st.moves((&w.bound.named, &w.bound.table), new) {
+        if st.moves((&w.bound.named, &w.bound.table), new)? {
             return super::partitions::move_row(cx, (&w, runner), (*id, new), (effects, &mut again));
         }
         let mut recomputed = None;

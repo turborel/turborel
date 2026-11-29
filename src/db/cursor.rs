@@ -418,7 +418,7 @@ impl Session {
         let new = effects.before_updated_row(cx, (table, &set_columns(w)), (id, &old, new))?;
         // [EXTENSION] A row its key takes out of its partition is moved to
         // the one it is routed to (RULES.md D155, D156).
-        if st.moves((&w.bound.named, table), &new) {
+        if st.moves((&w.bound.named, table), &new)? {
             let mut again = std::collections::HashMap::new();
             super::partitions::move_row(cx, (w, runner.runner()), (id, &new), (&mut effects, &mut again))?;
             check_option(&w.bound.checks, [&new], ("X3.135-1986 §8.11 GR5", &runner))?;

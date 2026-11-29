@@ -147,7 +147,7 @@ fn updates(
         // [GR6a i 4] A row changed through a cursor is a cursor operation conflict.
         effects.cursors.acted_on(table, *id);
         // [EXTENSION] A row whose key leaves its partition moves (RULES.md D155).
-        if st.moves((&bound.table, table), new) {
+        if st.moves((&bound.table, table), new)? {
             return moved((StatementContext { st, tx }, merge, condition), (table, *id, joined, new), (effects, &mut *again), &columns);
         }
         let mut recomputed = None;

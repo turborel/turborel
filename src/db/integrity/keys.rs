@@ -107,7 +107,7 @@ impl<'s> KeyCheck<'s> {
         // through it, not in each partition (RULES.md D157). The index's
         // name is made only for a partition (RULES.md D415).
         let template = partition.then(|| global_index_name(&format!("{}.{}.{}", owner.auth, owner.ident, name.ident)));
-        let global = template.and_then(|t| st.catalog.index(&t)).map(|ix| (ix, Dispatched::of(st, &ix.table)));
+        let global = template.and_then(|t| st.catalog.index(&t)).map(|ix| Dispatched::of(st, &ix.table).map(|d| (ix, d))).transpose()?;
         if global.is_some() {
             family.clear();
         }
@@ -188,9 +188,25 @@ impl<'s> KeyCheck<'s> {
     /// # Errors
     ///
     /// That failure, about the constraint and its table.
-    pub(in crate::db) fn finish(self) -> Result<()> {
-        let subject = Subject::constraint(self.name.parts(), self.desc.name.parts());
-        self.failed.map_or(Ok(()), |e| Err(if e.code == Code::Constraint && e.about_nothing() { e.about(subject) } else { e }))
+    pub(in crate::db) fn finish(mut self) -> Result<()> {
+        let failed = self.failed.take();
+        failed.map_or(Ok(()), |e| Err(self.about(e)))
+    }
+
+    /// How many of the rows `ids` of `storage` hold `key` in their newest
+    /// state, counted until `until` do. A check of the newest state rests
+    /// on it (RULES.md D441).
+    fn holders(&self, ids: Vec<RowId>, storage: &dyn TableStorage, key: &Key, until: usize) -> Result<usize> {
+        let mut holders = 0_usize;
+        for other in ids {
+            let newest = storage.newest(self.txn.id, other)?;
+            self.txn.depend(newest.stamp);
+            holders = holders.saturating_add(usize::from(holds(&newest, &|row| Ok(self.key_of(row)? == *key))?));
+            if holders >= until {
+                break;
+            }
+        }
+        Ok(holders)
     }
 
     /// `e`, about the constraint and its table if it is about nothing.
@@ -228,14 +244,7 @@ impl<'s> KeyCheck<'s> {
             if found.len() < 2 {
                 continue;
             }
-            let mut holders = 0_usize;
-            for other in found {
-                let newest = self.storage.newest(self.txn.id, other)?;
-                // [DESIGN] A check of the newest state rests on it (RULES.md D441).
-                self.txn.depend(newest.stamp);
-                holders = holders.saturating_add(usize::from(holds(&newest, &|row| Ok(self.key_of(row)? == *key))?));
-            }
-            if holders > 1 {
+            if self.holders(found, &**self.storage, key, usize::MAX)? > 1 {
                 return fail(Code::Constraint, duplicated(self.desc, self.name, self.columns));
             }
         }
@@ -297,15 +306,8 @@ impl KeyCheck<'_> {
     /// holds. No two rows its entries name hold `key`, each read from its
     /// partition in `rows` (RULES.md D157).
     fn global_duplicate(&self, ix: &IndexDesc, rows: &Dispatched, key: &Key) -> Result<()> {
-        let mut holders = 0_usize;
-        for other in self.st.index_of(&ix.name)?.rows(key)? {
-            let newest = rows.newest(self.txn.id, other)?;
-            // [DESIGN] A check of the newest state rests on it (RULES.md D441).
-            self.txn.depend(newest.stamp);
-            holders = holders.saturating_add(usize::from(holds(&newest, &|row| Ok(self.key_of(row)? == *key))?));
-            if holders > 1 {
-                return fail(Code::Constraint, duplicated(self.desc, self.name, self.columns));
-            }
+        if self.holders(self.st.index_of(&ix.name)?.rows(key)?, rows, key, 2)? > 1 {
+            return fail(Code::Constraint, duplicated(self.desc, self.name, self.columns));
         }
         Ok(())
     }
@@ -330,16 +332,10 @@ impl KeyCheck<'_> {
     fn holders_in(&self, table: &QualifiedName, key: &Key) -> Result<usize> {
         let storage = self.st.storage_of(table)?;
         let indexed = self.st.catalog.indexes(table).into_iter().find(|ix| ix.columns == self.key);
-        let mut holders = 0_usize;
         if let Some(ix) = indexed {
-            for other in self.st.index_of(&ix.name)?.rows(key)? {
-                let newest = storage.newest(self.txn.id, other)?;
-                // [DESIGN] A check of the newest state rests on it (RULES.md D441).
-                self.txn.depend(newest.stamp);
-                holders = holders.saturating_add(usize::from(holds(&newest, &|row| Ok(self.key_of(row)? == *key))?));
-            }
-            return Ok(holders);
+            return self.holders(self.st.index_of(&ix.name)?.rows(key)?, &**storage, key, usize::MAX);
         }
+        let mut holders = 0_usize;
         self.st.read_lock(self.txn, table)?;
         let width = self.st.catalog.table(table).map_or(0, |d| d.columns.len());
         let all: Vec<usize> = (0..width).collect();

@@ -402,7 +402,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE NOTES (ID INTEGER, BODY CLOB)")?;
     let ann = db.session("ANN");
-    let l = ann.create_lob(LobKind::Character);
+    let l = ann.create_lob(LobKind::Character)?;
     for piece in ["Ada wrote ", "the first program."] {
         ann.append_lob(l, piece.as_bytes())?;
     }
@@ -412,7 +412,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     let mut rows = ann.open_cursor("SELECT BODY FROM NOTES")?;
     let Some(row) = rows.fetch()? else { panic!("no row") };
     let Value::Lob(body) = &row[0] else { panic!("not a CLOB") };
-    let locator = ann.locator_of(body.clone());
+    let locator = ann.locator_of(body.clone())?;
     assert_eq!(ann.read_lob(locator, (0, 3), true)?, b"Ada");
     ann.free_locator(locator)?;
     Ok(())

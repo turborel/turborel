@@ -5,6 +5,7 @@
 //! BUILDING with them. What it keeps beside it is dropped and made again
 //! of them, and its text is embedded again. Then it is set READY. A model
 //! or chunking that could not be made is refused before anything changes.
+//! A remaking that fails later makes the index again as it was.
 //! Any other option changes as ALTER INDEX changes it, and a vector part's
 //! option changes in the index of the chunks' embeddings too. REBUILD
 //! builds that index again too.
@@ -22,7 +23,7 @@ use crate::catalog::IndexDesc;
 use crate::db::embedding::model_named;
 use crate::error::Result;
 use crate::index::vector::hybrid::{
-    CHUNKER_OPTION, HYBRID_METHOD, MODE_OPTION, MODEL_OPTION, STATE_OPTION, STATES, VECTOR_METHOD_OPTION, embeds, vector_part,
+    BUILDING, CHUNKER_OPTION, HYBRID_METHOD, MODE_OPTION, MODEL_OPTION, STATE_OPTION, VECTOR_METHOD_OPTION, embeds, vector_part,
 };
 use crate::value::Value;
 use crate::vector::chunk::Spec;
@@ -30,6 +31,13 @@ use crate::vector::chunk::Spec;
 /// The options of an index that embeds its text that say how its chunks
 /// are made.
 const SHAPING: [&str; 4] = [MODEL_OPTION, CHUNKER_OPTION, MODE_OPTION, VECTOR_METHOD_OPTION];
+
+/// The options `given`, with the index set BUILDING.
+fn building(given: &[(String, Option<Value>)]) -> Vec<(String, Option<Value>)> {
+    let mut building = given.to_vec();
+    building.push((STATE_OPTION.to_owned(), Some(Value::Char(BUILDING.into()))));
+    building
+}
 
 /// Whether `given` names an option of `names`.
 fn names(given: &[(String, Option<Value>)], names: &[&str]) -> bool {
@@ -84,21 +92,36 @@ impl Session {
     /// Makes the index `ix` of a MODEL again with its options `given` set,
     /// as the module's documentation says.
     fn embedded_remade(&self, st: &State, ix: &IndexDesc, given: &[(String, Option<Value>)]) -> Result<()> {
-        let mut building = given.to_vec();
-        building.push((STATE_OPTION.to_owned(), Some(Value::Char(STATES[1].into()))));
-        let spec = self.checked(st, ix, &building)?;
-        self.db.noted(self.db.altered_index(&ix.name, &building, false))?;
-        let made = self
-            .kept_dropped(&ix.name, &ix.table.auth)
-            .and_then(|()| self.embedding(st, &spec))
-            .and_then(|of| self.kept_made(&spec, &of))
-            .and_then(|()| self.state_set(&ix.name, None));
+        let spec = self.checked(st, ix, &building(given))?;
+        self.db.noted(self.db.altered_index(&ix.name, &building(given), false))?;
+        let made = self.kept_remade(st, ix, &spec);
         if made.is_err() {
-            // The remaking's error is the one returned. An undo that fails
-            // too leaves what the failed remaking left.
-            let _ = self.kept_undone(&ix.name, &ix.table.auth);
+            // The remaking's error is the one returned. The index is made
+            // again as it was, of its old options. Only if that fails too
+            // is it dropped, as a failed CREATE would leave nothing.
+            let old: Vec<(String, Option<Value>)> =
+                given.iter().map(|(n, _)| (n.clone(), ix.options.iter().find(|(o, _)| o == n).map(|(_, v)| v.clone()))).collect();
+            let restored = self
+                .db
+                .noted(self.db.altered_index(&ix.name, &building(&old), false))
+                .and_then(|()| self.checked(st, ix, &[]))
+                .and_then(|was| self.kept_remade(st, ix, &was));
+            if restored.is_err() {
+                // The remaking's error is still the one returned. An undo
+                // that fails too leaves what the failed remaking left.
+                let _ = self.kept_undone(&ix.name, &ix.table.auth);
+            }
         }
         made
+    }
+
+    /// Drops what the index `ix` keeps beside it, makes it again as `spec`
+    /// describes, and sets the index READY.
+    fn kept_remade(&self, st: &State, ix: &IndexDesc, spec: &IndexSpec) -> Result<()> {
+        self.kept_dropped(&ix.name, &ix.table.auth)
+            .and_then(|()| self.embedding(st, spec))
+            .and_then(|of| self.kept_made(spec, &of))
+            .and_then(|()| self.state_set(&ix.name, None))
     }
 
     /// The index `ix` would be with its options `given` set. It is refused

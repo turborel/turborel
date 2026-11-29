@@ -92,7 +92,12 @@ impl State {
     ) -> Result<Vec<(QualifiedName, LockMode)>> {
         let Some(p) = t.partitioning.as_deref() else { return Ok(Vec::new()) };
         if t.typed.is_some() || t.graph.is_some() {
-            return refused(format!("[EXTENSION] {} is a typed table or a node or edge table, whose rows have identities of their own, so it is neither partitioned nor a partition (RULES.md D153)", desc.name)).or_at(t.name.at);
+            let msg = format!(
+                "[EXTENSION] {} is a typed table or a node or edge table, whose rows have identities of their own, \
+                 so it is neither partitioned nor a partition (RULES.md D153)",
+                desc.name
+            );
+            return refused(msg).or_at(t.name.at);
         }
         let key = p.by.as_ref().map(|by| self.key_of(desc, by)).transpose()?;
         let (of, locks) = match &p.of {
