@@ -190,7 +190,9 @@ fn a_language_names_what_it_serves() {
 
 /// Verifies: [EXTENSION] RULES.md D92, D226: an index method SUPPORTS
 /// EXPRESSIONS beside a search, which it reads back; EXPRESSIONS alone,
-/// as no search, and a word there is not are refused.
+/// as no search, and a word there is not are refused, SQLSTATE 38T06; and
+/// TEMPORARY, a reserved word and so no `<identifier>`, is a syntax
+/// error, SQLCODE -102, its SQLSTATE 42000 of its code.
 #[test]
 fn an_index_method_supports_expressions_beside_a_search() {
     let m = of("INDEX METHOD K SUPPORTS (EQUALITY, EXPRESSIONS);").unwrap();
@@ -198,4 +200,6 @@ fn an_index_method_supports_expressions_beside_a_search() {
     for wrong in ["INDEX METHOD K SUPPORTS (EXPRESSIONS);", "INDEX METHOD K SUPPORTS (EQUALITY, TRANSIENT);"] {
         assert_eq!(state_of(of(wrong)), "38T06", "{wrong}");
     }
+    let reserved = of("INDEX METHOD K SUPPORTS (EQUALITY, TEMPORARY);").err().map(|e| (e.code, e.sqlstate().as_str().to_owned()));
+    assert_eq!(reserved, Some((Code::Syntax, "42000".to_owned())));
 }
