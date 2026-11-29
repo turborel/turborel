@@ -14746,40 +14746,40 @@ values that are rare.
 
 #### D740. Commits waiting for a sync form a group whose leader syncs once for all, marks them durable in one pass and wakes each alone
 
-Each committer synced its commit record itself (D441). The file log
-grouped the syncs under one lock and woke every waiter through one
-condition variable when a sync ended. Each committer then marked its own
-commit durable on the clock, and waited for the durable timestamp on a
-second shared condition variable, which every move of it woke whole.
-So each sync woke every committer twice, they crowded onto two locks,
-and a commit covered by a sync waited for its own thread to be run
-again before the durable timestamp could pass it.
+Committers that each synced their commit record (D441), woken through
+one condition variable when a sync ended, then each marked their own
+commit durable and waited for the durable timestamp on a second shared
+condition variable, would be woken twice by each sync. They would crowd
+onto two locks, and a commit covered by a sync would wait for its own
+thread to run again before the durable timestamp could pass it.
 
-Group commit now sits in the transaction layer (`txn/group.rs`). A
+So group commit sits in the transaction layer (`txn/group.rs`). A
 committer queues its commit record's position and commit timestamp with
 a ticket of its own. The first to come while no sync runs leads. It
 syncs the log through the last record queued, and the sync's reach
 covers every record appended before it began. Under the queue's lock it
 takes every commit whose record that reach covers, then marks them all
 durable on the clock in one pass (`Clock::end_syncs`) and wakes each
-alone. The commits that came during the sync and were not covered are
-the next group. The first of them is woken to lead, and syncs once for
-all of them. The queue's lock is held only to add a commit or take a
-group, never during the sync, so appends, commits and their waits go on
-while the log syncs. A thread waiting for the durable timestamp parks
-under the timestamp it waits for (`Clock::wait_durable`), and whoever
-moves the durable timestamp wakes only those it reached.
+alone.
+
+The commits that came during the sync and were not covered are the next
+group. The first of them is woken to lead, and syncs once for all of
+them. The queue's lock is held only to add a commit or take a group,
+never during the sync, so appends, commits and their waits go on while
+the log syncs. A thread waiting for the durable timestamp parks under
+the timestamp it waits for (`Clock::wait_durable`), and whoever moves
+the durable timestamp wakes only those it reached.
 
 The semantics hold for these reasons.
 
 - A commit is marked durable only by a sync whose reach covers its
   record, as `Log::sync_reached` promises (D410). The durable timestamp
-  still passes a commit only once every commit before it is marked, so
-  what a snapshot holds is still a prefix recovery keeps (D441).
-- A commit returns as before, once the durable timestamp reaches it.
+  passes a commit only once every commit before it is marked, so what a
+  snapshot holds is a prefix recovery keeps (D441).
+- A commit returns once the durable timestamp reaches it.
 - A failed sync fails every commit of its group and every one queued
   behind it, none marked durable. It halts the durable timestamp and
-  stops the database's changes as before, and every wait for the durable
+  stops the database's changes (D441), and every wait for the durable
   timestamp ends.
 - A ticket's state is set before its thread is woken, so a wake-up is
   never lost. A park that returns early looks again, and a bounded poll
@@ -14788,141 +14788,154 @@ The semantics hold for these reasons.
 #### D741. A log appender waiting for the blocks before its own to be published is woken alone, by the one that publishes up to it
 
 A block file publishes its blocks in order (D30), so an appender whose
-write finished waits until every block before its own is published.
-Those that had to wait slept on one condition variable, and every
-publish woke all of them, though only the one whose block came next
-could go on. The commit records of many committers are appended to the
-log this way, so under load each commit woke every appender queued
-behind it.
+write finished waits until every block before its own is published. If
+all such appenders slept on one condition variable, every publish would
+wake all of them, though only the one whose block comes next could go
+on. The commit records of many committers are appended to the log this
+way.
 
-An appender that must wait now parks under the offset its block starts
-at (`disk/block.rs`). The appender that publishes up to that offset
-wakes it, and no other. A write that fails wakes them all, as they then
-fail too. The order of publication, and what a reader or a sync sees, are
-D30's as before. An appender is counted before it looks at the published
-end, under the lock a waker takes, so a publish after its look wakes it.
+So an appender that must wait parks under the offset its block starts at
+(`disk/block.rs`). The appender that publishes up to that offset wakes
+it, and no other. A write that fails wakes them all, as they then fail
+too. The order of publication, and what a reader or a sync sees, are
+D30's. An appender is counted before it looks at the published end,
+under the lock a waker takes, so a publish after its look wakes it.
 
 #### D743. A row's waiters move, unwoken, to the end of the waiter that writes it next
 
-D442 and D449 queued a row's waiters on its writer's end and woke them
-one at a time once it ended. The first wrote the row and became its
-writer. Each waiter behind it then still woke in its turn, tried its
-write, found the first the row's new writer and queued again on its end.
-On a hot row, every writer's end woke every waiter in the line once,
-each only to sleep again.
+A row's waiters queue on its writer's end and wake one at a time once it
+ends (D442, D449). The first writes the row and becomes its writer. Were
+each waiter behind it to wake in its turn, it would try its write, find
+the first the row's new writer and queue again on its end. On a hot row
+every writer's end would wake every waiter in the line once, each only
+to sleep again.
 
-A waiter now sits in a seat of its own, which holds the row it would
+So a waiter sits in a seat of its own, which holds the row it would
 change and where it stands, an end and a ticket there. A waiter whose
 turn's write is made hands the seats behind it for the same row to its
-own end, in their order, without waking them (`Turn::hand_over`). Each
-then waits for it in the graph, as it would after waking to find it.
-Seats for other rows stay and go on as before. A seat whose wait on the
-new writer would deadlock stays too, to wake and find that itself. A
-waiter that gives up leaves the line its seat is in, wherever a
-hand-over moved it.
+own end, in their order, without waking them (`Turn::hand_over`,
+`txn/row_waits.rs`). Each then waits for it in the graph, as it would
+after waking to find it. Seats for other rows stay and go on in their
+turn. A seat whose wait on the new writer would deadlock stays too, to
+wake and find that itself. A waiter that gives up leaves the line its
+seat is in, wherever a hand-over moved it.
 
-This does not stop a transaction that never waited from writing the
-row first, between its writer's end and its first waiter's write.
+This does not stop a transaction that never waited from writing the row
+first, between its writer's end and its first waiter's write. D456
+covers that.
 
 #### D745. The undo store's batches in memory are found through shards locked for reading, with no lock all readers share
 
-One lock guarded the undo store's batches (D31), the batch being gathered,
-those being written, and those read back from the log. Every append took it,
-and so did every read of an older version, by a scan's visibility check, a
-UNIQUE check, a commit's validation and garbage collection. With many
-sessions on a few hot rows, readers queued behind each other and behind
-appends on that lock. Batches in memory are now held in shards by their
-number, each shard under a read-write lock (`undo/resident.rs`). A reader
-takes one shard's lock for reading only as long as it takes to count a share
-of the version, which is a range of the batch's record or a version gathered
-alone, so it decodes nothing and copies nothing. Readers never wait on one
-another, and wait on an append only for a version of the batch being
-gathered. Consecutive batches fall in different shards. The lock of the
-appends is taken by a reader only for a version memory no longer holds,
-to learn where the log has it.
+The undo store's batches (D31) are the batch being gathered, those being
+written, and those read back from the log. Every append writes them, and
+every read of an older version reads them, by a scan's visibility check,
+a UNIQUE check, a commit's validation and garbage collection. Under one
+lock, readers would queue behind each other and behind appends.
+
+So batches in memory are held in shards by their number, each shard
+under a read-write lock (`engine/rows/undo/resident.rs`). A reader takes
+one shard's lock for reading only as long as it takes to count a share
+of the version, which is a range of the batch's record or a version
+gathered alone. So it decodes nothing and copies nothing. Readers never
+wait on one another, and wait on an append only for a version of the
+batch being gathered. Consecutive batches fall in different shards. A
+reader takes the lock of the appends only for a version memory no longer
+holds, to learn where the log has it.
 
 #### D746. Batches of older versions stay in memory once written, within a share of the budget, until no snapshot needs them
 
-A batch was let go once written to the log, and a reader of one of its
-versions read the batch back with a system call, kept among the last few
-read. With many sessions, readers of open snapshots went back to more
-batches than the few kept, and read the log at nearly every older version.
-A batch written now stays in memory as the record it was written as, until
-the store is truncated past it, which happens once no pinned version is in
-it (`undo/kept.rs`). The batches kept are bounded by a sixteenth of the
-memory budget, reserved of it as they are kept and given back as they go,
-standing as a buffer pool's pages do (D683). Past the bound, or when the
-budget refuses, the oldest go first, as the newest are what open snapshots
-go back to most. A version of a batch gone is read from the log as before.
+A batch let go once written to the log would make a reader of one of its
+versions read the batch back with a system call. Readers of open
+snapshots go back to many batches. So a batch written stays in memory as
+the record it was written as, until the store is truncated past it,
+which happens once no pinned version is in it
+(`engine/rows/undo/kept.rs`).
+
+The batches kept are bounded by a sixteenth of the memory budget
+(`KEPT_SHARE`), reserved of it as they are kept and given back as they
+go, standing as a buffer pool's pages do (D683). Past the bound, or when
+the budget refuses, the oldest go first, as the newest are what open
+snapshots go back to most. A version of a batch gone is read from the
+log.
+
 A store of pages (temporary tables) keeps none, as its pages are in the
 buffer pool already. The log is never synced (D31), so a crash loses
 nothing it needs. Recovery starts with no open snapshot.
 
 #### D747. A writer refused learns the row's writer and stamp with no older version read, and reads the row only to recheck it
 
-A write refused because another transaction changed the row asked the
-engine for the row's newest state (`TableStorage::newest`), which decodes
-the pending row and reads the committed version below it from the undo
-store. A writer only needs to know whom to wait for and the stamp of the
-newest commit, and with many sessions on a few hot rows it asked again at
-every refusal. `TableStorage::newest_writer` gives the writer and the
-stamp alone, which the row store reads from the newest version's maker
-(`RowTable::writer_of`). The row is read only when the statement rechecks
-its search condition over a version committed after its snapshot, and if
-the row changed again in between, the write is tried again.
+A write refused because another transaction changed the row needs to
+know only whom to wait for and the stamp of the newest commit. The
+row's newest state (`TableStorage::newest`) decodes the pending row and
+reads the committed version below it from the undo store, which a write
+refused again and again would pay at every refusal.
+
+So `TableStorage::newest_writer` gives the writer and the stamp alone,
+which the row store reads from the newest version's maker
+(`RowTable::writer_of`). The row is read only when the statement
+rechecks its search condition over a version committed after its
+snapshot. If the row changed again in between, the write is tried
+again.
 
 #### D750. A row change is logged from its images as the statement holds them, and collection reads no version whose every entry its successor shares
 
-An update's and a delete's log records were built as a change holding
-copies of the rows before and after, written out and dropped, and a
-sealed table's insert copied its row the same way. Each record is now
-written straight from the rows the statement holds
-(`record::update_record`, `record::delete_record`), and sealed from
-those bytes (`sealed::seal_plain`). The bytes are those `Record::encode`
-writes, so recovery and every reader of the log see no change.
+An update's and a delete's log records are written straight from the
+rows the statement holds (`record::update_record`,
+`record::delete_record`, `log/record/batch.rs`), and a sealed table's
+insert is sealed from those bytes (`sealed::seal_plain`). No change
+holding copies of the rows before and after is made, written out and
+dropped. The bytes are those `Record::encode` writes, so recovery and
+every reader of the log read them as any record.
 
-Collection read and decoded the row of every version it removed, to take
-back its index entries. A version whose successor shares every entry of
-it (D443) has none to take back. So collection asks first whether a
-version needs its row (`storage::Removal`), and frees one that does not
-without reading it. A table with an index sharing nothing, or a
-partition under a global index (D157), needs every row, as before.
+Collection takes back the index entries of every version it removes. A
+version whose successor shares every entry of it (D443) has none to
+take back. So collection asks first whether a version needs its row
+(`storage::Removal`), and frees one that does not without reading it. A
+table with an index sharing nothing, or a partition under a global index
+(D157), needs every row.
 
 #### D751. A record decodes only the columns asked for, each once, and collection reads only the columns its entries' keys read
 
-A record decoded for some of its columns looked at every column in turn,
-searching the list asked for at each. A column named twice, as a scan's
-condition names those it reads beside its output, was decoded twice, and
-its value out of line fetched twice. A record now decodes the columns
-asked for where they are named, each once, and leaves the rest null.
+A record decoded for some of its columns decodes the columns asked for
+where they are named, each once, and leaves the rest null. Looking at
+every column in turn and searching the list asked for at each would
+cost a search a column. A column named twice, as a scan's condition
+names those it reads beside its output, would be decoded twice and its
+value out of line fetched twice.
 
-Collection decoded the whole row of each version it removed, to make the
-keys of its index entries. It now reads only the columns those keys read,
-of the table's indexes and the global indexes over a partition
+Collection makes the keys of the index entries of each version it
+removes. It reads only the columns those keys read, of the table's
+indexes and the global indexes over a partition
 (`storage::Removal::columns`), found once per collection.
 
 #### D752. A kept plan that probes a whole unique key runs as one read of its table, with no operators of the executor
 
-A kept plan that is one probe of a whole unique key (D45, D408) still ran
-as the executor's operators at each run. The plan was opened, its probe
-filled, an iterator made of the index scan and another of the projection
-over it, and the one row it found was moved through each. A prepared
-point query and the reads by key of an order entry's body made these
-for one row. Such a plan, of an index scan alone or under a projection of
-its columns, now runs as a point read (`exec/point.rs`). Its probe is
-placed with the run's values and its index read. The row of the one entry
-the transaction sees is read of the columns the statement uses alone
-(D751), and the columns given are moved out of it. The read is recorded,
-its entries counted and the statement's cancel looked to as the index
-scan does, so its rows, errors and conflicts are the plan's. A prepared
-query's cursor (`Stream::run`), which fetches the row or the error of
-its read as it would the plan's, a kept body's leaf
-(`routines/kept/leaves.rs`) and a kept UPDATE's or DELETE's object row
-(`db/write/pointed.rs`) run so. The object row is then changed as before,
-its triggers, constraints and actions all checked. A plan filled at each
-run, a filter, a limit, a join or a probe that decides a condition of its
-own still runs as the executor's operators. An INSERT of a row of values
-already runs with none (D419).
+A kept plan that is one probe of a whole unique key (D45, D408), run as
+the executor's operators, would be opened, its probe filled, an iterator
+made of the index scan and another of the projection over it, and the
+one row it found moved through each. A prepared point query and a
+body's reads by key would make these for one row.
+
+So such a plan, of an index scan alone or under a projection of its
+columns, runs as a point read (`exec/point.rs`). Its probe is placed
+with the run's values and its index read. The row of the one entry the
+transaction sees is read of the columns the statement uses alone
+(D751), and the columns given are moved out of it. The read is
+recorded, its entries counted and the statement's cancel looked to as
+the index scan does, so its rows, errors and conflicts are the plan's.
+
+These run so:
+
+- a prepared query's cursor (`Stream::run`), which fetches the row or
+  the error of its read as it would the plan's;
+- a kept body's leaf (`db/routines/kept/leaves.rs`);
+- a kept UPDATE's or DELETE's object row (`db/write/pointed.rs`). The
+  object row is then changed as any is, its triggers, constraints and
+  actions all checked.
+
+A plan filled at each run, a filter, a limit, a join or a probe that
+decides a condition of its own runs as the executor's operators. An
+INSERT of a row of values runs with none (D419).
 EXECUTOR.POINT_OPERATIONS OFF runs every plan through them, so the two
 can be compared. Its rows, errors and diagnostics are the same either
 way.
@@ -14931,91 +14944,96 @@ way.
 
 A plan made with slots, to be kept, is estimated with the values of the
 execution that makes it (D613). Filling a slot of a bound such as
-`OL_O_ID >= ST_O_ID - 20` leaves a difference of two constants, which no
-estimate reads as one, so the bound took the default share of a range
-while the plan made with the values had it folded. The rows of a few
-orders' lines were then estimated many times over, and the join over
-them weighed its index probes at those rows (D386). As ORDER_LINE grew,
-STOCK-LEVEL kept a hash join reading STOCK whole instead of probing its
-key for each line. Each compared sum or difference of constants alone
-is now folded to its value as the estimate fills its slots
-(`physical/estimate/valued.rs`), and one that raises an error is left
-as it is, for the execution to raise.
+`L.ORDER_ID >= ? - 20` leaves a difference of two constants. Read as is,
+no estimate would take it as one value, so the bound would take the
+default share of a range while the plan made with the values had it
+folded. The rows of a few orders' lines would then be estimated many
+times over. A join over them would weigh its index probes at those rows
+(D386), and as the table grew would keep a hash join reading the inner
+table whole instead of probing its key for each line.
+
+So each compared sum or difference of constants alone is folded to its
+value as the estimate fills its slots (`physical/estimate/valued.rs`).
+One that raises an error is left as it is, for the execution to raise.
 
 #### D761. A join probes the inner table's index by the columns its own filter fixes, made columns of the left, with the join's keys
 
 An index nested-loop join probes an index of the inner table by the
-values each left row gives its first columns (D35). STOCK-LEVEL's join
-of ORDER_LINE and STOCK on the item probes STOCK's key (S_W_ID, S_I_ID)
-only if the warehouse comes with each line. Two equalities with one
-constant give it by transitivity, but a slot of each, as a prepared
-statement has, or a constant the left is not filtered by, do not, and
-the join then read STOCK whole. Where the inner table's filter fixes a
-column to a constant or a slot, and the column makes a prefix of an
-index with the join's keys, the value is made a column of the left
-operand, equated with the inner column, and a projection takes it away
-after (`physical/indexed/fixed.rs`). The plan made with an execution's
-values is rewritten the same way, so a prepared statement's plan with
-slots keeps one shape with it and is kept (D45). A column the left
-already gives as such a value is not fixed again.
+values each left row gives its first columns (D35). A join of lines and
+stock rows on the item probes the stock's key (warehouse, item) only if
+the warehouse comes with each line. Two equalities with one constant
+give it by transitivity (D404). A slot of each, as a prepared statement
+has, or a constant the left is not filtered by, do not, and the join
+would then read the inner table whole.
+
+So where the inner table's filter fixes a column to a constant or a
+slot, and the column makes a prefix of an index with the join's keys,
+the value is made a column of the left operand. It is equated with the
+inner column, and a projection takes it away after
+(`physical/indexed/fixed.rs`). The plan made with an execution's values
+is rewritten the same way, so a prepared statement's plan with slots
+keeps one shape with it and is kept (D45). A column the left already
+gives as such a value is not fixed again.
 
 #### D767. A connection's requests run on one thread of its own, its home
 
-A request a fast client sent within `lent::WAITED` ran on the worker that
-answered the last (D42), but any later one was handed to whichever thread
-of the blocking pool was free, and the pool wakes its idle threads in
-turn. A session moved between threads at nearly every transaction of a
-client that thinks between them. What a statement allocated on one thread
-was then freed on another, so every serving thread took the locks of
-every arena of the allocator, freed chunks were merged across threads,
-and the session's state went cold in each processor's cache.
+A request a fast client sends within `lent::WAITED` runs on the worker
+that answered the last (D42). A later one handed to whichever thread of
+the blocking pool is free would move the session between threads at
+nearly every transaction of a client that thinks between them. What a
+statement allocated on one thread would be freed on another, so every
+serving thread would take the locks of every arena of the allocator,
+freed chunks would be merged across threads, and the session's state
+would go cold in each processor's cache.
 
-So a connection's first request opens its home (`native/home.rs`), one
-long task of the blocking pool that runs each of the connection's
-requests until the connection ends or goes idle. The connection's task
-still reads a slow client's request, takes a permit of SERVER.WORKERS for
-it, and waits for the loan back (`native/lent.rs`). It then hands the
-request to the home instead of the pool, and the home parks between
-requests holding no permit. Statements are bounded, queued, cancelled and
-timed out as before, and a fast client's next request is still read by
-the worker itself.
+So a connection's first request opens its home
+(`server/src/native/home.rs`), one long task of the blocking pool that
+runs each of the connection's requests until the connection ends or goes
+idle. The connection's task reads a slow client's request, takes a
+permit of SERVER.WORKERS for it, and waits for the loan back
+(`server/src/native/lent.rs`). It then hands the request to the home
+instead of the pool, and the home parks between requests holding no
+permit. Statements are bounded, queued, cancelled and timed out as any
+are, and a fast client's next request is read by the worker itself.
 
-A home per connection, not a fixed set of threads each serving many
-connections, because a statement may wait for a row lock another
+There is a home per connection, not a fixed set of threads each serving
+many connections, because a statement may wait for a row lock another
 connection holds. On a shared thread the holder's commit could queue
 behind its waiter, and stealing work to undo that moves the session
 again. With a thread each, no session waits behind another's statement,
 and an idle home costs a parked thread. A session's end, a Reset and a
-ChangeUser still run on any free thread, once a connection or rarely.
-This helps any allocator, since each one's per-thread caches serve a
-thread that both takes and frees.
+ChangeUser run on any free thread, once a connection or rarely. This
+helps any allocator, since each one's per-thread caches serve a thread
+that both takes and frees.
 
 #### D768. Homes share the places of waiting workers, and retire once idle as long as the pool keeps a thread
 
-A home holds one of the MAX_WORKERS places of the connections that keep a
-thread of the pool (`Services::hot`), which a worker waiting on its client
-for the next request takes too. So the pool's bound, twice MAX_WORKERS
-beside the logins' threads (`runtime.rs`), still leaves a thread for every
-statement SERVER.WORKERS allows. A connection that finds no place runs
-each request on any free thread, as every request ran before. A worker at
-home waits on its client without taking a second place.
+A home holds one of the MAX_WORKERS places of the connections that keep
+a thread of the pool (`Services::hot`), which a worker waiting on its
+client for the next request takes too. So the pool's bound, twice
+MAX_WORKERS beside the logins' threads (`server/src/runtime.rs`), leaves
+a thread for every statement SERVER.WORKERS allows. A connection that
+finds no place runs each request on any free thread. A worker at home
+waits on its client without taking a second place.
 
-A home with no request for `home::KEPT`, ten seconds, retires, giving its
-thread and place back, and the connection opens another at its next
+A home with no request for `home::KEPT`, ten seconds, retires, giving
+its thread and place back, and the connection opens another at its next
 request. Ten seconds is how long the runtime keeps an idle thread of its
-pool, so an idle connection gives back its thread when the pool would
-have. A connection idle that long pays one move of thread, and idle
+pool, so an idle connection gives back its thread when the pool would.
+A connection idle that long pays one move of thread, and idle
 connections never keep active ones out of the places.
 
 #### D769. A request is handed to a home under one lock, which decides its retirement too
 
 The connection's task and its home share one slot and a condition
-variable. The task puts a request in the slot unless the home has retired.
-The home takes it, or retires under the same lock once its wait times out
-with the slot empty, so no request is ever left with a thread that has
-gone. A home whose thread ends otherwise, by a panic or because the runtime
-stops before it ran, retires as its thread's guard is dropped, dropping any
-request left in the slot. That gives the loan back failed, so the
+variable. The task puts a request in the slot unless the home has
+retired. The home takes it, or retires under the same lock once its
+wait times out with the slot empty, so no request is ever left with a
+thread that has gone.
+
+A home whose thread ends otherwise, by a panic or because the runtime
+stops before it ran, retires as its thread's guard is dropped, dropping
+any request left in the slot. That gives the loan back failed, so the
 connection ends rather than waits. A request a retired home refuses is
 handed back, and runs on a new home or on any free thread.
 
