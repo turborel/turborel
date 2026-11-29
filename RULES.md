@@ -22574,9 +22574,9 @@ the statement read them would outgrow the memory the server is given. Of
 a grouping that keeps the first rows a sort asks of its tables (D1124),
 a part's run holds those rows alone.
 
-SELECT DISTINCT wave and are held in the spill the same way, and so
-does the first grouping of a pair (D1113), the form DISTINCT set
-functions run in (D340, D342). The grouping still gives way in these cases:
+A SELECT DISTINCT and the first grouping of a pair (D1113), the form
+DISTINCT set functions run in (D340, D342), merge in waves and are held
+in the spill the same way. The grouping still gives way in these cases.
 
 - a value no run holds by its bytes alone, which is a large object, an
   XML value, a value of a type beyond the standard, or one that holds
