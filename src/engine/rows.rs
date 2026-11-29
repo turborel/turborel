@@ -77,7 +77,9 @@ use lobs::LobSpace;
 pub use meta::TABLE_FORMAT;
 use meta::{locator_of, meta_content};
 use mvcc::{Past, Read, Versions, columns_mask};
-pub use options::{DEFAULT_HELD_BYTES, DEFAULT_REFRESH_FRACTION, DEFAULT_REFRESH_ROWS, DEFAULT_TRACKED_ROWS, Refresh, TableOptions};
+pub use options::{
+    DEFAULT_HELD_BYTES, DEFAULT_REFRESH_FRACTION, DEFAULT_REFRESH_ROWS, DEFAULT_TRACKED_ROWS, Refresh, TableOptions, refresh_of,
+};
 use sealing::Sealing;
 use stats::Gathered;
 pub use store::RowStore;
