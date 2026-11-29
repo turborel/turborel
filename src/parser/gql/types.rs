@@ -184,8 +184,12 @@ impl Parser {
     /// \[properties\] CONNECTING ( `<node type>` {-> | ~} `<node type>` ).
     fn edge_type(&mut self) -> Result<EdgeTypeDefinition> {
         let at = self.here();
+        // The two words exclude each other, so DIRECTED is read only when
+        // UNDIRECTED was not.
         let directed = !self.accept_gql(UNDIRECTED);
-        self.accept_gql(DIRECTED);
+        if directed {
+            self.accept_gql(DIRECTED);
+        }
         self.expect_gql(EDGE)?;
         self.accept_gql(TYPE);
         let name = self.identifier()?;

@@ -181,3 +181,14 @@ fn reading_sql_statements_of_gql() {
     assert!(matches!(sql("DROP GRAPH G"), SqlStatement::Drop { object: DropObject::GqlGraph(_, false), .. }));
     assert!(matches!(sql("DROP PROPERTY GRAPH G"), SqlStatement::Drop { object: DropObject::Graph(..), .. }));
 }
+
+/// Verifies: [EXTENSION] graph standard §4.3. An edge type is DIRECTED or
+/// UNDIRECTED, not both, so UNDIRECTED DIRECTED is refused with SQLCODE
+/// -102. A regression test, as both words were once read.
+#[test]
+fn refusing_an_edge_type_both_undirected_and_directed() {
+    let text = "CREATE GRAPH TYPE T { NODE P, UNDIRECTED DIRECTED EDGE K CONNECTING (P ~ P) }";
+    let e = Parser::new(text).and_then(|mut p| p.sql_statement()).err().unwrap_or_else(|| panic!("{text} was read"));
+    assert_eq!(e.sqlcode(), -102_i32, "{e:?}");
+    sql("CREATE GRAPH TYPE T { NODE P, UNDIRECTED EDGE K CONNECTING (P ~ P), DIRECTED EDGE L CONNECTING (P -> P) }");
+}
