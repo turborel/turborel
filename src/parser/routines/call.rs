@@ -49,8 +49,8 @@ impl Parser {
         Ok(CallStatement { name, arguments, names, dynamic })
     }
 
-    /// [ISO/IEC 9075-2:2023 §10.4] `<SQL argument>`, of those implemented:
-    /// a `<value expression>`, which a `<target specification>` is written
+    /// [ISO/IEC 9075-2:2023 §10.4] `<SQL argument>`, of those implemented.
+    /// It is a `<value expression>`, which a `<target specification>` is written
     /// as, DEFAULT or NULL.
     fn sql_argument(&mut self) -> Result<SqlArgument> {
         let at = self.here();

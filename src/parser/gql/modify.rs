@@ -1,5 +1,5 @@
-//! \[EXTENSION\] GQL's data-modifying statements (graph standard §12.3):
-//! INSERT of path patterns, SET and REMOVE of properties and labels, and
+//! \[EXTENSION\] GQL's data-modifying statements (graph standard §12.3).
+//! They are INSERT of path patterns, SET and REMOVE of properties and labels, and
 //! DELETE, DETACH DELETE and NODETACH DELETE of elements.
 
 use super::super::Parser;

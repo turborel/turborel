@@ -215,8 +215,8 @@ impl Parser {
         }
     }
 
-    /// [§7.11] A behavior of a column ON EMPTY or ON ERROR, if one is next:
-    /// ERROR, NULL, DEFAULT `<value expression>`, EMPTY ARRAY or EMPTY
+    /// [§7.11] A behavior of a column ON EMPTY or ON ERROR, if one is next.
+    /// It is ERROR, NULL, DEFAULT `<value expression>`, EMPTY ARRAY or EMPTY
     /// OBJECT.
     fn column_behavior(&mut self) -> Result<Option<ColumnBehavior>> {
         if self.is_word(EMPTY) && matches!(self.peek_at(1), Tok::KeyWord(k) if *k == kw::ON) {

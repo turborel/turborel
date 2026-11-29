@@ -378,8 +378,8 @@ pub struct WriteTarget {
     pub(super) source: Source,
 }
 
-/// The table a statement that changes the table or view `name` changes:
-/// the table, or the base table of an updatable view.
+/// The table a statement that changes the table or view `name` changes.
+/// It is the table, or the base table of an updatable view.
 ///
 /// # Errors
 ///

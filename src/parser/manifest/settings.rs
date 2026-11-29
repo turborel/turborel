@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The grammar of a manifest's settings (RULES.md D280,
-//! D281), `plugin/manifest/settings.rs` giving its BNF: `SETTING`, a
+//! D281), `plugin/manifest/settings.rs` giving its BNF. It reads `SETTING`, a
 //! setting declared, and `READS SETTINGS`, the built-in settings its
 //! program reads.
 

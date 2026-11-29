@@ -126,8 +126,8 @@ impl Parser {
         Ok((spec, (tail.order_by, tail.rows)))
     }
 
-    /// What a PGQL query reads in its frame, from just after its matches:
-    /// the postfilter; then from `start` the select list up to FROM at
+    /// What a PGQL query reads in its frame, from just after its matches.
+    /// It is the postfilter; then from `start` the select list up to FROM at
     /// `from`; then the rest.
     fn pgql_tail(&mut self, start: usize, from: usize, ordered: bool) -> Result<Tail> {
         let where_clause = if self.accept_kw(kw::WHERE) { Some(self.in_pattern(Parser::search_condition)?) } else { None };

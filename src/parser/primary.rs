@@ -193,7 +193,7 @@ impl Parser {
                     Ok(ValueExpression::Column(self.column_specification()?))
                 }
             }
-            // [ISO/IEC 9075:1992 §5.4] MODULE.T.C: a column of a declared
+            // [ISO/IEC 9075:1992 §5.4] MODULE.T.C is a column of a declared
             // local temporary table.
             Tok::KeyWord(kw::MODULE) => Ok(ValueExpression::Column(self.column_specification()?)),
             // Of the others, as `primary` reads them.
@@ -281,7 +281,7 @@ impl Parser {
         if let Some(named) = self.at_value_function() {
             return self.value_function(named);
         }
-        // [ISO/IEC 9075-2:2023 §10.4] a <routine invocation>: its name,
+        // [ISO/IEC 9075-2:2023 §10.4] a <routine invocation> is its name,
         // perhaps of a schema, then "(".
         // [ISO/IEC 9075-2:2023 §6.33] SPECIFICTYPE, no routine's name.
         let qualified = matches!(self.peek_at(1), Tok::Delimiter(delim::PERIOD))

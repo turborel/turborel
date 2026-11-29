@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §9.18, §9.19; ISO/IEC 13249-3:2016 (DIS, SC32
 //! N2593) §14, §16, §17] A method invocation of a value of one of SQL/MM
-//! Spatial's types beside the geometry types (`geometry/support.rs`):
-//! of the methods of its name and arity the type declares, the one its
+//! Spatial's types beside the geometry types (`geometry/support.rs`).
+//! Of the methods of its name and arity the type declares, it is the one its
 //! arguments' types choose [§9.6] (RULES.md D123). None of
 //! these types has a proper supertype, so the method runs as bound.
 

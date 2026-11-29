@@ -255,8 +255,8 @@ fn ordered_query(spec: QuerySpecification, (order_by, (fetch, offset)): Ordering
 }
 
 /// \[EXTENSION\] [GS §10.1] Key column `index` of the element that
-/// variable `var` binds, of type `t`, as a GRAPH_TABLE's column reads it:
-/// JSON_VALUE of its ELEMENT_ID, whose `key` holds the key's values in
+/// variable `var` binds, of type `t`, as a GRAPH_TABLE's column reads it.
+/// It is JSON_VALUE of its ELEMENT_ID, whose `key` holds the key's values in
 /// order [GS R5.1]; of a node or edge table's element, if `native`, its
 /// ELEMENT_ID, which is its key.
 ///

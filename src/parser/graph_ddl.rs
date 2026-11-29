@@ -387,7 +387,7 @@ impl Parser {
         Ok(AlterGraphAction::Element { edge, alias, action: self.element_action()? })
     }
 
-    /// VERTEX or EDGE: whether EDGE.
+    /// VERTEX or EDGE, and whether it is EDGE.
     fn vertex_or_edge(&mut self) -> Result<bool> {
         if self.accept_word(EDGE) {
             return Ok(true);

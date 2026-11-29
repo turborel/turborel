@@ -71,23 +71,23 @@ pub type Exposure = BTreeMap<String, Exposed>;
 /// raise, each with its name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Grf {
-    /// GRF-0021: an implicit join on a conditional singleton.
+    /// GRF-0021, an implicit join on a conditional singleton.
     ConditionalJoin,
-    /// GRF-0022: a group variable referenced as a singleton, or a
+    /// GRF-0022, a group variable referenced as a singleton, or a
     /// singleton as a group variable.
     GroupAsSingleton,
-    /// GRF-0023: an argument of SAME or ALL_DIFFERENT is no unconditional
+    /// GRF-0023, an argument of SAME or ALL_DIFFERENT is no unconditional
     /// singleton.
     SameOperand,
-    /// GRF-0031: an unbounded quantifier with no selector and no
+    /// GRF-0031, an unbounded quantifier with no selector and no
     /// restrictor other than WALK.
     Unbounded,
-    /// GRF-0032: an aggregate of an unbounded group variable in a
+    /// GRF-0032, an aggregate of an unbounded group variable in a
     /// prefilter.
     UnboundedAggregate,
-    /// GRF-0033: a selector inside a parenthesized path pattern.
+    /// GRF-0033, a selector inside a parenthesized path pattern.
     NestedSelector,
-    /// GRF-0034: a negative or non-numeric COST.
+    /// GRF-0034, a negative or non-numeric COST.
     Cost,
 }
 
@@ -321,8 +321,8 @@ fn quantified(seen: &mut Exposure, q: &Quantifier) {
     }
 }
 
-/// [P1 §5.3] The variables `seen` inside a restrictor other than WALK:
-/// none of its group variables is unbounded.
+/// [P1 §5.3] The variables `seen` inside a restrictor other than WALK.
+/// None of its group variables is unbounded.
 fn bound(seen: &mut Exposure) {
     for e in seen.values_mut() {
         if let Degree::Group { unbounded } = &mut e.degree {
@@ -402,7 +402,7 @@ fn literal(v: &ValueExpression) -> Option<(Sign, &Literal)> {
 }
 
 /// [P1 §5] GRF-0031 of an unbounded quantifier in the scope of no
-/// selector and no restrictor other than WALK: of its path pattern, of
+/// selector and no restrictor other than WALK, whether of its path pattern, of
 /// KEEP, or of a parenthesized path pattern around it.
 fn terminating(pattern: &GraphPattern) -> Result<()> {
     let kept = selects(pattern.keep.as_ref()) || restricts(pattern.keep.as_ref());

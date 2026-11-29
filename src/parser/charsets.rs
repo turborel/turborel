@@ -217,8 +217,8 @@ impl Parser {
         Ok(true)
     }
 
-    /// [§11.28] A `<character set definition>`, after CREATE CHARACTER SET:
-    /// what it is.
+    /// [§11.28] A `<character set definition>`, after CREATE CHARACTER SET.
+    /// It returns what it is.
     fn character_set_body(&mut self) -> Result<String> {
         let name = self.character_set_name()?;
         self.accept_kw(kw::AS);

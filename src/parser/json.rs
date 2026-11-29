@@ -70,8 +70,8 @@ impl Parser {
         self.is_word(name) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN))
     }
 
-    /// The SQL/JSON function that is a primary, if one is next:
-    /// JSON_VALUE [§6.28], JSON_QUERY [§6.35], JSON_OBJECT or JSON_ARRAY
+    /// The SQL/JSON function that is a primary, if one is next.
+    /// It is JSON_VALUE [§6.28], JSON_QUERY [§6.35], JSON_OBJECT or JSON_ARRAY
     /// [§6.34], or the set function JSON_OBJECTAGG or JSON_ARRAYAGG
     /// [§10.11], each its name before "(".
     pub(super) fn json_primary(&mut self) -> Result<Option<ValueExpression>> {
@@ -216,8 +216,8 @@ impl Parser {
         Ok(ValueExpression::Json(Box::new(JsonExpression::Query(Box::new(JsonOperator { common, clauses }))), at))
     }
 
-    /// [§6.35] `<JSON query wrapper behavior>` WRAPPER, if one is next:
-    /// WITHOUT \[ARRAY\], or WITH \[CONDITIONAL | UNCONDITIONAL\] \[ARRAY\],
+    /// [§6.35] `<JSON query wrapper behavior>` WRAPPER, if one is next.
+    /// It is WITHOUT \[ARRAY\], or WITH \[CONDITIONAL | UNCONDITIONAL\] \[ARRAY\],
     /// UNCONDITIONAL if neither is written \[SR7\].
     fn wrapper_behavior(&mut self) -> Result<Option<Wrapper>> {
         let wrapper = if self.accept_word(WITHOUT) {

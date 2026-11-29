@@ -21,8 +21,8 @@ impl Parser {
         Some(self.inverse_distribution_function(name))
     }
 
-    /// The name of an inverse distribution function, if one is at hand:
-    /// its `<inverse distribution function type>`, then "(".
+    /// The name of an inverse distribution function, if one is at hand.
+    /// One is when its `<inverse distribution function type>` comes next, then "(".
     fn at_inverse_distribution(&self) -> Option<&'static str> {
         let Tok::Identifier(name) = self.peek() else { return None };
         let found = [PERCENTILE_CONT, PERCENTILE_DISC].into_iter().find(|n| name == n)?;

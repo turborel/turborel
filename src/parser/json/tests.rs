@@ -67,10 +67,10 @@ fn json_value_refuses_6_28() {
     assert_eq!(refused("JSON_VALUE(J, 'lax $' AS P)"), -103_i32);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR7, SR8] JSON_QUERY's wrapper:
+/// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR7, SR8] JSON_QUERY's wrapper.
 /// WITH alone is UNCONDITIONAL, ARRAY optional; a quotes behavior with
 /// WITHOUT is read, with WITH CONDITIONAL or WITH UNCONDITIONAL refused
-/// -103 (MC/DC of the refusal: quotes written, and a wrapper that wraps);
+/// -103 (MC/DC of the refusal, over quotes written and a wrapper that wraps);
 /// EMPTY ARRAY and EMPTY OBJECT read.
 #[test]
 fn json_query_wrapper_and_quotes_6_35() {

@@ -51,8 +51,8 @@ struct Bound {
 }
 
 impl Binder<'_> {
-    /// [§6.18 SR5] The `<XML query argument>`s of `arguments`, if written:
-    /// at most one context item [SR5b i]; each variable's name an XML 1.1
+    /// [§6.18 SR5] The `<XML query argument>`s of `arguments`, if written.
+    /// They have at most one context item [SR5b i]; each variable's name an XML 1.1
     /// NCName, none twice [SR5a i, ii]; each value of a type XMLCAST casts
     /// to XML(SEQUENCE) [SR5a iv, SR5b iii], a passing mechanism of an XML
     /// value alone [SR5a v, SR5b iv], an XML value passed BY VALUE a copy
@@ -103,8 +103,8 @@ impl Binder<'_> {
         Ok(Bound { values: context.into_iter().chain(variables).collect(), context: has_context, names, one_node, passed })
     }
 
-    /// The query `text` analysed in the static context §10.20 makes \[SR2\]:
-    /// the namespaces declared in scope, the variables `names` passed, the
+    /// The query `text` analysed in the static context §10.20 makes \[SR2\].
+    /// It holds the namespaces declared in scope, the variables `names` passed, the
     /// database's functions and collations, the in-scope schema
     /// definitions, and the registered XML Schemas and XQuery modules its
     /// imports may import (`registered`); statically typed [§6.18 SR6] if
@@ -377,8 +377,8 @@ impl Binder<'_> {
     }
 }
 
-/// [§10.21 SR5h] The XML Schema primitive type `a` is derived from:
-/// itself of a primitive type or of the two durations XQuery adds.
+/// [§10.21 SR5h] The XML Schema primitive type `a` is derived from.
+/// It is itself of a primitive type or of the two durations XQuery adds.
 fn primitive(a: AtomicType) -> AtomicType {
     let mut at = a;
     while let Some(base) = at.base() {

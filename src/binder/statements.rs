@@ -384,7 +384,7 @@ fn bind_set_clause(
         // constraint [ISO/IEC 9075:1992 §11.4 SR9a], checked as the statement
         // ends [§4.10].
         UpdateSource::Null => None,
-        // [ISO/IEC 9075:1992 §13.9 GR5] DEFAULT: the default of the column,
+        // [ISO/IEC 9075:1992 §13.9 GR5] DEFAULT is the default of the column,
         // of the base table if it is a view's [§11.5 GR2].
         // [ISO/IEC 9075-2:2023 §11.5 GR3a] of an identity column, unassigned,
         // so given its generator's next value [§15.14 GR7a]; of a generated

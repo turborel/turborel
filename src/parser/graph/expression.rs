@@ -167,8 +167,8 @@ impl Parser {
         self.is_kw(kw::IS) && ((of && (word(SOURCE) || word(DESTINATION))) || word(LABELED) || word(DIRECTED))
     }
 
-    /// The graph predicate whose first part is `value`, at its second:
-    /// IS \[NOT\] SOURCE OF `<edge>`, DESTINATION OF `<edge>`, LABELED
+    /// The graph predicate whose first part is `value`, at its second.
+    /// It is IS \[NOT\] SOURCE OF `<edge>`, DESTINATION OF `<edge>`, LABELED
     /// `<label expression>` or DIRECTED, or : `<label expression>`.
     ///
     /// # Errors

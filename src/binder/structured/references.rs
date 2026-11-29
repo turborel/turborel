@@ -246,8 +246,8 @@ impl<'a> Binder<'a> {
     }
 
     /// The invocation of `SELECT value FROM [ONLY] table WHERE
-    /// selfref = r`, over the row of the reference `r`, of type `result`:
-    /// null if no row is identified.
+    /// selfref = r`, over the row of the reference `r`, of type `result`.
+    /// It is null if no row is identified.
     fn read_through(
         &self,
         r: &Referenced<'a>,

@@ -64,13 +64,13 @@ impl Parser {
         self.running_or_final()
     }
 
-    /// A `<primary>` that begins with NEXT: a navigation before "(", else
+    /// A `<primary>` that begins with NEXT. It is a navigation before "(", else
     /// NEXT VALUE FOR [§6.14].
     pub(in crate::parser) fn next_primary(&mut self) -> Result<ValueExpression> {
         if is_left_paren(self.peek_at(1)) { self.row_pattern_navigation() } else { self.next_value_expression() }
     }
 
-    /// A `<primary>` that begins with FIRST or LAST: a navigation before
+    /// A `<primary>` that begins with FIRST or LAST. It is a navigation before
     /// "(", else no primary at all.
     pub(in crate::parser) fn first_or_last_primary(&mut self) -> Result<ValueExpression> {
         if is_left_paren(self.peek_at(1)) { self.row_pattern_navigation() } else { Err(self.syntax("expected a <value expression>")) }

@@ -1,6 +1,6 @@
 //! Unit tests of the patterns of P1's examples and of the graph
-//! standard's examples and conformance tests T1 to T12 and T20 to T22:
-//! each reads, and each the Syntax Rules accept is accepted, each they
+//! standard's examples and conformance tests T1 to T12 and T20 to T22.
+//! Each reads, and each the Syntax Rules accept is accepted, each they
 //! refuse refused with its GRF condition. P1's "5M" is written 5000000,
 //! its "−" as "-", and `COUNT(e.*)` as COUNT(e).
 

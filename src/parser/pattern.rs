@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §7.6, §7.7, §7.8, §7.9] Row pattern recognition:
-//! a `<row pattern recognition clause and name>` after a table or derived
+//! [ISO/IEC 9075-2:2023 §7.6, §7.7, §7.8, §7.9] Row pattern recognition.
+//! It reads a `<row pattern recognition clause and name>` after a table or derived
 //! table, its `<row pattern measures>` and the `<row pattern common
 //! syntax>` it shares with a window [§7.15]. The `<row pattern>` itself is
 //! in `row_pattern.rs`, and the scalar expressions only row pattern

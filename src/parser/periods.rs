@@ -93,8 +93,8 @@ impl Parser {
         matches!(self.peek(), Tok::Identifier(w) if w == PERIOD) && matches!(self.peek_at(1), Tok::Delimiter(d) if *d == delim::LEFT_PAREN)
     }
 
-    /// Whether a `<period predicate part 2>` is next after one value:
-    /// OVERLAPS, or a word of `period_word` before an operand.
+    /// Whether a `<period predicate part 2>` is next after one value,
+    /// that is OVERLAPS, or a word of `period_word` before an operand.
     pub(super) fn at_period_operator(&self) -> bool {
         match self.peek() {
             Tok::KeyWord(w) => *w == kw::OVERLAPS,

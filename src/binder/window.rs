@@ -515,7 +515,7 @@ pub(super) struct Inner {
     pub(super) compared: Vec<Option<CollationRef>>,
     /// The first of the groups' columns that are set functions' values.
     pub(super) aggs_from: usize,
-    /// [§7.13 SR17n] Of GROUP BY DISTINCT whose rows alike are removed:
+    /// [§7.13 SR17n] Of GROUP BY DISTINCT whose rows alike are removed,
     /// the value of each column grouped by, over the groups, its collation,
     /// and the first GROUPING bit among the groups' columns.
     pub(super) sl2: Option<(Vec<Expr>, Vec<Option<CollationRef>>, usize)>,

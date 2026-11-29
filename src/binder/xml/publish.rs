@@ -15,9 +15,9 @@ use crate::value::DataType;
 use crate::value::xml::{Typing, XmlType, schema_combined};
 use crate::xml::{Version, is_ncname};
 
-/// [§6.11 SR1, §6.12 SR1, §6.17 SR4, §6.19 SR1] implementation-defined:
-/// the `<XML returning clause>` of a publishing operator that writes
-/// none, RETURNING CONTENT, as XMLDOCUMENT's is, so its value is a
+/// [§6.11 SR1, §6.12 SR1, §6.17 SR4, §6.19 SR1] It is implementation-defined
+/// what the `<XML returning clause>` of a publishing operator that writes
+/// none is. It is RETURNING CONTENT, as XMLDOCUMENT's is, so its value is a
 /// document node an XML(CONTENT) or XML(DOCUMENT) column takes.
 pub const IMPLICIT_PUBLISHING: Returning = Returning::Content;
 

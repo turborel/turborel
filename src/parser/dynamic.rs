@@ -390,8 +390,8 @@ impl Parser {
         Ok(dynamic(DynamicStatement::Describe { input, nesting, name, descriptor }))
     }
 
-    /// [§17.10] \[`<result using clause>`\] \[`<parameter using clause>`\]:
-    /// the first of INTO \[SR2\], the second of USING [§17.9 SR1]; one
+    /// [§17.10] \[`<result using clause>`\] \[`<parameter using clause>`\].
+    /// The first is of INTO \[SR2\], the second of USING [§17.9 SR1]; one
     /// alone is the one its key word says.
     fn execute_clauses(&mut self) -> Result<(Option<UsingClause>, Option<UsingClause>)> {
         let Some((into, first, at)) = self.using_clause()? else { return Ok((None, None)) };

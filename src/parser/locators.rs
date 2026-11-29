@@ -15,7 +15,7 @@ pub(crate) const HOLD: &str = "HOLD";
 /// The word after either.
 const LOCATOR: &str = "LOCATOR";
 
-/// Whether the tokens `first` and `second` begin a locator statement:
+/// Whether the tokens `first` and `second` begin a locator statement,
 /// FREE or HOLD, then LOCATOR.
 pub(crate) fn begins_locator_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     matches!((first, second), (Some(Tok::Identifier(w)), Some(Tok::Identifier(l))) if (w == FREE || w == HOLD) && l == LOCATOR)

@@ -103,7 +103,7 @@ impl Parser {
     }
 
     /// `<temporary table declaration>`... `<SQL-server module contents>`...
-    /// END MODULE: the declarations and the routines, at least one.
+    /// END MODULE. It reads the declarations and the routines, at least one.
     fn module_contents(&mut self) -> Result<(Vec<TableDefinition>, Vec<RoutineDefinition>)> {
         let mut temporaries = Vec::new();
         while self.is_kw(kw::DECLARE) && self.next_is_kw(kw::LOCAL) {

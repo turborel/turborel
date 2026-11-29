@@ -142,7 +142,7 @@ fn source_is_any_table_reference_14_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12] text breaking the Format is a
-/// syntax error, SQLCODE -102: no WHEN clause, no THEN, no MATCHED,
+/// syntax error, SQLCODE -102. The cases are no WHEN clause, no THEN, no MATCHED,
 /// UPDATE without SET, INSERT without VALUES, no ON, no USING, an empty or
 /// unparenthesized VALUES list, the wrong action for each kind of clause,
 /// and text after the last clause.

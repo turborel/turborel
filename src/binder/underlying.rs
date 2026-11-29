@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075:1992 §11.19 GR6] What a view's columns are drawn from:
-//! the leaf underlying tables of its query, and of each of its columns the
+//! [ISO/IEC 9075:1992 §11.19 GR6] What a view's columns are drawn from.
+//! They are the leaf underlying tables of its query, and of each of its columns the
 //! columns of them that are its underlying columns, which its owner's
 //! REFERENCES on it are found from (`catalog::privileges::view_references`).
 //!
@@ -207,8 +207,8 @@ fn query_leaves(cx: Context<'_>, q: &QueryExpression, leaves: &mut Vec<Qualified
     }
 }
 
-/// The leaf underlying tables of the table, view or query `name` names:
-/// it, or, of a query a `<with clause>` around names, its query's.
+/// The leaf underlying tables of the table, view or query `name` names.
+/// They are it, or, of a query a `<with clause>` around names, its query's.
 fn named_leaves(cx: Context<'_>, name: &TableName) -> Vec<QualifiedName> {
     let query = name.auth.is_none().then(|| cx.queries.and_then(|q| q.leaves_of(&name.ident))).flatten();
     query.unwrap_or_else(|| vec![views::resolved(cx.db, name, cx.schema)])

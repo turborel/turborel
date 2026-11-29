@@ -6,7 +6,7 @@
 use super::*;
 
 /// Verifies: [EXTENSION] [P1 §4.6] an implicit join on a conditional
-/// singleton is GRF-0021: one bound under `?`, or in only some operands
+/// singleton is GRF-0021, one bound under `?`, or in only some operands
 /// of a union, and joined by a later path pattern or the next element.
 #[test]
 fn joins_on_conditional_singletons_are_grf_0021_4_6() {

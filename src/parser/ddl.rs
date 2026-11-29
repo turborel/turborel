@@ -1,5 +1,5 @@
-//! SQL-schema statements of ISO/IEC 9075:1992, run in a transaction:
-//! `<alter table statement>` [§11.10],
+//! SQL-schema statements of ISO/IEC 9075:1992, run in a transaction.
+//! They are `<alter table statement>` [§11.10],
 //! `<drop schema statement>` [§11.2], `<drop table statement>` [§11.18],
 //! `<drop view statement>` [§11.20], `<drop domain statement>` [§11.27]
 //! and `<drop assertion statement>` [§11.35]; ISO/IEC 9075-2:2023's
@@ -56,8 +56,8 @@ impl Parser {
     /// What a DROP of a collation, an XML Schema, an XQuery module, a
     /// sequence generator, a routine, a type, a cast, an ordering, a
     /// transform or a module names, if one follows DROP here. Its `<drop
-    /// behavior>` comes next. Among the forms:
-    /// COLLATION, then its name; [ISO/IEC 9075-2:2023 §11.74] SEQUENCE,
+    /// behavior>` comes next. Among the forms
+    /// are COLLATION, then its name; [ISO/IEC 9075-2:2023 §11.74] SEQUENCE,
     /// then a `<sequence generator name>`; [§11.62] a `<specific routine
     /// designator>`; [§11.59] TYPE, then a `<schema-resolved user-defined
     /// type name>`; \[EXTENSION\] `<drop XML Schema statement>` ::= DROP

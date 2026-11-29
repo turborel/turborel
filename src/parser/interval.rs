@@ -166,8 +166,8 @@ impl Parser {
 
     /// [ISO/IEC 9075:1992 §6.14] `<datetime factor>` ::= `<datetime
     /// primary>` \[`<time zone>`\], `<time zone>` ::= AT {LOCAL | TIME ZONE
-    /// `<interval value expression>`}: `primary` with its time zone, if
-    /// one follows.
+    /// `<interval value expression>`}. It reads `primary` with its time zone,
+    /// if one follows.
     pub(super) fn time_zone(&mut self, primary: ValueExpression) -> Result<ValueExpression> {
         let at = self.here();
         // [ISO/IEC 9075-2:2023 §6.11] AT before neither LOCAL nor TIME is

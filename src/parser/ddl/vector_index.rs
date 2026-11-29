@@ -101,8 +101,8 @@ mod words {
 /// document §7.2).
 const PQ_BITS: u32 = 8;
 
-/// \[EXTENSION\] The method of the index type `word` names, in any case:
-/// HNSW, IVF, DISKANN, INVERTED or SPARSE.
+/// \[EXTENSION\] The method of the index type `word` names, in any case.
+/// It is HNSW, IVF, DISKANN, INVERTED or SPARSE.
 pub fn method_of_type(word: &str) -> Option<&'static str> {
     [HNSW, IVF, DISKANN, INVERTED]
         .into_iter()

@@ -72,8 +72,8 @@ fn each_simple_navigation_6_27() {
     assert!(!navigated("RUNNING FIRST(A.X)").logical.unwrap().final_);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.27] the compound form:
-/// PREV or NEXT of FIRST or LAST, RUNNING or FINAL, each step's offset its
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.27] the compound form.
+/// It is PREV or NEXT of FIRST or LAST, RUNNING or FINAL, each step's offset its
 /// own.
 #[test]
 fn a_compound_navigation_has_both_steps_6_27() {

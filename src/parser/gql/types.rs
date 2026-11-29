@@ -128,7 +128,7 @@ impl Parser {
         Ok(SqlStatement::Drop { object, behavior: self.optional_behavior()? })
     }
 
-    /// The rest of CREATE GRAPH: \[IF NOT EXISTS\] `<name>` \[{TYPED | ::}
+    /// The rest of CREATE GRAPH, which is \[IF NOT EXISTS\] `<name>` \[{TYPED | ::}
     /// `<graph type name>` | ANY \[PROPERTY GRAPH\]\].
     fn gql_graph_definition(&mut self) -> Result<GqlGraphDefinition> {
         let if_not_exists = self.if_not_exists();
@@ -144,7 +144,7 @@ impl Parser {
         Ok(GqlGraphDefinition { name, if_not_exists, typing })
     }
 
-    /// The rest of CREATE GRAPH TYPE: \[IF NOT EXISTS\] `<name>` \[AS\] {
+    /// The rest of CREATE GRAPH TYPE, which is \[IF NOT EXISTS\] `<name>` \[AS\] {
     /// `<element type>` \[, ...\] }.
     ///
     /// # Errors

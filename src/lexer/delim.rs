@@ -83,8 +83,8 @@ pub const TILDE: &str = "~";
 /// label expression.
 pub const EXCLAMATION_MARK: &str = "!";
 /// \[EXTENSION\] The distance operators of VECTOR (RULES.md D93), each
-/// a call of VECTOR_DISTANCE by its metric (`vector::functions::OPERATORS`):
-/// EUCLIDEAN.
+/// a call of VECTOR_DISTANCE by its metric (`vector::functions::OPERATORS`).
+/// This one is EUCLIDEAN.
 pub const EUCLIDEAN_DISTANCE: &str = "<->";
 /// \[EXTENSION\] COSINE.
 pub const COSINE_DISTANCE: &str = "<=>";

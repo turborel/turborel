@@ -199,9 +199,9 @@ impl Binder<'_> {
     }
 }
 
-/// [§10.3 SR1] The result type of values of `types`, one an XML type:
-/// all XML types \[SR1a\]; XML(SEQUENCE) if one is \[SR1b i\]; the one
-/// type, if one \[SR1b ii 2 A\]; XML(DOCUMENT(UNTYPED)) if all are
+/// [§10.3 SR1] The result type of values of `types`, one an XML type.
+/// All must be XML types \[SR1a\]. It is XML(SEQUENCE) if one is \[SR1b i\];
+/// the one type, if one \[SR1b ii 2 A\]; XML(DOCUMENT(UNTYPED)) if all are
 /// \[SR1b ii 2 B I\]; XML(CONTENT(UNTYPED)) if all are UNTYPED \[SR1b ii
 /// 2 B II\]; of XMLSCHEMA, if all are, of one registered XML Schema, what
 /// they have in common, DOCUMENT if all are \[SR1b ii 2 B III to VIII\];

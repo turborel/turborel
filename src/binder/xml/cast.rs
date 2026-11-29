@@ -84,8 +84,8 @@ fn given_type(base: AtomicType, sqlt: &DataType) -> DataType {
 }
 
 impl Binder<'_> {
-    /// [§6.6] XMLCAST ( `operand`, or NULL if none, AS `named` `passing` ):
-    /// of an XML type or to one \[SR4\], neither of nor to a collection,
+    /// [§6.6] XMLCAST ( `operand`, or NULL if none, AS `named` `passing` ).
+    /// It is of an XML type or to one \[SR4\], neither of nor to a collection,
     /// row, structured or reference type \[SR5, SR10b i\], a passing
     /// mechanism of XML types alone \[SR9\]; a `?`, or NULL, CAST to the
     /// type \[SR10a, SR11\].
@@ -184,9 +184,9 @@ impl Binder<'_> {
         Ok(Expr::Call(ScalarRef(Arc::new(cast)), vec![e]))
     }
 
-    /// [§6.6 GR4] XMLCAST of `e`, an XML value, to `target`, an SQL type:
-    /// a domain's data type, or a distinct type's source type, SQLT
-    /// \[GR4a\], of a type §9.5 maps, cast as the type it maps to with its
+    /// [§6.6 GR4] XMLCAST of `e`, an XML value, to `target`, an SQL type.
+    /// SQLT is a domain's data type, or a distinct type's source type
+    /// \[GR4a\]. Of a type §9.5 maps, it is cast as the type it maps to with its
     /// facets, a binary string's in the encoding in scope \[GR4e, GR4j,
     /// SR1\]; the SQL value given CAST to SQLT \[GR4l\], of the declared
     /// type `target` \[SR6\].

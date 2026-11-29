@@ -253,8 +253,8 @@ impl Parser {
         self.rewrite()?.column(group, (key, None), value, at)
     }
 
-    /// A read of a variable here, `v.p` or `v` alone, if one begins here:
-    /// a column of it.
+    /// A read of a variable here, `v.p` or `v` alone, if one begins here,
+    /// as a column of it.
     fn variable_read(&mut self) -> Result<Option<ValueExpression>> {
         let Tok::Identifier(name) = self.peek() else { return Ok(None) };
         let name = name.clone();

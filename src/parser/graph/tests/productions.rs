@@ -200,7 +200,7 @@ fn shapes_read_back_to_themselves_4() {
 }
 
 /// Verifies: [EXTENSION] [P1 §4] text that breaks the Format is refused
-/// with SQLCODE -102: an empty pattern, an unclosed element, an arrow cut
+/// with SQLCODE -102, such as an empty pattern, an unclosed element, an arrow cut
 /// short, a filler after an abbreviation, a mismatched closing, mixed `|`
 /// and `|+|`, a bad label, a quantifier unclosed or of no number.
 #[test]

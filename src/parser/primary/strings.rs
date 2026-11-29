@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075:1992 §6.6, §6.7; ISO/IEC 9075-2:2023 §6.31, §6.33] The
 //! string functions read with their own syntax, each called with its
-//! operands in order (`functions/strings.rs`, `functions/trim.rs`):
-//! SUBSTRING, UPPER, LOWER, TRIM, POSITION, the lengths, and OVERLAY.
+//! operands in order (`functions/strings.rs`, `functions/trim.rs`).
+//! They are SUBSTRING, UPPER, LOWER, TRIM, POSITION, the lengths, and OVERLAY.
 
 use crate::ast::{Literal, ValueExpression, ValueSpecification};
 use crate::error::Result;
@@ -101,7 +101,7 @@ impl Parser {
     /// OVERLAY ( `<character value expression>` PLACING `<character value
     /// expression>` FROM `<start position>` \[FOR `<string length>`\]
     /// \[USING `<char length units>`\] ), and `<binary overlay function>`,
-    /// of binary value expressions and no USING: called with the string,
+    /// of binary value expressions and no USING. Each is called with the string,
     /// its replacement, the start and the length if written.
     pub(super) fn overlay(&mut self) -> Result<ValueExpression> {
         let at = self.here();
