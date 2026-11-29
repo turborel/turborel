@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The definition and drop of a distance function of VECTOR
-//! (the vector design document §8, RULES.md D93): an SQL-invoked function of two
-//! vectors whose body is a `<value expression>` of them, which
-//! VECTOR_DISTANCE and a vector index then name as a metric.
+//! (the vector design document §8, RULES.md D93). It is an SQL-invoked
+//! function of two vectors whose body is a `<value expression>` of them,
+//! which VECTOR_DISTANCE and a vector index then name as a metric.
 //!
 //! ```text
 //! <distance function definition> ::=
@@ -93,8 +93,8 @@ impl Parser {
         self.is_kw(kw::CREATE) && word(1, VECTOR) && word(2, DISTANCE)
     }
 
-    /// `<drop distance function statement>` from VECTOR: the function's
-    /// designator, as DROP FUNCTION names it.
+    /// `<drop distance function statement>` from VECTOR. It gives the
+    /// function's designator, as DROP FUNCTION names it.
     ///
     /// # Errors
     ///
@@ -108,7 +108,7 @@ impl Parser {
     }
 
     /// `<distance function definition>` from VECTOR, its text from
-    /// `start`: an SQL-invoked function of what it declares more.
+    /// `start`. It is an SQL-invoked function of what it declares more.
     ///
     /// # Errors
     ///
@@ -164,7 +164,7 @@ impl Parser {
         })
     }
 
-    /// What a distance function declares after DETERMINISTIC: its
+    /// What a distance function declares after DETERMINISTIC. That is its
     /// properties, its formats, its language and its body.
     fn distance_declared(&mut self) -> Result<DistanceDesc> {
         let mut declared =
@@ -239,9 +239,9 @@ impl Parser {
         ))
     }
 
-    /// The clauses of `<from vector>` after its argument: `name` made
+    /// The clauses of `<from vector>` after its argument. `name` is made
     /// FROM_VECTOR_CLOB if it returns a character large object, and the
-    /// layout FORMAT names added to `args`.
+    /// layouts FORMAT names are added to `args`.
     ///
     /// # Errors
     ///

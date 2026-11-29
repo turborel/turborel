@@ -1,6 +1,6 @@
 //! Unit tests of the savepoints' statements and AND \[NO\] CHAIN
-//! [ISO/IEC 9075-2:2023 §17.5 to §17.8]: each form read, and each refusal
-//! with its code (RULES.md R-TEST-1, R-TEST-2).
+//! [ISO/IEC 9075-2:2023 §17.5 to §17.8]. Each form is read, and each
+//! refusal has its code (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::error::Code;
@@ -28,7 +28,7 @@ fn refusal(text: &str) -> SqlError {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.5 Format, §17.6 Format, §17.8 Format, SR2]
 /// SAVEPOINT, RELEASE SAVEPOINT and ROLLBACK TO SAVEPOINT each read their
-/// `<savepoint name>`, a delimited one as written; ROLLBACK reads WORK and
+/// `<savepoint name>`, a delimited one as written. ROLLBACK reads WORK and
 /// AND NO CHAIN before its `<savepoint clause>`, and AND NO CHAIN alone,
 /// as COMMIT does.
 #[test]
@@ -64,8 +64,8 @@ fn and_chain_is_refused_17_8() {
 
 /// Verifies: [DESIGN] a savepoint's statement begins with SAVEPOINT then a
 /// name, or RELEASE then SAVEPOINT. MC/DC of `(word == SAVEPOINT &&
-/// named) || (word == RELEASE && released)`: each condition flipped alone
-/// with the others holding.
+/// named) || (word == RELEASE && released)`. Each condition is flipped
+/// alone with the others holding.
 #[test]
 fn a_savepoint_statement_is_told_by_two_words() {
     let id = |w: &str| Tok::Identifier(w.to_owned());
@@ -80,8 +80,8 @@ fn a_savepoint_statement_is_told_by_two_words() {
     assert!(!begins_savepoint_statement(Some(&Tok::KeyWord(kw::SELECT)), Some(&id("S1"))));
 }
 
-/// Verifies: [DESIGN] SAVEPOINT, RELEASE and CHAIN are no key words:
-/// elsewhere each is an identifier, as of a table and its columns.
+/// Verifies: [DESIGN] SAVEPOINT, RELEASE and CHAIN are no key words.
+/// Elsewhere each is an identifier, as of a table and its columns.
 #[test]
 fn the_words_stay_identifiers() {
     let Ok(SqlStatement::Insert(insert)) = parsed("INSERT INTO SAVEPOINT (RELEASE, CHAIN) VALUES (1, 2)") else {

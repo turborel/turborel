@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-4:2006 draft §14.1 to §14.4, §12.1] `<compound
-//! statement>`, and the declarations of its lists, in their order:
-//! variables and conditions, cursors, then handlers.
+//! statement>`, and the declarations of its lists, in their order. The
+//! order is variables and conditions, cursors, then handlers.
 
 use super::{ATOMIC, Block, BlockKind, DECLARED_FIRST, rule_at};
 use crate::ast::{
@@ -94,7 +94,7 @@ impl Parser {
         self.is_kw(kw::DECLARE) && matches!(self.peek_at(1), Tok::Identifier(_)) && cursor(self.peek_at(2))
     }
 
-    /// Whether DECLARE begins a `<local declaration>` here: of a variable
+    /// Whether DECLARE begins a `<local declaration>` here, of a variable
     /// or a condition.
     fn at_local_declaration(&self) -> bool {
         self.is_kw(kw::DECLARE) && matches!(self.peek_at(1), Tok::Identifier(_)) && !self.at_handler() && !self.at_local_cursor()
@@ -144,7 +144,7 @@ impl Parser {
     }
 
     /// [§12.1] A `<declare cursor>` of a `<local cursor declaration
-    /// list>`: DECLARE `<cursor name>` \[`<cursor sensitivity>`\]
+    /// list>`. It is DECLARE `<cursor name>` \[`<cursor sensitivity>`\]
     /// \[SCROLL\] CURSOR FOR `<cursor specification>`, its name new to the
     /// block \[§14.1 SR12\].
     fn local_cursor_declaration(&mut self) -> Result<LocalCursor> {

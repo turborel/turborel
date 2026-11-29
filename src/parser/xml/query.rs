@@ -1,8 +1,8 @@
 //! The grammar of the SQL/XML operators that evaluate XQuery [ISO/IEC
-//! 9075-14:2006 draft §6.18, §7.1, §8.4]: XMLQUERY, XMLEXISTS, read as a
-//! boolean value as a `<boolean predicand>` is, and XMLTABLE, a `<table
-//! primary>` read as the one collection of a collection derived table
-//! whose rows it gives.
+//! 9075-14:2006 draft §6.18, §7.1, §8.4]. They are XMLQUERY, XMLEXISTS and
+//! XMLTABLE. XMLEXISTS is read as a boolean value as a `<boolean
+//! predicand>` is. XMLTABLE is a `<table primary>`, read as the one
+//! collection of a collection derived table whose rows it gives.
 
 use super::super::Parser;
 use super::publish::XMLNAMESPACES;
@@ -96,8 +96,8 @@ impl Parser {
         Ok(Some(XmlArguments { default, arguments }))
     }
 
-    /// Whether an `<XML table>` begins here: XMLTABLE, no key word of
-    /// SQL-92, before (.
+    /// Whether an `<XML table>` begins here. It does at XMLTABLE, no key
+    /// word of SQL-92, before (.
     pub(in crate::parser) fn at_xml_table(&self) -> bool {
         self.at_xml(XMLTABLE)
     }
@@ -131,7 +131,7 @@ impl Parser {
         Ok(TableReference::Unnest(UnnestTable { collections: vec![table], ordinality: false, correlation, columns: derived, at }))
     }
 
-    /// [§7.1] `<XML table column definition>`: `<column name>` FOR
+    /// [§7.1] `<XML table column definition>`. It is `<column name>` FOR
     /// ORDINALITY, or `<column name>` `<data type>` \[`<XML passing
     /// mechanism>`\] \[DEFAULT `<default option>`\] \[PATH `<XML table
     /// column pattern>`\].

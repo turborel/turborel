@@ -1,7 +1,8 @@
-//! [ISO/IEC 9075-2:2023 §6.31, §6.33] The regular expression functions:
-//! OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and TRANSLATE_REGEX,
-//! each a call of its operands in the order `functions/regex.rs` takes
-//! them, those not written their implicit values.
+//! [ISO/IEC 9075-2:2023 §6.31, §6.33] The regular expression functions.
+//! They are OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and
+//! TRANSLATE_REGEX, each a call of its operands in the order
+//! `functions/regex.rs` takes them, those not written their implicit
+//! values.
 
 use super::Parser;
 use crate::ast::{Literal, ValueExpression, ValueSpecification};
@@ -24,7 +25,7 @@ fn exact(n: i128) -> ValueExpression {
 
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §6.1, §6.31, §6.33] \[USING `<char length
-    /// units>`\]: the units, if written.
+    /// units>`\]. These are the units, if written.
     pub(super) fn char_length_units(&mut self) -> Result<Option<CharUnits>> {
         if !self.accept_kw(kw::USING) {
             return Ok(None);
@@ -95,9 +96,9 @@ impl Parser {
     }
 
     /// The start position, units, occurrence and group after the subject
-    /// of `name`, each its implicit value if not written: 1, CHARACTERS,
-    /// 1 or of TRANSLATE_REGEX ALL, and 0 [§6.31 SR3, SR4; §6.33 SR8,
-    /// SR12].
+    /// of `name`, each its implicit value if not written. These values are
+    /// 1, CHARACTERS, 1 or of TRANSLATE_REGEX ALL, and 0 [§6.31 SR3, SR4;
+    /// §6.33 SR8, SR12].
     fn regex_rest(&mut self, name: &str) -> Result<Rest> {
         let from = if self.accept_kw(kw::FROM) { self.common_value_expression()? } else { exact(1) };
         let units = characters(match self.char_length_units()? {

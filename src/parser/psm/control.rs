@@ -13,8 +13,8 @@ use crate::parser::Parser;
 impl Parser {
     /// [§14.6] `<case statement>` ::= CASE \[`<case operand>`\] {WHEN ...
     /// THEN `<SQL statement list>`}... \[ELSE `<SQL statement list>`\] END
-    /// CASE: simple, its `<when operand list>`s of one operand or more
-    /// (Feature P008), or searched.
+    /// CASE. It is simple, its `<when operand list>`s of one operand or
+    /// more (Feature P008), or searched.
     pub(super) fn case_statement(&mut self) -> Result<CaseStatement> {
         let at = self.here();
         self.expect_kw(kw::CASE)?;
@@ -111,9 +111,10 @@ impl Parser {
     /// [§14.13] `<for statement>` ::= \[`<beginning label>` `<colon>`\] FOR
     /// \[`<for loop variable name>` AS\] \[`<cursor name>` \[`<cursor
     /// sensitivity>`\] CURSOR FOR\] `<cursor specification>` DO `<SQL
-    /// statement list>` END FOR \[`<ending label>`\], read as SR7 has it:
-    /// a block of the loop variable name, whose variables are the columns
-    /// and whose cursor is the FOR's, around a LOOP of the label `label`.
+    /// statement list>` END FOR \[`<ending label>`\], read as SR7 has it.
+    /// It is a block of the loop variable name, whose variables are the
+    /// columns and whose cursor is the FOR's, around a LOOP of the label
+    /// `label`.
     pub(super) fn for_statement(&mut self, label: Option<Label>) -> Result<ForStatement> {
         let at = self.here();
         self.expect_kw(kw::FOR)?;
@@ -185,7 +186,7 @@ impl Parser {
     }
 
     /// [§14.5] `<assignment target>` ::= `<target specification>` |
-    /// `<modified field reference>`: a target, then each `<field name>`
+    /// `<modified field reference>`. It is a target, then each `<field name>`
     /// of a field of the row it holds (Feature T051).
     fn assignment_target(&mut self) -> Result<AssignmentTarget> {
         let target = self.target_specification()?;

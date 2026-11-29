@@ -1,4 +1,4 @@
-//! Unit tests of statements cut short: each statement below is read
+//! Unit tests of statements cut short. Each statement below is read
 //! whole, and each text that is a proper prefix of it, ending before one
 //! of its tokens, is refused with SQLCODE -102 unless it is a statement
 //! itself. The prefixes that are statements are listed, so a Format
@@ -37,8 +37,8 @@ fn prefixes_read_by(text: &str, read: &dyn Fn(&str) -> Result<()>) -> Vec<String
 
 /// Verifies: [EXTENSION] RULES.md D140 a `<create property graph
 /// statement>` of every part of its Format cut short is refused (SQLCODE
-/// -102) but where what is read is a statement: its vertex tables alone,
-/// and before its options and its rights.
+/// -102) but where what is read is a statement. That is its vertex tables
+/// alone, and before its options and its rights.
 #[test]
 fn create_property_graph_cut_short() {
     let text = "CREATE OR REPLACE PROPERTY GRAPH S.G VERTEX TABLES (A.ACCOUNT AS ACC KEY (ID) LABEL ACCOUNT \

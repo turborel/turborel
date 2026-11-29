@@ -149,8 +149,8 @@ pub fn mapped_sources(text: &str) -> Vec<MappedSource> {
 }
 
 /// What the XMLMAP of a schema or the catalog `tokens` begin with maps, if
-/// they begin with one: `XMLMAP ( SCHEMA` and a `<schema name>`, or
-/// `XMLMAP ( CATALOG`.
+/// they begin with one. That is `XMLMAP ( SCHEMA` and a `<schema name>`,
+/// or `XMLMAP ( CATALOG`.
 fn source_at(tokens: &[Token]) -> Option<MappedSource> {
     let mut each = tokens.iter().map(|t| &t.tok);
     let (Some(Tok::Identifier(word)), Some(Tok::Delimiter(delim::LEFT_PAREN)), Some(Tok::KeyWord(what))) =
@@ -177,7 +177,8 @@ mod tests {
 
     /// Verifies: [EXTENSION] RULES.md D106 what a text's XMLMAPs of a schema
     /// or the catalog map, a name as the identifier it is, qualified by its
-    /// catalog's or not; none of a table, of no XMLMAP, of no tokens.
+    /// catalog's or not. There is none of a table, of no XMLMAP, of no
+    /// tokens.
     #[test]
     fn sources_mapped_in_a_text() {
         assert_eq!(

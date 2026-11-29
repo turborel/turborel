@@ -30,7 +30,7 @@ const ESCAPED: &str = "ESCAPED";
 
 impl Parser {
     /// An `<XML name to identifier>` or an `<identifier to XML name>`, if
-    /// one is next: its word, then "(".
+    /// one is next. It is its word, then "(".
     pub(super) fn xml_name_mapping(&mut self) -> Result<Option<ValueExpression>> {
         let to_identifier = self.at_xml(XMLNAME_TO_IDENTIFIER);
         if !to_identifier && !self.at_xml(IDENTIFIER_TO_XMLNAME) {
@@ -45,8 +45,9 @@ impl Parser {
         Ok(Some(ValueExpression::Function { name, args, at }))
     }
 
-    /// The function an `<identifier to XML name>` calls: of `, FULLY
-    /// ESCAPED` the fully escaped mapping, else the partially escaped one.
+    /// The function an `<identifier to XML name>` calls. Of `, FULLY
+    /// ESCAPED` it is the fully escaped mapping, else the partially escaped
+    /// one.
     fn escape_variant(&mut self) -> Result<&'static str> {
         if !self.accept_delim(delim::COMMA) {
             return Ok(IDENTIFIER_TO_XMLNAME);

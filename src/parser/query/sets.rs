@@ -15,8 +15,8 @@ use crate::parser::Parser;
 
 impl Parser {
     /// [X3.135-1986 §8.3; ISO/IEC 9075:1992 §7.10] The rest of a `<query
-    /// expression body>` whose first `<query term>` is `left`: UNION or
-    /// EXCEPT and another, each.
+    /// expression body>` whose first `<query term>` is `left`. Each is
+    /// UNION or EXCEPT and another.
     pub(super) fn unions(&mut self, mut left: QueryExpression) -> Result<QueryExpression> {
         loop {
             let at = self.here();
@@ -35,7 +35,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §7.10] The rest of a `<query term>` whose first
-    /// `<query primary>` is `left`: INTERSECT and another, each.
+    /// `<query primary>` is `left`. Each is INTERSECT and another.
     pub(super) fn intersections(&mut self, mut left: QueryExpression) -> Result<QueryExpression> {
         loop {
             let at = self.here();

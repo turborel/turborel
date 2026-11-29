@@ -1,7 +1,7 @@
 //! Unit tests of the expressions of user-defined types and references
 //! [ISO/IEC 9075-2:2023 §6.4, §6.17 to §6.24, §6.33], and of the `<type
-//! predicate>` [§8.19]: each form read into its syntax tree, and the forms
-//! that are no method, which keep their own readings.
+//! predicate>` [§8.19]. Each form is read into its syntax tree. The forms
+//! that are no method keep their own readings.
 
 use crate::ast::{Composite, Predicate, SearchCondition, StructuredExpression, TypeName, ValueExpression};
 use crate::lexer::Tok;
@@ -39,9 +39,9 @@ fn method_invocations_6_18() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.18, §10.4, §6.16] the forms that keep
-/// their own readings: A.B( a routine invocation of a schema, A.B a column, and
-/// (X).F a field reference, which the binder takes for a method or an
-/// attribute of a structured type.
+/// their own readings. A.B( is a routine invocation of a schema, A.B a
+/// column, and (X).F a field reference, which the binder takes for a
+/// method or an attribute of a structured type.
 #[test]
 fn chains_and_calls_stay_6_18() {
     assert!(matches!(value("S.F(1)"), ValueExpression::Call { schema: Some(s), .. } if s == "S"));

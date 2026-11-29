@@ -26,8 +26,9 @@ fn is(tok: &Tok, word: &str) -> bool {
 }
 
 impl Parser {
-    /// Whether the `<schema function>` of a method begins here: CREATE,
-    /// then \[INSTANCE | STATIC | CONSTRUCTOR\] METHOD or SPECIFIC METHOD.
+    /// Whether the `<schema function>` of a method begins here. It does at
+    /// CREATE, then \[INSTANCE | STATIC | CONSTRUCTOR\] METHOD or SPECIFIC
+    /// METHOD.
     pub(in crate::parser) fn next_is_method(&self) -> bool {
         let kind = [INSTANCE, STATIC, CONSTRUCTOR, SPECIFIC].iter().any(|w| is(self.peek_at(1), w));
         let method = if kind { self.peek_at(2) } else { self.peek_at(1) };

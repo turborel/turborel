@@ -1,5 +1,5 @@
 //! [X3.135-1986 §8.6, §8.10; ISO/IEC 9075-2:2023 §6.4] The targets of
-//! FETCH and SELECT INTO: a host parameter of a module's procedure, an
+//! FETCH and SELECT INTO. A target is a host parameter of a module's procedure, an
 //! SQL parameter of a procedure's body, a new transition variable's column
 //! of a BEFORE trigger's action, or an element of the array either of the
 //! last two holds, a `<target array element specification>` (Feature
@@ -22,9 +22,9 @@ impl Parser {
     }
 
     /// [X3.135-1986 §5.6] `<target specification>` ::= `<parameter
-    /// specification>` (not implemented: `<variable specification>`, which
-    /// is embedded SQL); [ISO/IEC 9075-2:2023 §6.4] in a procedure's body
-    /// or a triggered action, `<SQL parameter reference>`, `<column
+    /// specification>`. A `<variable specification>`, which is embedded
+    /// SQL, is not implemented. [ISO/IEC 9075-2:2023 §6.4] In a procedure's
+    /// body or a triggered action, `<SQL parameter reference>`, `<column
     /// reference>`, or `<target array element specification>` ::= `<target
     /// array reference>` `[` `<simple value specification>` `]`.
     ///
@@ -58,7 +58,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.4] The `<simple value specification>` of a
-    /// `<target array element specification>`: an `<SQL parameter
+    /// `<target array element specification>`. It is an `<SQL parameter
     /// reference>` of the procedure whose body it is in, or a `<literal>`.
     ///
     /// A host or dynamic parameter, which neither a procedure's body nor a

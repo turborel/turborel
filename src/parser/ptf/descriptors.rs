@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §5.4, §20.6, §20.28] The names of a PTF data area
-//! (Feature B209): a `<PTF descriptor name>` or `<PTF cursor name>` ::= PTF
-//! `<simple value specification>`; and the statements a polymorphic table
+//! (Feature B209). A `<PTF descriptor name>` or `<PTF cursor name>` ::= PTF
+//! `<simple value specification>`. Also here are the statements a polymorphic table
 //! function's component procedures write them in that no other has, the
 //! `<copy descriptor statement>` and the `<pipe row statement>`.
 //!
@@ -28,7 +28,7 @@ const NAME: &str = "NAME";
 /// Of `<copy descriptor options>`.
 const DATA: &str = "DATA";
 /// The most tokens a `<fetch orientation>` and FROM take before the
-/// cursor's name: ABSOLUTE, a value and FROM.
+/// cursor's name. They are ABSOLUTE, a value and FROM.
 const ORIENTATION_TOKENS: usize = 3;
 
 /// Whether `name` is a `<PTF descriptor name>` or `<PTF cursor name>`.
@@ -65,8 +65,8 @@ fn of_ptf_data_area(d: &DynamicStatement) -> bool {
 }
 
 impl Parser {
-    /// Whether a `<PTF descriptor name>` or `<PTF cursor name>` is next:
-    /// PTF, then what begins a `<simple value specification>`.
+    /// Whether a `<PTF descriptor name>` or `<PTF cursor name>` is next. It
+    /// is if PTF is, then what begins a `<simple value specification>`.
     pub(in crate::parser) fn at_ptf_name(&self) -> bool {
         self.is_word(PTF)
             && matches!(self.peek_at(1), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Introducer(_) | Tok::Delimiter(delim::COLON))
@@ -109,8 +109,8 @@ impl Parser {
     }
 
     /// Whether a `<dynamic fetch statement>` of a `<PTF cursor name>` is
-    /// next: FETCH, then within a `<fetch orientation>` and FROM, PTF and
-    /// what begins its name.
+    /// next. It is if FETCH is, then within a `<fetch orientation>` and FROM,
+    /// PTF and what begins its name.
     pub(in crate::parser) fn at_ptf_fetch(&self) -> bool {
         if !self.is_kw(kw::FETCH) {
             return false;

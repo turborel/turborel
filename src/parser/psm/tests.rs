@@ -1,6 +1,6 @@
 //! Unit tests of the SQL control statements' syntax [ISO/IEC 9075-4:2006
-//! draft §14.1 to §14.13, §17.2, §17.3]: each form read, and each refusal
-//! the parser makes with its code (RULES.md R-TEST-1, R-TEST-2).
+//! draft §14.1 to §14.13, §17.2, §17.3]. Each form is read, and each
+//! refusal the parser makes has its code (RULES.md R-TEST-1, R-TEST-2).
 
 use crate::ast::{
     AssignmentSource, CaseWhen, ConditionValue, ControlStatement, HandlerType, Iteration, LocalDeclaration, SignalValue, SqlStatement,

@@ -93,7 +93,8 @@ impl Parser {
         Ok(SqlStatement::User(UserStatement::Owner { name }))
     }
 
-    /// `[ WITH ] PASSWORD <character string literal>`: the literal's value.
+    /// `[ WITH ] PASSWORD <character string literal>`. It gives the
+    /// literal's value.
     fn password(&mut self) -> Result<String> {
         self.accept_kw(kw::WITH);
         if !self.accept_word("PASSWORD") {

@@ -1,5 +1,5 @@
-//! Sequence generators [ISO/IEC 9075-2:2023 §6.14, §11.72 to §11.74]:
-//! their definition, alteration and `<next value expression>`. SEQUENCE,
+//! Sequence generators [ISO/IEC 9075-2:2023 §6.14, §11.72 to §11.74]. This
+//! is their definition, alteration and `<next value expression>`. SEQUENCE,
 //! START, INCREMENT, MAXVALUE, MINVALUE, CYCLE and RESTART are
 //! `<non-reserved word>`s, identifiers elsewhere.
 
@@ -82,7 +82,7 @@ impl Parser {
     }
 
     /// One option of a sequence generator, if one is next, added to
-    /// `options`: START WITH of a definition, RESTART of an alteration
+    /// `options`. START WITH is of a definition, RESTART of an alteration
     /// (`altering`). Whether one was.
     pub(super) fn sequence_option(&mut self, options: &mut SequenceOptions, altering: bool) -> Result<bool> {
         let at = self.here();
@@ -201,7 +201,7 @@ fn twice(at: usize, written: &str) -> SqlError {
     )
 }
 
-/// The integer `x` is, if it is one an exact number holds: else none, a
+/// The integer `x` is, if it is one an exact number holds. Else none, a
 /// value no exact numeric type of scale 0 represents [§9.36 SR10].
 fn exact_of(x: f64) -> Option<Decimal> {
     if !x.is_finite() || x.fract().abs() > 0.0_f64 {

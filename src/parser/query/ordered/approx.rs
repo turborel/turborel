@@ -76,8 +76,8 @@ const VECTOR_WAIT_FRESH: &str = "VECTOR_WAIT_FRESH";
 const MOST_ACCURACY: u32 = 100;
 
 impl Parser {
-    /// `<search mode>`, if written: APPROX first as a request, with no
-    /// target yet, or EXACT.
+    /// `<search mode>`, if written. It is APPROX, first as a request with
+    /// no target yet, or EXACT.
     pub(super) fn search_mode(&mut self) -> Search {
         if self.accept_word(APPROX) || self.accept_word(APPROXIMATE) {
             return Search::Approximate(SearchTarget::default());
@@ -85,8 +85,8 @@ impl Parser {
         if self.accept_word(EXACT) { Search::Exact } else { Search::Unstated }
     }
 
-    /// `<target accuracy clause>`, if written: what it asks, and where it
-    /// begins.
+    /// `<target accuracy clause>`, if written. It gives what it asks and
+    /// where it begins.
     pub(super) fn target_accuracy_clause(&mut self) -> Result<Option<(SearchTarget, usize)>> {
         let at = self.here();
         let written = self.is_kw(kw::WITH) && matches!(self.peek_at(1), Tok::Identifier(w) if w == TARGET);

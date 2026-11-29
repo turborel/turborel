@@ -13,8 +13,8 @@ use crate::parser::Parser;
 /// The functions of this module, by name.
 const ROW_NUMBER: &str = "ROW_NUMBER";
 const VALUE_OF: &str = "VALUE_OF";
-/// The tokens of a `<nested row number function>`: ROW_NUMBER, "(", its
-/// marker and ")".
+/// The tokens of a `<nested row number function>`. They are ROW_NUMBER,
+/// "(", its marker and ")".
 const ROW_NUMBER_TOKENS: u32 = 4;
 
 /// The `<row marker>`s, by name.
@@ -37,9 +37,10 @@ pub(in crate::parser) enum Nesting {
 }
 
 impl Parser {
-    /// A nested window function, if one is at hand: ROW_NUMBER "(" and one
-    /// marker ")", or VALUE_OF "(" with AT and a marker at the depth of its
-    /// arguments. Else none, so a function of either name stays callable.
+    /// A nested window function, if one is at hand. It is ROW_NUMBER "(" and
+    /// one marker ")", or VALUE_OF "(" with AT and a marker at the depth of
+    /// its arguments. Else none, so a function of either name stays
+    /// callable.
     pub(in crate::parser) fn at_nested_window(&self) -> Option<Nesting> {
         let Tok::Identifier(name) = self.peek() else { return None };
         if !matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN)) {

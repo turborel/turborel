@@ -164,7 +164,7 @@ impl Parser {
         Ok(SearchValue { text: self.text_from(start), literal })
     }
 
-    /// FUSION's value: 'RRF' or 'WEIGHTED'.
+    /// FUSION's value, 'RRF' or 'WEIGHTED'.
     fn fusion(&mut self) -> Result<Fusion> {
         let word = match self.peek().clone() {
             Tok::CharacterString(s) | Tok::Identifier(s) => s.to_ascii_uppercase(),
@@ -186,7 +186,7 @@ impl Parser {
         Ok(fusion)
     }
 
-    /// A weight: an `<unsigned numeric literal>`, finite.
+    /// A weight. It is an `<unsigned numeric literal>`, finite.
     fn weight(&mut self) -> Result<f64> {
         let read = match self.peek() {
             Tok::ExactNumeric(text) | Tok::ApproximateNumeric(text) => text.parse::<f64>().ok().filter(|w| w.is_finite()),
@@ -252,8 +252,8 @@ fn dynamic_in(value: &SearchValue) -> Result<usize> {
 }
 
 /// The number of each dynamic parameter of the query of `search`, by its
-/// place: the `before` of the statement before its first value argument,
-/// then each copy's, of its argument's numbers. The arguments' own are
+/// place. It is the `before` of the statement before its first value
+/// argument, then each copy's, of its argument's numbers. The arguments' own are
 /// numbered in the order they are written in the statement.
 fn numbered(search: &HybridSearch, before: usize, copies: &[SearchArgument]) -> Result<Vec<usize>> {
     let text = dynamic_in(&search.text)?;

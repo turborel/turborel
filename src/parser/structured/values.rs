@@ -1,8 +1,8 @@
 //! The expressions of user-defined types and references [ISO/IEC
-//! 9075-2:2023 §6.17 to §6.24, §6.33]: method invocations, direct and
-//! generalized, static method invocations, NEW, TREAT, DEREF,
-//! SPECIFICTYPE, dereference operations and method references; the
-//! transform groups of [§6.4]; and the `<type list>` of a `<type
+//! 9075-2:2023 §6.17 to §6.24, §6.33]. They are method invocations, direct
+//! and generalized, static method invocations, NEW, TREAT, DEREF,
+//! SPECIFICTYPE, dereference operations and method references. They are
+//! also the transform groups of [§6.4] and the `<type list>` of a `<type
 //! predicate>` [§8.19]. Their words are no key words of SQL-92, so each
 //! is read as an identifier.
 
@@ -36,7 +36,7 @@ impl Parser {
     }
 
     /// A `<value expression primary>` of user-defined types that begins
-    /// with an identifier, if one is next: NEW, TREAT ( or DEREF (, a
+    /// with an identifier, if one is next. It is NEW, TREAT ( or DEREF (, a
     /// static method invocation, or a transform group's name.
     pub(in crate::parser) fn structured_primary(&mut self) -> Result<Option<ValueExpression>> {
         let at = self.here();
@@ -72,9 +72,9 @@ impl Parser {
         Ok(Some(structured(s, at)))
     }
 
-    /// Whether a `<new specification>` begins here: NEW, a name, perhaps
-    /// of a schema, then (, so NEW and a correlation name after it are
-    /// still a column and its name.
+    /// Whether a `<new specification>` begins here. It does at NEW, a name,
+    /// perhaps of a schema, then (. So NEW and a correlation name after it
+    /// are still a column and its name.
     fn at_new(&self) -> bool {
         let name = |n: usize| matches!(self.peek_at(n), Tok::Identifier(_));
         let is = |n: usize, d: &str| matches!(self.peek_at(n), Tok::Delimiter(x) if *x == d);
@@ -82,8 +82,8 @@ impl Parser {
         self.is_word(NEW) && name(1) && opens
     }
 
-    /// Whether a `<static method invocation>` begins here: a name,
-    /// perhaps of a schema, then ::.
+    /// Whether a `<static method invocation>` begins here. It does at a
+    /// name, perhaps of a schema, then ::.
     fn at_static_method(&self) -> bool {
         let colons = |n: usize| matches!(self.peek_at(n), Tok::Delimiter(d) if *d == delim::DOUBLE_COLON);
         let qualified =
@@ -135,10 +135,10 @@ impl Parser {
     }
 
     /// What follows `primary` of a user-defined type or a reference, if
-    /// something does: [§6.18] . `<method name>` `<SQL argument list>`,
-    /// [§6.33] . SPECIFICTYPE \[( )\], or [§6.21] -> `<qualified identifier>`
-    /// \[`<SQL argument list>`\], a dereference operation without the list
-    /// and a method reference with it. Else `primary` back.
+    /// something does. That is [§6.18] . `<method name>` `<SQL argument
+    /// list>`, [§6.33] . SPECIFICTYPE \[( )\], or [§6.21] -> `<qualified
+    /// identifier>` \[`<SQL argument list>`\], a dereference operation
+    /// without the list and a method reference with it. Else `primary` back.
     pub(in crate::parser) fn structured_postfix(
         &mut self,
         primary: ValueExpression,
@@ -174,8 +174,8 @@ impl Parser {
         Ok(Ok(structured(s, at)))
     }
 
-    /// A `<method name>`: an `<identifier>`, or a key word, taken as the
-    /// name it spells.
+    /// A `<method name>`. It is an `<identifier>`, or a key word, taken as
+    /// the name it spells.
     fn method_name(&mut self) -> Result<String> {
         if let Tok::KeyWord(k) = self.peek() {
             let name = (*k).to_owned();
