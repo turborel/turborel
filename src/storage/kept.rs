@@ -3,9 +3,13 @@
 //! whose key reads only those shares one entry between the two. The update
 //! does not add it, and collection does not take it back.
 
+use std::sync::Arc;
+
 use crate::error::Result;
 use crate::txn::Timestamp;
 use crate::value::Value;
+use crate::value::lob::{Lob, Part};
+use crate::value::types::MAX_TYPE_NESTING;
 
 use super::{Row, RowId};
 
@@ -113,17 +117,60 @@ pub fn unchanged(old: &Row, new: &Row, columns: u64) -> u64 {
     kept
 }
 
-/// Whether `a` and `b` are one value as written out. The common types are
-/// compared by their parts, and the others by their written form.
+/// Whether `a` and `b` are one value as written out. Each is compared by
+/// its parts, not as a comparison of SQL compares. So an exact number of
+/// another scale, or a float's other zero, is not the same.
 pub fn same(a: &Value, b: &Value) -> bool {
+    same_within(a, b, 0)
+}
+
+/// Whether `a` and `b`, `depth` deep within arrays, multisets, rows and
+/// structured values, are one value as written out (`same`). Past
+/// `MAX_TYPE_NESTING` none is (R-CF-6). That costs only an entry not shared.
+fn same_within(a: &Value, b: &Value, depth: usize) -> bool {
     match (a, b) {
         (Value::Null, Value::Null) => true,
         (Value::Char(x), Value::Char(y)) => x == y,
         (Value::Exact(x), Value::Exact(y)) => (x.units, x.scale) == (y.units, y.scale),
         (Value::Approx(x), Value::Approx(y)) => x.to_bits() == y.to_bits(),
+        (Value::DecFloat(x), Value::DecFloat(y)) => x == y,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::Datetime(x), Value::Datetime(y)) => x == y,
-        (Value::Binary(x), Value::Binary(y)) => x == y,
-        (x, y) => format!("{x:?}") == format!("{y:?}"),
+        (Value::Interval(x), Value::Interval(y)) => x == y,
+        (Value::Binary(x), Value::Binary(y)) | (Value::Reference(x), Value::Reference(y)) => x == y,
+        (Value::Json(x), Value::Json(y)) => x == y,
+        (Value::Lob(x), Value::Lob(y)) => same_lob(x, y),
+        (Value::Xml(x), Value::Xml(y)) => x.lob().ok().zip(y.lob().ok()).is_some_and(|(p, q)| same_lob(&p, &q)),
+        (Value::Array(x), Value::Array(y)) | (Value::Multiset(x), Value::Multiset(y)) | (Value::Row(x), Value::Row(y)) => {
+            all_same(x, y, depth)
+        }
+        (Value::Structured(x), Value::Structured(y)) => x.of == y.of && all_same(&x.attributes, &y.attributes, depth),
+        (Value::Extension(x), Value::Extension(y)) => x.kind.name() == y.kind.name() && x.bytes == y.bytes,
+        (_, _) => false,
+    }
+}
+
+/// Whether `x` and `y`, values `depth` deep, are as many and each the same.
+fn all_same(x: &[Value], y: &[Value], depth: usize) -> bool {
+    depth < MAX_TYPE_NESTING && x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same_within(a, b, depth.saturating_add(1)))
+}
+
+/// Whether large objects `x` and `y` are of one kind and of the same parts.
+/// A slice is the same only of the same source, at the same place.
+fn same_lob(x: &Lob, y: &Lob) -> bool {
+    x.kind() == y.kind() && x.parts().len() == y.parts().len() && x.parts().iter().zip(y.parts()).all(|(p, q)| same_part(p, q))
+}
+
+/// Whether parts `p` and `q` of large objects are the same.
+fn same_part(p: &Part, q: &Part) -> bool {
+    match (p, q) {
+        (Part::Inline(x, m), Part::Inline(y, n)) => x == y && m == n,
+        (Part::Slice(s), Part::Slice(t)) => {
+            Arc::ptr_eq(&s.source, &t.source) && (s.octet, s.char, s.octets, s.chars) == (t.octet, t.char, t.octets, t.chars)
+        }
+        (Part::Locator(x), Part::Locator(y)) => x == y,
+        (Part::Reference(x), Part::Reference(y)) => x == y,
+        (_, _) => false,
     }
 }
 
@@ -158,5 +205,23 @@ mod tests {
         assert_eq!(unchanged(&old, &new[..2].to_vec(), 0b1_1111), 0);
         assert_eq!(column_bit(63), Some(1_u64 << 63_u32));
         assert_eq!(column_bit(COLUMN_BITS), None);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D443. Values of the other types are the
+    /// same only when written alike, compared by their parts. Rows and
+    /// arrays are the same when each field is. A large object is the same
+    /// of the same octets. Values of two types are never the same. They were
+    /// once compared by their debugging text.
+    #[test]
+    fn values_of_every_type_are_compared_by_their_parts() {
+        let row = |x: f64| Value::Row(Arc::from(vec![Value::Bool(true), Value::Approx(x)]));
+        assert!(same(&row(1.0), &row(1.0)) && !same(&row(0.0), &row(-0.0)));
+        let array = |n: i128| Value::Array(Arc::from(vec![Value::Exact(Decimal::new(n, 0))]));
+        assert!(same(&array(3), &array(3)) && !same(&array(3), &array(4)));
+        assert!(!same(&row(1.0), &Value::Multiset(Arc::from(vec![Value::Bool(true), Value::Approx(1.0)]))));
+        let lob = |text: &str| Value::Lob(Lob::of_text(text));
+        assert!(same(&lob("ab"), &lob("ab")) && !same(&lob("ab"), &lob("ac")));
+        assert!(!same(&Value::Lob(Lob::of_octets(b"ab")), &lob("ab")), "another kind");
+        assert!(!same(&Value::Bool(false), &Value::Null));
     }
 }
