@@ -401,7 +401,8 @@ fn flip(path: &Path, at: usize) {
 /// created one is, or valid blocks after a block's write cut short are cut,
 /// reports SQLCODE -915 or -916 when any open, read, size, cut, sync,
 /// removal or listing it makes fails, each in turn, and opens once none
-/// does.
+/// does. A read taken again after it failed may open the log as a clean
+/// open does.
 #[test]
 fn opening_a_torn_log_reports_each_failure() {
     let scratch = Scratch::new("failures-log-torn");
@@ -424,6 +425,8 @@ fn opening_a_torn_log_reports_each_failure() {
     let work = scratch.path("work");
     let ops = [Op::Open, Op::Read, Op::Size, Op::SetSize, Op::Sync, Op::Remove, Op::ReadDir, Op::SyncDir];
     for template in [&torn, &half, &cut_short] {
+        copy_dir(template, &work);
+        let (_, clean) = FileLog::open(Arc::clone(&fs), &work, &[crc32c()], &[], small_segments()).unwrap();
         for op in ops {
             let passed = (0..400_usize).find(|&k| {
                 copy_dir(template, &work);
@@ -436,8 +439,11 @@ fn opening_a_torn_log_reports_each_failure() {
                     assert!(recovery.cut > 0, "{template:?}");
                     return true;
                 }
-                if let Err(e) = opened {
-                    assert!(matches!(e.code, Code::Io | Code::Corrupt), "{op:?} {k}: {e}");
+                // A read that fails is taken again alone, so the open may
+                // still succeed, finding what a clean open finds.
+                match opened {
+                    Ok((_, recovery)) => assert_eq!((op, recovery), (Op::Read, clean), "{template:?} {k}: a failure not reported"),
+                    Err(e) => assert!(matches!(e.code, Code::Io | Code::Corrupt), "{op:?} {k}: {e}"),
                 }
                 false
             });

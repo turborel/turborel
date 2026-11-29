@@ -131,7 +131,7 @@ fn a_count_read_at_each_statement_counts_others_rows_11_34() {
             assert_eq!(unchanged, Err(Code::Constraint), "{level}: twelve committed, and its own");
         } else {
             assert!(unchanged.is_ok(), "{level}: {unchanged:?}");
-            assert!(s.commit().is_err(), "{level}: T changed since its first check");
+            assert_eq!(s.commit().map_err(|e| e.code), Err(Code::Conflict), "{level}: T changed since its first check");
         }
         s.rollback().unwrap();
     }

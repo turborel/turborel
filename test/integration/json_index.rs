@@ -223,7 +223,7 @@ fn options_post_less_and_find_alike() {
         assert_eq!(found(&s, "INDEXED", condition), found(&s, "PLAIN", condition), "{condition}");
     }
     exec(&s, "COMMIT WORK").unwrap();
-    assert!(exec(&s, "ALTER INDEX INDEXED_DOC SET (JSON.MAX_DEPTH = 1000)").is_err());
+    assert_eq!(exec(&s, "ALTER INDEX INDEXED_DOC SET (JSON.MAX_DEPTH = 1000)").map(drop), Err(Code::SyntaxRule));
 }
 
 /// Verifies: [EXTENSION] EXPLAIN shows a json lookup as the call it
@@ -247,8 +247,8 @@ fn explain_shows_the_lookup() {
 fn only_a_column_of_documents_is_indexed() {
     let db = Database::new();
     let s = documents(&db, 17, "");
-    assert!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID) USING json").is_err());
-    assert!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID, DOC) USING json").is_err());
+    assert_eq!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID) USING json").map(drop), Err(Code::Unsupported));
+    assert_eq!(exec(&s, "CREATE INDEX BAD ON PLAIN (ID, DOC) USING json").map(drop), Err(Code::Unsupported));
 }
 
 /// Verifies: [EXTENSION] RULES.md D49. A temporary table's json index

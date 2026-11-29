@@ -169,7 +169,7 @@ fn underscores_in_numeric_literals_5_3() {
     assert_eq!(code(&s, "VALUES CAST('1__0' AS INTEGER)"), Code::Data, "22018");
     assert_eq!(code(&s, "VALUES INTERVAL '1_0' DAY"), Code::SyntaxRule, "SR44");
     assert_eq!(code(&s, "VALUES DATE '2_026-01-01'"), Code::SyntaxRule, "SR46");
-    assert!(rows(&s, "SELECT _A FROM (VALUES 1) AS X (_A)").is_err(), "an identifier begins with a letter still");
+    assert_eq!(code(&s, "SELECT _A FROM (VALUES 1) AS X (_A)"), Code::Syntax, "an identifier begins with a letter still");
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR29] RULES.md D970. An exact
@@ -290,14 +290,26 @@ fn strings_compare_as_if_padded_with_spaces_5_11() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'ANN   '"), Ok(vec!["1".into()]));
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR2], [X3.135-1986 §5.18 GR2] a comparison with
-/// null is unknown, NOT unknown is unknown, and OR follows the truth table.
+/// Verifies: [X3.135-1986 §5.11 GR2] a comparison with null is unknown,
+/// so a row of a null NAME or AMT is not kept, whatever the operator.
 #[test]
 fn a_comparison_with_null_is_unknown_5_11() {
     let db = setup();
     let s = db.session("APP");
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME <> 'ANN'"), Ok(vec!["2".into()]));
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE AMT < 100 ORDER BY ID"), Ok(vec!["1".into(), "2".into()]));
+}
+
+/// Verifies: [X3.135-1986 §5.18 GR2] NOT unknown is unknown, and OR
+/// follows the truth table: unknown OR false is unknown, unknown OR true
+/// is true.
+#[test]
+fn not_and_or_of_unknown_5_18() {
+    let db = setup();
+    let s = db.session("APP");
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NOT NAME = 'ANN'"), Ok(vec!["2".into()]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'ANN' OR AMT > 0"), Ok(vec!["1".into()]));
+    assert_eq!(rows(&s, "SELECT ID FROM T WHERE NAME = 'X' OR ID = 3"), Ok(vec!["3".into()]));
 }
 
 /// Verifies: [X3.135-1986 §5.15] IS NULL and IS NOT NULL are never unknown.

@@ -8,7 +8,7 @@ use std::path::Path;
 use turborel::db::{Database, Direct, OpenOptions};
 use turborel::error::Code;
 use turborel::params::Params;
-use turborel::value::Value;
+use turborel::value::{Decimal, Value};
 
 use crate::common::{Scratch, code, count, exec, os, rows};
 
@@ -162,9 +162,13 @@ fn a_name_is_qualified_by_the_one_catalog() {
     for sql in ["SELECT TURBOREL.S.T.K FROM TURBOREL.S.T", "SELECT TURBOREL.S.T.* FROM S.T", "SELECT K FROM S.V"] {
         assert_eq!(rows(&s, sql), Ok(vec!["1".into()]), "{sql}");
     }
-    assert!(s.prepare("SELECT K FROM TURBOREL.S.T WHERE K = ?").is_ok());
+    let prepared = s.prepare("SELECT K FROM TURBOREL.S.T WHERE K = ?").unwrap();
+    let mut opened = s.open_prepared(&prepared, &[Value::Exact(Decimal::new(1, 0))]).unwrap();
+    assert_eq!(opened.fetch().unwrap().map(|r| r[0].to_string()), Some("1".to_owned()), "prepared");
+    drop(opened);
     s.declare_cursor("DECLARE C CURSOR FOR SELECT K FROM TURBOREL.S.T").unwrap();
-    assert!(s.explain("SELECT K FROM TURBOREL.S.T", &Params::new()).is_ok());
+    let plan = s.explain("SELECT K FROM TURBOREL.S.T", &Params::new()).unwrap();
+    assert!(plan.contains("S.T"), "explained: {plan}");
     for wrong in [
         "SELECT K FROM OTHER.S.T",
         "SELECT OTHER.S.T.K FROM S.T",

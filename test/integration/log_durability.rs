@@ -249,10 +249,11 @@ fn a_truncation_syncs_the_directory_only_for_removals_not_yet_synced() {
     log.sync(last).unwrap();
     let before = segments(&*fs, &dir).len();
     faults.inject(Rule::fail(Op::SyncDir));
-    assert!(log.truncate_before(last).is_err(), "the sync of its removals failed");
+    assert_eq!(log.truncate_before(last).map_err(|e| e.code), Err(Code::Io), "the sync of its removals failed");
     assert!(segments(&*fs, &dir).len() < before, "segments removed");
     assert_eq!(faults.injected(), 1);
-    assert!(log.truncate_before(last).is_err(), "nothing removed, the removals before still unsynced");
+    let again = log.truncate_before(last).map_err(|e| e.code);
+    assert_eq!(again, Err(Code::Io), "nothing removed, the removals before still unsynced");
     assert_eq!(faults.injected(), 2);
     faults.clear();
     log.truncate_before(last).unwrap();

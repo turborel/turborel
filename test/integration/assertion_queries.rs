@@ -251,7 +251,7 @@ fn rows_of_two_transactions_that_join_fail_one_4_28() {
             s.run("INSERT INTO T VALUES (20, 9, 100)").unwrap();
             other.run("INSERT INTO U VALUES (20, 9, 100)").unwrap();
             other.commit().unwrap();
-            assert!(s.commit().is_err(), "{level}{whole}: U's row joins its own");
+            assert_eq!(s.commit().map_err(|e| e.code), Err(Code::Conflict), "{level}{whole}: U's row joins its own");
             s.rollback().unwrap();
             exec(&s, &format!("SET TRANSACTION ISOLATION LEVEL {level}")).unwrap();
             let seen = exec(&s, "INSERT INTO T VALUES (21, 9, 100)");

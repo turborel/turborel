@@ -211,7 +211,7 @@ fn the_budget_given_as_the_database_opens_holds_its_pool() {
     assert_eq!(db.memory().unwrap().1, 16 << 20, "in the budget given");
     db.close().unwrap();
     drop(db);
-    assert!(opened(8 << 20, 16 << 20).is_err(), "a budget below the pool");
+    assert_eq!(opened(8 << 20, 16 << 20).err().map(|e| e.code), Some(Code::Resources), "a budget below the pool");
 }
 
 /// STORAGE.POOL_BYTES as INFORMATION_SCHEMA.SETTINGS shows it. That is its

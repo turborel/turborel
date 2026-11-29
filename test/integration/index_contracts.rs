@@ -7,7 +7,7 @@ use turborel::disk::buffer::{BufferPool, Clock, FileId};
 use turborel::disk::encoding::Pipeline;
 use turborel::disk::io::OsFileSystem;
 use turborel::disk::pager::Pager;
-use turborel::error::Result;
+use turborel::error::{Code, Result};
 use turborel::fulltext::matches::TextMatches;
 use turborel::functions::ScalarRef;
 use turborel::index::{
@@ -328,10 +328,9 @@ fn full_text_method_keeps_the_index_contract() {
     let text = DataType::varying(100);
     for method in [FullTextMethod::in_memory(), FullTextMethod::new(pool, file)] {
         assert!(OPERATORS.iter().all(|op| !method.supports(*op)) && !method.ordered(), "it compares nothing");
-        assert!(
-            method.create(&[DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric }]).is_err()
-                && method.create(&[text.clone(), text.clone()]).is_err()
-        );
+        let numeric = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric };
+        assert_eq!(method.create(&[numeric]).err().map(|e| e.code), Some(Code::Unsupported), "a number");
+        assert_eq!(method.create(&[text.clone(), text.clone()]).err().map(|e| e.code), Some(Code::Unsupported), "two columns");
         let index: Arc<dyn Index> = Arc::from(method.create(std::slice::from_ref(&text)).unwrap());
         assert!(searched(&index, &Probe::All).unwrap().is_empty(), "a new index is empty");
         for (id, d) in (1..).zip(DOCUMENTS) {

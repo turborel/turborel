@@ -301,7 +301,7 @@ fn a_greatest_read_at_each_statement_is_checked_whole_6_5() {
             assert_eq!(unchanged, Err(Code::Constraint), "{level}: its own row alone, at 10");
         } else {
             assert!(unchanged.is_ok(), "{level}: {unchanged:?}");
-            assert!(s.commit().is_err(), "{level}: T changed since its first check");
+            assert_eq!(s.commit().map_err(|e| e.code), Err(Code::Conflict), "{level}: T changed since its first check");
         }
         s.rollback().unwrap();
     }

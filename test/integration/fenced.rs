@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use turborel::db::{Database, OpenOptions};
+use turborel::error::Code;
 
 use crate::common::{Scratch, after_crash, rows};
 
@@ -71,7 +72,8 @@ fn a_closed_database_changes_nothing() {
     let s = db.session("A");
     db.close().unwrap();
     let before = contents(&dir);
-    assert!(s.run("INSERT INTO T VALUES (1)").and_then(|_| s.commit()).is_err(), "a closed database commits nothing");
+    let refused = s.run("INSERT INTO T VALUES (1)").and_then(|_| s.commit()).map_err(|e| e.code);
+    assert_eq!(refused, Err(Code::Api), "a closed database commits nothing");
     drop(s);
     assert!(before == contents(&dir), "the files changed after the database closed");
 }
