@@ -1,5 +1,5 @@
 //! The semantics of structured types and references [ISO/IEC 9075-2:2023
-//! §4.9.3, §4.11, §9.18, §11.65]: method invocations bound and refused,
+//! §4.9.3, §4.11, §9.18, §11.65]. Method invocations bound and refused,
 //! the EXECUTE an observer, a mutator or a method needs, the functions of
 //! structured values as EXPLAIN shows them, the orderings of a subtype
 //! family and of STATE, values and types kept as a database is closed
@@ -16,7 +16,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Counted, Scratch, after_crash, exec, rows};
 
-/// Schema A: PT of X and Y with two methods M, of an INTEGER and of a
+/// Schema A holds PT of X and Y with two methods M, of an INTEGER and of a
 /// CHARACTER VARYING, and N of a SMALLINT; BOX of a PT and W; table T of
 /// one row, (1, PT(1, 2), BOX(PT(5, NULL), NULL)). Schema B may read and
 /// update T and use PT and BOX.
@@ -110,7 +110,7 @@ fn a_dynamic_argument_chooses_one_method_or_none_9_18() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR6] An observer, a mutator and
 /// a method are invoked by one who holds EXECUTE on them alone (SQLCODE
-/// -104): of an attribute read, an attribute set, an attribute read on
+/// -104). Of an attribute read, an attribute set, an attribute read on
 /// the way to one set, and a method; the column itself is read, and the
 /// type's owner invokes each.
 #[test]
@@ -158,8 +158,8 @@ fn explain_names_the_functions_of_structured_values_6_17() {
     }
 }
 
-/// Schema A: PT, PT3 under it and PT4 under PT3, and functions to order
-/// them: PK and PK3 to map, PR and PR3 relative, PL mapping to a large
+/// Schema A holds PT, PT3 under it and PT4 under PT3, and functions to order
+/// them, PK and PK3 to map, PR and PR3 relative, PL mapping to a large
 /// object.
 fn family() -> (Database, Session) {
     let db = Database::new();
@@ -223,7 +223,7 @@ fn orderings_agree_across_a_subtype_family_11_65() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.65 SR6a iii, §4.2.4] An ordering
 /// by STATE is refused of a type with an attribute of a type of no
-/// comparison type: a structured type of no ordering, an array, a
+/// comparison type, a structured type of no ordering, an array, a
 /// multiset or a row of one, or a distinct type whose ordering is
 /// dropped; an attribute of a type ordered, or of a reference type,
 /// does not refuse it.

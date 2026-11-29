@@ -1,5 +1,5 @@
 //! Values of structured types [ISO/IEC 9075-2:2023 §4.8, §6.17 to
-//! §6.24, §8.19, §9.18, §14.15 SR7]: NEW and the constructor, observers
+//! §6.24, §8.19, §9.18, §14.15 SR7]. NEW and the constructor, observers
 //! and mutators, methods of each kind and their dispatch by most specific
 //! type, a static method, IS OF and TREAT, a CAST to a supertype, SET
 //! clauses of attributes, references with DEREF and ->, TREAT of a
@@ -10,7 +10,7 @@ use turborel::error::Code;
 
 use crate::common::rows;
 
-/// Schema A: PT of X and Y DEFAULT 7, with NORM, the static ORIGIN and a
+/// Schema A holds PT of X and Y DEFAULT 7, with NORM, the static ORIGIN and a
 /// constructor of one integer; PT3 under it of Z, overriding NORM; table
 /// T of a default PT, PT(4), a null and a PT3.
 fn points() -> (Database, Session) {
@@ -119,7 +119,7 @@ fn attributes_are_set_by_set_clauses_14_15() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.22 to §6.24, §8.2 GR] A reference
-/// scoped to a typed table reaches its row: `->` reads an attribute,
+/// scoped to a typed table reaches its row. `->` reads an attribute,
 /// DEREF gives the row as an instance of its most specific type, `->` a
 /// method invokes it; references compare for equality; of a row that is
 /// gone, the value is null.
@@ -151,7 +151,7 @@ fn references_reach_their_rows_6_22() {
     assert_eq!(query(&a, "SELECT OWNER->NAME IS NULL FROM PETS ORDER BY N"), ["TRUE", "FALSE"]);
 }
 
-/// Schema A: PERSON, EMP under it and BOSS under EMP, a table of each in
+/// Schema A holds PERSON, EMP under it and BOSS under EMP, a table of each in
 /// one family, holding ANN, CAT and BIG; LOOSE of references with no
 /// scope to each, numbered 1 to 3.
 fn bosses() -> (Database, Session) {

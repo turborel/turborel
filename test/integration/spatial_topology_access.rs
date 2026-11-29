@@ -1,5 +1,5 @@
 //! Topology-geometry and topology-networks through SQL [ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §11.3, §12.3]: isolated edges added by
+//! 13249-3:2016 (DIS, SC32 N2593) §11.3, §12.3]. Isolated edges added by
 //! their routine, a face's MBR kept up to date, schemas that are no
 //! topology, names not known as an invocation is bound, and whole-network
 //! routines refused to a user without the network's privileges.

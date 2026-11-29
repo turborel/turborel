@@ -1,5 +1,5 @@
 //! SQL/MM Spatial's type family [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §4.2]: its 27 types as SQL type names, subtyping, Table 4 casts, TREAT
+//! §4.2]. Its 27 types as SQL type names, subtyping, Table 4 casts, TREAT
 //! and IS OF, the ordering EQUALS ONLY BY RELATIVE, values of every type
 //! through well-known binary, collections of geometry values, and their
 //! life across reopening and recovery (RULES.md D119,
@@ -137,7 +137,7 @@ fn collections_of_geometry_values() {
     assert_eq!(exec(&a, "INSERT INTO T (ID, PTS) VALUES (2, ARRAY[ST_GEOMFROMTEXT('POINT (1 1)')])").err(), Some(Code::SyntaxRule));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D119: values of the new
+/// Verifies: [DESIGN] RULES.md D25, D119. Values of the new
 /// types and the types of their columns survive a checkpoint, a reopen and
 /// a crash, an uncommitted change lost.
 #[test]
@@ -191,7 +191,7 @@ fn constructors_take_large_objects() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §19, §20] the
-/// SQL/MM Spatial Information Schema: the geometry columns a user sees,
+/// SQL/MM Spatial Information Schema. It covers the geometry columns a user sees,
 /// with the system each type names; the systems, units and sizings
 /// supplied; the short name views; and a Definition Schema no statement
 /// reads.

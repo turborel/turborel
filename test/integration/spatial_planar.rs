@@ -1,5 +1,5 @@
 //! The planar engine's routines through SQL [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1, §7.1, §8.1, §8.3, §10.3, §10.5, §10.6]: the
+//! SC32 N2593) §5.1, §7.1, §8.1, §8.3, §10.3, §10.5, §10.6]. The
 //! relationships and ST_Relate, the set operations and their result
 //! types, ST_Buffer, ST_ConvexHull, ST_Boundary, validity, the measures
 //! with their unit forms, the polygons built from rings, curves through
@@ -203,7 +203,7 @@ fn curves_through_their_linear_form() {
     assert_eq!(one(&db, &format!("ST_ISSIMPLE({ARC})")), "1");
 }
 
-/// Verifies: [EXTENSION] D85: ST_Contains, ST_Within, ST_Touches,
+/// Verifies: [EXTENSION] RULES.md D85. ST_Contains, ST_Within, ST_Touches,
 /// ST_Crosses, ST_Overlaps and ST_Equals compared with 1 use a geometry
 /// column's R-tree and return the rows a scan returns. ST_Equals of an
 /// empty operand, true of every empty row, is planned as a scan.
@@ -253,7 +253,7 @@ fn relationships_use_rtree_plans() {
     assert_eq!(rows(&a, joined).unwrap(), ["2002"]);
 }
 
-/// Verifies: [DESIGN] D85: a constant polygon prepared for ST_Intersects
+/// Verifies: [DESIGN] RULES.md D85. A constant polygon prepared for ST_Intersects
 /// relates as the engine does; a bowtie, which is not valid, is left to
 /// the engine, by whose depth one lobe is inside and the other is not.
 #[test]

@@ -1,5 +1,5 @@
 //! Structured types defined, altered and dropped [ISO/IEC 9075-2:2023
-//! §11.51 to §11.60, §11.62; RULES.md D81]: CREATE TYPE with attributes,
+//! §11.51 to §11.60, §11.62; RULES.md D81]. CREATE TYPE with attributes,
 //! a supertype, a reference representation and method specifications,
 //! ALTER TYPE, CREATE METHOD, DROP of a method and DROP TYPE, each refused
 //! by its rule with its SQLCODE and SQLSTATE. Casts, orderings and
@@ -60,7 +60,7 @@ fn a_structured_type_is_defined_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR3, SR4, SR6, SR8a, SR8e]
-/// CREATE TYPE of a structured type is refused: of a name a type has, an
+/// CREATE TYPE of a structured type is refused of a name a type has, an
 /// option written twice, FINAL with NOT INSTANTIABLE, a cast option of a
 /// distinct type, and no <finality>.
 #[test]
@@ -106,7 +106,7 @@ fn under_is_needed_of_the_supertype_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR8b, SR8h, SR8i, SR8k] a
-/// reference representation: REF USING an exact numeric type or a short
+/// reference representation, REF USING an exact numeric type or a short
 /// character string, REF FROM its attributes, REF IS SYSTEM GENERATED;
 /// refused of a subtype, of another type, of a name no attribute's, and
 /// casts to a reference type of no user-defined one.
@@ -129,7 +129,7 @@ fn reference_representations_are_checked_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR9b ii, SR9b iii, SR9b viii,
-/// SR9b xi, SR9b xii, SR9b vii] method specifications are checked: STATIC
+/// SR9b xi, SR9b xii, SR9b vii] method specifications are checked. STATIC is
 /// not SELF AS RESULT, a constructor named as its type, parameters named
 /// apart and none SELF, SELF AS RESULT returning the type, no duplicate,
 /// none of an attribute's observer's signature, specific names apart.
@@ -190,7 +190,7 @@ fn a_method_gets_its_body_11_60() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.54, §11.55, RULES.md D81] ALTER TYPE
-/// ADD and DROP ATTRIBUTE: refused while a column is of the type; DROP of
+/// ADD and DROP ATTRIBUTE, refused while a column is of the type; DROP of
 /// an inherited attribute, of the only one, or of one not there.
 #[test]
 fn attributes_are_added_and_dropped_11_54() {

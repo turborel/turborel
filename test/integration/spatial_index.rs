@@ -1,4 +1,4 @@
-//! SQL access through Cartesian R-link indexes: results, parameter slots,
+//! SQL access through Cartesian R-link indexes, with results, parameter slots,
 //! visibility, rollback, recovery and nullable coordinates (D72).
 
 use crate::common::{Scratch, after_crash, rows, serializable};
@@ -122,7 +122,7 @@ fn spatial_keys_follow_snapshot_visibility_and_rollback() {
 }
 
 /// Verifies: [DESIGN] Spatial predicate reads participate in serializable
-/// validation: two transactions reading an empty window cannot each
+/// validation. Two transactions reading an empty window cannot each
 /// insert into it and both commit. The index does not bypass read tracking.
 #[test]
 fn spatial_windows_track_serializable_phantoms() {
@@ -217,8 +217,8 @@ fn temporary_spatial_indexes_are_private_to_each_session() {
     assert_eq!(rows(&b, query).unwrap(), ["2"]);
 }
 
-/// Verifies: [EXTENSION] An R-tree can back a two-coordinate unique key:
-/// the coordinator checks uniqueness when the index reports no shortcut.
+/// Verifies: [EXTENSION] An R-tree can back a two-coordinate unique key.
+/// The coordinator checks uniqueness when the index reports no shortcut.
 /// Keys with NULLS NOT DISTINCT are explicitly unsupported (-900), not
 /// silently omitted. Duplicate insertion rolls back the whole statement.
 #[test]

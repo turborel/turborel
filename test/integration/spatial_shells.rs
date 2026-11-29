@@ -1,5 +1,5 @@
 //! The shells of a B-rep solid and the clip of a TIN [ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §8.6.6, §9.2.3 to §9.2.6]: the empty
+//! 13249-3:2016 (DIS, SC32 N2593) §8.6.6, §9.2.3 to §9.2.6]. The empty
 //! solid's, and each shell or window the mutators refuse.
 
 use turborel::db::{Database, Session};

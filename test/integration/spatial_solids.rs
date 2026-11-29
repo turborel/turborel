@@ -1,6 +1,6 @@
 //! The routines in space of SQL/MM Spatial [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1, §7.1, §8.1, §8.4, §8.6, §9.1, §9.2, §10.3, §10.5]:
-//! the 3D set operations and relationships, 3D measures of curves,
+//! SC32 N2593) §5.1, §7.1, §8.1, §8.4, §8.6, §9.1, §9.2, §10.3, §10.5].
+//! The 3D set operations and relationships, 3D measures of curves,
 //! surfaces and solids, the shells of a B-rep solid, and the TIN's
 //! maximum side length, clip and tables, through SQL as functions and as
 //! methods, and stored values across a reopen.
@@ -104,7 +104,7 @@ fn solids_combine_and_relate_in_space() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §9.1.2 to §9.1.5,
 /// §9.2.2, §9.2.3 to §9.2.6, §8.1.13] a B-rep solid stored in an ST_BRepSolid
-/// column keeps its measures and shells across a reopen: its volume,
+/// column keeps its measures and shells across a reopen. They are its volume,
 /// surface area, centroid, a point in it, its shells as methods, a cavity
 /// added by ST_InteriorShells or made by ST_BRepSolid, and one outside
 /// it refused (2FF02).

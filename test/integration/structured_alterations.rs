@@ -307,7 +307,7 @@ fn attributes_are_of_types_holding_other_types_11_52() {
     assert_eq!(query(&a, observed), ["2,6,7,NULL"]);
 }
 
-/// Schema A: PT of X and Y DEFAULT 7, BX of LO and HI of PT; T of K and
+/// Schema A holds PT of X and Y DEFAULT 7, BX of LO and HI of PT; T of K and
 /// B of BX, one row; V, a view of T joined to the one row of ONE, which
 /// is not updatable, with an INSTEAD OF UPDATE trigger writing B to T.
 fn boxed() -> (Database, Session) {

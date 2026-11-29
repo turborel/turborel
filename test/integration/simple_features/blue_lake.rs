@@ -1,5 +1,5 @@
 //! [OGC 06-104r4 Annex C.3.3] The conformance tests of the "SQL with
-//! Geometry Types" environment: the Blue Lake schema and data, and the
+//! Geometry Types" environment, the Blue Lake schema and data, and the
 //! queries T1 to T52 with their answers. POSITION, a key word of SQL, is
 //! delimited; T37 compares in SRID 101, as the value it compares has it.
 

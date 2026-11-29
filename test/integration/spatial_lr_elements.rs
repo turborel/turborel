@@ -1,7 +1,7 @@
 //! The routines of linear elements, position expressions, measures,
 //! start values and LRMs in SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 //! §15.1 to §15.8], and casts to the linear referencing types, called
-//! through SQL: what each returns, and the SQLSTATE of each exception
+//! through SQL. It covers what each returns, and the SQLSTATE of each exception
 //! condition it raises.
 
 use turborel::db::{Database, Session};
@@ -20,7 +20,7 @@ fn session() -> (Database, Session) {
     (db, a)
 }
 
-/// Checks each case: the value of the expression on the left, or, of an
+/// Checks each case, the value of the expression on the left, or, of an
 /// expected text starting "ERR ", the SQLSTATE it raises.
 fn check(a: &Session, cases: &[(&str, &str)]) {
     for (expr, expected) in cases {
@@ -46,7 +46,7 @@ const FEATURE: &str = "ST_LRFEATURE(2, 1, ST_LRMEASURE(0), 'road', CAST(NULL AS 
 const LRM: &str = "ST_LRM(1, 'km', 'absolute', 'metre', CAST(NULL AS VARCHAR(5) ARRAY[1]))";
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.2.2 to §15.2.6,
-/// §15.4] a linear element's observers and mutators: a changed default
+/// §15.4] a linear element's observers and mutators. A changed default
 /// measure raises the warning 01F82; a null measure or LRM identifier
 /// raises 2FF03, of a null SELF too; a curve of a point 2FF08.
 #[test]
@@ -158,7 +158,7 @@ fn position_routines_15_6() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.7, §15.8] the
-/// observers and mutators of ST_LRMeasure and ST_StartValue: a null
+/// observers and mutators of ST_LRMeasure and ST_StartValue. A null
 /// measure raises 2FF03 and an unsupported unit 2FF14; an LRM identifier
 /// not an integer raises 22000 and one out of the range of INTEGER 22003.
 #[test]
@@ -184,7 +184,7 @@ fn measure_and_start_value_routines_15_7() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.5 to
-/// §15.1.10] an LRM's type, constraints and offsets: setting the offset
+/// §15.1.10] an LRM's type, constraints and offsets. Setting the offset
 /// unit gives the default directions; a direction with no offset unit
 /// raises 2FF89.
 #[test]

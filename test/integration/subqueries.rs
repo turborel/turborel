@@ -1,5 +1,5 @@
-//! The `<subquery>` [X3.135-1986 §5.24] and the predicates that have one:
-//! the `<comparison predicate>` [§5.11], the `<in predicate>` [§5.13], the
+//! The `<subquery>` [X3.135-1986 §5.24] and the predicates that have one.
+//! They are the `<comparison predicate>` [§5.11], the `<in predicate>` [§5.13], the
 //! `<quantified predicate>` [§5.16] and the `<exists predicate>` [§5.17];
 //! outer references [§5.7 SR3, SR4], and subqueries of HAVING clauses
 //! [§5.23] and of searched DELETE and UPDATE [§8.5, §8.12].
@@ -13,7 +13,7 @@ use crate::common::{code, exec, expected, rows, setup};
 use turborel::value::Spelled;
 
 /// Verifies: [X3.135-1986 §5.13 GR2, §5.16 GR2] "x IN S" is "x =ANY S",
-/// "x NOT IN S" its negation: so a null in S and no match makes both
+/// "x NOT IN S" its negation, so a null in S and no match makes both
 /// unknown; the types are comparable [§5.13 SR1]; a subquery other than
 /// under EXISTS has one column, so "*" needs a table of degree 1 [§5.24
 /// SR2a].
@@ -59,7 +59,7 @@ fn exists_and_outer_references_5_17() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE EXISTS (SELECT * FROM U WHERE U.ID = T.ID)"), expected(&["1"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NOT EXISTS (SELECT * FROM U WHERE U.ID = T.ID) ORDER BY ID"), expected(&["2", "3"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE EXISTS (SELECT CODE FROM U WHERE CODE = 'Z')"), expected(&[]));
-    // ID is U's, the most local: every row of T qualifies.
+    // ID is U's, the most local, so every row of T qualifies.
     assert_eq!(
         rows(&s, "SELECT ID FROM T WHERE EXISTS (SELECT * FROM U WHERE CODE = 'B' AND U.ID = ID) ORDER BY ID"),
         expected(&["1", "2", "3"])
@@ -90,7 +90,7 @@ fn comparison_with_a_subquery_5_11() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE ID = (SELECT ID FROM U WHERE CODE = 'Z')"), expected(&[]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE NOT (ID = (SELECT ID FROM U WHERE CODE = 'Z'))"), expected(&[]), "unknown");
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = (SELECT ID FROM U)"), Code::Cardinality);
-    // [ISO/IEC 9075:1992 §7.11, Leveling Rules] grouped: Entry SQL refuses it, SQL-92 does not.
+    // [ISO/IEC 9075:1992 §7.11, Leveling Rules] grouped, which Entry SQL refuses and SQL-92 does not.
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE ID = (SELECT ID FROM U GROUP BY ID)"), expected(&["1"]));
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE ID = (SELECT COUNT(*) FROM U HAVING COUNT(*) > 0)"), expected(&["2"]));
     assert_eq!(code(&s, "SELECT ID FROM T WHERE ID = (SELECT 1 / 0 FROM U WHERE CODE = 'A')"), Code::Data);
@@ -137,7 +137,7 @@ fn quantified_comparisons_5_16() {
 /// over an outer reference has the outer group as its argument source, in
 /// the subquery's select list or WHERE clause, nested deeper too; it is not
 /// in a subquery of a WHERE clause. [ISO/IEC 9075:1992 §7.9 GR1a] It does
-/// not make the subquery aggregated, as SQL-86 has it [§5.24 GR1]: the
+/// not make the subquery aggregated, as SQL-86 has it [§5.24 GR1]. The
 /// subquery gives a row for each of its own.
 #[test]
 fn subqueries_of_having_clauses_5_23() {
@@ -161,7 +161,7 @@ fn subqueries_of_having_clauses_5_23() {
     assert_eq!(code(&s, "SELECT ID FROM T GROUP BY ID HAVING EXISTS (SELECT * FROM U WHERE MAX(U.ID) = 1)"), Code::SyntaxRule, "§5.21 SR3");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 SR4, SR5, §7.9 SR7]: the
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 SR4, SR5, §7.9 SR7]. The
 /// argument of a set function over an outer reference is any expression
 /// whose only column reference it is, SQL-86's rule of no operators
 /// [X3.135-1986 §5.8 SR4] being Entry SQL's; it may be in a subquery of
@@ -189,7 +189,7 @@ fn outer_set_functions_of_expressions_6_5() {
 }
 
 /// Verifies: [X3.135-1986 §5.7 SR4] an outer reference may be to any
-/// enclosing query, not only the next: a subquery's subquery may reference
+/// enclosing query, not only the next, so a subquery's subquery may reference
 /// the outermost row.
 #[test]
 fn nested_subqueries_5_7() {
@@ -202,7 +202,7 @@ fn nested_subqueries_5_7() {
 }
 
 /// Verifies: [X3.135-1986 §5.21 GR3] a correlated subquery is run with the
-/// values of the given row, wherever its outer references are: in a
+/// values of the given row, wherever its outer references are, in a
 /// product's conditions, under operators, more than once, and in its
 /// select list.
 #[test]
@@ -221,7 +221,7 @@ fn correlated_subqueries_see_the_given_row_5_21() {
 /// Verifies: [X3.135-1986 §8.5 GR1b, §8.12 GR1] a searched DELETE or
 /// UPDATE runs its subqueries for each row of T, an outer reference to T
 /// being to that row. [ISO/IEC 9075:1992 §13.7 GR2b, §13.10 GR2b, GR6]
-/// They may read T, however deeply nested: SQL-86's rule that they not
+/// They may read T, however deeply nested. SQL-86's rule that they not
 /// [§8.5 SR2, §8.12 SR2] is Intermediate SQL's [§13.7, §13.10, Leveling
 /// Rules]; the condition, and every SET value, are evaluated for every row
 /// before any row is changed.
@@ -247,7 +247,7 @@ fn searched_changes_with_subqueries_8_5_8_12() {
     assert_eq!(rows(&s, "SELECT ID FROM T"), expected(&[]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 SR12d, §13.1 SR5]: a query
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 SR12d, §13.1 SR5]. A query
 /// specification whose WHERE clause has a subquery is updatable unless the
 /// subquery reads its table, so its cursor allows a positioned DELETE
 /// [§13.6 SR2], and each row is derived as the cursor reaches it, the
@@ -276,7 +276,7 @@ fn a_subquery_reading_its_table_makes_a_cursor_read_only_7_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 SR12d, §11.19 SR6, GR11,
-/// GR12]: a view whose WHERE clause has a subquery that reads neither its
+/// GR12]. A view whose WHERE clause has a subquery that reads neither its
 /// table nor, through views, that table's base table is updatable, WITH
 /// CHECK OPTION running the subquery for each row it changes; one whose
 /// subquery does is read-only.
@@ -303,11 +303,11 @@ fn views_with_subqueries_7_9() {
     assert_eq!(exec(&s, "DELETE FROM OVER"), Err(Code::SyntaxRule), "reads P through CHECKED");
 }
 
-/// Verifies: [DESIGN] RULES.md D35, decorrelation (`exec/subquery.rs`): a
+/// Verifies: [DESIGN] RULES.md D35, decorrelation (`exec/subquery.rs`). A
 /// subquery run for many sets of outer values, its only uses of them
 /// equalities with its columns, is run once without them and its rows kept
 /// by those columns, and gives what a run per set of values gives
-/// [X3.135-1986 §5.21 GR3]: under EXISTS and NOT EXISTS [§5.17], IN
+/// [X3.135-1986 §5.21 GR3]. Under EXISTS and NOT EXISTS [§5.17], IN
 /// [§5.13], ALL [§5.16], DISTINCT, and a comparison whose subquery has more
 /// than one row for some values, which fails either way [§5.11 GR1]; nulls
 /// on either side match nothing [§5.11 GR2]; an exact key equals an
@@ -345,7 +345,7 @@ fn decorrelated_subqueries_give_what_each_run_gives_5_21() {
         "SELECT K FROM T WHERE V >= ALL (SELECT W FROM U WHERE U.K = T.K AND U.W < 4)",
         "SELECT K FROM T WHERE V = (SELECT W FROM U WHERE U.K = T.K)",
     ];
-    // Decorrelated after EXECUTOR.DECORRELATE_AFTER_RUNS runs: by default, at
+    // Decorrelated after EXECUTOR.DECORRELATE_AFTER_RUNS runs, by default, at
     // once, and never.
     for (after, sql) in [8, 0, 1_000_000].into_iter().flat_map(|after| queries.map(|q| (after, q))) {
         db.set_setting("EXECUTOR.DECORRELATE_AFTER_RUNS", &crate::common::number(after)).unwrap();
@@ -365,7 +365,7 @@ fn decorrelated_subqueries_give_what_each_run_gives_5_21() {
 /// Verifies: [X3.135-1986 §5.13 GR2, §5.16 GR2; ISO/IEC 9075:1992 §8.7
 /// GR2] IN, NOT IN, and ALL and SOME with each operator, for one value
 /// against a subquery's column (answered by a hash of its rows, or by its
-/// least and greatest values, RULES.md D38): true, false or unknown as the
+/// least and greatest values, RULES.md D38). True, false or unknown as the
 /// standard says, with an integer compared with real values, a null among
 /// them, none, or a null to compare.
 #[test]
@@ -420,7 +420,7 @@ fn one_value_is_compared_with_all_or_some_rows_5_16() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR7, §8.4 SR3, SR4, §8.7
 /// GR2] IN, NOT IN,
 /// and ALL and SOME, for a row of two values against a subquery of two
-/// columns: true, false or unknown as the standard says, pair by pair, with
+/// columns, true, false or unknown as the standard says, pair by pair, with
 /// a null in some of the subquery's rows and in one row compared.
 #[test]
 fn rows_are_compared_with_all_or_some_rows_8_7() {

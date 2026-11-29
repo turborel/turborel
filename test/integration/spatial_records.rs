@@ -1,7 +1,7 @@
 //! The curve observers whose results are the types of §16 and §17
 //! through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.3.10, §7.3.13,
 //! §7.3.14, §7.4.7, §7.6.3, §7.6.6, §7.6.7, §7.7.4, §7.7.5, §7.8.3,
-//! §7.9.3]: reference locations and their axis vectors, control points,
+//! §7.9.3]. Reference locations and their axis vectors, control points,
 //! knots, angles and normals (RULES.md D124).
 
 use turborel::db::{Database, Session};
@@ -30,7 +30,7 @@ const PLACED: &str = "REFERENCELOCATION AFFINEPLACEMENT (LOCATION (1 2), REFEREN
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6.3, §7.8.3,
 /// §7.9.3, §17.3] ST_RefLocation of an elliptical curve, a clothoid and
-/// a spiral is an ST_AffinePlacement: its location, a point, and its
+/// a spiral is an ST_AffinePlacement, of its location, a point, and its
 /// reference directions, the curve's axis vectors; an empty curve gives
 /// NULL.
 #[test]

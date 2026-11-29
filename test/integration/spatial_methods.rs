@@ -1,5 +1,5 @@
 //! The methods of SQL/MM Spatial's types [ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §5 to §10]: each type's own and those it inherits, the
+//! N2593) §5 to §10]. Each type's own and those it inherits, the
 //! overriding ST_Geometries of the collection types, `(v AS T).m()`,
 //! SPECIFICTYPE of a geometry value, and the large objects ST_AsText and
 //! ST_AsBinary return (RULES.md D120).
@@ -27,7 +27,7 @@ fn database() -> Database {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 SR10b, §9.19 SR3] [ISO/IEC
 /// 13249-3:2016 (DIS, SC32 N2593) §5.1.1, §6.1.1] a method is invoked of a
-/// value whose declared type, or a supertype of it, declares it: ST_X of
+/// value whose declared type, or a supertype of it, declares it. ST_X is of
 /// an ST_Point, ST_SRID and ST_AsText of every type; ST_X of a value
 /// declared ST_Geometry is refused (SQLCODE -103) until TREAT makes it an
 /// ST_Point.
@@ -46,7 +46,7 @@ fn methods_are_their_types_and_inherited() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §10.1.3 to §10.1.5,
 /// §10.2.3] [ISO/IEC 9075-2:2023 §9.18 SR10b, GR3b] ST_NumGeometries,
-/// ST_GeometryN and ST_Geometries of a collection: ST_MultiPoint's
+/// ST_GeometryN and ST_Geometries of a collection. ST_MultiPoint's
 /// overriding ST_Geometries returns ST_Point ARRAY, so its elements have
 /// ST_X; `(M AS ST_GEOMCOLLECTION)` invokes ST_GeomCollection's, of
 /// ST_Geometry ARRAY; a position out of range gives null and the warning

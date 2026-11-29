@@ -1,4 +1,4 @@
-//! \[DESIGN\] The keys an inner hash join hashes (RULES.md D1206): of its
+//! \[DESIGN\] The keys an inner hash join hashes (RULES.md D1206). Of its
 //! equalities of one column one is hashed, the others judged of the
 //! matched rows, or not at all where the joins of an operand imply them,
 //! and the rows are those of the query as written
@@ -60,7 +60,7 @@ fn planned(s: &Session, mode: &str, sql: &str) -> (String, Vec<String>) {
 const MODES: [&str; 2] = ["GREEDY", "ADAPTIVE"];
 
 /// Verifies: [X3.135-1986 §5.20 GR2b]; [X3.135-1986 §5.11 GR2]; [DESIGN]
-/// RULES.md D1206, D302: of two equalities of one column of L, an inner
+/// RULES.md D1206, D302. Of two equalities of one column of L, an inner
 /// hash join hashes the one of more distinct values, R.Y, however the
 /// conjuncts are written, and judges the other in the filter over it.
 /// The rows are the query's. A row of R whose Y equals L.A and whose X
@@ -84,7 +84,7 @@ fn an_inner_hash_join_hashes_one_key_of_a_column() {
     assert_eq!(none, vec!["0".to_owned()]);
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1]; [DESIGN] RULES.md D1206: a
+/// Verifies: [ISO/IEC 9075:1992 §7.5 GR1]; [DESIGN] RULES.md D1206. A
 /// LEFT and a FULL outer join, a semi join, an antijoin and a mark join
 /// of two equalities of one column hash both, as they judge a condition
 /// beyond their keys pair by pair, and give their rows. The row of L of a
@@ -119,7 +119,7 @@ fn shared() -> Vec<String> {
     vec![(SHARED * EACH).to_string()]
 }
 
-/// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D1206: L joined to
+/// Verifies: [X3.135-1986 §5.11]; [DESIGN] RULES.md D1206. L joined to
 /// the join of R1 and R2 that judged R1.X = R2.Y, of `L.A = R1.X AND L.A
 /// = R2.Y` one is hashed and the other judged nowhere, being true of
 /// every matched pair, and the rows are the greedy order's.
@@ -136,7 +136,7 @@ fn an_equality_the_built_operands_joins_imply_is_not_judged() {
     assert_eq!(planned(&s, "GREEDY", sql).1, shared());
 }
 
-/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D1206: where R1
+/// Verifies: [X3.135-1986 §5.20 GR2b]; [DESIGN] RULES.md D1206. Where R1
 /// and R2 are joined by another equality, P = Q, nothing below judged
 /// R1.X = R2.Y, so `L.A = R2.Y` is not implied and stays in the filter
 /// over the join. Half the pairs of R1 and R2 differ in X and Y, and the

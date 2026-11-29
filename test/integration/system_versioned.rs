@@ -1,7 +1,7 @@
 //! System-versioned tables [ISO/IEC 9075-2:2023 §4.17.2.3, §11.3, §11.27
 //! to §11.30, §15.8, §15.11, §15.14]. A table's system-time period,
 //! PERIOD FOR SYSTEM_TIME of its ROW START and ROW END columns, is given by
-//! the database: each row written begins at the transaction timestamp and
+//! the database. Each row written begins at the transaction timestamp and
 //! ends at the highest value of its type. WITH SYSTEM VERSIONING keeps the
 //! rows changed or deleted as historical system rows, so a statement reads
 //! its current rows alone, and its columns are not altered while it is.
@@ -74,7 +74,7 @@ fn a_row_written_is_stamped_15_11() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.44, §15.14 GR10a iii 1 B]
 /// Each change of one transaction is stamped with its one transaction
-/// timestamp: a row it inserted and then updated is changed in place, and
+/// timestamp. A row it inserted and then updated is changed in place, and
 /// keeps its start, as the rows it inserted alike.
 #[test]
 fn one_transaction_stamps_its_rows_alike_4_44() {
@@ -107,7 +107,7 @@ fn a_row_begun_later_is_not_changed_15_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.17.2.3, §11.7]
-/// Constraints judge the current rows alone: a key updated many times, or
+/// Constraints judge the current rows alone. A key updated many times, or
 /// deleted and inserted again, is no duplicate of its historical rows.
 #[test]
 fn constraints_judge_current_rows_4_17_2_3() {

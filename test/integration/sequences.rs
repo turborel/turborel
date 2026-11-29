@@ -1,5 +1,5 @@
 //! Sequence generators [ISO/IEC 9075-2:2023 §4.29, §6.14, §9.35 to §9.37,
-//! §11.72 to §11.74; RULES.md D62]: their definition, alteration and drop,
+//! §11.72 to §11.74; RULES.md D62]. Their definition, alteration and drop,
 //! the values NEXT VALUE FOR draws and where it may, USAGE on them, and a
 //! value never given twice, by a rollback, a crash or a checkpoint.
 
@@ -109,7 +109,7 @@ fn one_value_a_row_6_14() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.14 SR1, SR2] NEXT VALUE FOR is
-/// refused where it may not be (SQLCODE -103): a search condition, a CASE,
+/// refused where it may not be (SQLCODE -103). A search condition, a CASE,
 /// a set function, a grouped query or one of DISTINCT, a subquery, a view,
 /// a constraint, an UPDATE's or DELETE's search condition; ORDER BY, whose
 /// sort keys are columns, and a default do not parse it (SQLCODE -102).
@@ -236,7 +236,7 @@ fn drop_sequence_11_74() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.29.1, §9.35] a value drawn is never
-/// drawn again: not after the transaction that drew it rolls back, nor by
+/// drawn again. It is not drawn again after the transaction that drew it rolls back, nor by
 /// a CREATE SEQUENCE rolled back and made again; nor by concurrent
 /// sessions, each value drawn once.
 #[test]
@@ -337,10 +337,10 @@ fn never_drawn_again_after_reopening() {
         before.schema("CREATE SCHEMA AUTHORIZATION A CREATE SEQUENCE S CREATE SEQUENCE R START WITH 10 CREATE SEQUENCE P").unwrap();
         let a = before.session("A");
         assert_eq!(drawn(&a, "S", 40), (1..=40).map(|v| v.to_string()).collect::<Vec<_>>());
-        // Drawn before the checkpoint alone: its record is before the
-        // checkpoint's start, so it goes on from the image.
+        // Drawn before the checkpoint alone, so its record is before the
+        // checkpoint's start and it goes on from the image.
         assert_eq!(drawn(&a, "P", 5), ["1", "2", "3", "4", "5"]);
-        // An epoch given and never logged: one replayed is the logged one.
+        // An epoch given and never logged, so one replayed is the logged one.
         a.run("CREATE SEQUENCE ROLLED").unwrap();
         a.rollback().unwrap();
         a.run("ALTER SEQUENCE R RESTART WITH 30").unwrap();

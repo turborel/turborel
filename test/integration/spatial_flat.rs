@@ -1,6 +1,6 @@
 //! The routines that ignore z, of a solid and of text CAST to a
 //! geometry type, through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.8, §5.1.10, §5.1.29 to §5.1.54, §5.1.62]: a solid as the region
+//! §5.1.8, §5.1.10, §5.1.29 to §5.1.54, §5.1.62]. A solid as the region
 //! of x and y it covers, and text of any type and coordinate dimension
 //! (RULES.md D119, D120).
 
@@ -42,7 +42,7 @@ fn cube() -> String {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.31 to §5.1.54,
 /// Tables 8 to 11] The relationships, set operations and distance of a
-/// solid ignore z: the solid is the square its faces cover in x and y.
+/// solid ignore z. The solid is the square its faces cover in x and y.
 #[test]
 fn a_solid_relates_as_its_projection() {
     let (_db, a) = session();
@@ -74,7 +74,7 @@ fn a_solid_is_valid_and_simple_in_space() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.62, §5.1.68]
-/// D120: text CAST to a geometry type is read as ST_GeomFromText reads it,
+/// RULES.md D120. Text CAST to a geometry type is read as ST_GeomFromText reads it,
 /// of any type and coordinate dimension; a ring closed by -0 and 0 is
 /// closed.
 #[test]

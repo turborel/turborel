@@ -1,7 +1,7 @@
 //! The mutators of the geometry types and the observers of §5, §6, §8
 //! and §10 through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.2 to
 //! §5.1.60, §6.1.3 to §6.1.7, §7.2.3 to §7.10.3, §8.1.10 to §8.6.7,
-//! §10.3.3, §10.3.7]: each mutator returns SELF with one attribute
+//! §10.3.3, §10.3.7]. Each mutator returns SELF with one attribute
 //! replaced, checked as its clause checks it (RULES.md D120).
 
 use turborel::db::{Database, Session};
@@ -72,7 +72,7 @@ fn point_mutators_set_coordinates() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.2.3, §7.3.3,
 /// §7.4.3, §7.5.3, §8.4.3, §18.1.6, §18.1.7] ST_Points(ST_Point ARRAY)
-/// replaces a curve's or a triangle's points: the array's nulls raise
+/// replaces a curve's or a triangle's points. The array's nulls raise
 /// 2FF03 and 2FF09, equal neighbours 2FF05, another system 2FF10, mixed
 /// dimensions 2FF25; an arc of equal ends 2FF05, a circle of other than
 /// three points 2FF77 or of collinear ones 2FF78, a triangle of other than
@@ -132,7 +132,7 @@ fn curves_mutator_replaces_compound_parts() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.2.3, §8.2.4,
 /// §8.3.3, §8.3.4, §8.4.5, §8.4.6] ST_ExteriorRing(ST_Curve) and
-/// ST_InteriorRings(ST_Curve ARRAY) replace a surface's rings: another
+/// ST_InteriorRings(ST_Curve ARRAY) replace a surface's rings. Another
 /// system raises 2FF10, a curve not closed or rings not making a valid
 /// polygon 2FF02, an empty surface's interior rings 2FF07; a polygon's
 /// ring not a linestring 2FF12 or 2FF08, a triangle's of other than four
@@ -191,7 +191,7 @@ fn patches_mutators_check_adjacency() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6.3 to §7.6.9]
-/// The mutators of an elliptical curve: its placement, 2D or 3D as SELF
+/// The mutators of an elliptical curve, its placement, 2D or 3D as SELF
 /// (2FF96) of two directions (2FF86); axis lengths, in a unit converted
 /// to SELF's; angles; and measures, both or none, set together and
 /// removed by the null value. A null argument raises 2FF03, an empty
@@ -238,7 +238,7 @@ fn nurbs_mutators_set_attributes() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.8.3 to §7.8.8,
-/// §7.9.3 to §7.9.9] The mutators of a clothoid and a spiral: scale
+/// §7.9.3 to §7.9.9] The mutators of a clothoid and a spiral, scale
 /// factor, distances and length, in a unit if given; curvatures; a
 /// spiral's type, a known one else 2FF02; ST_Length of a unit name still
 /// its length in that unit.
@@ -266,7 +266,7 @@ fn clothoid_and_spiral_mutators_set_attributes() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.2, §5.1.3,
 /// §5.1.11, §5.1.12, §5.1.19, §5.1.20, §5.1.25 to §5.1.28] The observers
-/// of a value's dimensions and extent: ST_Dimension, -1 of the empty
+/// of a value's dimensions and extent, ST_Dimension, -1 of the empty
 /// set; ST_CoordDim, ST_Is3D, ST_IsMeasured; ST_Envelope in x and y,
 /// widened where flat; ST_EnvelopeAsPts with z and m; ST_MinZ to ST_MaxM,
 /// null without the dimension.

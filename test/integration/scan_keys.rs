@@ -1,6 +1,6 @@
 //! The keys of a hash join's runtime filter asked by a column store's
 //! scan of the join's other operand, once a run of its key's column and
-//! before its other columns are decoded [RULES.md D1294]: what the scan
+//! before its other columns are decoded [RULES.md D1294]. What the scan
 //! gives, and that the statement gives the rows it gave without it.
 
 use turborel::db::{Database, Session};
@@ -15,8 +15,8 @@ const FACTS: usize = 16_384;
 /// The rows of the dimension, one for every four facts.
 const DIMS: usize = 4_096;
 
-/// Schema A: F, of the column store in groups of 2,048 rows, and R, of
-/// the row store, alike: K the row's number, D the key of its dimension
+/// Schema A holds F, of the column store in groups of 2,048 rows, and R, of
+/// the row store, alike. K is the row's number, D the key of its dimension
 /// row, the same of four rows running, V and W two numbers and P a text
 /// of the row's own; and D, a dimension of `DIMS` keys, TAG one of a
 /// hundred. Written, then frozen.
@@ -60,7 +60,7 @@ fn scanned(s: &Session, sql: &str, table: &str) -> u64 {
     scans.iter().sum()
 }
 
-/// The ways a statement runs: its plan alone, and in parallel by
+/// The ways a statement runs, its plan alone, and in parallel by
 /// morsels; each the settings of a session of its own.
 const WAYS: [&[&str]; 2] =
     [&["SET EXECUTOR.DEGREE = 1"], &["SET EXECUTOR.DEGREE = 4", "SET EXECUTOR.MORSEL_ROWS = 256", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0"]];
@@ -74,7 +74,7 @@ fn session(db: &Database, settings: &[&str]) -> Session {
     a
 }
 
-/// The statements asked, `{t}` the fact table: a join with few
+/// The statements asked, `{t}` the fact table. They are a join with few
 /// dimension rows, the same with a condition of two of the fact's
 /// columns, a semi join that holds the dimension's rows and reads the
 /// facts once, a join of a fact column that is no run, and a join with
@@ -88,7 +88,7 @@ const MOST: &str = "SELECT COUNT(*), SUM(T.V) FROM {t} AS T, D WHERE T.D = D.K A
 /// Verifies: [DESIGN] RULES.md D1294 [X3.135-1986 §5.20 GR2b, §5.17 GR2]
 /// each statement gives, of the column store's table, the rows it gives
 /// of the row store's, and those it gives with runtime filters off, its
-/// plan alone and in parallel: a join with few built keys, of a key
+/// plan alone and in parallel. It does so of a join with few built keys, of a key
 /// column kept as runs and of one that is not, with a condition of two
 /// columns beside it, a semi join that reads the facts once, and a join
 /// with most keys built.
@@ -105,14 +105,14 @@ fn a_join_whose_keys_a_scan_asks_gives_the_rows_it_gave_5_20() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1294: a scan told the keys of a join
+/// Verifies: [DESIGN] RULES.md D1294. A scan told the keys of a join
 /// with few built rows gives the rows whose key they hold and no others,
-/// where with runtime filters off it gives every row of the table: of 41
-/// keys of 4,096, each of four rows, 164 rows of 16,384, its plan alone
-/// and in parallel, where a morsel's scan gave every row of the parts
-/// the keys' spans reach before it asked the keys; with a condition of
-/// two of its columns beside the join, which then judges those rows
-/// alone; and under a semi join that holds the other operand.
+/// where with runtime filters off it gives every row of the table. Of 41
+/// keys of 4,096, each of four rows, it gives 164 rows of 16,384, its
+/// plan alone and in parallel. A morsel's scan asks the keys before it
+/// gives a row of the parts the keys' spans reach. So it does with a
+/// condition of two of its columns beside the join, which then judges
+/// those rows alone, and under a semi join that holds the other operand.
 #[test]
 fn a_scan_told_few_keys_gives_their_rows_alone() {
     let (db, _) = tables();

@@ -1,5 +1,5 @@
 //! Topology-geometry through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §11]: a topology made by ST_InitTopoGeo, edited by its procedures and
+//! §11]. A topology made by ST_InitTopoGeo, edited by its procedures and
 //! functions, read by its table functions and ST_GetFaceGeometry, in a
 //! transaction and through recovery (RULES.md D125).
 
@@ -24,7 +24,7 @@ fn read_state(s: &Session, sql: &str) -> String {
     failed(s, sql).sqlstate().as_str().to_owned()
 }
 
-/// The value of function call `call` in `s`, as text: invoked where a
+/// The value of function call `call` in `s`, as text, invoked where a
 /// function that possibly modifies SQL-data may be, a row of an INSERT.
 fn invoked(s: &Session, call: impl AsRef<str>) -> String {
     let call = call.as_ref();
@@ -48,7 +48,7 @@ fn curve(points: &str) -> String {
     format!("TREAT(ST_GEOMFROMTEXT('LINESTRING ({points})') AS ST_CURVE)")
 }
 
-/// The square of side 10 at the origin: nodes 1 to 4 counterclockwise,
+/// The square of side 10 at the origin, with nodes 1 to 4 counterclockwise,
 /// edges 1 to 4 along its sides, face 1 inside.
 fn square(a: &Session) {
     for (x, y) in [(0, 0), (10, 0), (10, 10), (0, 10)] {
@@ -114,7 +114,7 @@ fn edits_through_sql_and_rollback() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3, §22] the
-/// exceptions the routines raise through SQL: a null argument, a name no
+/// exceptions the routines raise through SQL. They are a null argument, a name no
 /// schema may have or no topology has, a privilege not granted, a
 /// coincident node, an edge that does not exist, and those of
 /// ST_CreateTopoGeo; a user granted SELECT on the views edits the
@@ -152,7 +152,7 @@ fn exceptions_and_privileges() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18] a
-/// collection made a topology: two crossing lines noded at their crossing,
+/// collection made a topology. Two crossing lines noded at their crossing,
 /// a polygon's ring a face with an isolated node inside.
 #[test]
 fn create_from_a_collection() {
@@ -222,7 +222,7 @@ fn the_longest_topology_name() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.18
 /// Description 2i] no topology is made of a solid, alone or in a
-/// collection: 2FF02.
+/// collection, which raises 2FF02.
 #[test]
 fn no_topology_of_a_solid() {
     let db = database();

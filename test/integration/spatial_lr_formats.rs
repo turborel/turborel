@@ -19,7 +19,7 @@ fn session() -> (Database, Session) {
     (db, a)
 }
 
-/// Checks each case: the value of the expression on the left, or, of an
+/// Checks each case, the value of the expression on the left, or, of an
 /// expected text starting "ERR ", the SQLSTATE it raises.
 fn check(a: &Session, cases: &[(&str, &str)]) {
     for (expr, expected) in cases {
@@ -38,10 +38,10 @@ const LRM_TEXT: &str = "LRM LRMID 1, LRMNAME \"km\", LRMTYPE \"absolute\", LRMUO
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.1.2 Description
 /// 4b, §15.1.7 Description 2, 4b] ST_PrivateConstraints is set to
-/// aconstraintarray as given, by the constructor and by ST_Constraints:
-/// a null element in the middle stays null, read back by ST_Constraints,
-/// through the text, the GML and a stored row. Regression test, the null
-/// element was the empty string before the fix.
+/// aconstraintarray as given, by the constructor and by ST_Constraints.
+/// A null element in the middle stays null, read back by ST_Constraints,
+/// through the text, the GML and a stored row. A regression test, as the null
+/// element was once read as the empty string.
 #[test]
 fn a_null_constraint_stays_null_15_1_7() {
     let (_db, a) = session();
@@ -78,7 +78,7 @@ fn cast(text: &str, ty: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14.3, §15.1.8
-/// Description 4] The optional parts of an LRM's text: constraints alone
+/// Description 4] The optional parts of an LRM's text. They are constraints alone
 /// at the end, an offset unit with only a lateral direction, with both
 /// directions, and after constraints with only a vertical direction. A
 /// direction not given is the default an offset unit sets.
@@ -104,9 +104,10 @@ fn lrm_texts_of_their_optional_parts_15_14_3() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14.4, §15.10.2
 /// Description 8b] The parts of a distance expression's and a referent's
-/// text: a lateral offset then a vertical one, an offset from an empty
+/// text. They are a lateral offset then a vertical one, an offset from an empty
 /// geometry, and a referent of both a position and a location, which
-/// raises 2FF83 (potentially incompatible referent) when no linear element of the catalog shows they agree.
+/// raises 2FF83 (potentially incompatible referent) when no linear element of the catalog shows
+/// they agree.
 #[test]
 fn distance_and_referent_texts_15_14_4() {
     let (_db, a) = session();
@@ -122,7 +123,7 @@ fn distance_and_referent_texts_15_14_4() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.6.9 Description
-/// 2a, §15.14.4] Text not producible in the BNF raises 2FF22: vectors not
+/// 2a, §15.14.4] Text not producible in the BNF raises 2FF22. It covers vectors not
 /// in parentheses, an offset from no geometry, and a geometry whose
 /// parentheses are not balanced.
 #[test]

@@ -1,5 +1,5 @@
 //! Translating positions between linear elements in SQL [ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §15.2.7, §15.2.8]: ST_TranslateToInst
+//! 13249-3:2016 (DIS, SC32 N2593) §15.2.7, §15.2.8]. ST_TranslateToInst
 //! and ST_TranslateToType, of the LRMs and registered columns of the
 //! §21 catalog.
 
@@ -8,7 +8,7 @@ use turborel::value::Value;
 
 use crate::common::{rows, state};
 
-/// Schema A: T of a road along (0 0) to (100 0) and a rail along (0 0)
+/// Schema A holds T of a road along (0 0) to (100 0) and a rail along (0 0)
 /// to (200 0), each a curve element of LRM 1, the rail of type "rail",
 /// in a registered column; LRM 1 defined, absolute, in metres.
 fn database() -> Database {

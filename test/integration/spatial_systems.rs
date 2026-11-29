@@ -1,6 +1,6 @@
 //! The spatial reference systems a database defines, read by the
 //! routines that look one up [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.6, §5.1.30, §5.1.41, §7.1.2, §8.1.2, §20.3]: the unit forms of
+//! §5.1.6, §5.1.30, §5.1.41, §7.1.2, §8.1.2, §20.3]. The unit forms of
 //! the measures and of ST_Buffer, and ST_Transform, in the statement's
 //! catalog, before a commit and after a reopening; and the columns
 //! registered with a system, which hold only its values [§4.11, §20.2].
@@ -118,7 +118,7 @@ fn systems_defined_are_read_after_reopening() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11, §20.2] a
-/// column registered with a system holds only its values: an INSERT or
+/// column registered with a system holds only its values. An INSERT or
 /// UPDATE of another SRID is refused (SQLSTATE 23000), and so is the
 /// registration of a column that holds one; a column of a type naming an
 /// SRID no system has holds its values, as no rule asks it defined.
@@ -145,7 +145,7 @@ fn registered_columns_hold_their_systems_values() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.6 Description
-/// 3c, 3d] ST_Transform moves every point of a value of each kind: the
+/// 3c, 3d] ST_Transform moves every point of a value of each kind, the
 /// elements of collections, the curves of compounds and curve polygons,
 /// the patches of polyhedral surfaces and TINs, the shells of a solid and
 /// the control points of a NURBS curve; a curve not given by points alone

@@ -1,6 +1,6 @@
 //! ST_LocateAlong and ST_LocateBetween of every kind of measured value
-//! through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13, §5.1.15]:
-//! the rings of surfaces, the members of collections, curves other than
+//! through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13, §5.1.15].
+//! The rings of surfaces, the members of collections, curves other than
 //! line strings, and results that mix runs and points.
 
 use turborel::db::{Database, Session};
@@ -68,7 +68,7 @@ fn collections_are_located_member_by_member() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15 Description
-/// 2e ii 3] Runs and points apart make a geometry collection: one line
+/// 2e ii 3] Runs and points apart make a geometry collection. One line
 /// reaches the range only at its end, the other runs through it.
 #[test]
 fn runs_and_points_apart_make_a_collection() {
@@ -78,7 +78,7 @@ fn runs_and_points_apart_make_a_collection() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15 Description
-/// 2e] An arc's measure runs with its length: the half-circle from (0 0)
+/// 2e] An arc's measure runs with its length. The half-circle from (0 0)
 /// over (2 2) to (4 0), measured 0 to 4, is between measures 1 and 3 from
 /// 135 to 45 degrees about (2 0). A circular string, a multicurve member
 /// and a curve polygon's ring give the same run.

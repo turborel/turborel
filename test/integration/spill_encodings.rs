@@ -1,5 +1,5 @@
-//! The encodings spill areas' files pass through (RULES.md D38, D48):
-//! those SPILL.ENCODINGS names, as a compression, then an encryption while
+//! The encodings spill areas' files pass through (RULES.md D38, D48).
+//! Those SPILL.ENCODINGS names, as a compression, then an encryption while
 //! the database encrypts anything, written so from then on by a spill
 //! area made before, as a transaction's changes or an open sort's runs.
 
@@ -16,7 +16,7 @@ use crate::common::{RunLength, Scramble, Scratch, bytes_of, exec, os, rows};
 /// The run-length encoding's id, and the scrambling one's (`common.rs`).
 const RUN_LENGTH: u32 = 1001;
 const SCRAMBLE: u32 = 1002;
-/// Where a pager file's header lists its encodings: their count, then
+/// Where a pager file's header lists its encodings, their count then
 /// their ids (`disk/pager/format.rs`).
 const ENCODINGS_AT: usize = 24;
 
@@ -92,7 +92,7 @@ fn sorting(db: &Database, dir: &Path) -> (Vec<Vec<u32>>, usize) {
     spill_files(dir)
 }
 
-/// Verifies: [EXTENSION] RULES.md D36, D38, D48: a sort's spill files pass
+/// Verifies: [EXTENSION] RULES.md D36, D38, D48. A sort's spill files pass
 /// through no encoding by default; through those SPILL.ENCODINGS names,
 /// here a run-length compression, from the next statement on, fewer bytes
 /// then; through those and an encryption once a table is encrypted, and
@@ -125,7 +125,7 @@ fn spills_pass_through_the_encodings_named() {
     assert_eq!((sorted.len(), sorted[0].trim_end(), sorted[5999].trim_end()), (6000, "plain 00000", "plain 05999"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D38, D48: a transaction whose changes
+/// Verifies: [EXTENSION] RULES.md D38, D48. A transaction whose changes
 /// to a table spilled while nothing was encrypted, past the table's
 /// TRANSACTIONS.HELD_BYTES, spills those of its statements after another
 /// table is encrypted in the same area, its header naming the encodings
@@ -161,10 +161,10 @@ fn clear_rows(dir: &Path) -> std::collections::BTreeSet<String> {
     at.filter_map(|start| all.get(start..start + 5)).map(|key| String::from_utf8_lossy(key).into_owned()).collect()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3]; RULES.md D38, D48:
-/// a SCROLL cursor, holding P's rows as it reads them, past its work area
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3]; RULES.md D38, D48.
+/// A SCROLL cursor, holding P's rows as it reads them, past its work area
 /// in a spill area made while nothing was encrypted, read on after
-/// another session's ALTER TABLE encrypts a table: the rows it holds from
+/// another session's ALTER TABLE encrypts a table. The rows it holds from
 /// then on are written through the encryption, in the same area, so none
 /// is in the clear; they read back.
 #[test]

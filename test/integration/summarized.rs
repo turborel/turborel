@@ -1,5 +1,5 @@
 //! \[DESIGN\] MIN and MAX of a table of the column store answered by its
-//! groups' summaries (RULES.md D1181): the answer a scan gives, row by row
+//! groups' summaries (RULES.md D1181). The answer a scan gives, row by row
 //! and of the row store alike, as frozen rows holding a least or greatest
 //! value are deleted and changed, rows are added past the groups, and
 //! another session's changes are not yet committed; noted by EXPLAIN, and
@@ -16,7 +16,7 @@ use crate::common::{both_ways, exec, rows};
 const BOUNDED: &str = "SELECT MIN(K), MAX(K), COUNT(*), MIN(N), MAX(N), MIN(D), MAX(D) FROM {t}";
 
 /// Tables R, of the row store, and C, of the column store in groups of
-/// 2048 sorted by G, of schema A, alike: 5000 rows, N null for every 9th,
+/// 2048 sorted by G, of schema A, alike, of 5000 rows, N null for every 9th,
 /// frozen in C.
 fn tables(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -57,9 +57,9 @@ fn alike(s: &Session, query: &str, why: &str) {
     assert_eq!(batched, row, "{why}: {query}");
 }
 
-/// Verifies: [X3.135-1986 §5.8 GR1, GR4b] [DESIGN] RULES.md D1181, D29:
+/// Verifies: [X3.135-1986 §5.8 GR1, GR4b] [DESIGN] RULES.md D1181, D29.
 /// MIN and MAX of the column store, by its summaries, give what the row
-/// store and a scan row by row give: of frozen rows; once the least and
+/// store and a scan row by row give. They do so of frozen rows; once the least and
 /// greatest K are deleted and a frozen row changed to a new greatest; of
 /// rows added past the groups; and to another session, of the first's
 /// changes not yet committed, then committed.
@@ -84,7 +84,7 @@ fn min_and_max_by_summaries_are_the_scans() {
     alike(&other, BOUNDED, "maintained");
 }
 
-/// Verifies: [EXTENSION] [DESIGN] RULES.md D1181: EXPLAIN notes the table
+/// Verifies: [EXTENSION] [DESIGN] RULES.md D1181. EXPLAIN notes the table
 /// whose summaries answer MIN and MAX, never split in parallel; of a text
 /// column, a filter, a grouping, or a SUM beside them, it notes none, and
 /// those still answer as a scan does.

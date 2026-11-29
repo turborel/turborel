@@ -1,5 +1,5 @@
 //! A system-versioned table read FOR SYSTEM_TIME [ISO/IEC 9075-2:2023
-//! §7.6 SR9c, SR9d, GR2c ii 1, §11.30 SR3, GR3]: AS OF a point in time,
+//! §7.6 SR9c, SR9d, GR2c ii 1, §11.30 SR3, GR3]. AS OF a point in time,
 //! the rows current then; BETWEEN two, or FROM one TO another, the rows
 //! current at any time in that span, historical ones among them.
 
@@ -64,7 +64,7 @@ fn start(s: &Session, id: i32) -> String {
 }
 
 /// Accounts 1 and 2 opened at 10 and 20, then 1 set to 11 and 2 deleted,
-/// then 1 set to 12, each in a transaction of its own: the starts of the
+/// then 1 set to 12, each in a transaction of its own, and gives the starts of the
 /// three versions of account 1.
 fn history(s: &Session) -> [String; 3] {
     ok(s, &[ACCOUNTS, "INSERT INTO ACCOUNTS (ID, BALANCE) VALUES (1, 10), (2, 20)"]);
@@ -77,7 +77,7 @@ fn history(s: &Session) -> [String; 3] {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 GR2c ii 1 D I] AS OF a point in
 /// time reads the rows whose system-time period contains it, historical
-/// ones among them: the start is included and the end excluded.
+/// ones among them. The start is included and the end excluded.
 #[test]
 fn as_of_reads_the_rows_current_then() {
     let db = database();
@@ -110,7 +110,7 @@ fn between_and_from_to_read_the_rows_of_a_span() {
     assert_eq!(read(&format!("BETWEEN SYMMETRIC {third} AND {second}")), ["1,11", "1,12"]);
     assert_eq!(read(&format!("BETWEEN ASYMMETRIC {third} AND {second}")), Vec::<String>::new());
     assert_eq!(read(&format!("BETWEEN {third} AND {second}")), Vec::<String>::new());
-    // Of a row current at both points, out of order: none, but SYMMETRIC.
+    // Of a row current at both points, out of order, none but of SYMMETRIC.
     let later = format!("{third} + INTERVAL '1' SECOND");
     assert_eq!(read(&format!("BETWEEN {later} AND {third}")), Vec::<String>::new());
     assert_eq!(read(&format!("BETWEEN SYMMETRIC {later} AND {third}")), ["1,12"]);

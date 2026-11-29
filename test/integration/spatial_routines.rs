@@ -1,6 +1,6 @@
 //! The routines of SQL/MM Spatial's curves, surfaces and representations
 //! through SQL [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13 to
-//! §5.1.15, §5.1.56 to §5.1.64, §6 to §10]: well-known text, binary and
+//! §5.1.15, §5.1.56 to §5.1.64, §6 to §10]. Well-known text, binary and
 //! GML of every instantiable type and each type's constructors of them,
 //! the curve observers, the surface measures, rings and patches, and the
 //! measure locators (RULES.md D124).
@@ -101,7 +101,7 @@ fn every_type_reads_and_writes_its_well_known_text() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6.1.8 Description
 /// 2, §6.1.9, §6.1.10] a typed constructor of a value of another type
-/// raises the representation's exception: 2FF22 of text, 2FF23 of
+/// raises the representation's exception, 2FF22 of text, 2FF23 of
 /// binary, 2FF24 of GML.
 #[test]
 fn typed_constructors_refuse_other_types() {
@@ -152,7 +152,7 @@ fn every_type_reads_and_writes_its_gml() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.2 to §7.1.15]
-/// the observers of every curve: length, end points, closure, ring,
+/// the observers of every curve, its length, end points, closure, ring,
 /// linearization, the distance to and the point at a distance, and the
 /// perpendicular projections, as methods and as functions.
 #[test]
@@ -293,7 +293,7 @@ fn rings_patches_and_parts() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13, §5.1.15]
-/// ST_LocateAlong and ST_LocateBetween of measured points and curves: a
+/// ST_LocateAlong and ST_LocateBetween of measured points and curves, of a
 /// multipoint, a multicurve, the empty point of a value without m, and
 /// 2FF02 of a reversed range.
 #[test]

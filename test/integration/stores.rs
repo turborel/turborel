@@ -1,5 +1,5 @@
-//! Where a database kept in a directory keeps its parts (RULES.md D25):
-//! its catalog, the definitions as they are, not every one made, where its
+//! Where a database kept in a directory keeps its parts (RULES.md D25).
+//! Its catalog, the definitions as they are, not every one made, where its
 //! catalog storage keeps it; and its log, where its log storage does.
 
 use std::path::Path;
@@ -29,11 +29,11 @@ fn catalog_bytes(dir: &Path) -> u64 {
         .sum()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, the catalog file holds the definitions
-/// as they are, not every one made: a database that created and dropped an
+/// Verifies: [DESIGN] RULES.md D25. The catalog file holds the definitions
+/// as they are, not every one made. A database that created and dropped an
 /// index a hundred times, set a setting a hundred times and altered a
 /// table, closed, keeps a catalog the size of one that did not, and opened
-/// again has the definitions as they were: the altered table's rows, by its
+/// again has the definitions as they were, the altered table's rows, by its
 /// storage's generation, the index kept, the setting's last value.
 #[test]
 fn the_catalog_holds_the_definitions_as_they_are() {
@@ -70,14 +70,14 @@ fn the_catalog_holds_the_definitions_as_they_are() {
     assert_eq!(listed, [((1 << 20) + 99).to_string()]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: a database kept in a directory
-/// keeps its catalog with the storage it is given, none in the directory:
-/// closed, it is reopened in place from it, and stopped, recovered from it;
+/// Verifies: [EXTENSION] RULES.md D25. A database kept in a directory
+/// keeps its catalog with the storage it is given, none in the directory.
+/// Closed, it is reopened in place from it, and stopped, recovered from it;
 /// opened with another, which finds no catalog, it is refused, as its files
 /// are there, its log only looked for, a torn tail left as it is; and its
 /// storage is not changed once it is opened.
 ///
-/// Regression test (R-TEST-7): the log was opened, so recovered, cut, to
+/// Regression test (R-TEST-7). The log was opened, so recovered, cut, to
 /// learn whether one was there.
 #[test]
 fn a_catalog_is_kept_where_its_storage_keeps_it() {
@@ -117,9 +117,9 @@ fn a_catalog_is_kept_where_its_storage_keeps_it() {
     assert_eq!(std::fs::read(&last).unwrap(), torn, "the log left as it was");
 }
 
-/// Verifies: [EXTENSION] RULES.md D25: a database kept in a directory
+/// Verifies: [EXTENSION] RULES.md D25. A database kept in a directory
 /// keeps its log with the log storage it is given, and its catalog with the
-/// catalog storage, neither in the directory: closed, it is reopened in
+/// catalog storage, neither in the directory. Closed, it is reopened in
 /// place from them, and stopped, recovered from its log; given its catalog's
 /// storage but not its log's, it is refused, naming the cause; and its log's
 /// storage is not changed once it is opened.
