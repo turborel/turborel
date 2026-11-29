@@ -451,7 +451,7 @@ impl Binder<'_> {
         let characters = xt.is_character() && yt.is_character();
         let by = if characters { self.collation_of(&[self.derived(a)?, self.derived(b)?])? } else { None };
         // A large object by its proxies (`binder/lobs.rs`).
-        if let Some((p, q)) = super::lobs::proxied(&x, &y, (&xt, &yt), by.as_ref()) {
+        if let Some((p, q)) = super::lobs::proxied(self.db, (&x, &y), (&xt, &yt), by.as_ref()) {
             return Ok((Cond::Compare(p, CompOp::Eq, q), yt));
         }
         let keyed = |e: Expr| by.as_ref().map_or_else(|| e.clone(), |collation| Expr::sort_key(e.clone(), collation));

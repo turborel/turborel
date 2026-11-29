@@ -2208,7 +2208,11 @@ An ordering [§11.65] is applied as the binder binds.
   GREATEST, an aggregate's ORDER BY, UNIQUE, row patterns, the partitions
   of polymorphic table functions, and the elements of a multiset.
 - By STATE, a value compares by its most specific type and each
-  attribute, as the value itself does.
+  attribute, as the value itself does. An attribute that may hold a
+  large object, of the type or of a subtype, is found in the catalog as
+  the comparison is bound (`binder/lobs.rs`), and the operands are then
+  compared by their proxies, so a large object is read as it is
+  elsewhere (D79).
 - By RELATIVE, `x op y` is `RF(x, y) op 0`. A sort or a grouping of
   values ordered by RELATIVE has no key to sort or group by, so it is
   valid SQL that is refused (SQLCODE -900).
