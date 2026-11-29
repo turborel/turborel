@@ -167,17 +167,6 @@ impl MemoryTarget {
     pub fn new(location: &str) -> MemoryTarget {
         MemoryTarget { location: location.to_owned(), ..MemoryTarget::default() }
     }
-
-    /// \[EXTENSION\] Replaces object `name`'s bytes, for a test damaging a
-    /// backup, as no backup ever replaces an object.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if a lock is poisoned.
-    pub fn put(&self, name: &str, bytes: Vec<u8>) -> Result<()> {
-        lock(&self.objects)?.insert(name.to_owned(), bytes);
-        Ok(())
-    }
 }
 
 impl BackupTarget for MemoryTarget {
