@@ -1,7 +1,8 @@
 //! The SQL/MM Full-Text types FULLTEXT and FT_PATTERN and their routines
-//! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1, §5.3] through SQL: stored,
-//! cast, observed and searched; their errors and SQLSTATEs; kept by a
-//! checkpoint and recovery. They are built in, so no test registers them.
+//! [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1, §5.3] through SQL. The tests
+//! store, cast, observe and search them, check their errors and SQLSTATEs,
+//! and see them kept by a checkpoint and recovery. They are built in, so no
+//! test registers them.
 
 use turborel::db::{Database, Session};
 
@@ -15,9 +16,9 @@ mod search;
 mod thesaurus;
 mod tokenizing;
 
-/// Schema A's table DOCS (ID INTEGER, BODY FULLTEXT) of `db`, its rows
-/// those of `bodies`, ID from 1, each a FULLTEXT expression or NULL; and a
-/// session of A.
+/// Makes schema A's table DOCS (ID INTEGER, BODY FULLTEXT) in `db`, with a
+/// row of each of `bodies`, ID from 1. Each body is a FULLTEXT expression or
+/// NULL. Gives a session of A.
 pub fn documents(db: &Database, bodies: &[&str]) -> Session {
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE DOCS (ID INTEGER, BODY FULLTEXT)").unwrap();
     let a = db.session("A");

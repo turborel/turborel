@@ -1,7 +1,7 @@
-//! \[EXTENSION\] A host plug-in's encoding and checksum (RULES.md D246):
-//! every page and record written through the program, read back through
-//! it after the database is opened again, and a write the program dies
-//! in stopping the node, recovery after giving every commit back.
+//! \[EXTENSION\] A host plug-in's encoding and checksum (RULES.md D246).
+//! Every page and record is written through the program, and read back
+//! through it after the database is opened again. A write the program dies
+//! in stops the node, and recovery after gives every commit back.
 
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
@@ -13,7 +13,7 @@ use crate::common::rows;
 /// The host plug-in's encoding and checksum.
 const PAGES: &str = "HOST ENCODING XOR (ID = 9001, OVERHEAD = 1); HOST HASH FUNCTION XXH64 (ID = 9001, LENGTH = 8);";
 
-/// `db` opened from `dir` on the system's files.
+/// Opens `db` from `dir` on the system's files.
 fn opened(db: &Database, dir: &std::path::Path) -> turborel::error::Result<()> {
     let fs: std::sync::Arc<dyn FileSystem> = std::sync::Arc::new(OsFileSystem);
     db.open_files(&fs, dir, &OpenOptions::default()).map(drop)
@@ -30,11 +30,11 @@ fn any_holds(dir: &std::path::Path, needle: &[u8]) -> bool {
     })
 }
 
-/// Verifies: [EXTENSION] RULES.md D246, D229: with STORAGE.ENCODINGS and
+/// Verifies: [EXTENSION] RULES.md D246, D229. With STORAGE.ENCODINGS and
 /// STORAGE.CHECKSUM naming a host plug-in's encoding and checksum, no
-/// file holds a row's text as written; the database opened again reads
-/// every page through the program; and a page write the program dies in
-/// stops the node, every committed row given back by the next opening.
+/// file holds a row's text as written. The database opened again reads
+/// every page through the program. A page write the program dies in stops
+/// the node, and the next opening gives back every committed row.
 #[test]
 fn pages_pass_through_a_host_plugins_encoding() {
     let (scratch, plugin, spec) = hosted("host_pages", PAGES);

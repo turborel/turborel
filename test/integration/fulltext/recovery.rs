@@ -4,9 +4,9 @@ use turborel::db::{Database, OpenOptions};
 
 use crate::common::{Scratch, after_crash, rows};
 
-/// Verifies: [EXTENSION] RULES.md D25, D53: FULLTEXT values, their
-/// languages, a text of FT_MaxTextLength and FT_PATTERN values survive a
-/// checkpoint and log recovery, an uncommitted change does not.
+/// Verifies: [EXTENSION] RULES.md D25, D53. FULLTEXT values, their
+/// languages, a text of 32763 characters and FT_PATTERN values survive a
+/// checkpoint and log recovery. An uncommitted change does not.
 #[test]
 fn fulltext_survives_checkpoint_and_recovery() {
     let scratch = Scratch::new("sqlmm-fulltext-recovery");

@@ -1,9 +1,10 @@
 //! \[EXTENSION\] Host plug-ins (RULES.md D229, D246 to D254), each served
 //! by a real process of the example plug-in
-//! (`plugin/examples/plugin_example`): started before the database opens,
-//! each object registered as the host's own, and the node stopped when
-//! one fails. Pages and checksums in `host_plugins/pages.rs`; the log,
-//! catalog, spill and file system in `host_plugins/stores.rs`.
+//! (`plugin/examples/plugin_example`). Each is started before the database
+//! opens, each object is registered as the host's own, and the node stops
+//! when one fails. Pages and checksums are tested in
+//! `host_plugins/pages.rs`. The log, catalog, spill and file system are
+//! tested in `host_plugins/stores.rs`.
 
 mod eviction;
 mod pages;
@@ -72,12 +73,13 @@ pub fn eventually(done: impl Fn() -> bool) -> bool {
     done()
 }
 
-/// Verifies: [EXTENSION] RULES.md D229, D246, D247, D252 to D254: the
+/// Verifies: [EXTENSION] RULES.md D229, D246, D247, D252 to D254. The
 /// host plug-in PLUGINS.HOST names starts before the database opens, and
-/// each object it serves is registered as the host's own: its encoding
-/// and checksum named by the settings, its clock read by CURRENT_TIMESTAMP,
-/// its keyring's keys, served connections asked, and its job run, each
-/// shown in INFORMATION_SCHEMA.HOST_PLUGINS to the database's owner.
+/// each object it serves is registered as the host's own. Its encoding and
+/// checksum are named by the settings, and its clock is read by
+/// CURRENT_TIMESTAMP. Its keyring's keys are asked, its served connections
+/// are asked, and its job runs. Each is shown in
+/// INFORMATION_SCHEMA.HOST_PLUGINS to the database's owner.
 #[test]
 fn a_host_plugins_objects_are_the_hosts_own() {
     let (_scratch, dir, spec) = hosted("host_small", SMALL);
@@ -112,10 +114,11 @@ fn a_host_plugins_objects_are_the_hosts_own() {
     assert_eq!(rows(&s, sql).unwrap(), Vec::<String>::new(), "the node's, shown to its owner alone");
 }
 
-/// Verifies: [EXTENSION] RULES.md D229: a manifest declares host objects
-/// or extension objects, never both; an extension's is no host plug-in's;
-/// PLUGINS.HOST is the host's to set, never SQL's; and a host plug-in
-/// bringing package cryptography must have its program's digest pinned.
+/// Verifies: [EXTENSION] RULES.md D229. A manifest declares host objects
+/// or extension objects, never both. An extension's manifest is no host
+/// plug-in's. PLUGINS.HOST is the host's to set, never SQL's. A host
+/// plug-in bringing package cryptography must have its program's digest
+/// pinned.
 #[test]
 fn host_plugins_are_declared_by_the_host_alone() {
     let scratch = Scratch::new("host_declared");
@@ -142,10 +145,9 @@ fn host_plugins_are_declared_by_the_host_alone() {
     assert_eq!(exec(&s, "SET PLUGINS.HOST = ''"), Err(Code::Privilege));
 }
 
-/// Verifies: [EXTENSION] RULES.md D229: a host plug-in's process dying
-/// stops the node: whoever asked is told why, once, and every statement
-/// after is refused with SQLSTATE 38T11, until the database is opened
-/// again.
+/// Verifies: [EXTENSION] RULES.md D229. A host plug-in's process dying
+/// stops the node. Whoever asked is told why, once. Every statement after
+/// is refused with SQLSTATE 38T11 until the database is opened again.
 #[test]
 fn a_host_plugins_failure_stops_the_node() {
     let (_scratch, dir, spec) = hosted("host_stops", SMALL);

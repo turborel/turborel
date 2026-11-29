@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A host plug-in's BUFFER EVICTION and settings (RULES.md
-//! D281, D283, D284): the example's policy KEEP, told its settings, keeps
-//! the page they name, which least recently used evicts; and the program
-//! killed stops the node, the pool reading right until then.
+//! D281, D283, D284). The example's policy KEEP, told its settings, keeps
+//! the page they name, which least recently used evicts. The program
+//! killed stops the node, and the pool reads right until then.
 
 use std::path::Path;
 
@@ -62,12 +62,12 @@ fn pages(plugin: &Path, file: &str) -> Vec<u64> {
     text.lines().filter_map(|l| l.strip_prefix("0 ")).filter_map(|p| p.trim().parse().ok()).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D281, D283, D284: a host plug-in's
-/// settings are the node's, which the host sets and the program reads;
-/// its eviction policy, pushed by the plug-in, changes which pages the
-/// pool evicts: a page least recently used evicts under the default
-/// policy is, under one weighing it 0, never evicted, and still in the
-/// pool when the work is done.
+/// Verifies: [EXTENSION] RULES.md D281, D283, D284. A host plug-in's
+/// settings are the node's, which the host sets and the program reads.
+/// Its eviction policy, pushed by the plug-in, changes which pages the
+/// pool evicts. A page least recently used evicts under the default policy
+/// is never evicted under one weighing it 0, and is still in the pool when
+/// the work is done.
 #[test]
 fn a_host_policy_changes_which_pages_are_evicted() {
     let (scratch, plugin, spec) = hosted("host_eviction", KEEPING);
@@ -91,10 +91,10 @@ fn a_host_policy_changes_which_pages_are_evicted() {
     db.close().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D249, D283: the eviction policy's
+/// Verifies: [EXTENSION] RULES.md D249, D283. The eviction policy's
 /// program killed stops the node, every statement after failing with
-/// SQLSTATE 38T11; until then the pool reads by the last policy pushed,
-/// each scan whole; and the database opened again with no host plug-in
+/// SQLSTATE 38T11. Until then the pool reads by the last policy pushed,
+/// and each scan is whole. The database opened again with no host plug-in
 /// gives back every row.
 #[test]
 fn a_host_policy_killed_stops_the_node_and_the_pool_reads_until_then() {

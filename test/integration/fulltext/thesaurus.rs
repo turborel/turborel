@@ -24,9 +24,10 @@ pub const TABLES: &str = "CREATE SCHEMA FT_THESAURUS AUTHORIZATION FT_THESAURUS 
     GRANT SELECT ON TERM_DICTIONARY TO PUBLIC GRANT SELECT ON TERM_HIERARCHY TO PUBLIC \
     GRANT SELECT ON TERM_SYNONYM TO PUBLIC GRANT SELECT ON TERM_RELATED TO PUBLIC";
 
-/// Thesaurus ZOO: animal > mammal > dog > puppy and mammal > cat; dog,
-/// hound and canine synonyms, canine preferred; dog related to leash.
-/// Thesaurus PETS, of the same TERMIDs: dog and cat synonyms.
+/// Thesaurus ZOO has the hierarchy animal > mammal > dog > puppy and
+/// mammal > cat. In it dog, hound and canine are synonyms, canine
+/// preferred, and dog is related to leash. Thesaurus PETS, of the same
+/// TERMIDs, makes dog and cat synonyms.
 const ZOO: [&str; 5] = [
     "INSERT INTO TERM_DICTIONARY VALUES (1, 'animal', 'ZOO'), (2, 'mammal', 'ZOO'), (3, 'dog', 'ZOO'), (4, 'puppy', 'ZOO'), \
         (5, 'hound', 'ZOO'), (6, 'cat', 'ZOO'), (7, 'leash', 'ZOO'), (8, 'canine', 'ZOO'), (3, 'dog', 'PETS'), (6, 'cat', 'PETS')",
@@ -36,9 +37,10 @@ const ZOO: [&str; 5] = [
     "COMMIT WORK",
 ];
 
-/// Schema A's DOCS of one word each, ID 1 to 9: animal, mammal, dog,
-/// puppy, hound, cat, leash, canine, zebra, readable by PUBLIC; the empty
-/// thesaurus tables; and a session of A and one of FT_THESAURUS.
+/// Makes schema A's DOCS, readable by PUBLIC, of one word each with ID 1
+/// to 9. The words are animal, mammal, dog, puppy, hound, cat, leash,
+/// canine and zebra. Makes the empty thesaurus tables too. Gives a session
+/// of A and one of FT_THESAURUS.
 fn zoo(db: &Database) -> (Session, Session) {
     let words = ["animal", "mammal", "dog", "puppy", "hound", "cat", "leash", "canine", "zebra"];
     let bodies: Vec<String> = words.iter().map(|w| format!("FULLTEXT('{w}')")).collect();
@@ -58,10 +60,11 @@ fn expanded(s: &Session, name: &str, expansion: &str) -> Vec<String> {
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.3.1 Description 5k–5p, NOTE 14,
 /// §6.11.5–§6.16.5] each expansion finds the term and the terms related to
-/// it by its relation: BROADER and NARROWER all the way, or n steps of FOR
-/// n LEVELS, 0 the term alone; SYNONYM the synonyms of synonyms too;
-/// RELATED the related ones; PREFERRED the preferred term and TOP the top
-/// of the hierarchy, either without the term itself when there is one.
+/// it by its relation. BROADER and NARROWER go all the way, or n steps for
+/// FOR n LEVELS, and 0 finds the term alone. SYNONYM finds the synonyms of
+/// synonyms too. RELATED finds the related terms. PREFERRED finds the
+/// preferred term and TOP the top of the hierarchy, each without the term
+/// itself when there is one.
 #[test]
 fn each_expansion_follows_its_relation_6_11() {
     let db = Database::new();
@@ -134,8 +137,8 @@ fn uncommitted_thesaurus_rows_are_seen_by_their_transaction_only() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.1.2, §5.1.3, §5.3.1] an expansion
-/// stands wherever a primary does: joined by `|`, in RANK and the Contains
-/// method, and in a pattern given as a dynamic parameter.
+/// stands wherever a primary does. It is joined by `|`, used in RANK and
+/// the Contains method, and given in a pattern as a dynamic parameter.
 #[test]
 fn expansions_combine_and_are_given_by_parameter() {
     let db = Database::new();
