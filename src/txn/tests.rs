@@ -496,3 +496,20 @@ fn maintenance_is_due_from_a_note_until_taken() {
     assert_eq!(shared.take_maintenance().len(), 1);
     assert!(!shared.maintenance_due(), "taken");
 }
+
+/// Verifies: [DESIGN] RULES.md D441, R-ERR-2, R-TEST-7. A sync of the log
+/// that fails stops the database's changes. The failure kept says that the
+/// database takes no change until it is opened again, and gives the log's
+/// own error. Regression test. The failure kept said neither, and its
+/// message began with no rule.
+#[test]
+fn a_failed_sync_is_kept_saying_what_it_stopped() {
+    let shared = Arc::new(Transactions::default());
+    let log = crate::log::MemoryLog::default();
+    let failed = shared.sync(&log, Lsn(5)).unwrap_err();
+    assert!(failed.msg.contains("no position 5"), "{}", failed.msg);
+    let kept = shared.stopped_by().unwrap();
+    assert!(kept.msg.starts_with("a sync of the log failed, so the database takes no change until it is opened again"), "{}", kept.msg);
+    assert!(kept.msg.contains("no position 5"), "{}", kept.msg);
+    assert!(shared.taking_changes().is_err(), "stopped");
+}

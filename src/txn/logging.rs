@@ -142,9 +142,7 @@ impl Transactions {
     /// As `sync`.
     pub(super) fn sync_reaching(&self, log: &dyn Log, lsn: Lsn) -> Result<Lsn> {
         self.taking_changes()?;
-        let reached = log
-            .sync_reached(lsn)
-            .inspect_err(|e| self.stop_changes(&SqlError::new(e.code, format!("a sync of the log failed: {}", e.msg))))?;
+        let reached = log.sync_reached(lsn).inspect_err(|e| self.stop_changes(&sync_failed(e)))?;
         // Every record before `reached` is durable, the unsynced commits
         // among them too (RULES.md D410).
         self.synced(log, reached.max(lsn));
@@ -213,6 +211,13 @@ impl Transactions {
     pub(crate) fn stopped_by(&self) -> Option<SqlError> {
         lock_builtin(&self.stopped).clone()
     }
+}
+
+/// \[DESIGN\] The failure kept as `e`, a sync of the log, stops the
+/// database's changes (RULES.md D441).
+fn sync_failed(e: &SqlError) -> SqlError {
+    let why = format!("[DESIGN] a sync of the log failed, so the database takes no change until it is opened again: {}", e.described());
+    SqlError::new(e.code, why)
 }
 
 /// \[DESIGN\] Commits written to a log and not yet synced.
