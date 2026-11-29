@@ -202,5 +202,6 @@ fn a_call_reads_an_index_statistics() {
     assert_eq!(name, "S.I");
     let Message::Result { payload, .. } = &all[2] else { panic!("{all:?}") };
     let given = turborel::plugin::values::values(&mut p::reader(payload)).unwrap();
-    assert!(matches!(given.as_slice(), [Value::Approx(entries)] if (*entries - 40.0).abs() < f64::EPSILON), "{given:?}");
+    let [Value::Approx(entries)] = given.as_slice() else { panic!("{given:?}") };
+    assert!((*entries - 40.0).abs() < f64::EPSILON, "{entries}");
 }
