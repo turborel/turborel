@@ -175,6 +175,26 @@ impl Logins {
     }
 }
 
+/// \[DESIGN\] What a test reads of a server's logins, beside what it serves.
+#[cfg(any(test, feature = "test-support"))]
+impl Logins {
+    /// The failed logins in a row now counted against `address`.
+    #[must_use]
+    pub fn failures_from(&self, address: IpAddr) -> u32 {
+        let source = Source::of(&Peer::tcp(std::net::SocketAddr::new(address, 0)));
+        self.failures().get(&source).map_or(0, |f| f.count)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl crate::server::Server {
+    /// What checks its logins, read by a test while it serves.
+    #[must_use]
+    pub fn logins(&self) -> Arc<Logins> {
+        Arc::clone(&self.logins)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
