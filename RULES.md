@@ -11008,15 +11008,15 @@ gives them.
 
 A batch's keys are hashed a vector at a time, a vector of integers by a
 kernel (`Kernels::hash_i64`). Each value is hashed by what it is, not
-how it is held (`exec/table/hash.rs`): an exact number by its value
-whatever its scale, an approximate number with -0 as 0, a text without
+how it is held (`exec/table/hash.rs`). An exact number is hashed by its
+value whatever its scale, an approximate number with -0 as 0, a text without
 its trailing spaces, a datetime by its instant. A key in a vector of
 integers, of values, or written in a piece hashes alike, so every
 morsel, partition and spill agrees which partition a group is of.
 
-The key columns are lanes (`exec/table/keys.rs`): integers of one scale,
-numbers, datetimes, truth values or texts, each with a bit a group for
-its nulls. A lane given a value it does not hold, an integer of another
+The key columns are lanes (`exec/table/keys.rs`) of integers of one
+scale, numbers, datetimes, truth values or texts, each with a bit a
+group for its nulls. A lane given a value it does not hold, an integer of another
 scale or a value of another type, turns into a lane of values and the
 bytes `put_key` makes of them, once. Two keys are equal as those bytes
 are, so a lane decides by its own values only where they tell the same.
@@ -11034,10 +11034,10 @@ it does not hold, keeps an accumulator a group, each group's rows of a
 batch fed to it together and in order.
 
 A grouping past its work area writes groups as pieces and rows by
-partition as before (D38, D298), each piece from the table's lanes and
-states. What a table holds is what its vectors hold, their room counted,
-so a grouping of integers holds about three words a group where a key
-of bytes, a row and a map's entry held several times that.
+partition (D38, D298), each piece from the table's lanes and states.
+What a table holds is what its vectors hold, their room counted, so a
+grouping of integers holds about three words a group, where a key of
+bytes, a row and a map's entry would hold several times that.
 
 Run in parallel (D293), each morsel's table goes to the partitions
 whole, each partition given the list of its groups by the high bits of
@@ -11046,8 +11046,8 @@ as they are, an accumulator's written. Each partition merges its
 morsels' groups in morsel order into a table of its own, found by the
 hash each came with, its states added slot to slot. It orders its own
 groups by their first rows on its thread, and the statement's thread
-merges the 64 partitions' orders by a heap of their first groups, where
-it sorted every group before.
+merges the 64 partitions' orders by a heap of their first groups, so no
+thread sorts every group.
 
 The partitions merge in waves (`exec/parallel/grouped/waves.rs`). Once
 the morsels handed over hold half the room the grant has left, the 64
@@ -11055,11 +11055,11 @@ partitions merge them, each on a thread, and freeze their tables as a
 morsel's groups go, so another thread takes each up for the next wave.
 The grant then holds the partitions' tables in place of the morsels
 merged. Of many groups every morsel's groups are nearly as many as its
-rows, so holding them all until the last morsel holds about as many
-pieces as rows, and a grouping of a few hundred thousand groups of a
-few million rows gave way to the serial grouping under the grant a
-default budget leaves. In waves it holds its groups and one wave. A grouping whose
-groups alone pass the grant still gives way, as before.
+rows, so holding them all until the last morsel would hold about as
+many pieces as rows, and a grouping of many groups would give way to the
+serial grouping under the grant a default budget leaves. In waves it
+holds its groups and one wave. A grouping whose groups alone pass the
+grant gives way.
 
 A morsel whose groups are few beside its rows, at least two rows a group
 on each thread, is not split among the partitions. Its table goes to the
@@ -11067,11 +11067,11 @@ statement's thread whole, which merges it into one table of its own,
 since merging a group costs about what grouping a row or two does, and
 the statement's thread keeps up while the others group their next
 morsels. A grouping of few groups then wakes no partition's thread and
-makes no partition's table, which cost more than its rows on a table of
-a few hundred thousand rows. A morsel of many groups after them takes
-that table to the partitions first, so each partition still merges its
-morsels in their order; if no morsel went to the partitions, that table
-is the grouping's groups, ordered by their first rows.
+makes no partition's table, which would cost more than its rows. A
+morsel of many groups after them takes that table to the partitions
+first, so each partition merges its morsels in their order. If no
+morsel went to the partitions, that table is the grouping's groups,
+ordered by their first rows.
 
 #### D357. A table of groups whose probe passes 128 slots hashes its keys by SipHash keyed by the database's seed
 
@@ -11084,14 +11084,14 @@ would probe every group for each row. So a table counts the slots each
 probe passes (`exec/table/slots.rs`), and one that passes `MAX_PROBE`,
 128 slots, hashes every key anew by SipHash-1-3 keyed by the seed and
 probes by those hashes from then on (`GroupTable::rekeyed`), as the hash
-maps of the rest of the engine hash by a keyed SipHash already. The
-bound guards every key, a number's as a text's.
+maps of the rest of the engine hash by a keyed SipHash. The bound guards
+every key, a number's as a text's.
 
-The table's groups, their numbers and their states stay as they were.
-Only the slots are rebuilt, so the groups come out in the order of their
+The table's groups, their numbers and their states are kept. Only the
+slots are rebuilt, so the groups come out in the order of their
 first rows whichever hash found them, and the result never depends on
 the seed. A grouping run in parallel splits its groups among partitions
-by the cheap hash still, so each morsel's table and each partition agree
+by the cheap hash, so each morsel's table and each partition agree
 whatever any one of them rekeyed. A key made to collide costs one
 partition the keyed hash and the rest nothing. Of keys spread as data
 spreads them, no probe nears the bound, as a table is at most half full.
@@ -11102,24 +11102,28 @@ database's seed. Each partitioner of an operator, and each level that
 partitions one again, has a seed of its own, so a skewed partition
 splits by another hash. Two runs of a statement alike in one database
 draw the same seeds, so a spilled operator gives its rows in the same
-order each time, where a seed drawn afresh for each partitioner gave
-them in another. A hash join's partition mixes its keys' hash, SipHash
+order each time.
+
+A hash join's partition mixes its keys' hash, SipHash
 keyed by the database's seed, with the drawn word by MurmurHash3's
-finalizer. The seed is the database's, drawn at random as it opens, so
-no client knows which keys share a partition.
+finalizer (`crate::hash::murmur::fmix64`). The seed is the database's,
+drawn at random as it opens, so no client knows which keys share a
+partition.
 
 #### D358. A grouping or DISTINCT of the column store runs in parallel by morsels of its frozen groups
 
-D291 kept every part reading the column store serial while
-EXECUTOR.BATCHES is on, as its serial scan by batch outran workers that
-made each row. A grouping by batch in parallel makes no row (D354,
-D356): each morsel of a column store table is a run of its frozen
-groups, cut at their starts, then its tree's rows (`engine/rows/split.rs`),
-read by batch as the serial scan reads them (`Split::morsel_batches`)
+D291 keeps a part reading the column store serial while
+EXECUTOR.BATCHES is on, as its serial scan by batch outruns workers that
+make each row. A grouping by batch in parallel makes no row (D354,
+D356), so it is the exception. Each morsel of a column store table is a
+run of its frozen groups, cut at their starts, then its tree's rows
+(`engine/rows/split.rs`), read by batch as the serial scan reads them (`Split::morsel_batches`)
 and grouped in a table of its own. So a grouping or DISTINCT over the
 column store is a part as over the row store, weighed by its exchange
 (D355), and gains by the threads what the serial scan by batch gains by
-its vectors. A morsel's batch of a column kept as runs is grouped a run
+its vectors.
+
+A morsel's batch of a column kept as runs is grouped a run
 at a time, its rows taken into the group of the run's first, no key
 compared, as the serial grouping takes them (D31). A plain scan, a sort
 and a set operation of the column store stay serial, as D291 says,
@@ -11127,24 +11131,27 @@ their rows made one by one where they run in parallel.
 
 #### D359. EXCEPT and INTERSECT count their second operand's rows in the table of groups
 
-EXCEPT and INTERSECT counted the second operand's rows in a map of keys
-made into bytes, a key, a map entry and a hash of the bytes a row
-(D38). In memory they count them in the table of groups of D356
-instead (`exec/set/tabled.rs`), with no set function: each key found or
-made by its hash of values, a vector at a time of an operand read by
-batch, and compared in the table's lanes, its count in a column beside
-the table. Each row of the first operand is found there by the same
-hash and lanes. Of ALL, a duplicate of the second operand matches one
-of the first by lowering its count; else a row is given once, a flag a
-group telling it, and a key of the first operand the second did not
-have is made a group of no count, so it is known again. Equal values
-are duplicates as before, whatever their spelling, as the table's keys
-are equal as the bytes of `put_key` are, which are the bytes the map
-keyed by.
+In memory, EXCEPT and INTERSECT count the second operand's rows in the
+table of groups of D356 (`exec/set/tabled.rs`), with no set function,
+rather than in a map of keys made into bytes, which would cost a key, a
+map entry and a hash of the bytes a row (D38). Each key is found or made
+by its hash of values, a vector at a time of an operand read by batch,
+and compared in the table's lanes, its count in a column beside the
+table. Each row of the first operand is found there by the same hash and
+lanes.
+
+Of ALL, a duplicate of the second operand matches one of the first by
+lowering its count. Else a row is given once, a flag a group telling it,
+and a key of the first operand the second did not have is made a group
+of no count, so it is known again. Equal values are duplicates whatever
+their spelling, as the table's keys are equal as the bytes of `put_key`
+are, which are the bytes a spilled key is written in.
 
 What the table holds is its vectors' room. Past the work area while
 counting, the groups' keys made into bytes, with their counts, and the
-keys after them go to the bag or the partitions as before (D38). Once
+keys after them go to the bag or the partitions (D38).
+
+Once
 the table holds the work area of both its counts and the rows given,
 a key of the first operand the second did not have goes to a bag of its
 own, which spills, by its bytes. A table of keys alone holds no
@@ -11179,21 +11186,23 @@ strings compared octet by octet. SQL pads the shorter string with spaces
 (X3.135-1986 §5.11 GR5), so `'a'` equals `'a '`. Each text's symbols are
 compared instead with the constant's bytes as they are read, padded with
 spaces, the first byte that differs deciding (`Symbols::compare_padded`).
-Codes that are malformed where they are read fall back to decoding the
-chunk, which raises what is malformed as before.
+Where codes are malformed as they are read, the chunk is decoded
+instead, and the decoding raises what is malformed.
 
 The rows kept are intersected with those the delta tree has no entry
-for, and the filter still judges every row the scan gives. A scan is
+for, and the filter judges every row the scan gives too. A scan is
 told only conjuncts of a condition that cannot raise an error, so a row
 left out here is one the filter would leave out, and an error is raised
 as a row at a time raises it. A run of which one row in eight or more
 is kept is decoded whole, the columns decoded to judge it given as they
 are, every column with them (D361 gives none late), and the filter
 selects of it, since so many rows cost as little decoded whole as at
-their places. If the tree shadows some of its rows,
-it is decoded at the kept rows instead. Otherwise the places of the kept
-rows are held across the group's runs, and a batch is decoded of them once they make half a batch
-or the group ends, so a selective filter gives full batches rather than
+their places. If the tree shadows some of its rows, it is decoded at the
+kept rows instead.
+
+Otherwise the places of the kept rows are held across the group's runs,
+and a batch is decoded of them once they make half a batch or the group
+ends, so a selective filter gives full batches rather than
 a few rows each.
 
 A column is decoded at its kept places alone (`columns/scan/positions.rs`).
@@ -11208,15 +11217,18 @@ alone (`Body::int_at`), a dictionary's codes too.
 A stream read by batches gives a scan's column late when no operator of
 the stream reads it before the stream is read whole, and a filter or an
 inner hash join of whose left operand it is lies above the scan
-(`exec/batch/late.rs`). The analysis walks the plan from the top. A
+(`exec/batch/late.rs`).
+
+The analysis walks the plan from the top. A
 filter reads the columns of its condition, all of them if it has a
 subquery. A projection of columns passes each on to the column it moves,
 and one that computes an expression reads every column. A join reads its
-keys. A late column is a `Column::Late` (`storage/batch/late.rs`),
-which holds the places of its rows in their frozen group, the source
-that decodes them, and, once a join gathered it, which place each row
-is. A join gathers
-the places, never a value. As the stream is read whole, by a grouping, a
+keys.
+
+A late column is a `Column::Late` (`storage/batch/late.rs`), which holds
+the places of its rows in their frozen group, the source that decodes
+them, and, once a join gathered it, which place each row is. A join
+gathers the places, never a value. As the stream is read whole, by a grouping, a
 sort, a projection or the rows made of it, each batch's late columns are
 decoded of the rows kept alone (`Batch::resolve`), each place once and in
 ascending order, the others left null.
@@ -11229,8 +11241,7 @@ source keeps the chunks its last decoding opened, so the batches of a
 scan, decoded in its order, open each chunk about once (D352). A
 decoding takes them out and puts them back, never holding a lock while
 a page is unsealed (R-ERR-4), and a decoding on another thread at once
-opens its own. A damaged page is
-reported as its column is decoded, which only an error of the stored
+opens its own. A damaged page is reported as its column is decoded, which only an error of the stored
 data, never one of a value, can be. A reader that reads a late column
 before it is resolved, which the executor does not plan, gets it decoded
 whole.
@@ -11238,7 +11249,7 @@ whole.
 A stream with no operator that drops rows decodes every column at once,
 as Abadi and others find early materialization faster where most rows
 are kept. A join's build side, a product, an outer join, a union and a
-part run in parallel decode their columns as before, since their rows
+part run in parallel decode every column at once, since their rows
 are held, moved between threads, or kept in an order a late column's
 places would not follow. The first rows of a sort (FETCH FIRST) are kept
 by the row path, which reads every column.
