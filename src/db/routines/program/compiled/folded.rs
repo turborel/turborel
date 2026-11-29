@@ -9,7 +9,7 @@
 //! select list or an argument that reads beyond its row are the general
 //! path's.
 
-use super::change::{remapped, transition_columns};
+use super::change::{Read, remapped, transition_columns};
 use super::run::Exec;
 use crate::error::Result;
 use crate::exec::{Framed, RangeAt, RangeFold};
@@ -36,8 +36,8 @@ impl Folded {
             return None;
         }
         let aggs = match transition_columns(input)? {
-            None => aggs.clone(),
-            Some(columns) => {
+            Read::Whole => aggs.clone(),
+            Read::Columns(columns) => {
                 let over = |a: &AggCall| {
                     let arg = match &a.arg {
                         Some(e) => Some(remapped(e.clone(), &columns)?),

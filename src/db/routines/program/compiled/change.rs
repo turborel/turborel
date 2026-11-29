@@ -261,22 +261,29 @@ fn named_view(exec: &Exec<'_>, contained: &Contained) -> bool {
 fn outputs_of(plan: &LogicalPlan) -> Option<Vec<Expr>> {
     let LogicalPlan::Project { exprs, input } = plan else { return None };
     let outputs = match transition_columns(input)? {
-        None => exprs.clone(),
-        Some(columns) => exprs.iter().map(|e| remapped(e.clone(), &columns)).collect::<Option<Vec<Expr>>>()?,
+        Read::Whole => exprs.clone(),
+        Read::Columns(columns) => exprs.iter().map(|e| remapped(e.clone(), &columns)).collect::<Option<Vec<Expr>>>()?,
     };
     outputs.iter().all(Expr::reads_nothing).then_some(outputs)
 }
 
-/// How `input` reads a delta table. `Some(None)` if it is the delta
-/// table's row itself. `Some(Some(columns))` if it is a projection of the
-/// delta table's plain columns `columns`. None if it is of another shape.
-pub(super) fn transition_columns(input: &LogicalPlan) -> Option<Option<Vec<usize>>> {
+/// How a plan reads a delta table.
+pub(super) enum Read {
+    /// As the delta table's row itself.
+    Whole,
+    /// As a projection of the delta table's plain columns, each by its
+    /// place in the delta table's row.
+    Columns(Vec<usize>),
+}
+
+/// How `input` reads a delta table. None if it is of another shape.
+pub(super) fn transition_columns(input: &LogicalPlan) -> Option<Read> {
     if let LogicalPlan::Transition { .. } = input {
-        return Some(None);
+        return Some(Read::Whole);
     }
     let LogicalPlan::Project { exprs: inner, input } = input else { return None };
     let LogicalPlan::Transition { .. } = &**input else { return None };
-    inner.iter().map(|e| if let Expr::Column(c) = e { Some(*c) } else { None }).collect::<Option<Vec<usize>>>().map(Some)
+    inner.iter().map(|e| if let Expr::Column(c) = e { Some(*c) } else { None }).collect::<Option<Vec<usize>>>().map(Read::Columns)
 }
 
 /// `e`, over a row whose column `i` is column `columns[i]` of the delta

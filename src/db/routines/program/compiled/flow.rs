@@ -82,7 +82,9 @@ impl<'a> Exec<'a> {
             match self.declare(*c) {
                 Ok(key) => declared.push(key),
                 Err(e) => {
-                    declared.iter().for_each(|key| self.host.destroy(key));
+                    for key in &declared {
+                        self.host.destroy(key);
+                    }
                     return Err(e);
                 }
             }

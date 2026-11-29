@@ -124,12 +124,11 @@ impl Exec<'_> {
         let st = self.cx.st;
         // A lock poisoned is reported, and nothing is kept, so the next run
         // asks again.
-        let plans = match q.plans.get() {
-            Some(plans) => plans,
-            None => {
-                let made = self.kept.leaves.of(st, &q.leaf)?;
-                q.plans.get_or_init(|| made)
-            }
+        let plans = if let Some(plans) = q.plans.get() {
+            plans
+        } else {
+            let made = self.kept.leaves.of(st, &q.leaf)?;
+            q.plans.get_or_init(|| made)
         };
         let Some(plan) = plans.as_ref().and_then(|plans| plans.get(&q.leaf.query.id())) else { return Ok(None) };
         let Some(kept) = plan.fixed(st)? else { return Ok(None) };

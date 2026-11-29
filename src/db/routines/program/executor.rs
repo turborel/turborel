@@ -264,16 +264,12 @@ impl Host for Executor<'_> {
     }
 
     fn close(&mut self, key: &str) -> Result<()> {
-        match self.cursors.get_mut(key) {
-            Some(open @ Some(_)) => {
-                *open = None;
-                Ok(())
-            }
-            Some(None) | None => {
-                let name = cursor_name(key);
-                cursor_error(name, format!("[X3.135-1986 §8.1 GR1] cursor {name} is not open"))
-            }
+        if let Some(open @ Some(_)) = self.cursors.get_mut(key) {
+            *open = None;
+            return Ok(());
         }
+        let name = cursor_name(key);
+        cursor_error(name, format!("[X3.135-1986 §8.1 GR1] cursor {name} is not open"))
     }
 
     fn destroy(&mut self, key: &str) {
