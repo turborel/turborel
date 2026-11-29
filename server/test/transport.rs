@@ -84,7 +84,18 @@ impl<S: Read + Write> Hand<S> {
             match self.receive().unwrap() {
                 Reply::Rows(rows) => found.extend(rows.iter().map(|r| r[0].to_string())),
                 Reply::Complete(_) => return found,
-                other => panic!("{other:?}"),
+                other @ (Reply::Challenge(_)
+                | Reply::Ready { .. }
+                | Reply::Prepared { .. }
+                | Reply::Description(_)
+                | Reply::Suspended
+                | Reply::Error(_)
+                | Reply::Lob(_)
+                | Reply::Notice(_)
+                | Reply::Status { .. }
+                | Reply::Pong
+                | Reply::Debug(_)
+                | Reply::Event(_)) => panic!("{other:?}"),
             }
         }
     }
