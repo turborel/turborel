@@ -42,9 +42,8 @@ targets, in order. The orientations are these:
   negative.
 - RELATIVE n moves n rows on, or back if n is negative.
 
-Past the
-last row, or before the first, the cursor is on no row and FETCH
-completes with no data, SQLSTATE 02000, the targets unchanged.
+Past the last row, or before the first, the cursor is on no row. FETCH
+then completes with no data, SQLSTATE 02000, the targets unchanged.
 
 A cursor a compound statement declares ([BEGIN](begin.md)) is fetched by
 this statement within it, in a routine's body, a trigger's action or a
