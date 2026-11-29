@@ -118,8 +118,8 @@ pub(in crate::db) fn validate_rows(next: &Arc<State>, tx: &Txn, table: &Qualifie
         return super::super::partitions::validate_attached(next, tx, table, effects);
     }
     next.read_lock(tx, table)?;
-    let desc = next.catalog.table(table).cloned().ok_or_else(|| api(format!("[DESIGN] no table {table}")))?;
-    let columns: Vec<usize> = (0..desc.columns.len()).collect();
+    let width = next.catalog.table(table).map(|d| d.columns.len()).ok_or_else(|| api(format!("[DESIGN] no table {table}")))?;
+    let columns: Vec<usize> = (0..width).collect();
     effects.rewritten(table);
     for read in Arc::clone(next.storage_of(table)?).scan(tx.id, &columns) {
         let (id, row) = read?;
