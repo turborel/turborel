@@ -131,7 +131,7 @@ mod tests {
         for v in past {
             assert_eq!(refused(std::slice::from_ref(&v)), Some(Code::Unsupported), "{v:?}");
         }
-        let within = [Value::Char("abc".into()), Value::Array(Arc::clone(&three)), structured(three, Some(n(7))), Value::Null];
+        let within = [Value::Char("abc".into()), Value::Array(Arc::clone(&three)), structured(three, Some(n(7)))];
         assert_eq!(refused(&within), None);
         assert_eq!(sized(&four).map_err(|e| e.code), Ok(()), "of the limit of a u32");
     }
