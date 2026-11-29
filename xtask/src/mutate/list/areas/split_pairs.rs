@@ -2,8 +2,8 @@
 //! sub-part at a time (RULES.md R-TEST-9, D1326): which groups a
 //! sub-part takes, which partitions are split, what the sub-parts'
 //! second tables merge, which set functions allow it, the order the
-//! partition's groups are given in, and how often a pair's side is
-//! taken (D1324).
+//! partition's groups are given in, how often a pair's side is taken
+//! (D1324), and the order the units are taken in (D1435).
 
 use super::super::{Mutation, Package};
 
@@ -25,6 +25,9 @@ const SUB_PARTS: &str = "exec::table::made::split::tests::a_partitions_sub_parts
 /// A partition past a thread's share is split.
 const UNITS: &str = "exec::parallel::grouped::waves::split::tests::a_partition_past_a_threads_share_is_split_into_sub_parts";
 
+/// The last wave's units are taken largest first.
+const LARGEST_FIRST: &str = "exec::parallel::grouped::waves::split::tests::the_last_waves_units_are_taken_largest_first";
+
 /// A pair split into sub-parts gives the groups merged alone.
 const MERGED_ALONE: &str = "exec::parallel::grouped::waves::tests::split::a_pair_split_into_sub_parts_gives_the_groups_merged_alone";
 
@@ -36,7 +39,7 @@ const SIDE_ONCE: &str = "exec::parallel::grouped::waves::tests::split::a_sided_p
 
 /// Mechanisms whose removal must fail the requirements of a partition
 /// split into sub-parts.
-pub const SPLIT_PAIRS: [Mutation; 9] = [
+pub const SPLIT_PAIRS: [Mutation; 10] = [
     Mutation {
         name: "sub-part-takes-the-groups-of-those-before",
         package: Package::Core,
@@ -52,8 +55,8 @@ pub const SPLIT_PAIRS: [Mutation; 9] = [
         package: Package::Core,
         breaks: "a partition is split whatever the set functions of its pair, so an approximate sum is added in another order (RULES.md D1326)",
         file: WAVE,
-        original: "let subs = if splits && shares > 1 {",
-        replacement: "let subs = if shares > 1 {",
+        original: "let subs = if splits && degree > 1 && shares > 1 {",
+        replacement: "let subs = if degree > 1 && shares > 1 {",
         integration: &[],
         unit: &[UNITS],
     },
@@ -126,5 +129,15 @@ pub const SPLIT_PAIRS: [Mutation; 9] = [
         replacement: "if sided.get(i).is_some_and(Option::is_none) {",
         integration: &[],
         unit: &[SIDE_ONCE],
+    },
+    Mutation {
+        name: "last-wave-units-taken-least-first",
+        package: Package::Core,
+        breaks: "the last wave's units are taken least first, so a heavy partition runs on alone after the rest (RULES.md D1435)",
+        file: WAVE,
+        original: "order.sort_by_key(|&at| std::cmp::Reverse(units.get(at).map_or(0, holds)));",
+        replacement: "order.sort_by_key(|&at| units.get(at).map_or(0, holds));",
+        integration: &[],
+        unit: &[LARGEST_FIRST],
     },
 ];

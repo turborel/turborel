@@ -892,6 +892,7 @@ verification approach DO-178C expects (§8).
 | D1409 | A partition goes wide ahead of the count where a sample of its entries is mostly new |
 | D1411 | A wave's merge shares the chunks its new groups' texts lie in, and keeps one shared only where the partitions take half of it |
 | D1430 | A comparison with the empty string of a whole run judges its lane's runs with no length written for a row |
+| D1435 | The last wave's units are split to a part of a thread's share and taken largest first |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 
 ### The project
@@ -26126,6 +26127,8 @@ again, on one thread, while the other threads had finished theirs.
   more than the power of two next to the degree. Every other partition
   is one unit, as before. The units are merged on the threads in the order of
   their partitions, a split partition's sub-parts one after another.
+  D1435 splits a partition at a part of a share and takes the units
+  largest first.
 - A sub-part is named by bits of the hash of its groups' whole key
   (`exec/table/made/split.rs`, `absorb_sub`), the bits a wide
   partition's sub-parts are named by (D1302), which no partition is
@@ -27252,6 +27255,62 @@ run cut inside runs and over a run of one run, for each operator. They
 also check a run with a null, a run before the null, a lane not kept as
 runs and a group with no lane. Mutations turn a run's comparison, and
 let a chunk with a null be judged of its runs.
+
+#### D1435. The last wave's units are split to a part of a thread's share and taken largest first
+
+D1326 split a pair's partition that held more than a thread's share
+of the last wave's groups, and the threads took the units in the order
+of their partitions. A count of distinct users by region on 8 threads
+showed what was left. Its 22 million groups lay among 128 partitions,
+one of them 3.7 million groups, split in two, and another 1.5 million,
+under a share and so whole. The heavy whole partition's number came
+late, so it began when most of the work was done, and its merge of
+142 ms ran on with one or two threads busy. The units took 1.69 s of
+work, 211 ms for each of 8 threads, and the merge ended after 269 ms.
+
+- A partition that may be split is split where it holds more than a
+  part of a share, `PIECES` parts to a share
+  (`exec/parallel/grouped/waves/split.rs`, `units`), into the fewest
+  sub-parts, a power of two, each holding no more than a part were its
+  groups spread evenly. On one thread none is split.
+- The units are taken by the groups each holds, the most first, a
+  split partition's spread evenly over its sub-parts, and units that
+  hold as many in the order of their numbers (`taken_order`). Each
+  unit's result is put back at its number (`in_unit_order`), so the
+  partitions are gathered, and their groups given, as before.
+- `PIECES` is 4. Taken largest first, the last unit to end began no
+  later than the even share of the work before it, so the merge ends
+  within a share and the size of that unit. Smaller parts bound the
+  merge closer to a share, and split more partitions into more
+  sub-parts, each reading every morsel's run of its partition again.
+  Swept at 1, 2, 4 and 8 parts on 8 threads over a hundred million
+  rows, two rounds each, least of three runs: the count of distinct
+  users by region with three sums (0.613 s mean at 1 part taken in
+  order) ran 0.604 s at 1 part largest first, 0.567 at 2, 0.543 at 4
+  and 0.539 at 8; the count by region alone 0.457, then 0.428, 0.422,
+  0.421 and 0.426; the one by phone model, of few groups, 0.103, then
+  0.103, 0.106, 0.112 and 0.124; the one by search phrase level at
+  0.39. The four take least in all at 4, 1.465 s against 1.486 at 2
+  and 1.479 at 8. The one by phone model loses at 4 by the sub-parts
+  of its one partition past a share, 8 at 1 part and 32 at 4, so
+  splitting only partitions past a share would not spare it.
+
+This is the rule of Graham, "Bounds on Multiprocessing Timing
+Anomalies" (SIAM Journal on Applied Mathematics 17(2), 1969), which
+orders independent tasks by their times, the longest first, for
+identical processors, and bounds the schedule's length to 4/3 of the
+least. The units' times are taken by their groups, which the wave
+counts before it merges (D1326). Splitting the heavy partitions as
+well follows DeWitt, Naughton, Schneider and Seshadri, "Practical
+Skew Handling in Parallel Joins" (VLDB 1992, section 3), as D1326
+does.
+
+The groups, their order and each set function's value are unchanged,
+as each unit gives what it gave before and the partitions are gathered
+in their order. The tests split partitions of a share of one part and
+of two, past and within a part, on one thread and on several, and take
+a split partition's sub-parts and the heaviest partition, last by
+number, first. A mutation takes the units least first.
 
 #### D1440. A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others
 

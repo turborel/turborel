@@ -21,6 +21,14 @@
 //! Handling in Parallel Joins" (VLDB 1992, section 3), assign a heavy
 //! key's tuples to several virtual processors.
 //!
+//! \[DESIGN\] (RULES.md D1435) A partition is split where it holds more
+//! than a part of a share, `PIECES` parts to a share, and the units are
+//! taken largest first, as Graham's rule for scheduling independent
+//! tasks on identical processors orders them (R. L. Graham, "Bounds on
+//! Multiprocessing Timing Anomalies", SIAM J. Appl. Math. 17(2), 1969).
+//! Taken in the order of their partitions, a heavy partition met late
+//! ran on alone after the others were done.
+//!
 //! Only a pair whose second grouping reads the first's groups as a batch
 //! in a table, crosses no partition and whose set functions merged in
 //! any order give the same states is split (`Outer::splits`). Each group
@@ -64,29 +72,71 @@ enum Piece {
     Unordered,
 }
 
+/// \[DESIGN\] (RULES.md D1435) The parts a thread's share of the last
+/// wave's groups is cut into, a split partition's sub-parts each no
+/// larger than one. Taken largest first, the last unit to end began
+/// within a share, so the wave ends within a share and a part (Graham
+/// 1969). Swept at 1, 2, 4 and 8 parts over the counts of distinct
+/// users by region, by region with sums, by phone model and by search
+/// phrase on a hundred million rows on 8 threads, the four took least
+/// in all at 4: the two by region 8 and 11 per cent less than at 1,
+/// the one by phone model, of few groups, 8 per cent more, as each
+/// sub-part merges every morsel's run of its partition again.
+pub(super) const PIECES: usize = 4;
+
 /// The units of the partitions whose groups are `held`, a partition's
-/// each, of which those that may be split (`true`) are split where they
-/// hold more than a share of all of them on `degree` threads, into the
-/// fewest sub-parts, a power of two, of which each would hold no more
-/// than a share; every other partition one unit. A partition holds no
-/// more than every share, so its sub-parts are no more than the power
-/// of two next to `degree`.
-pub(super) fn units(held: &[(usize, bool)], degree: usize) -> Vec<Unit> {
+/// each, of which those that may be split (`true`) are split, on more
+/// than one of `degree` threads, where they hold more than a part of a
+/// share of all of them, `pieces` parts to a share, into the fewest
+/// sub-parts, a power of two, of which each would hold no more than a
+/// part if spread evenly; every other partition one unit. A partition
+/// holds no more than every part, so its sub-parts are no more than the
+/// power of two next to `degree` times `pieces`.
+pub(super) fn units(held: &[(usize, bool)], (degree, pieces): (usize, usize)) -> Vec<Unit> {
     let all = held.iter().fold(0_usize, |sum, &(groups, _)| sum.saturating_add(groups));
+    let parts = degree.saturating_mul(pieces);
     let mut units = Vec::with_capacity(held.len());
     for (part, &(groups, splits)) in held.iter().enumerate() {
-        let shares = groups.saturating_mul(degree).div_ceil(all.max(1));
-        let subs = if splits && shares > 1 { shares.next_power_of_two() } else { 1 };
+        let shares = groups.saturating_mul(parts).div_ceil(all.max(1));
+        let subs = if splits && degree > 1 && shares > 1 { shares.next_power_of_two() } else { 1 };
         let bits = subs.trailing_zeros();
         units.extend((0..subs).map(|sub| Unit { part, sub, bits }));
     }
     units
 }
 
+/// \[DESIGN\] (RULES.md D1435) The numbers of `units` in the order they
+/// are taken: by the groups each holds, its partition's `held` spread
+/// evenly over its sub-parts, the most first (Graham 1969), units that
+/// hold as many in their own order.
+pub(super) fn taken_order(units: &[Unit], held: &[(usize, bool)]) -> Vec<usize> {
+    let holds = |unit: &Unit| held.get(unit.part).map_or(0, |&(groups, _)| groups.checked_shr(unit.bits).unwrap_or(0));
+    let mut order: Vec<usize> = (0..units.len()).collect();
+    order.sort_by_key(|&at| std::cmp::Reverse(units.get(at).map_or(0, holds)));
+    order
+}
+
+/// The `pieces` of the units taken in `order`, each put back at its
+/// unit's number.
+///
+/// # Errors
+///
+/// SQLCODE -910 if a unit gave no piece.
+fn in_unit_order(order: &[usize], pieces: Vec<Piece>) -> Result<Vec<Piece>> {
+    let mut placed: Vec<Option<Piece>> = std::iter::repeat_with(|| None).take(order.len()).collect();
+    for (&at, piece) in order.iter().zip(pieces) {
+        if let Some(slot) = placed.get_mut(at) {
+            *slot = Some(piece);
+        }
+    }
+    placed.into_iter().map(|piece| piece.ok_or_else(|| broken("a unit of the last wave gave no piece"))).collect()
+}
+
 /// \[DESIGN\] (RULES.md D1326) Merges the morsels of the last `wave` into
 /// each partition's groups on up to `degree` threads, a partition past
 /// `widen` groups wide and gathered into a table at the end (`wide.rs`),
-/// a partition that would hold a thread alone a sub-part a unit: each
+/// a partition that would hold more than a part of a thread's share a
+/// sub-part a unit, the largest units taken first (RULES.md D1435): each
 /// partition's groups finished, with their numbers, in the order of
 /// their first rows. The run leads its reader by `wide` units a thread
 /// (RULES.md D1282).
@@ -104,13 +154,16 @@ pub(super) fn finished_wave(
     if !grouping.outer.as_ref().is_some_and(splits) {
         return whole_wave((grouping, frozen), wave, (db, tx, degree), (wide, widen, sharing));
     }
-    let units = Arc::new(units(&held_of(frozen, &wave), degree));
+    let counts = held_of(frozen, &wave);
+    let units = Arc::new(units(&counts, (degree, PIECES)));
+    let order = Arc::new(taken_order(&units, &counts));
     let taken = Arc::new(taken_of(frozen, &units));
     let (grouping_for, kept, wave, db_for) = (Arc::clone(grouping), Arc::clone(frozen), Arc::new(wave), db.clone());
-    let (units_for, taken_for, wave_for) = (Arc::clone(&units), Arc::clone(&taken), Arc::clone(&wave));
-    let finish = Box::new(move |u: usize| {
+    let (units_for, order_for, taken_for, wave_for) = (Arc::clone(&units), Arc::clone(&order), Arc::clone(&taken), Arc::clone(&wave));
+    let finish = Box::new(move |at: usize| {
         let runner = Runner::new(&db_for, tx);
-        let unit = units_for.get(u).copied().ok_or_else(|| broken("a unit of the last wave past the last"))?;
+        let unit = order_for.get(at).and_then(|&u| units_for.get(u)).copied();
+        let unit = unit.ok_or_else(|| broken("a unit of the last wave past the last"))?;
         if unit.bits > 0 {
             let held = taken_for.get(unit.part).and_then(Option::as_ref);
             return sub_merged(&grouping_for, (held, &wave_for), unit, &runner);
@@ -119,6 +172,7 @@ pub(super) fn finished_wave(
         kept_of(&grouping_for, merged, &runner).map(Piece::Run)
     });
     let pieces = Morsels::led(db, tx, (units.len(), degree), finish, Some(Lead::unmetered(wide))).collect::<Result<Vec<_>>>()?;
+    let pieces = in_unit_order(&order, pieces)?;
     gathered(grouping, (&units, pieces), (&taken, &wave), &Runner::new(db, tx))
 }
 
