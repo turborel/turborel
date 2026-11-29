@@ -5,7 +5,7 @@
 //! this way first, and measures and chooses only for one it does not keep
 //! whole.
 
-use super::{END_BYTES, HEADER, Place, RecordFormat, Spill, null_bit, put};
+use super::{HEADER, Place, RecordFormat, Spill, null_bit, put};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::value::types::{CHARACTER, EXACT, SqlType, VARYING};
@@ -87,9 +87,7 @@ impl RecordFormat {
         }
         let mut before = 0_usize;
         for n in 0..self.variable_columns {
-            let at = self.ends_at().saturating_add(n.saturating_mul(END_BYTES));
-            let end = record.get(at..at.saturating_add(END_BYTES)).and_then(|b| <[u8; END_BYTES]>::try_from(b).ok());
-            let Some(end) = end.map(u32::from_le_bytes).and_then(|e| usize::try_from(e).ok()) else { return false };
+            let Some(end) = self.end_word(record, n).and_then(|e| usize::try_from(e).ok()) else { return false };
             if end.saturating_sub(before) > spill.threshold {
                 return false;
             }

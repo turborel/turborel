@@ -454,13 +454,7 @@ impl RecordFormat {
         match self.field(bytes, i)? {
             Field::Null => Ok(None),
             Field::Inline(field) => Ok(Some(Cow::Borrowed(field))),
-            Field::Outside(reference) => {
-                let fetched = fetch(reference)?;
-                if fetched.len() != reference.length {
-                    return Err(corrupt(&format!("column {i}'s value out of line is not of the length its reference says")));
-                }
-                Ok(Some(Cow::Owned(fetched)))
-            }
+            Field::Outside(reference) => Ok(Some(Cow::Owned(fetched(reference, fetch)?))),
         }
     }
 
@@ -531,16 +525,35 @@ impl RecordFormat {
     /// The bytes of the `n`-th column of varying width of a record, and
     /// whether they are a reference to a value out of line.
     fn variable_field<'a>(&self, bytes: &'a [u8], n: usize) -> Option<(&'a [u8], bool)> {
-        let end_of = |k: usize| -> Option<u32> {
-            let at = self.ends_at().checked_add(k.checked_mul(END_BYTES)?)?;
-            Some(u32::from_le_bytes(<[u8; END_BYTES]>::try_from(bytes.get(at..at.checked_add(END_BYTES)?)?).ok()?))
-        };
         let offset = |end: u32| usize::try_from(end & !OUTSIDE).ok();
-        let begin = if n == 0 { 0 } else { offset(end_of(n.checked_sub(1)?)?)? };
-        let end = end_of(n)?;
+        let begin = if n == 0 { 0 } else { offset(self.end_word(bytes, n.checked_sub(1)?)?)? };
+        let end = self.end_word(bytes, n)?;
         let base = self.variable_at();
         Some((bytes.get(base.checked_add(begin)?..base.checked_add(offset(end)?)?)?, end & OUTSIDE != 0))
     }
+
+    /// The end of the `n`-th column of varying width of `record` as it is
+    /// stored, its `OUTSIDE` bit included. None if the record is too short
+    /// to hold it.
+    fn end_word(&self, record: &[u8], n: usize) -> Option<u32> {
+        let at = self.ends_at().checked_add(n.checked_mul(END_BYTES)?)?;
+        Some(u32::from_le_bytes(<[u8; END_BYTES]>::try_from(record.get(at..at.checked_add(END_BYTES)?)?).ok()?))
+    }
+}
+
+/// The bytes `fetch` gives of the value out of line `reference` names.
+///
+/// # Errors
+///
+/// SQLCODE -916 if they are not as long as the reference says, and
+/// `fetch`'s errors.
+fn fetched(reference: Reference, fetch: &mut impl FnMut(Reference) -> Result<Vec<u8>>) -> Result<Vec<u8>> {
+    let bytes = fetch(reference)?;
+    if bytes.len() != reference.length {
+        let column = reference.column;
+        return Err(corrupt(&format!("column {column}'s value out of line is not of the length its reference says")));
+    }
+    Ok(bytes)
 }
 
 /// The reference in `field`, column `column`'s.

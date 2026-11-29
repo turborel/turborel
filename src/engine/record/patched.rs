@@ -15,7 +15,7 @@
 //! this format, such as one sealed. The caller then writes the row whole.
 
 use super::inline::{encode_into, string_len};
-use super::{END_BYTES, OUTSIDE, Place, RecordFormat, Spill, null_bit};
+use super::{OUTSIDE, Place, RecordFormat, Spill, null_bit};
 use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
 use crate::value::Value;
@@ -73,8 +73,7 @@ impl RecordFormat {
     /// end, counted from the start of its variable bytes. None if its
     /// value is kept out of line, or the record has no such end.
     fn end_of(&self, record: &[u8], n: usize) -> Option<usize> {
-        let at = self.ends_at().checked_add(n.checked_mul(END_BYTES)?)?;
-        let end = u32::from_le_bytes(<[u8; END_BYTES]>::try_from(record.get(at..at.checked_add(END_BYTES)?)?).ok()?);
+        let end = self.end_word(record, n)?;
         if end & OUTSIDE != 0 {
             return None;
         }

@@ -5,7 +5,7 @@
 //! the row's room. The record is checked once. Each column is then found
 //! from the format alone, and the others are never looked at.
 
-use super::{Field, RecordFormat, Reference, corrupt, decode_value};
+use super::{Field, RecordFormat, Reference, corrupt, decode_value, fetched};
 use crate::error::Result;
 use crate::value::Value;
 
@@ -49,13 +49,7 @@ impl RecordFormat {
         match self.field_in(bytes, i)? {
             Field::Null => Ok(Value::Null),
             Field::Inline(field) => decode_value(field, data_type).ok_or_else(unfit),
-            Field::Outside(reference) => {
-                let fetched = fetch(reference)?;
-                if fetched.len() != reference.length {
-                    return Err(corrupt(&format!("column {i}'s value out of line is not of the length its reference says")));
-                }
-                decode_value(&fetched, data_type).ok_or_else(unfit)
-            }
+            Field::Outside(reference) => decode_value(&fetched(reference, fetch)?, data_type).ok_or_else(unfit),
         }
     }
 }
