@@ -52,10 +52,11 @@ impl Named {
     /// are among those a page may name.
     pub(super) fn set(&self, pipeline: Pipeline) {
         merge(&mut lock_builtin(&self.registry), pipeline.stages());
+        let ids = pipeline.ids();
         let pipeline = Arc::new(pipeline);
         let mut seen = lock_builtin(&self.seen);
-        seen.retain(|(ids, _)| *ids != pipeline.ids());
-        seen.push((pipeline.ids(), Arc::clone(&pipeline)));
+        seen.retain(|(known, _)| *known != ids);
+        seen.push((ids, Arc::clone(&pipeline)));
         drop(seen);
         *lock_builtin(&self.current) = pipeline;
     }
