@@ -64,7 +64,7 @@ pub const CASE_FOLDING: [Mutation; 5] = [
         package: Package::Core,
         breaks: "a vector's fold bound to a declared type keeps a string whose length changed",
         file: "src/functions/over_vectors.rs",
-        original: "        if same_lengths && (made.len() != source.len() || made.chars().count() != source.chars().count()) {",
+        original: "        if lengths == Lengths::Kept && (made.len() != source.len() || made.chars().count() != source.chars().count()) {",
         replacement: "        if false && (made.len() != source.len() || made.chars().count() != source.chars().count()) {",
         integration: &[LONGER],
         unit: &[VECTORS],

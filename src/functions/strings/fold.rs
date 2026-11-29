@@ -22,7 +22,7 @@
 use std::sync::{Arc, Mutex};
 
 use super::super::lobs::ops::fold;
-use super::super::over_vectors::folded;
+use super::super::over_vectors::{Lengths, folded};
 use super::super::{Arg, ScalarFunction, ScalarRef};
 use super::shapes::large;
 use super::{character, text};
@@ -35,7 +35,7 @@ use crate::value::lob::{LobKind, TempLobs};
 use crate::value::{DataType, Value, cast_warned};
 use crate::xquery::library::unicode::{Map, Table};
 
-/// [GR7d] `s` with each character that has a case in upper case if
+/// \[GR7d\] `s` with each character that has a case in upper case if
 /// `upper`, else in lower case, by its full case mapping (RULES.md D1445). A
 /// character of ASCII maps within ASCII, so a string of ASCII alone folds
 /// a byte at a time, as long as it was.
@@ -80,7 +80,7 @@ fn as_long(source: &Value, made: &Value) -> bool {
 pub(super) struct Fold {
     /// UPPER, else LOWER.
     upper: bool,
-    /// [GR7c] The declared type of its result, of a call bound to one;
+    /// \[GR7c\] The declared type of its result, of a call bound to one;
     /// none of the function registered, which cuts nothing.
     declared: Option<DataType>,
     /// The folds bound to each declared type a call was bound to, one of
@@ -96,7 +96,7 @@ impl Fold {
         Fold { upper, declared: None, bound: Mutex::default() }
     }
 
-    /// [GR7d] The fold of `s`, its length whatever it comes to.
+    /// \[GR7d\] The fold of `s`, its length whatever it comes to.
     fn folded(&self, s: &Value, temp: Option<&dyn TempLobs>) -> Result<Value> {
         if let Value::Lob(l) = s {
             return Ok(Value::Lob(fold(l, self.upper, temp)?));
@@ -138,12 +138,12 @@ impl ScalarFunction for Fold {
     fn call(&self, args: &[Value]) -> Result<Value> {
         self.call_with(args, None)
     }
-    /// [GR7] Of a character large object, one made a chunk at a time, kept
+    /// \[GR7\] Of a character large object, one made a chunk at a time, kept
     /// in `temp` past one; cut to the declared type, the warning dropped.
     fn call_with(&self, args: &[Value], temp: Option<&dyn TempLobs>) -> Result<Value> {
         self.call_warned(args, temp).map(|(v, _)| v)
     }
-    /// [GR7g] The fold, as long as its source, or fitted to the declared
+    /// \[GR7g\] The fold, as long as its source, or fitted to the declared
     /// type as CAST fits a string to it, cut to its length, with the
     /// warning 01004 if what is cut is not all spaces, or padded with
     /// spaces to a fixed length.
@@ -156,7 +156,7 @@ impl ScalarFunction for Fold {
         }
         cast_warned(made, declared)
     }
-    /// [GR7g] A fold bound to a declared type may cut, and warn.
+    /// \[GR7g\] A fold bound to a declared type may cut, and warn.
     fn warns(&self) -> bool {
         self.declared.is_some()
     }
@@ -166,7 +166,8 @@ impl ScalarFunction for Fold {
     /// length changed, which the call fits to that type.
     fn eval_batch(&self, args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
         let [Arg::Column(Column::Texts(texts))] = args else { return None };
-        folded(texts, self.upper, self.declared.is_some()).map(|t| Ok(Column::Texts(t)))
+        let lengths = if self.declared.is_some() { Lengths::Kept } else { Lengths::Any };
+        folded(texts, self.upper, lengths).map(|t| Ok(Column::Texts(t)))
     }
 }
 

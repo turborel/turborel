@@ -17,21 +17,31 @@ use super::strings::fold::folded_text;
 use crate::storage::mask::index;
 use crate::storage::{Coded, Floats, Ints, Mask, Texts};
 
+/// Which lengths a vector's fold may give its strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lengths {
+    /// Any, of the fold registered, which cuts nothing.
+    Any,
+    /// Each string's own, of a fold bound to a declared type, whose call
+    /// cuts a longer one (RULES.md D1445).
+    Kept,
+}
+
 /// [ISO/IEC 9075-2:2023 §6.33 GR7d] `texts` folded to upper case, or
 /// lower, each string as `folded_text` folds it, or a dictionary's entries
-/// once, or none if `same_lengths` is asked and a string's length changed.
-pub(super) fn folded(texts: &Texts, upper: bool, same_lengths: bool) -> Option<Texts> {
+/// once, or none if a string's length changed that `lengths` keeps.
+pub(super) fn folded(texts: &Texts, upper: bool, lengths: Lengths) -> Option<Texts> {
     if let Some(coded) = &texts.coded {
-        let made = folded_strings(&coded.entries, upper, same_lengths)?;
+        let made = folded_strings(&coded.entries, upper, lengths)?;
         return Some(Texts::coded(Coded { codes: coded.codes.clone(), entries: Arc::new(made) }, texts.nulls.clone()));
     }
-    folded_strings(texts, upper, same_lengths)
+    folded_strings(texts, upper, lengths)
 }
 
 /// The strings of `texts`, none coded, folded in their places, of ASCII
 /// alone a byte each, so every string keeps its place; else one by one,
-/// none if `same_lengths` is asked and one's octets or characters changed.
-fn folded_strings(texts: &Texts, upper: bool, same_lengths: bool) -> Option<Texts> {
+/// none if `lengths` keeps them and one's octets or characters changed.
+fn folded_strings(texts: &Texts, upper: bool, lengths: Lengths) -> Option<Texts> {
     if texts.text.is_ascii() {
         let text = if upper { texts.text.to_ascii_uppercase() } else { texts.text.to_ascii_lowercase() };
         return Some(Texts::new(text, texts.ends.clone(), texts.nulls.clone()));
@@ -40,7 +50,7 @@ fn folded_strings(texts: &Texts, upper: bool, same_lengths: bool) -> Option<Text
     for &end in &texts.ends {
         let source = texts.text.get(start..end)?;
         let made = folded_text(source, upper).ok()?;
-        if same_lengths && (made.len() != source.len() || made.chars().count() != source.chars().count()) {
+        if lengths == Lengths::Kept && (made.len() != source.len() || made.chars().count() != source.chars().count()) {
             return None;
         }
         text.push_str(&made);
