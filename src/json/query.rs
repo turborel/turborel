@@ -112,22 +112,29 @@ pub struct Passing<'a> {
 pub fn process(common: &CommonSyntax<'_>) -> Result<Option<Vec<Item>>> {
     let names: Vec<&str> = common.passing.iter().map(|argument| argument.name).collect();
     common.path.check_variables(&names)?;
-    // [§9.46 GR5] The arguments are made items before the path is read, so
-    // an argument's exception is raised of a JSON context item too, though
-    // the fast path below reads no variable.
-    let mut variables = Vec::with_capacity(common.passing.len());
-    for argument in common.passing {
-        variables.push((argument.name.to_owned(), passed(argument.value, argument.format_json)?));
-    }
     // [DESIGN] A value of the JSON type is read in place, its path
     // evaluated on its stored form if `binary::fast_path` takes its shape.
-    if let Value::Json(j) = common.context
-        && let Some(seq) = super::binary::fast_path(common.path, j.root()?)?
-    {
-        return Ok(Some(seq));
+    // [§9.46 GR5] Its arguments are made items first all the same, so an
+    // argument's exception is raised though the fast path reads none.
+    if let Value::Json(j) = common.context {
+        let variables = passed_all(common)?;
+        if let Some(seq) = super::binary::fast_path(common.path, j.root()?)? {
+            return Ok(Some(seq));
+        }
+        return common.path.evaluate_checked(&j.item()?, &variables).map(Some);
     }
     let Some(context) = json_input(common.context, CONTEXT_RULE, Keys::Any)? else { return Ok(None) };
-    common.path.evaluate_checked(&context, &variables).map(Some)
+    common.path.evaluate_checked(&context, &passed_all(common)?).map(Some)
+}
+
+/// [§9.46 GR11b] The named variables of `common`'s PASSING arguments, each
+/// its name and its SQL/JSON sequence (`passed`).
+///
+/// # Errors
+///
+/// As `passed`.
+fn passed_all(common: &CommonSyntax<'_>) -> Result<Vec<(String, Vec<Item>)>> {
+    common.passing.iter().map(|argument| Ok((argument.name.to_owned(), passed(argument.value, argument.format_json)?))).collect()
 }
 
 /// \[DESIGN\] Whether `error` is an exception condition an ON ERROR
