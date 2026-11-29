@@ -7,8 +7,8 @@
 //! later write shows only at READ COMMITTED. Write skew shows below
 //! SERIALIZABLE.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -18,7 +18,7 @@ use turborel::error::{Code, Result, SqlError};
 use turborel::log::{Log, LogCapabilities, Lsn, MemoryLog, Records};
 use turborel::txn::LockWait;
 
-use crate::common::{exec, rows};
+use crate::common::{exec, rows, until_waiting};
 
 /// A memory log each of whose syncs takes `pause` (RULES.md D6, a
 /// test-local plug-in), so a commit's sync is long beside its work. Its
@@ -141,15 +141,19 @@ fn read_skew(db: &Database, level: &str) -> bool {
     first + second != 30
 }
 
-/// Whether an increment by a statement of `level`, waiting for another's
-/// on the same row, lost it. The second waits, then writes over the first
-/// once it commits, or is refused (SQLCODE -911) and runs again.
+/// Whether an increment by a statement of `level`, beside another's on
+/// the same row, lost it. Above READ COMMITTED the second waits, then
+/// writes over the first once it commits, or is refused (SQLCODE -911)
+/// and runs again. At READ COMMITTED it holds no lock and does not wait,
+/// as its increment is escrowed (RULES.md D452).
 fn lost_update(db: &Database, level: &str) -> bool {
     let (s, other) = (at_level(db, level), db.session("A"));
     assert_eq!(one(&s, "SELECT V FROM T WHERE K = 2"), "20");
     other.run("UPDATE T SET V = V + 1 WHERE K = 1").unwrap();
+    let (returned, first_done) = mpsc::channel();
     let waiting = thread::spawn(move || {
         let first = exec(&s, "UPDATE T SET V = V + 1 WHERE K = 1").map(drop);
+        returned.send(()).unwrap();
         if first.is_ok() {
             s.commit().unwrap();
         } else {
@@ -159,7 +163,12 @@ fn lost_update(db: &Database, level: &str) -> bool {
             s.commit().unwrap();
         }
     });
-    thread::sleep(Duration::from_millis(20));
+    if level == "READ COMMITTED" {
+        first_done.recv().unwrap();
+        assert_eq!(db.waiting_statements().unwrap(), 0, "an escrowed increment waits for nothing");
+    } else {
+        until_waiting(db, 1);
+    }
     other.commit().unwrap();
     waiting.join().unwrap();
     one(&other, "SELECT V FROM T WHERE K = 1") != "12"
