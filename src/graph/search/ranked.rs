@@ -140,17 +140,14 @@ impl Ranked<'_, '_> {
             return;
         }
         let (k, all) = (self.k, self.selector == Selector::AllCheapest);
-        match self.end_at.get(&vertex).and_then(|&at| self.ends.get_mut(at)) {
-            Some(end) => {
-                let keeps = if all { Cost(end.2) == Cost(cost) } else { end.1.len() < k };
-                if keeps {
-                    end.1.push(entry);
-                }
+        if let Some(end) = self.end_at.get(&vertex).and_then(|&at| self.ends.get_mut(at)) {
+            let keeps = if all { Cost(end.2) == Cost(cost) } else { end.1.len() < k };
+            if keeps {
+                end.1.push(entry);
             }
-            None => {
-                self.end_at.insert(vertex, self.ends.len());
-                self.ends.push((vertex, vec![entry], cost));
-            }
+        } else {
+            self.end_at.insert(vertex, self.ends.len());
+            self.ends.push((vertex, vec![entry], cost));
         }
     }
 
