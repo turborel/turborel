@@ -1,7 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §10.9] An `<inverse distribution function>`
-//! bound: the aggregate of its sort key, its values the key's not null,
-//! sorted by its grouping (`exec/group/distribution.rs`) or window
-//! (`exec/window/distribution.rs`), the fraction NVE kept with it.
+//! bound. It is the aggregate of its sort key over the key's values that
+//! are not null. Its grouping (`exec/group/distribution.rs`) or its window
+//! (`exec/window/distribution.rs`) sorts them, and keeps the fraction NVE
+//! with them.
 
 use std::sync::Arc;
 
@@ -19,12 +20,12 @@ const CONTAINED: &str = "[ISO/IEC 9075-2:2023 §10.9 SR12b] an inverse distribut
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §10.9 SR12, SR14, GR10] The inverse
-    /// distribution function `sf` of the fraction `fraction`, in `scope`:
-    /// of the groups, its sort key of their rows and its fraction not
-    /// aggregated but of the groups, as a select list's \[SR14\]; or, of
-    /// a window function, both of the window's rows. Its sort key's columns
-    /// all outer references, it is the enclosing query's [§6.9 SR6b], and
-    /// is bound there.
+    /// distribution function `sf` of the fraction `fraction`, in `scope`.
+    /// Of the groups, its sort key is of their rows, and its fraction is
+    /// not aggregated but of the groups, as a select list's is \[SR14\].
+    /// Of a window function, both are of the window's rows. If its sort
+    /// key's columns are all outer references, it is the enclosing query's
+    /// [§6.9 SR6b], and it is bound there.
     ///
     /// # Errors
     ///
@@ -47,9 +48,9 @@ impl Binder<'_> {
             Scope::Rows(why) => return Err(rule(why)),
             Scope::Select => return Err(rule(NOT_AGGREGATED)),
         };
-        // [SR14] the fraction, a non-aggregated argument, of the groups.
+        // [SR14] The fraction is a non-aggregated argument, of the groups.
         self.fraction(sf.name, fraction, scope)?;
-        // [§10.9 GR1a to c] of row pattern matching, of the matches.
+        // [§10.9 GR1a to c] In row pattern matching it is of the matches.
         let fractioned = self.non_aggregated(scope, Scope::Rows(CONTAINED));
         let call = self.unnested(|| self.distribution_call(sf, fraction, (Scope::Rows(CONTAINED), fractioned)))?;
         // \[EXTENSION\] Of a GRAPH_TABLE, over a group variable's elements.
@@ -92,11 +93,11 @@ impl Binder<'_> {
     }
 
     /// The fraction `fraction` of the inverse distribution function `name`
-    /// bound in `scope`: a `<numeric value expression>`.
+    /// bound in `scope`, which is a `<numeric value expression>`.
     fn fraction(&self, name: &str, fraction: &ValueExpression, scope: Scope<'_>) -> Result<Expr> {
-        // [EXTENSION] a `?` is NUMERIC(18,17), of every fraction from 0 to
-        // 1 that type holds, where [ISO/IEC 9075-2:2023 §20.7 GR5a] gives
-        // it none.
+        // [EXTENSION] A `?` is NUMERIC(18,17), which holds every fraction
+        // from 0 to 1 it can, where [ISO/IEC 9075-2:2023 §20.7 GR5a] gives
+        // it no type.
         let (e, t) = self.typed(fraction, ParameterType::Of(FRACTION), scope)?;
         if !t.is_numeric() {
             return Err(rule(format!(
@@ -108,9 +109,9 @@ impl Binder<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 SR12d, SR12e] The type of the result of the
-/// inverse distribution function `name` of a sort key of type `key`:
+/// inverse distribution function `name` of a sort key of type `key`. It is
 /// DOUBLE PRECISION of an exact or approximate key and DECFLOAT(34) of a
-/// DECFLOAT key, each IV177, and of an interval its type.
+/// DECFLOAT key, each IV177. Of an interval it is the interval's type.
 fn result_type(name: &str, key: &DataType) -> Result<DataType> {
     if let DataType::DecFloat { .. } = key {
         return Ok(DataType::DecFloat { precision: MAX_DECFLOAT_PRECISION });

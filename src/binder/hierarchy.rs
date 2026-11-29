@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §4.17.9, §7.6 GR2c] A typed table read with its
-//! proper subtables. Each table of a hierarchy keeps its own rows, and a
-//! row of a proper subtable has its superrow in the table: its values of
-//! the table's columns, which are the subtable's first columns, an
+//! proper subtables. Each table of a hierarchy keeps its own rows. A row
+//! of a proper subtable has its superrow in the table, made of its values
+//! of the table's columns. Those are the subtable's first columns, each
 //! inherited column at the place of its supercolumn [§11.3 SR11d vi, SR11i].
 //! The table named without ONLY is read as its own rows and, after them,
-//! each proper subtable's rows cut to those columns; with ONLY, as its own
-//! rows alone [GR3b i] (RULES.md D81).
+//! each proper subtable's rows cut to those columns. With ONLY it is read
+//! as its own rows alone [GR2c i] (RULES.md D81).
 
 use super::FromItem;
 use super::views::Source;
@@ -15,11 +15,11 @@ use crate::error::{Code, Result, SqlError};
 use crate::logical::{Expr, LogicalPlan, SetOp};
 
 /// [ISO/IEC 9075-2:2023 §7.6 AR1b ii 2, §14.9 AR1b ii, §14.14 AR1b ii] That
-/// `who` may name the table `desc` with ONLY, as `clause` requires: of a
+/// `who` may name the table `desc` with ONLY, as `clause` requires. For a
 /// typed table, its privileges include SELECT WITH HIERARCHY OPTION on
-/// the table or a proper supertable. \[DESIGN\] Of a table not typed,
-/// which has no subtable and on which that option is never held, ONLY is
-/// its name alone, of no further privilege (RULES.md D81).
+/// the table or a proper supertable. \[DESIGN\] A table not typed has no
+/// subtable, and that option is never held on it, so ONLY needs no
+/// further privilege there (RULES.md D81).
 ///
 /// # Errors
 ///
@@ -42,8 +42,8 @@ pub fn only_allowed(db: &State, who: Who<'_>, desc: &TableDesc, clause: &str) ->
 }
 
 /// Of the table `name` of `desc`, whose rows come from `source`, named
-/// with ONLY if `only`: its proper subtables, if it is a typed base table
-/// read without ONLY, else none.
+/// with ONLY if `only`. They are its proper subtables if it is a typed
+/// base table read without ONLY, else none.
 pub(super) fn family_of(db: &State, (name, desc, source): (&QualifiedName, &TableDesc, &Source), only: bool) -> Vec<QualifiedName> {
     if only || desc.typed.is_none() || !matches!(source, Source::Table) {
         return Vec::new();
@@ -52,8 +52,8 @@ pub(super) fn family_of(db: &State, (name, desc, source): (&QualifiedName, &Tabl
 }
 
 /// The rows of `it`, a typed table with proper subtables, its columns
-/// named `names`, the query using those at `needed`: its own, then each
-/// subtable's superrows.
+/// named `names`, the query using those at `needed`. They are its own
+/// rows, then each subtable's superrows.
 pub(super) fn family_plan(db: &State, it: &FromItem, names: &[String], needed: &[usize]) -> LogicalPlan {
     let width = names.len();
     let own = LogicalPlan::Scan { table: it.table.clone(), names: names.to_vec(), needed: needed.to_vec(), located: false };
@@ -67,9 +67,9 @@ pub(super) fn family_plan(db: &State, it: &FromItem, names: &[String], needed: &
 
 /// [ISO/IEC 9075-2:2023 §7.16 SR25, §15.6 GR9] Of the plan of an updatable
 /// cursor over a typed table read with its proper subtables, the tables of
-/// the family it reads, the typed table first: the members whose rows the
-/// cursor covers, each read by a plan of its own (`member_plan`). None of
-/// a plan that reads no such family.
+/// the family it reads, the typed table first. They are the members whose
+/// rows the cursor covers, each read by a plan of its own (`member_plan`).
+/// None of a plan that reads no such family.
 #[must_use]
 pub fn family_in(db: &State, plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
     if let Some(tables) = family_tables(plan)
@@ -81,8 +81,8 @@ pub fn family_in(db: &State, plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
     plan.inputs().find_map(|input| family_in(db, input))
 }
 
-/// The tables a UNION ALL that `family_plan` made reads, in its order: its
-/// own scan's, then each subtable's under its projection.
+/// The tables a UNION ALL that `family_plan` made reads, in its order. Its
+/// own scan's comes first, then each subtable's under its projection.
 fn family_tables(plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
     if let LogicalPlan::Scan { table, .. } = plan {
         return Some(vec![table.clone()]);
@@ -96,8 +96,8 @@ fn family_tables(plan: &LogicalPlan) -> Option<Vec<QualifiedName>> {
 }
 
 /// `plan` with the UNION ALL that reads the family `members` (`family_in`)
-/// replaced by its arm of member `k`: the typed table's own rows, or a
-/// subtable's superrows.
+/// replaced by its arm of member `k`. That arm reads the typed table's own
+/// rows, or a subtable's superrows.
 #[must_use]
 pub fn member_plan(plan: LogicalPlan, members: &[QualifiedName], k: usize) -> LogicalPlan {
     if family_tables(&plan).is_some_and(|t| t.len() > 1 && t == members) {

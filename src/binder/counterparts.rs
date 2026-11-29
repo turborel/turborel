@@ -20,8 +20,8 @@ use crate::settings;
 use crate::value::datetime::Clocked;
 
 /// [ISO/IEC 9075-2:2023 §11.5 GR3d] The columns of view `name`, as `user`
-/// reads it, each with the default it takes: that of its single
-/// counterpart column of a base table, if it has one; else none.
+/// reads it, each with the default it takes. That is the default of its
+/// single counterpart column of a base table, if it has one, else none.
 ///
 /// # Errors
 ///
@@ -60,8 +60,8 @@ pub(super) fn defaulted(db: &State, columns: Vec<ColumnDesc>, source: &Source) -
         .collect()
 }
 
-/// The default a column of a view takes of `cc`, its counterpart column:
-/// its own, else its domain's [§11.5 GR2a, GR2b].
+/// The default a column of a view takes of `cc`, its counterpart column.
+/// It is the column's own, else its domain's [§11.5 GR3b, GR3c].
 fn taken(cc: &ColumnDesc) -> Option<ColumnDefault> {
     cc.default.clone().or_else(|| cc.domain.as_ref().and_then(|d| d.default.clone()))
 }

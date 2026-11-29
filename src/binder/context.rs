@@ -9,7 +9,7 @@ use crate::settings;
 
 impl<'a> Context<'a> {
     /// [ISO/IEC 9075-2:2023 §4.42.1.2] The cell whose privileges it is
-    /// bound with: `auth`, and `role`.
+    /// bound with, of `auth` and `role`.
     pub fn who(&self) -> Who<'a> {
         Who { auth: self.auth, role: self.role, roles: self.db.catalog.roles() }
     }

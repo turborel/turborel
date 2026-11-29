@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §11.4 SR10, SR13] Generation expressions, bound
-//! over the columns of their table's row: as a column is defined, to check
-//! them and find a column's type, and as a statement that writes the table
-//! runs, to give each generated column its value [§15.11 GR6a, §15.14 GR9]
-//! (RULES.md D63).
+//! over the columns of their table's row. They are bound as a column is
+//! defined, to check them and find the column's type. They are bound again
+//! as a statement that writes the table runs, to give each generated
+//! column its value [§15.11 GR6a, §15.14 GR9] (RULES.md D63).
 
 use std::collections::BTreeSet;
 
@@ -30,9 +30,9 @@ pub fn bind_generation(db: &State, desc: &TableDesc, (at, g): (usize, &Generatio
     noting_generation(db, desc, (at, g), None)
 }
 
-/// `bind_generation`, the specific names of the routines it invokes noted
-/// in `invoked`, if given: as its column is defined, its subject routines
-/// from then on [ISO/IEC 9075-2:2023 §4.35.2].
+/// `bind_generation`, with the specific names of the routines it invokes
+/// noted in `invoked`, if given. As its column is defined, those are its
+/// subject routines from then on [ISO/IEC 9075-2:2023 §4.35.2].
 ///
 /// # Errors
 ///
@@ -49,7 +49,7 @@ pub fn noting_generation(
     bound(db, desc, g, invoked).map_err(about)
 }
 
-/// `noting_generation`, its errors not yet said to be of the column.
+/// `noting_generation`, before its errors are said to be of the column.
 fn bound(db: &State, desc: &TableDesc, g: &Generation, invoked: Option<&Invoked>) -> Result<(Expr, DataType)> {
     let (options, value) = Parser::for_stored(&g.text)?.scoped_generation()?;
     let mut queried = false;
@@ -57,7 +57,7 @@ fn bound(db: &State, desc: &TableDesc, g: &Generation, invoked: Option<&Invoked>
     if queried {
         return Err(SqlError::new(Code::SyntaxRule, "[ISO/IEC 9075-2:2023 §11.4 SR10f] it contains no <query expression>"));
     }
-    // [ISO/IEC 9075-14:2006 draft §12.1 SR1, SR2] its XML options in scope.
+    // [ISO/IEC 9075-14:2006 draft §12.1 SR1, SR2] Its XML options are in scope.
     let params = Params::new().with_xml_options(options.as_ref());
     let owner = owner_of(&*db.catalog, &desc.name.auth);
     let cx = Context { purpose: Purpose::Generation, schema: &g.names, horizon: &g.horizon, invoked, ..Context::new(db, owner, &params) };
@@ -83,7 +83,7 @@ fn bound(db: &State, desc: &TableDesc, g: &Generation, invoked: Option<&Invoked>
 ///
 /// # Errors
 ///
-/// As `bind_generation`: one binds no more.
+/// As `bind_generation`, of the first that does not bind.
 pub fn generations(db: &State, desc: &TableDesc) -> Result<Vec<(usize, Expr)>> {
     let mut bound = Vec::new();
     for (at, c) in desc.columns.iter().enumerate() {
@@ -95,11 +95,12 @@ pub fn generations(db: &State, desc: &TableDesc) -> Result<Vec<(usize, Expr)>> {
 }
 
 /// \[EXTENSION\] (vector design §12.4 R12.6) `generations`, as a write
-/// gives them: a column computed after commit (`Generation::asynchronous`)
-/// the null value as a row is inserted, `set` none; as one is updated by
-/// `set`, its value if `set` gives it DEFAULT, else the null value if
-/// `set` changes a column it references, else the value it has. The queue
-/// after commit gives each such column DEFAULT (`db/embedding/queue.rs`).
+/// gives them. A column computed after commit (`Generation::asynchronous`)
+/// is given the null value as a row is inserted, when `set` is none. As a
+/// row is updated by `set`, it is given its generated value if `set` gives
+/// it DEFAULT. Else it is given the null value if `set` changes a column
+/// it references, else it keeps the value it has. The queue after commit
+/// gives each such column DEFAULT (`db/embedding/queue.rs`).
 ///
 /// # Errors
 ///

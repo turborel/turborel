@@ -1,8 +1,8 @@
 //! \[DESIGN\] The bindings a session made on a thread, counted so that a
 //! statement bound at each execution is told from one whose binding is
 //! kept (RULES.md D793). A binding is one statement, query or change bound
-//! against the catalog (`Session::bound`); a count on the thread costs it
-//! no shared write.
+//! against the catalog (`Session::bound`). A count kept on the thread
+//! needs no shared write.
 
 use std::cell::Cell;
 
@@ -20,12 +20,12 @@ pub fn bindings() -> u64 {
     MADE.with(Cell::get)
 }
 
-// Unit tests: the count, which no other API shows (RULES.md R-TEST-1).
+// Unit tests, because no other API shows the count (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D793: each binding counts once, on the
+    /// Verifies: [DESIGN] RULES.md D793. Each binding counts once, on the
     /// thread that made it, and another thread's count starts at none.
     #[test]
     fn each_binding_counts_once_on_its_thread() {
