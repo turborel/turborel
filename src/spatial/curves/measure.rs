@@ -304,10 +304,10 @@ mod tests {
     #[test]
     fn a_nan_measure_is_told_from_a_reversed_range() {
         let value = Geometry { dims: Dims::Xym, body: Body::Point(Some(Coord::xyzm(0.0, 0.0, 0.0, 1.0))) };
-        let nan = locate_between(&value, (f64::NAN, 1.0), &Planar).unwrap_err();
+        let nan = locate_between(&value, (f64::NAN, 1.0_f64), &Planar).unwrap_err();
         assert_eq!(nan.sqlstate().as_str(), "2FF02");
         assert!(nan.msg.contains("not a number"), "{}", nan.msg);
-        let reversed = locate_between(&value, (2.0, 1.0), &Planar).unwrap_err();
+        let reversed = locate_between(&value, (2.0_f64, 1.0_f64), &Planar).unwrap_err();
         assert!(reversed.msg.contains("less than the start"), "{}", reversed.msg);
     }
 }
