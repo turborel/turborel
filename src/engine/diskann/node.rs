@@ -138,7 +138,8 @@ impl Shape {
             return Err(SqlError::new(
                 Code::Unsupported,
                 format!(
-                    "[EXTENSION] a DiskANN node needs {record} bytes, but a page holds {capacity}: lower DISKANN.MAX_DEGREE, store FLOAT16 node vectors, or use bigger pages"
+                    "[EXTENSION] a DiskANN node needs {record} bytes, but a page holds {capacity}: lower DISKANN.MAX_DEGREE, \
+                     store FLOAT16 node vectors, or use bigger pages"
                 ),
             ));
         }
