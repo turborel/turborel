@@ -19016,34 +19016,36 @@ condition's value and its error are those of the OR.
 #### D1070. A semi join planned to build its left builds it by batch too, its right read by morsels that mark the held rows
 
 The planner builds the left operand of a semi join or an antijoin when
-it has fewer rows than the right (D540). Read by batch, the join built
-its right whatever the plan said. So EXISTS of an order's line items
-held every line item, on the statement's thread, and past the work area
-as rows in a table of the spill area. A join planned to build its left
-now does so by batch (`exec/batch/joined/semi/marked.rs`). The left is
-held as one batch in a join's table (D368), a mark beside each row. The
-right is read once, each of its rows marking the held rows it matches.
-The held rows are then given in their order, those marked, or of an
-antijoin those not. A held row of a null key is in no table, so no row
-marks it, as the join that builds its right finds no match for it.
+it has fewer rows than the right (D540). Built on its right instead,
+EXISTS of an order's line items would hold every line item, on the
+statement's thread, and past the work area as rows in a table of the
+spill area.
+
+So a join planned to build its left does so by batch too
+(`exec/batch/joined/semi/marked.rs`). The left is held as one batch in
+a join's table (D368), a mark beside each row. The right is read once,
+each of its rows marking the held rows it matches. The held rows are
+then given in their order, those marked, or of an antijoin those not. A
+held row of a null key is in no table, so no row marks it, as the join
+that builds its right finds no match for it.
 
 The right operand is told a runtime filter of each key (D369), of an
 antijoin too. A right row whose key no held row has marks none, so
-leaving it out changes no mark. It is told one only of a left of no more
-rows than a filter lists the keys of (D600). The scan then reads little
-but those keys' rows. Of a larger left the filter is a range and a few
-spans. Judging them costs each row read a comparison, and spares it only
-a look into the held rows' table, which costs as little. Measured on the
-EXISTS of line items, the filter of a larger left made the query slower.
+leaving it out changes no mark. A filter of a left of no more rows than
+a filter lists the keys of (D600) tells the scan each key, so it reads
+little but those keys' rows. Of a larger left the filter is a range and
+a Bloom filter. It stays in a core's cache, and spares each row it
+drops a look into the held rows' table, a read from memory once that
+table is past the cache (D1087).
 
-The right operand of such a join is a part run in parallel when it is a
-stream of rows enough (`physical/parallel.rs`), though a serial scan by
-batch serves a reader of rows better (D291). Its morsels' batches mark
-on the threads that read them (`exec/parallel/each.rs`), and no row is
-made of them. A mark is only ever set, and the held rows are read after
-every morsel ended, so the rows given do not depend on the threads. The
-first morsel that fails, in the order of their numbers, is the error
-raised (D15).
+The right operand of such a join is a part run in parallel when it is
+a stream of rows enough (`physical/parallel.rs`), though a serial scan
+by batch serves a reader of rows better (D291). Its morsels' batches
+mark on the threads that read them (`exec/parallel/each.rs`), and no
+row is made of them. A mark is only ever set, and the held rows are
+read after every morsel ended, so the rows given do not depend on the
+threads. The first morsel that fails, in the order of their numbers, is
+the error raised (D15).
 
 A left operand asked for in an order is read, held and given in it. One
 past the work area gives way to the join that builds its right, the
@@ -19053,36 +19055,36 @@ reads it by batch.
 
 #### D1071. A hashed semi join of streams read row by row is made of its batches
 
-An operator that reads its input a row at a time, as a sort of rows not
-held whole does, ran a semi join under it by the row path. Its operands
-were then read a row at a time, of the column store too, each value
-decoded alone, on one thread. A hashed semi join or antijoin of streams
-every table of which reads by batch is now made of its batches whoever
-reads it (`exec/join/semi.rs`), while EXECUTOR.BATCHES is on, and its
-rows made of them. Its operands are read by batch, and by morsels where
-D1070 says so. The rows are the row path's, in the left's order where
-one is asked.
+An operator that reads its input a row at a time, as a sort of rows
+not held whole does, would run a semi join under it by the row path.
+Its operands would then be read a row at a time, of the column store
+too, each value decoded alone, on one thread. So a hashed semi join or
+antijoin of streams every table of which reads by batch is made of its
+batches whoever reads it (`exec/join/semi.rs`), while EXECUTOR.BATCHES
+is on, and its rows are made of them. Its operands are read by batch,
+and by morsels where D1070 says so. The rows are the row path's, in the
+left's order where one is asked.
 
 #### D1072. A join reads a grouping by batch whatever its set functions, and a grouping run in parallel too
 
-A stream gathered a grouping's rows into batches only if the grouping
-took runtime filters, one of COUNT, MIN and MAX (D600). A join over any
-other grouping, as one of SUM, had an operand that gave no batches, so
-the whole join ran a row at a time, its other operand's table read row
-by row and told no filter. A grouping not streamed is now gathered
-whatever its set functions (`exec/batch/told.rs`), and so is a grouping
-that is a part run in parallel, alone or under its HAVING condition
-(D1073), its rows made by the part's threads. A grouping of SUM or AVG
-still takes no filter to its input (D15, D600). A filter told it is
-judged of the batches it gives.
+A join over a grouping that gave no batches would run whole a row at a
+time, its other operand's table read row by row and told no filter. So
+a grouping not streamed is gathered into batches whatever its set
+functions (`exec/batch/told.rs`). So is a grouping that is a part run
+in parallel, alone or under its HAVING condition (D1073), its rows made
+by the part's threads. A grouping of SUM or AVG takes no filter to its
+input unless D1062 proves it raises nothing (D15, D600). A filter told
+it is judged of the batches it gives.
 
 #### D1073. A HAVING condition that cannot raise is judged by its grouping's part
 
-A grouping run in parallel gave every group to the statement's thread,
-which merged the partitions' groups in the order of their first rows
-(D293) and then judged the HAVING condition of each. Of a grouping of
-many groups few of which the condition keeps, that thread did most of
-the work. A filter over a grouping not streamed is now a part with it
+A grouping run in parallel gives every group to the statement's thread,
+which merges the partitions' groups in the order of their first rows
+(D293). If that thread then judged the HAVING condition of each, then
+of a grouping of many groups few of which the condition keeps, it would
+do most of the work.
+
+So a filter over a grouping not streamed is a part with it
 (`physical/parallel.rs`) if its condition cannot raise and a worker can
 evaluate it alone. The thread that finishes a partition's groups judges
 the condition of each (`exec/parallel/grouped.rs`), and only the groups
@@ -19094,245 +19096,257 @@ ANALYZE counts the part by its filter (D378).
 
 #### D1074. A LIKE pattern of no `_` is matched by its pieces, each searched for as a substring
 
-A pattern was matched a specifier at a time, and at each character
-where it failed after a `%` it was begun again one character on. Of a
-pattern as `'%special%requests%'` over long strings that is a comparison
-or more for every character of every string. A pattern of no `_` is now
-split once into its pieces, the strings between its `%`s
-(`value/like/pieces.rs`). A value matches if it begins with the first
-piece, ends with the last past the first, and holds the pieces between
-in order and apart in what lies between the two. Each is looked for by
-the library's substring search from where the piece before it ended,
-and the first place found is taken, which leaves the most to the pieces
-after it. A piece is whole characters, so it is searched for among the
-value's bytes. A pattern with `_` is matched as before. The rows are
-those the standard's rule gives [X3.135-1986 §5.14 GR5], as a test
-compares the two matchers over patterns and values.
+Matched a specifier at a time, a pattern is begun again one character
+on at each character where it fails after a `%`. Of a pattern as
+`'%special%requests%'` over long strings that is a comparison or more
+for every character of every string.
+
+So a pattern of no `_` is split once into its pieces, the strings
+between its `%`s (`value/like/pieces.rs`). A value matches if it begins
+with the first piece, ends with the last past the first, and holds the
+pieces between in order and apart in what lies between the two. Each is
+looked for by the library's substring search from where the piece
+before it ended. The first place found is taken, which leaves the most
+to the pieces after it. A piece is whole characters, so it is searched
+for among the value's bytes. A pattern with `_` is matched a specifier
+at a time. The rows are those the standard's rule gives [X3.135-1986
+§5.14 GR5], and a test compares the two matchers over patterns and
+values.
 
 #### D1075. A hashed semi join's or antijoin's probe is a step of its left operand's pipeline
 
-A pipeline run in parallel ended at every join but an inner hash join
-(D292). So a semi join or an antijoin that builds its right, the smaller
-operand, was probed on the statement's thread, and so ran the grouping
-over it. Its probe is now a step of its left operand's pipeline
-(`exec/parallel/pipeline.rs`), as an inner join's is. The right operand
-is built once for every morsel (`exec/batch/joined/shared.rs`). Each
-batch of a morsel keeps the rows a built row matches, or of an antijoin
-those none matches, selected (`exec/batch/joined/semi/step.rs`), and a
-pipeline read a row at a time judges each row so.
+A pipeline run in parallel ends at a join unless the join can be a step
+of it (D292). Were a semi join or an antijoin that builds its right,
+the smaller operand, to end it, it would be probed on the statement's
+thread, and so would the grouping over it.
+
+So its probe is a step of its left operand's pipeline
+(`exec/parallel/pipeline.rs`), as an inner hash join's is. The right
+operand is built once for every morsel
+(`exec/batch/joined/shared.rs`). Each batch of a morsel keeps selected
+the rows a built row matches, or of an antijoin those none matches
+(`exec/batch/joined/semi/step.rs`). A pipeline read a row at a time
+judges each row so.
 
 The first built row that matches decides. A left row of a null key
 matches nothing. A semi join tells its left's scans its keys' runtime
-filters, an antijoin none (D369). The rows a morsel keeps and their
-order are the serial join's, so the part gives the plan's rows in its
-order (D290). A join whose condition beyond its keys a worker cannot
-evaluate alone ends its pipeline as before. One planned to build its
-left is no step. Its right is the part (D1070).
+filters, and an antijoin tells none (D369). The rows a morsel keeps and
+their order are the serial join's, so the part gives the plan's rows in
+its order (D290). A join whose condition beyond its keys a worker
+cannot evaluate alone ends its pipeline. One planned to build its left
+is no step, and its right is the part (D1070).
 
 #### D1076. A LEFT outer join's probe on its keys alone is a step of its left operand's pipeline
 
-A LEFT outer join ended every pipeline (D292), so the join and the
-grouping over it ran on the statement's thread, as the count of each
-customer's orders did. A LEFT join that matches on its keys alone, with
-no condition beyond them and none of an operand's own (D15), is now a
+A LEFT outer join that ended every pipeline (D292) would run, with the
+grouping over it, on the statement's thread, as a count of each
+customer's orders does. So a LEFT join that matches on its keys alone,
+with no condition beyond them and none of an operand's own (D15), is a
 step of its left operand's pipeline (`exec/parallel/pipeline.rs`). Its
-right operand is built once for every morsel, and each left row is
-joined with the built rows of its key, or with nulls if none has it
-(`exec/batch/joined/shared/outer.rs`), which depends on no other morsel.
+right operand is built once for every morsel. Each left row is joined
+with the built rows of its key, or with nulls if none has it
+(`exec/batch/joined/shared/outer.rs`), which depends on no other
+morsel.
 
 A morsel gives the rows the serial join gives of its rows, in their
 order, so the part gives the plan's rows in its order (D290). The join
 tells its left no runtime filter, as it gives every left row. Its built
 operand, and that of a semi join that is a step (D1075), is a part run
-in parallel by its rows alone, its morsels gathered by batch into the
-join's table, so a condition of its own, as a LIKE, is judged on the
-part's threads. A LEFT join with a condition beyond its keys, and a
-RIGHT or FULL join, whose unmatched right rows no one morsel knows, end
-their pipelines as before.
+in parallel by its rows alone. Its morsels are gathered by batch into
+the join's table, so a condition of its own, as a LIKE, is judged on
+the part's threads. These end their pipelines:
+
+- a LEFT join with a condition beyond its keys;
+- a RIGHT or FULL join, whose unmatched right rows no one morsel knows.
 
 #### D1077. NOT IN of columns that hold no null is an antijoin hashed on their equality
 
-NOT IN is the antijoin on `(x = y) IS NOT FALSE`, which a null on either
-side satisfies (D541). That condition is no equality of columns, so the
-join was a nested loop, every outer row read against every row of the
-subquery, and an uncorrelated NOT IN made an antijoin (D1065) ran far
-longer than its subquery run once. Of a column of each operand declared
-to hold no null, `x = y` is never unknown, so the condition is `x = y`,
-and the rule that makes the antijoin writes it so
-(`optimizer/unnesting/filled.rs`). The join is then hashed on it, and a
-step of its left operand's pipeline (D1075). A column that may hold a
-null on either side keeps the condition as it was, so NOT IN keeps its
-exact meaning.
+NOT IN is the antijoin on `(x = y) IS NOT FALSE`, which a null on
+either side satisfies (D541). That condition is no equality of
+columns, so the join would be a nested loop, every outer row read
+against every row of the subquery. An uncorrelated NOT IN made an
+antijoin (D1065) would then run far longer than its subquery run once.
+
+Of a column of each operand declared to hold no null, `x = y` is never
+unknown, so the condition is `x = y`. The rule that makes the antijoin
+writes it so (`optimizer/unnesting/filled.rs`). The join is then hashed
+on it, and is a step of its left operand's pipeline (D1075). A column
+that may hold a null on either side keeps the condition as it is, so
+NOT IN keeps its exact meaning.
+
 #### D1080. A hash join's operand read by its morsels is put together by those threads, its table in parts of the hashes' high bits
 
 A hash join probed by a part run in parallel reads an operand that is
-itself a part by its morsels, on the workers (D292, D1051). What
-followed ran on the statement's thread alone while the workers waited.
-The morsels' batches were joined into one batch, a copy of every vector.
-Every key was hashed. The table was made in three passes over the
-hashes, the second a write at random for each row (D368). Each key was
-hashed again for its runtime filter (D369). Of an operand of millions
-of rows this was the longest stretch of the join that one thread ran,
-and a chain of joins ran one such stretch after another.
+itself a part by its morsels, on the workers (D292, D1051). Putting the
+operand together then takes these steps:
 
-Now an operand read by its morsels that holds more rows than a morsel
-is put together by the threads that read it, in four runs of morsels
-(`exec/parallel/build.rs`). A vector of the batch is joined by one
-thread (`Batch::joined_at`), so as many threads copy as the batch has
-vectors. The keys are hashed a run of EXECUTOR.MORSEL_ROWS rows at a
-time, a run to a thread. Each run's rows are then sorted by part. Last
-each part of the table is made by one thread, and each key's runtime
-filter by another beside them.
+- the morsels' batches are joined into one batch, a copy of every
+  vector;
+- every key is hashed;
+- the table is made in three passes over the hashes, the second a write
+  at random for each row (D368);
+- each key's runtime filter is made (D369).
 
-The table is in 64 parts (`exec/table/join/parted.rs`), as many as a
-parallel grouping has partitions (D357). A hashed table's slot is the
-high bits of a hash, so the rows whose hashes share their 6 highest
-bits own a run of slots that no other row is placed in. Each part is
-then a table of its own, with its directory, its rows and their hashes,
-and a probe finds its part by those bits before its slot. A direct
-table (D601) is parted the same way by the high bits of a key's place
-in the span. Whether the keys are dense is known only once every run
-has given its least and greatest key, so such keys are first asked as
-numbers and, if they prove not dense, hashed from those numbers with no
-vector read again. No thread writes what another reads, so nothing is
-placed atomically and the core needs no `unsafe` (R-SAFE-1).
+On one thread, while the workers wait, this would be the longest
+stretch of the join, and a chain of joins would run one such stretch
+after another.
+
+So an operand read by its morsels that holds more rows than a morsel is
+put together by the threads that read it, in four runs of morsels
+(`exec/parallel/build.rs`).
+
+1. A vector of the batch is joined by one thread (`Batch::joined_at`),
+   so as many threads copy as the batch has vectors.
+2. The keys are hashed a run of EXECUTOR.MORSEL_ROWS rows at a time, a
+   run to a thread.
+3. Each run's rows are sorted by part.
+4. Each part of the table is made by one thread, and each key's runtime
+   filter by another beside them.
+
+The table is in 64 parts (`BUILD_PARTS`, `exec/table/join/parted.rs`),
+as many as a parallel grouping has partitions (D357). A hashed table's
+slot is the high bits of a hash. So the rows whose hashes share their 6
+highest bits (`PART_BITS`) own a run of slots that no other row is
+placed in. Each part is then a table of its own, with its directory,
+its rows and their hashes, and a probe finds its part by those bits
+before its slot. A direct table (D601) is parted the same way, by the
+high bits of a key's place in the span. Whether the keys are dense is
+known only once every run has given its least and greatest key. So
+such keys are first asked as numbers and, if they prove not dense,
+hashed from those numbers with no vector read again. No thread writes
+what another reads, so nothing is placed atomically and the core needs
+no `unsafe` (R-SAFE-1).
 
 A run's rows are sorted by part by a counting sort that keeps their
 order, and a part takes the runs in order. So a slot's rows and a key's
-rows are in the order the operand gave them, as in the table one
-thread makes, and a probe finds the same rows in the same order of
-either. The table one thread makes is the same structure of one part.
+rows are in the order the operand gave them, as in the table one thread
+makes, and a probe finds the same rows in the same order of either. The
+table one thread makes is the same structure of one part.
 
-An operand of no more rows than a morsel, a part of degree 1, and an
-operand that is not read by its morsels (D1050) are built by the
-statement's thread as before. The first took one thread's work to
-read, and the others have no threads of their own. No setting turns
-this on or off, as the result is the same and the threads are those
-the part already has.
+These are built by the statement's thread:
+
+- an operand of no more rows than a morsel, which takes one thread's
+  work to read;
+- a part of degree 1, which has no threads of its own;
+- an operand that is not read by its morsels (D1050).
+
+No setting turns this on or off, as the result is the same and the
+threads are those the part already has.
 
 #### D1081. A pipeline run in parallel carries the probing table's unread columns late across a hash join's probe
 
 The serial stream carries the columns of an inner hash join's left
 operand that no operator reads as the places of their rows, through
 the join, and decodes them of the rows the join kept (D361). A pipeline
-run in parallel did so only up to its first probe (D366). At a probe it
-counted every column as read, so a morsel decoded every column the
+run in parallel does so too (D366), across its probes. Were a probe to
+count every column as read, a morsel would decode every column the
 pipeline carries, of every row its filters kept, before the first join
-dropped any. A scan of a large table probing a selective operand so
-decoded, gathered and copied its other columns for rows the join then
-dropped, and again at each join after it.
+dropped any.
 
-Now a probe step counts as read the columns of its keys alone
-(`Deferred::left_of`), as the serial join does, and as dropping rows.
-The other columns of the probing table that no later step reads go
-through each probe as places, which a probe's gather composes with its
-pairs (`Late::gathered`), and are decoded at the pipeline's end of the
-rows every join kept (`morsel_kept`). The built operand's columns are
-held as vectors as before. A column a later filter, projection or
-probe reads is decoded at the scan as before.
+So a probe step counts as read the columns of its keys alone
+(`Deferred::left_of`), as the serial join does, and counts as dropping
+rows. The other columns of the probing table that no later step reads
+go through each probe as places, which a probe's gather composes with
+its pairs (`Late::gathered`). They are decoded at the pipeline's end,
+of the rows every join kept (`morsel_kept`). The built operand's
+columns are held as vectors. A column a later filter, projection or
+probe reads is decoded at the scan.
 
 #### D1082. A grouping by a deterministic expression has no more groups than the columns it reads take values together
 
 The distinct values of a column are counted by its table's statistics,
 found through the nodes that pass columns on (D370). A column that is
-an expression of a projection has no table, so it was counted as one
-value for every row of the plan. A grouping by such a key, as by the
-year of a date or by a sum of two columns, was then estimated at as
-many groups as rows. With that many groups a sort of the rows and a
-streamed grouping costs less than a hashed one (D550), so a grouping of
-millions of joined rows into a few hundred groups was planned as a
-sort of every row, and its hash table would have been sized for a
-group a row.
+an expression of a projection has no table. Counted as one value for
+every row of the plan, a grouping by such a key, as by the year of a
+date or by a sum of two columns, would be estimated at as many groups
+as rows. With that many groups a sort of the rows and a streamed
+grouping costs less than a hashed one (D550). So a grouping of many
+joined rows into a few hundred groups would be planned as a sort of
+every row, and its hash table sized for a group a row.
 
-Now a grouping or DISTINCT counts an expression that is deterministic
+So a grouping or DISTINCT counts an expression that is deterministic
 and changes nothing (`expr_pure`, D1041) by the columns it reads
-(`cardinality/lineage.rs`, `computed_of`, `grouped_distinct`). It is a function of them, so
-it takes at most as many values as they take together: the product of
-their distinct values, and no more than the plan's rows. An expression
-that reads no column takes one value. The bound goes through
-expressions of expressions, to the depth estimates walk (D370). An
-expression that is not deterministic may give a value of its own for
-every row and is counted as before.
+(`cardinality/lineage.rs`, `computed_of`, `grouped_distinct`). It is a
+function of them, so it takes at most as many values as they take
+together. That is the product of their distinct values, and no more
+than the plan's rows. An expression that reads no column takes one
+value. The bound goes through expressions of expressions, to the depth
+estimates walk (D370). An expression that is not deterministic may give
+a value of its own for every row, and is counted as the plan's rows.
 
 The bound is not tight. A year takes far fewer values than its date
-does. It is still the plan's rows or fewer, which is what it was, so no
-estimate of groups grows by it. What the expression does to the values
-is read of its table's sample (D1279).
+does. It is still the plan's rows or fewer, so no estimate of groups
+grows by it. What the expression does to the values is read of its
+table's sample (D1279).
 
-The distinct values a join's equality is estimated by are counted as
-before, an expression's as its plan's rows. Join orders rest on those
-counts, and what bounding them would do to the orders chosen was not
-measured, so the bound is the grouping's alone.
+The distinct values a join's equality is estimated by are not bounded
+so. An expression's are counted as its plan's rows. Join orders rest on
+those counts, and what bounding them would do to the orders chosen is
+not known, so the bound is the grouping's alone.
 
 #### D1083. A parallel probe holds its pairs as row numbers gathered on the kernels, and pairs a key of one column of integers in its units
 
-A morsel's batch probing a shared table (D292) made its pairs as two
-lists of optional places, 16 bytes each, and gathered every vector of
-the joined batch through them one option at a time. The serial join
-holds its pairs as row numbers of 32 bits and gathers integers on the
-vector kernels (D570). Each pair was also compared through
-`keys_equal`, which asks both vectors' kinds again for every pair and
-every key column, and each probing key was made a double and hashed
-even for a direct table, which finds a key by its place alone (D601).
+The serial join holds its pairs as row numbers of 32 bits and gathers
+integers on the vector kernels (D570). A morsel's batch probing a
+shared table (D292) does the same. Its pairs are row numbers too,
+gathered by `Column::gathered_by` on the statement's kernels.
 
-Now the shared table's pairs are row numbers too, gathered by
-`Column::gathered_by` on the statement's kernels. A key of one column
-of integers, of one scale in the batch and in the built operand, on
-which a null matches nothing, is paired in its units
+A key of one column of integers, of one scale in the batch and in the
+built operand, on which a null matches nothing, is paired in its units
 (`exec/batch/joined/shared/paired.rs`). Equal units of one scale are
 equal numbers, so a probing row's units are compared with a built
-row's as they stand. Of a direct table of whole numbers a probing row
-finds its key's rows by its units less the least key
-(`JoinTable::rows_of`), with no double made and no hash. Every row at a
-place holds that key, so nothing is compared. A null probing row pairs
-with none.
+row's as they stand. There is no call of `keys_equal`, which asks both
+vectors' kinds again for every pair and every key column, and no
+probing key made a double and hashed. Of a direct table of whole
+numbers, a probing row finds its key's rows by its units less the least
+key (`JoinTable::rows_of`), with no double made and no hash. Every row
+at a place holds that key, so nothing is compared. A null probing row
+pairs with none.
 
-Every other key is paired as before: keys of several columns, of
-texts, of integers of scales apart, which match when rescaled, and a
-key whose nulls match. The pairs, and their order, are the same of
-either.
+Every other key is paired through `keys_equal`. That is a key of
+several columns, of texts, or of integers of scales apart, which match
+when rescaled, and a key whose nulls match. The pairs, and their order,
+are the same either way.
 
 #### D1084. Integers known as runs are judged by walking their runs and the rows asked of together
 
-A column store's scan and a filter judge a conjunct of integers known as
-runs once a run (D31, D360). Each judgment made the list of every row
-asked of first, even of all of a run's rows, then found each run's rows
-in it by a binary search, and gave the rows kept one at a time. A key
-of a fact table read in its order, as an order's number in its lines,
-is runs of a few rows each. A join's runtime filter tells its scan the
-key's least and greatest built values (D600), so every row of such a
-key was judged that way, and the judging took more of a query than the
-probe did.
+A column store's scan and a filter judge a conjunct of integers known
+as runs once a run (D31, D360). A key of a fact table read in its
+order, as an order's number in its lines, is runs of a few rows each.
+A join's runtime filter tells its scan the key's least and greatest
+built values (D600), so every row of such a key is judged that way.
+Making the list of every row asked of first, then finding each run's
+rows in it by a binary search, would cost more than the probe.
 
-Now the runs and the rows asked of are walked together, both ascending
+So the runs and the rows asked of are walked together, both ascending
 (`storage/batch/runs.rs`). Each run is met once and each row once. No
 list of every row is made when all are asked of, since a kept run is
-given on as the span of its places. A run that holds no row asked of
-is not judged. The rows kept, and their order, are what judging each
-row gives. A comparison of integers known as runs is still judged once
-a run, not by the kernel over every row, which was measured the slower
-of the two.
+given on as the span of its places. A run that holds no row asked of is
+not judged. The rows kept, and their order, are what judging each row
+gives. A comparison of integers known as runs is judged once a run, not
+by the kernel over every row, which is the slower of the two.
 
 #### D1086. An equality of an expression of each operand's columns is a hash join on the keys computed once a row
 
 A hash join's keys are columns (D35). A condition equating sort keys of
-a collation of a column of each operand had them made columns of its
-operands, computed by a projection under the join, which another takes
-away above it (D60). Any other equality of expressions, as
-`Q.K = X.TAG + X.K`, found no key, and the join was a nested loop that
-computed both sides for every pair, even at degree 1.
+a collation of a column of each operand has them made columns of its
+operands. They are computed by a projection under the join, which
+another takes away above it (D60). The same is done of any equality,
+or IS NOT DISTINCT FROM, of an expression of the left operand's
+columns alone with one of the right's alone, as `Q.K = X.TAG + X.K`
+(`physical/collated.rs`). Both being columns alone, the join keys them
+as they are. Without a key, the join would be a nested loop that
+computes both sides for every pair.
 
-Now any equality, or IS NOT DISTINCT FROM, of an expression of the left
-operand's columns alone with one of the right's alone is lifted so
-(`physical/collated.rs`), unless both are columns alone, which the join
-keys as they are. Each key is computed once a row of its operand, the
-join is planned as any, by either store and in parallel, and its rows
-are the nested loop's. A null key matches none, or a null if the
-condition is IS NOT DISTINCT FROM. An expression lifted is
-deterministic and holds no subquery, so a row's key is the value the
-condition compares of it with every row of the other operand. A
-condition that can raise an exception condition by its columns'
-declared types is not hashed at all (D776), so computing the key of a
+Each key is computed once a row of its operand. The join is planned as
+any, by either store and in parallel, and its rows are the nested
+loop's. A null key matches none, or a null if the condition is IS NOT
+DISTINCT FROM. An expression lifted is deterministic and holds no
+subquery. So a row's key is the value the condition compares of it
+with every row of the other operand.
+
+A condition that can raise an exception condition by its columns'
+declared types is not hashed at all (D776). So computing the key of a
 row that no pair holds raises nothing the nested loop would not. An
 outer join keeps such a condition whole too, as its keys would be
 computed of every row of an operand even when the other has none.
@@ -19342,37 +19356,37 @@ computed of every row of an operand even when the other has none.
 A probe of a hash join's table reads one word of its directory at a
 random place for every probing row. A table past the last level of
 cache makes that read a trip to memory, and most of a probe's time
-waits on it, even for the rows no built row matches. Laying out the
-table another way (located a batch at a time, a slot of one row
-holding its row and key) left that read where it was and gained
-nothing when measured.
+waits on it, even for the rows no built row matches. Another layout of
+the table, located a batch at a time or a slot of one row holding its
+row and key, leaves that read where it is.
 
 A parallel build of one key sums its keys in a Bloom filter as it is
-built (D1080). A probe of such a table (`batch/joined/shared/probing.rs`)
-now first asks that filter of its batch's hashes, on the kernels, and
-reads the directory only at the places it passes. The filter takes a
-byte a key and stays in a core's cache, so a probing row of no match
-costs a read from cache instead of one from memory. A table that fits
-in a thread's share of the last level, 4 MiB (36 MiB shared by 8
-threads on the reference machine, rounded down), is not screened, as
-its directory read is a cache read already. The filter judges itself
-as a runtime filter does (D369). After its first batches, if it kept
-most rows, it stops being asked. The pairs a probe gives are those it
-gives unscreened, as the filter keeps every row whose key the table
-may hold, and a LEFT join's row it drops is paired with nulls as one
-that matched no built row.
+built (D1080). So a probe of such a table
+(`batch/joined/shared/probing.rs`) first asks that filter of its
+batch's hashes, on the kernels, and reads the directory only at the
+places it passes. The filter takes a byte a key and stays in a core's
+cache. So a probing row of no match costs a read from cache in place of
+one from memory.
+
+A table that fits in a thread's share of the last level of cache is not
+screened, as its directory read is a cache read already. That share is
+taken as 4 MiB (`SCREENED_BYTES`), the last level of a processor of
+several cores divided among its threads. The filter judges itself as a
+runtime filter does (D369). After its first batches, if it kept most
+rows, it stops being asked. The pairs a probe gives are those it gives
+unscreened, as the filter keeps every row whose key the table may hold.
+A LEFT join's row it drops is paired with nulls, as one that matched no
+built row.
 
 The kernels screen hashes by the filter's blocks with one vector of
-blocks at a time on x86 (`simd/src/x86/bloom.rs`), with AVX2 or
-AVX-512 as the machine has, and the portable code elsewhere; a hash
-passes the same filter on every kernel.
+blocks at a time on x86 (`simd/src/x86/bloom.rs`), with AVX2 or AVX-512
+as the machine has, and by the portable code elsewhere. A hash passes
+the same filter on every kernel.
 
-A semi join that builds its left (D1070) gave its right's scan no
-runtime filter when it held more keys than a filter lists, on the
-reasoning that the scan's comparison costs as much as the probe it
-spares. Past the cache that probe is a read from memory, so it now
-tells the scan its filter of a range and a Bloom filter whatever the
-number of its keys.
+A semi join that builds its left (D1070) tells its right's scan a
+filter of a range and a Bloom filter whatever the number of its keys.
+Past the cache the probe that filter spares is a read from memory,
+which costs more than the scan's comparison.
 
 ### Planning statistics
 
@@ -19380,29 +19394,33 @@ number of its keys.
 
 The maintenance thread gathers a table's statistics whenever they are
 due (D35), so they may appear between two readings of one statement.
-One planning's estimator asked each table's once (D370), but other
-steps of the same statement asked the state afresh. The optimizer's
-rule that groups an outer join's right operand first (D1112) made an
-estimator for each of the three estimates it weighs. The marking of
-parallel parts asked whether a grouping's columns are counted (D355),
-predicate transfer asked the distinct values of each step's column
-(D667), and a prepared statement's plan learned recorded which of its
-tables had statistics only after it was planned (D839). A table
-gathered in between was weighed with statistics by one step and without
-by another, and a plan made with the defaults was kept as if made with
-the statistics, so it was not learned again once they were known.
+Several steps of planning read them:
 
-Each statement now plans through one snapshot
-(`physical/cardinality/seen.rs`). It asks a table's statistics and rows,
-and an index's distinct keys, the first time a step wants them and keeps
-them for every step after. The optimizer's rules read them through their
-context, and the physical planner's estimator, the marking of parallel
-parts, predicate transfer and the measure of a plan learned read them
-too. An execution of a prepared statement that plans with its values and
-with its slots plans both through one snapshot, so the two plans it
-compares are made of one state, and the plan it keeps is measured from
-what they saw. Statistics gathered after the snapshot asked are seen by
-the statement's next planning, and a plan kept without them is learned
+- the estimator (D370);
+- the optimizer's rule that groups an outer join's right operand first
+  (D1112), which weighs three estimates;
+- the marking of parallel parts, which asks whether a grouping's
+  columns are counted (D355);
+- predicate transfer, which asks the distinct values of each step's
+  column (D667);
+- the measure of a prepared statement's plan learned, which records
+  which of its tables had statistics (D839).
+
+Were each to ask the state afresh, a table gathered in between would be
+weighed with statistics by one step and without by another. A plan made
+with the defaults would be kept as if made with the statistics, and so
+not learned again once they were known.
+
+So each statement plans through one snapshot
+(`physical/cardinality/seen.rs`). It asks a table's statistics and
+rows, and an index's distinct keys, the first time a step wants them,
+and keeps them for every step after. The optimizer's rules read them
+through their context, and every step above reads them too. An
+execution of a prepared statement that plans with its values and with
+its slots plans both through one snapshot. So the two plans it compares
+are made of one state, and the plan it keeps is measured from what they
+saw. Statistics gathered after the snapshot asked are seen by the
+statement's next planning, and a plan kept without them is learned
 again then (D839). A subquery planned as the statement runs plans
 through a snapshot of its own.
 
