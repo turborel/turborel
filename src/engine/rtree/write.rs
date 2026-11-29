@@ -7,7 +7,7 @@ use std::sync::atomic::Ordering;
 
 use super::node::{Entry, MAX_LEVEL, Node};
 use super::scan::Walk;
-use super::{Meta, RTree, Visit, corrupt, meta_bytes};
+use super::{Meta, RTree, Visit, Visits, corrupt, meta_bytes};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 use crate::spatial::{Bounds, partition};
@@ -212,12 +212,9 @@ impl RTree {
     }
 
     fn post(&self, id: PageId, node: &mut Node, mut parent: Visit) -> Result<Posted> {
-        let mut visited = 0_u64;
+        let mut visits = Visits::default();
         loop {
-            visited = visited.saturating_add(1);
-            if visited > self.inner.pool.pages_in_use(self.inner.file)? {
-                return Err(corrupt("its parent links contain a cycle"));
-            }
+            visits.count(self, "its parent links contain a cycle")?;
             let _parent = self.inner.locks.lock(parent.id)?;
             let mut above = self.read(parent.id)?;
             if above.retired {
@@ -264,12 +261,9 @@ impl RTree {
             return Ok(Vec::new());
         }
         let mut stack = vec![(root, Vec::new())];
-        let mut visited = 0_u64;
+        let mut visits = Visits::default();
         while let Some((visit, path)) = stack.pop() {
-            visited = visited.saturating_add(1);
-            if visited > self.inner.pool.pages_in_use(self.inner.file)? {
-                return Err(corrupt("its parent search contains a cycle"));
-            }
+            visits.count(self, "its parent search contains a cycle")?;
             let node = self.read(visit.id)?;
             if node.stamp != visit.stamp {
                 let right = node.right.ok_or_else(|| corrupt("a changed ancestor has no sibling"))?;
