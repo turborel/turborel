@@ -3392,136 +3392,162 @@ are D41.
 
 #### D35. The optimizer and planner
 
-Rules rewrite the logical plan, and the physical planner picks access paths
-and join order by estimated cost. The General Rules define results, not
-plans, so any plan giving the same results and errors is the optimizer's
-to choose. A rewrite is made only where it can't change a result or an
-error (D15).
+Rules rewrite the logical plan, and the physical planner picks access
+paths and the order of joins by estimated cost. The General Rules define
+results, not plans. So any plan that gives the same results and errors is
+the optimizer's to choose. A rewrite is made only where it cannot change
+a result or an error (D15).
 
-Rules are plug-ins (`Database::with_optimizer`). Each has its own ON/OFF
-setting, OPTIMIZER and its name upper case, which a session may set.
+Rules are plug-ins (`Database::with_optimizer`). Each has its own ON or
+OFF setting, named OPTIMIZER and then its name in upper case, which a
+session may set.
 
-Costs come from the index method's own answers where given, else the
-table's statistics, else the defaults PLANNER.EQUAL_SELECTIVITY,
-RANGE_SELECTIVITY and NULL_FRACTION. No plan waits for a statistics pass.
-Distinct keys come from a sketch kept with the index.
+Costs come from the index method's own answers where it gives them, else
+from the table's statistics, else from the defaults
+PLANNER.EQUAL_SELECTIVITY, PLANNER.RANGE_SELECTIVITY and
+PLANNER.NULL_FRACTION. A plan waits only for the first statistics of a
+table opened with none saved (D1092). Distinct keys come from a sketch
+kept with the index.
 
-A table of at least 1,024 rows, with no order wanted, is read by a probe that
-fixes every column of a unique index without pricing another path. The probe
-finds one row at most, so nothing could be cheaper by enough to be worth the
-zones and counts a comparison reads. The values still come from the execution
-(D45): a prepared statement's `?` fixes a column as a constant does, a null
-standing in for its value until each execution fills it
-(`physical/kept.rs`). A searched UPDATE or DELETE keeps the probe of its
-object rows the same way. A query learning its plan (D45) is planned with its
-values too, each `?` compared with a column standing in its probe for the
-value, its slot noted, so another execution's value can take its place.
+A probe that fixes every column of a unique index is chosen, with no
+order wanted, without pricing another path (`physical/access.rs`). It
+finds one row at most, so nothing could be cheaper by enough to be worth
+reading the zones and counts that a comparison reads. Nor is the table's
+size read, since a kept plan may have been made before its rows came
+(D839). The values still come from the execution (D45).
 
-Fetches are priced by where the page is found, with a row scanned costing
-1. A page in the pool costs 8.6, in the system's cache 72, and from disk
-5900. These weights come from `bench/kept.rs` and `bench/pages.rs`.
-STORAGE.SYSTEM_CACHE_BYTES is a setting because reading the cache's size
-from the system takes `unsafe` (R-SAFE-1).
+- A prepared statement's `?` fixes a column as a constant does. A null
+  stands in for its value until each execution fills it
+  (`physical/kept.rs`).
+- A searched UPDATE or DELETE keeps the probe of its object rows the same
+  way.
+- A query that is learning its plan (D45) is planned with its values too.
+  Each `?` compared with a column stands in its probe for the value, and
+  its slot is noted, so that another execution's value can take its
+  place.
 
-An inner or LEFT join on equalities becomes an index nested-loop join when
-its cost is below the hash join's (`physical/indexed.rs`). A hash join
-builds the operand of fewer estimated rows (`physical/join.rs`), swapping
-operands under a projection that restores column order. Inner joins on
-inequalities can probe independent index columns too. Each outer row binds
-the bounds, and the complete join condition checks each visible candidate.
-Both table orders are costed, including derived-table column projections.
-An untested nullable key column or a raising inner filter forbids the path.
-These joins use the existing indexed-row fetch and serializable read tracking.
+Fetches are priced by where the page is found, in units of a row of all
+columns scanned. A row fetched through an index costs `ROW_FETCH_HELD`
+(8.6) when the pool holds its page, `ROW_FETCH_CACHED` (72) when the
+system's cache does, and `ROW_FETCH_DISK` (5900) from the disk
+(`engine/rows/frozen.rs`). The weights were measured by the repository's
+own benchmarks of fetches and pages. STORAGE.SYSTEM_CACHE_BYTES is a
+setting, since reading the size of the system's cache from the system
+takes `unsafe` (R-SAFE-1).
+
+An inner or LEFT join on equalities becomes an index nested-loop join
+when its cost is below the hash join's (`physical/indexed.rs`). A hash
+join builds the operand of fewer estimated rows (`physical/join.rs`), and
+swaps the operands under a projection that restores the order of
+columns.
+
+Inner joins on inequalities can probe independent index columns too.
+Each outer row binds the bounds, and the whole join condition checks
+each candidate seen. Both orders of the tables are costed, with the
+projections of a derived table's columns. A key column that may be null
+and is not tested, or an inner filter that may raise, forbids the path.
+These joins use the same fetch of indexed rows and the same tracking of
+serializable reads as other index reads.
 
 Chains of three or more relations are ordered by join enumeration, which
 chooses each join's method with its order (D300 to D309). The greedy
-left-deep order described here plans the rest, and every chain while
-PLANNER.JOIN_ENUMERATION is GREEDY.
+left-deep order described here plans the rest, and plans every chain
+while PLANNER.JOIN_ENUMERATION is GREEDY.
 
 The rule factor_disjunctions takes a conjunct out of a disjunction when
 each of its operands holds it, an equality matched in either order. So
 `(a AND x) OR (a AND y)` becomes `a AND (x OR y)`, and `a OR (a AND x)`
-becomes `a`, as AND distributes over OR and absorbs it in three-valued
+becomes `a`, since AND distributes over OR and absorbs it in three-valued
 logic too. A join's equality repeated in each operand of an OR then joins
-its tables instead of their product being filtered. Of each table of a
-product whose conjuncts appear in every operand, the rule also adds the
-OR of those conjuncts, implied by the whole, for the table to be filtered
-before the join. A table filtered by that OR already is skipped, so the
-rule stops once its conjunct has been pushed down. Neither change applies
-to a condition that can raise an error (D15).
+its tables, instead of their product being filtered.
+
+For each table of a product whose conjuncts appear in every operand, the
+rule also adds the OR of those conjuncts, which the whole implies, so
+that the table is filtered before the join. A table already filtered by
+that OR is skipped, so the rule stops once its conjunct has been pushed
+down. Neither change applies to a condition that can raise an error
+(D15).
 
 #### D36. Settings
 
-A server's behaviour must be visible and changeable without rebuilding it,
-by the people entitled to change it. Each setting is declared once in a
-registry, with its kind, default, whether a session may set it, and when a
-change takes effect. Plug-ins and the server declare theirs the same way
-through one hook, `Configurable`, and never keep a configuration of their
-own.
+A server's behaviour must be visible, and changeable without rebuilding
+it, by the people entitled to change it. Each setting is declared once in
+a registry, with its kind, its default, whether a session may set it, and
+when a change takes effect. Plug-ins and the server declare theirs the
+same way through one hook, `Configurable`, and never keep a
+configuration of their own.
 
-Scopes are built-in default, database value and session value. Database
-values are definitions, logged and replayed, and a session's never persist.
-Only the database's owner (D43) changes its values. `SET name = value` sets
-a session's own and `SET DATABASE name = value` sets the database's. Neither
-is in ISO/IEC 9075:1992 (`parser/session.rs` gives their BNF).
-INFORMATION_SCHEMA.SETTINGS lists every setting, its value and its source.
+The scopes are the built-in default, the database's value and the
+session's value. Database values are definitions, logged and replayed,
+and a session's values never persist. Only the database's owner (D43)
+changes its values. `SET name = value` sets a session's own value, and
+`SET DATABASE name = value` sets the database's. Neither is in
+ISO/IEC 9075:1992 (`parser/session.rs` gives their BNF).
+INFORMATION_SCHEMA.SETTINGS lists every setting, its value and its
+source.
 
-A number an operator tunes a subsystem by is a setting, and the constant it
-was named by is its default. These stay constants.
+A number that an operator tunes a subsystem by is a setting, and the
+constant it was named by is its default. These stay constants:
 
-- formats on disk, and the standard's implementation-defined values
-- shapes fixed when made, such as stripes, shards, vectors and sketches
-- the planner's weights an engine measures for its own costs
-- limits guarding the reading of a format
-- how often diagnostics report one trouble
-- the response to a system failure
+- formats on disk, and the standard's implementation-defined values;
+- shapes fixed when made, such as stripes, shards, vectors and sketches;
+- the planner's weights that an engine measures for its own costs;
+- limits that guard the reading of a format;
+- how often diagnostics report one trouble;
+- the response to a system failure.
 
-Names are `GROUP.NAME`, and a plug-in's sit under its own name. A quantity
-names its unit (`_BYTES`, `_MS`). A word means one thing throughout. Choices
-use `ON` and `OFF`, with other words only where two won't do. A threshold
-names what it counts after AFTER (`_AFTER_CHANGES`). During alpha a name is
-changed in place with no alias (VERSIONING.md).
+Names are `GROUP.NAME`, and a plug-in's names sit under its own name. A
+quantity names its unit (`_BYTES`, `_MS`). A word means one thing
+throughout. Choices use `ON` and `OFF`, with other words only where two
+will not do. A threshold names what it counts after AFTER
+(`_AFTER_CHANGES`). VERSIONING.md says how a name may change.
 
 Page size, checksum and log segment size are fixed when a database is
 created and recorded in its first image, so a database opens with no
-options. Settings that wait for a restart show STARTED_VALUE and IS_PENDING
-in INFORMATION_SCHEMA.SETTINGS.
+options. Settings that wait for a restart show STARTED_VALUE and
+IS_PENDING in INFORMATION_SCHEMA.SETTINGS.
 
-A node setting (`Definition::node`, D57) belongs to one node, and is never
-logged or in an image, because replicas share those. No built-in setting is
-one apart from replication's own, and adding one is a decision of its own.
+A node setting (`Definition::node`, D57) belongs to one node. It is never
+logged or put in an image, since replicas share those. No built-in
+setting is one apart from replication's own, and adding one is a
+decision of its own.
 
-The config file is a source of database values as a server starts, like
-`turboreld --set` (D42). It is a subset of TOML 1.0 read by turboreld's own
-parser with no dependency (D3). `turboreld/src/config_file.rs` gives its
-grammar.
+The config file is a source of database values as a server starts, as
+`turboreld --set` is (D42). It is a subset of TOML 1.0, read by
+`turboreld`'s own parser with no dependency (D3).
+`turboreld/src/config_file.rs` gives its grammar.
 
 #### D37. System tables and the Information Schema
 
 System tables are plug-ins whose rows are made from the definitions as a
 statement runs. The Information Schema is the standard's own view
-definitions [ISO/IEC 9075:1992 §21.2] over Definition Schema tables only
-those views may read [§21.3]. That gives the standard's answers with no
-second description of the catalog to keep in step. Each view has the
-columns ISO/IEC 9075-11:2006 draft Clause 5 gives it, and the views of
-usage are there too, their Definition Schema tables made from what each
-definition keeps for RESTRICT, or binding it again where it keeps
-nothing, as VIEW_COLUMN_USAGE binds a view; a column needing what the
-catalog does not keep is not defined until the catalog keeps it. The
-descriptors of routines, method specifications and modules keep their
-creation and last-altered timestamps, and triggers their creation's
-(Feature T011): the CURRENT_TIMESTAMP of the statement that made them,
-which the definition's log record carries, so recovery and a standby's
-replay give them unchanged, reading no clock. A registered XQuery
-module (D106) keeps both too, ALTER XQUERY MODULE moving the
-last-altered one. The short name views [§5.77] are the standard's
-definitions too, each over its view, so they show what it shows. SELECT
-on them is PUBLIC's and nothing else is granted. SQL_FEATURES and
-SQL_PARTS read rows `cargo xtask features` writes from the standards'
-feature taxonomies and CONFORMANCE.md's table of the features claimed,
-which `verify` checks the rows against, so the views cannot drift from
-the claims; SQL_SIZING's values are read from the constants that keep
-each limit.
+definitions [ISO/IEC 9075:1992 §21.2], over Definition Schema tables that
+only those views may read [§21.3]. That gives the standard's answers with
+no second description of the catalog to keep in step.
+
+Each view has the columns that ISO/IEC 9075-11:2006 draft Clause 5 gives
+it. The views of usage are there too. Their Definition Schema tables are
+made from what each definition keeps for RESTRICT, or by binding it again
+where it keeps nothing, as VIEW_COLUMN_USAGE binds a view. A column that
+needs what the catalog does not keep is not defined until the catalog
+keeps it.
+
+The descriptors of routines, method specifications and modules keep their
+creation and last-altered timestamps, and triggers keep their creation's
+(Feature T011). Each is the CURRENT_TIMESTAMP of the statement that made
+the object, which the definition's log record carries. So recovery and a
+standby's replay give them unchanged, reading no clock. A registered
+XQuery module (D106) keeps both too, and ALTER XQUERY MODULE moves the
+last-altered one.
+
+The short name views [ISO/IEC 9075-11:2006 draft §5.77] are the
+standard's definitions too, each over its view, so they show what it
+shows. SELECT on them is PUBLIC's, and nothing else is granted.
+SQL_FEATURES and SQL_PARTS read rows that `cargo xtask features` writes
+from the standards' feature taxonomies and from CONFORMANCE.md's table of
+the features claimed. `verify` checks the rows against that table, so the
+views cannot drift from the claims. SQL_SIZING's values are read from the
+constants that keep each limit.
 
 #### D38. The memory budget, and spilling
 
