@@ -1,4 +1,4 @@
-//! Table settings (RULES.md D41): the options a storage engine declares for
+//! Table settings (RULES.md D41). The options a storage engine declares for
 //! its tables, set by `CREATE TABLE ... USING engine WITH (...)`, changed by
 //! `ALTER TABLE ... SET (...)` and `ALTER TABLE ... USING engine`, in place
 //! or by a rebuild, and listed in INFORMATION_SCHEMA.TABLE_OPTIONS. The
@@ -17,7 +17,7 @@ use turborel::value::{CompOp, DataType, Decimal, Value};
 
 use crate::common::{MemoryTable, Scratch, exec, os, rows};
 
-/// What the engine was asked: each table made, and each told its options
+/// What the engine was asked, each table made, and each told its options
 /// changed, with the options its descriptor sets.
 #[derive(Clone, Default)]
 pub(crate) struct Calls(Arc<Mutex<Vec<String>>>);
@@ -108,7 +108,7 @@ fn database() -> (Database, Calls) {
     (db, calls)
 }
 
-/// The options of table `table` of schema S, as TABLE_OPTIONS lists them:
+/// The options of table `table` of schema S, as TABLE_OPTIONS lists them,
 /// engine, name, value and source.
 fn options(db: &Database, table: &str) -> Vec<String> {
     let sql = format!(
@@ -118,7 +118,7 @@ fn options(db: &Database, table: &str) -> Vec<String> {
     rows(&db.session("S"), &sql).unwrap().into_iter().map(|r| r.replace(' ', "")).collect()
 }
 
-/// The options of table `table` of schema S, with who declared each:
+/// The options of table `table` of schema S, with who declared each,
 /// engine, name, declarer, value and source.
 fn declared(db: &Database, table: &str) -> Vec<String> {
     let sql = format!(
@@ -128,7 +128,7 @@ fn declared(db: &Database, table: &str) -> Vec<String> {
     rows(&db.session("S"), &sql).unwrap().into_iter().map(|r| r.replace(' ', "")).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: CREATE TABLE ... USING an engine,
+/// Verifies: [EXTENSION] RULES.md D41. CREATE TABLE ... USING an engine,
 /// in any case, WITH options of its, each taken of its kind, gives the
 /// table to that engine with them, and TABLE_OPTIONS lists every option of
 /// it, with its value and whether the table set it; an engine not
@@ -158,7 +158,7 @@ fn a_table_is_created_in_its_engine_with_its_options() {
     assert_eq!(rows(&db.session("Q"), "SELECT COUNT(*) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'Q'"), Ok(vec!["0".into()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: ALTER TABLE ... SET changes an
+/// Verifies: [EXTENSION] RULES.md D41. ALTER TABLE ... SET changes an
 /// option that changes in place by telling the table's storage once the
 /// change is published, at commit, and not if it is rolled back; one that
 /// needs a rebuild makes new storage with it, the rows copied there; an
@@ -194,7 +194,7 @@ fn options_change_in_place_or_by_a_rebuild() {
     assert_eq!(exec(&db.session("R"), "ALTER TABLE S.T SET (PACE = 2)"), Err(Code::Privilege), "only its owner alters it");
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: ALTER TABLE ... USING moves a table
+/// Verifies: [EXTENSION] RULES.md D41. ALTER TABLE ... USING moves a table
 /// to another engine, with the options given and no other, its rows and
 /// constraints with it; the row store's own options are listed, and may be
 /// changed; moved back, the table lists none of them.
@@ -227,8 +227,8 @@ fn a_table_moves_between_engines() {
     assert_eq!(rows(&s, "SELECT K FROM T ORDER BY K"), Ok(vec!["1".into(), "2".into()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D25: a table's options are part of
-/// its definition: a database kept in a directory has them, as set and as
+/// Verifies: [EXTENSION] RULES.md D41, D25. A table's options are part of
+/// its definition, so a database kept in a directory has them, as set and as
 /// changed, once opened again.
 #[test]
 fn options_survive_the_database_closing() {
@@ -257,7 +257,7 @@ fn options_survive_the_database_closing() {
 
 /// An index method, "noted", whose indexes are the B-link tree's, that
 /// notes the table it makes or is told of, and declares two options of
-/// every table: NOTED.FILL, changed in place, and NOTED.SHAPE, by a rebuild.
+/// every table, NOTED.FILL, changed in place, and NOTED.SHAPE, by a rebuild.
 pub(crate) struct Noted(pub(crate) BTreeMethod, pub(crate) Calls);
 
 impl IndexMethod for Noted {
@@ -326,9 +326,9 @@ pub(crate) fn noted() -> (Database, Calls) {
     (db, calls)
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, `Database::declare_table_option`: a
+/// Verifies: [EXTENSION] RULES.md D41, `Database::declare_table_option`. A
 /// plug-in, here an index method, declares options of every table, of any
-/// engine, set and changed as an engine's are: its indexes are made with
+/// engine, set and changed as an engine's are. Its indexes are made with
 /// their table's (`IndexMethod::create_on`), told of a change made in
 /// place, and made anew by a rebuild; a table moved to another engine keeps
 /// them. An option is declared once, by an engine or by a plug-in.
@@ -378,10 +378,10 @@ impl StorageEngine for Clashing {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D25: a table whose option no
+/// Verifies: [EXTENSION] RULES.md D41, D25. A table whose option no
 /// plug-in declares once the database is opened again is opened with it,
-/// kept as it was taken when the table was made and listed as NOT DECLARED; it is not set again until
-/// declared, and then is taken of its kind; a plug-in declaring it with a
+/// kept as it was taken when the table was made and listed as NOT
+/// DECLARED. It is not set again until declared, and then is taken of its kind; a plug-in declaring it with a
 /// kind its value is not of is refused.
 #[test]
 fn an_option_declared_later_is_kept_as_written() {

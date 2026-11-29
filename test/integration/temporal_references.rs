@@ -1,4 +1,4 @@
-//! Temporal foreign keys [ISO/IEC 9075-2:2023 §4.25.3.3, §11.8]: FOREIGN
+//! Temporal foreign keys [ISO/IEC 9075-2:2023 §4.25.3.3, §11.8]. FOREIGN
 //! KEY (c, PERIOD p) REFERENCES t (c, PERIOD q), whose rows' periods are
 //! covered by the periods of the referenced rows their values match.
 
@@ -83,7 +83,7 @@ fn a_rows_period_is_covered_by_the_rows_it_references_11_8() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM ORDERS").unwrap(), ["4"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.8 GR2; §14.9; §15.8 GR9] NO ACTION:
+/// Verifies: [ISO/IEC 9075-2:2023 §11.8 GR2; §14.9; §15.8 GR9] Under NO ACTION,
 /// a referenced row deleted, its period shortened, or its key changed, is
 /// refused while it leaves a row's period not covered (23000), and kept
 /// where no row needs it; DELETE FOR PORTION OF a time no row needs is
@@ -111,7 +111,7 @@ fn a_referenced_row_is_kept_while_a_row_needs_its_period_11_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.18 GR9a iv, GR10a iv] ON DELETE and
-/// ON UPDATE RESTRICT of a temporal foreign key: a referenced row deleted,
+/// ON UPDATE RESTRICT of a temporal foreign key, a referenced row deleted,
 /// or its key changed, while a row's values match it is refused (23001),
 /// whatever its period; one of an item no row has is deleted.
 #[test]
@@ -189,7 +189,7 @@ fn match_types_take_nulls_of_a_temporal_foreign_key_4_25() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.25.3.3] with an index method that
 /// orders no keys behind unique constraints (TABLES.UNIQUE_INDEX_METHOD of
-/// hash), the periods of a key's rows are gathered and sorted: the same
+/// hash), the periods of a key's rows are gathered and sorted, the same
 /// rows kept and refused.
 #[test]
 fn a_temporal_foreign_key_of_a_hash_index_gathers_the_periods_11_8() {
@@ -239,7 +239,7 @@ fn drop_period_drops_a_temporal_foreign_key_only_with_cascade_11_28() {
     assert_eq!(rows(&s, left).unwrap(), ["0"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25: a temporal foreign key, and RESTRICT,
+/// Verifies: [DESIGN] RULES.md D25. A temporal foreign key, and RESTRICT,
 /// are kept with the definitions, after stopping without a checkpoint, by
 /// the logged definition, and after a checkpoint, by the snapshot.
 #[test]

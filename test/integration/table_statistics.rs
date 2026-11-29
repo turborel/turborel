@@ -1,5 +1,5 @@
 //! INFORMATION_SCHEMA.TABLE_STATISTICS and INDEX_STATISTICS (RULES.md
-//! D522): each base table's rows, the bytes it takes, when it was last
+//! D522). Each base table's rows, the bytes it takes, when it was last
 //! changed and compacted; each index's searches, the entries they gave and
 //! what its method knows of its size; and who sees which (RULES.md D520).
 
@@ -11,7 +11,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::rows;
 
-/// The instant the clock stands at: 2024-02-29 12:34:56.789012 UTC.
+/// The instant the clock stands at, 2024-02-29 12:34:56.789012 UTC.
 const NOW: i64 = 1_709_210_096_789_012;
 
 /// A database whose owner is OWNER, its clock at `NOW`, with X's tables T
@@ -35,7 +35,7 @@ fn owned() -> (Database, Arc<FixedClock>) {
     (db, clock)
 }
 
-/// T's row of INDEX_STATISTICS, as the owner sees it: its searches, the
+/// T's row of INDEX_STATISTICS, as the owner sees it, its searches, the
 /// entries they gave, its entries and its height.
 fn uses(db: &Database) -> Vec<String> {
     let sql = "SELECT SEARCHES, ENTRIES_READ, ENTRY_COUNT, HEIGHT, BYTES FROM INFORMATION_SCHEMA.INDEX_STATISTICS WHERE INDEX_NAME = 'T_K'";
@@ -43,11 +43,11 @@ fn uses(db: &Database) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md
-/// D522, D1165: a table's rows and engine; a row store's bytes, its
+/// D522, D1165. A table's rows and engine; a row store's bytes, its
 /// tree's pages counted, before its statistics are gathered and after; an
-/// empty table's none but its tree's root and meta page; when a transaction that wrote
-/// it last committed, unchanged by one rolled back, and none for a table
-/// never written.
+/// empty table's none but its tree's root and meta page; when a
+/// transaction that wrote it last committed, unchanged by one rolled
+/// back, and none for a table never written.
 #[test]
 fn a_tables_rows_bytes_and_last_change_are_shown() {
     let (db, clock) = owned();
@@ -78,7 +78,7 @@ fn a_tables_rows_bytes_and_last_change_are_shown() {
     assert_eq!(rows(&owner, later).unwrap(), ["TRUE"], "its commit's instant");
 }
 
-/// Verifies: [DESIGN] RULES.md D522: a column store's frozen groups are
+/// Verifies: [DESIGN] RULES.md D522. A column store's frozen groups are
 /// counted by their pages, and the maintenance that froze them stamps
 /// when it was last compacted.
 #[test]
@@ -100,7 +100,7 @@ fn a_column_stores_groups_are_counted_and_its_compaction_stamped() {
     assert_eq!(rows(&owner, estimated).unwrap(), ["NO"], "every row frozen, every byte counted");
 }
 
-/// Verifies: [DESIGN] RULES.md D522: an index scan counts one search and
+/// Verifies: [DESIGN] RULES.md D522. An index scan counts one search and
 /// each entry it gave; an index join one search a probe; a B-link tree's
 /// entries and height are known, its bytes not; a dropped index's counts
 /// go with it, one made again under its name counting afresh.
@@ -124,10 +124,10 @@ fn an_indexs_searches_and_entries_are_counted() {
     assert_eq!(uses(&db), ["0,0,1000,2,NULL"], "made again");
 }
 
-/// Verifies: [DESIGN] RULES.md D520, D522: the owner sees every table's
+/// Verifies: [DESIGN] RULES.md D520, D522. The owner sees every table's
 /// and index's row; another user those of the tables on which it holds a
-/// privilege; one granted the owner's role MONITOR every one. Pairs:
-/// (owner, privilege, role) = (yes, -, -), (no, none, none), (no, SELECT
+/// privilege; one granted the owner's role MONITOR every one. The pairs
+/// (owner, privilege, role) are (yes, -, -), (no, none, none), (no, SELECT
 /// on U, none), (no, none, MONITOR).
 #[test]
 fn a_user_sees_the_tables_it_holds_a_privilege_on() {

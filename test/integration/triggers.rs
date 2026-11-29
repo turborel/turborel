@@ -1,12 +1,12 @@
 //! Triggers [ISO/IEC 9075-2:2023 §4.46, §11.49, §15.19 to §15.21]
-//! (Features T200, T211, T212, T214 to T216, T218): BEFORE and AFTER, row
+//! (Features T200, T211, T212, T214 to T216, T218). BEFORE and AFTER, row
 //! and statement, for each event, their transition variables and tables,
 //! the order they run in, and what a failure of their action does.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlState};
 
-/// Schema A: T (K, N), U (K, N) where triggers write, and L, a log of
+/// Schema A holds T (K, N), U (K, N) where triggers write, and L, a log of
 /// what they saw.
 fn logged() -> Database {
     let db = Database::new();

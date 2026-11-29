@@ -5,7 +5,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N), the subject; L, a log; S, a table actions read.
+/// Schema A holds T (K, N), the subject; L, a log; S, a table actions read.
 fn defined() -> Database {
     let db = Database::new();
     db.schema(
@@ -35,7 +35,7 @@ fn refused(a: &Session, sql: &str, cited: &str) {
     assert!(e.to_string().contains(cited), "{e}");
 }
 
-/// Whether trigger `name` of schema A is defined: DROP TRIGGER of it
+/// Whether trigger `name` of schema A is defined, so that DROP TRIGGER of it
 /// works.
 fn defined_trigger(a: &Session, name: &str) -> bool {
     let dropped = a.run(&format!("DROP TRIGGER {name}")).is_ok();
@@ -148,7 +148,7 @@ fn dropping_a_constraint_an_action_depends_on_needs_cascade() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.21 GR2, Note 561] a column added to
-/// a table after a trigger is defined changes nothing its action does:
+/// a table after a trigger is defined changes nothing its action does,
 /// not its SELECT *, its INSERT without a column list, nor its transition
 /// tables.
 #[test]

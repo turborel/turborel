@@ -1,5 +1,5 @@
 //! Large objects in temporary tables [ISO/IEC 9075-2:2023 §4.18.3, §4.3,
-//! §4.4] (RULES.md D79): a session's rows of a global temporary table
+//! §4.4] (RULES.md D79). A session's rows of a global temporary table
 //! holding a CLOB of many chunks and a BLOB, read back, updated and
 //! deleted, seen by no other session; and the table's statistics gathered.
 

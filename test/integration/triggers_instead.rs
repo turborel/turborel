@@ -1,12 +1,12 @@
 //! INSTEAD OF triggers on views [ISO/IEC 9075-2:2023 §11.49, §15.10,
-//! §15.13, §15.16] (Feature T213): what the statement would change, given
+//! §15.13, §15.16] (Feature T213). What the statement would change, given
 //! to the trigger, nothing written through the view, and the privileges
 //! the trigger gives its schema's owner [§11.49 GR6, §11.50 GR1].
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::{Code, SqlState};
 
-/// Schema A: T (K, N); V, the grouped, read-only view of T's rows by K,
+/// Schema A holds T (K, N); V, the grouped, read-only view of T's rows by K,
 /// SUM of N; L, a log.
 fn viewed() -> Database {
     let db = Database::new();

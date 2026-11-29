@@ -1,5 +1,5 @@
 //! Logical timestamps and the commit protocol for engines that isolate
-//! transactions themselves (RULES.md D29): who joins a transaction, the one
+//! transactions themselves (RULES.md D29). Who joins a transaction, the one
 //! commit timestamp every participant validates and commits at, a refused
 //! validation, and the table lock such engines' writers share.
 
@@ -132,9 +132,9 @@ fn at(table: &str, call: Call) -> (String, Call) {
     (table.to_owned(), call)
 }
 
-/// Verifies: [DESIGN] RULES.md D29: a transaction that only reads a table
+/// Verifies: [DESIGN] RULES.md D29. A transaction that only reads a table
 /// whose engine isolates transactions joins it, and commits at its
-/// snapshot, with no validation: it read one committed state. A writer's
+/// snapshot, with no validation, as it read one committed state. A writer's
 /// commit takes a timestamp later than its snapshot, and every participant
 /// validates and commits at that one timestamp. Ids follow the order
 /// transactions begin; one that begins after a commit reads past it.
@@ -171,7 +171,7 @@ fn participants_commit_at_one_timestamp() {
     assert!(s3 >= c2, "a transaction that begins after a commit reads at or past it");
 }
 
-/// Verifies: [X3.135-1986 §8.2]; [DESIGN] RULES.md D29: an engine refusing
+/// Verifies: [X3.135-1986 §8.2]; [DESIGN] RULES.md D29. An engine refusing
 /// validation with a conflict fails COMMIT with SQLCODE -911, and the
 /// transaction is rolled back in every participant, committed in none.
 #[test]
@@ -192,7 +192,7 @@ fn a_refused_validation_rolls_back_every_participant() {
     assert_eq!(db.active_transactions().unwrap(), 1, "only the reading transaction is open");
 }
 
-/// Verifies: [DESIGN] RULES.md D29: writers of a table whose engine isolates
+/// Verifies: [DESIGN] RULES.md D29. Writers of a table whose engine isolates
 /// transactions share its lock, so they do not exclude each other; an index
 /// created while they are open refuses their commits (SQLCODE -911), as it
 /// has no entries for what they wrote, and a refused writer's row can be
@@ -211,8 +211,8 @@ fn writers_of_an_isolating_engine_share_the_table() {
     assert_eq!(count(&first, "SELECT K FROM A WHERE K = 2"), 1);
 }
 
-/// Verifies: [EXTENSION] RULES.md D27: an index whose table's versions
-/// cannot be read is not built: `create_index` reports the table's error,
+/// Verifies: [EXTENSION] RULES.md D27. An index whose table's versions
+/// cannot be read is not built. `create_index` reports the table's error,
 /// and the index leaves the catalog, so no query reads it and it can be
 /// created again.
 #[test]

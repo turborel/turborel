@@ -1,5 +1,5 @@
 //! Typed tables and subtables [ISO/IEC 9075-2:2023 §4.17.9, §11.3 SR11,
-//! SR14, AR4, GR4; §11.31 SR6, GR1; §14.11 SR5, SR13a, GR7d, GR7e]: CREATE
+//! SR14, AR4, GR4; §11.31 SR6, GR1; §14.11 SR5, SR13a, GR7d, GR7e]. CREATE
 //! TABLE OF a structured type with each reference generation, its column
 //! options, a subtable UNDER a supertable, the REF values an INSERT gives
 //! the self-referencing column, the override clause's rules, DROP TABLE
@@ -10,7 +10,7 @@ use turborel::error::Code;
 
 use crate::common::rows;
 
-/// Schema A: PERSON of NAME and AGE, REF IS SYSTEM GENERATED; EMPLOYEE
+/// Schema A holds PERSON of NAME and AGE, REF IS SYSTEM GENERATED; EMPLOYEE
 /// under it of PAY; BOSS under EMPLOYEE of BONUS; U of REF USING INTEGER;
 /// D of REF FROM (X, Y); SHAPE NOT INSTANTIABLE and CIRCLE under it.
 /// Schema S, also A's.
@@ -92,7 +92,7 @@ fn a_typed_table_has_a_column_of_each_attribute_11_3() {
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR11a, AR4, SR11c iii, iv, v]
 /// CREATE TABLE OF is refused of a name of no structured type (SQLCODE
 /// -103), of a type its owner holds no USAGE on (-104), and of a
-/// generation its type's reference representation is not: SYSTEM
+/// generation its type's reference representation is not, SYSTEM
 /// GENERATED of a user-defined one, USER GENERATED of a system-defined
 /// one, DERIVED of a system-defined one.
 #[test]
@@ -111,7 +111,7 @@ fn a_typed_tables_type_and_generation_are_checked_11_3() {
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR11c vi] A table of DERIVED
 /// references has a UNIQUE constraint on the derivational attributes in
 /// order, each NOT NULL by its column options, or a PRIMARY KEY on them.
-/// MC/DC: no such constraint; the columns in another order; UNIQUE
+/// MC/DC of no such constraint; the columns in another order; UNIQUE
 /// without NOT NULL on one; UNIQUE with both; PRIMARY KEY alone.
 #[test]
 fn derived_references_need_their_unique_constraint_11_3() {
@@ -130,8 +130,8 @@ fn derived_references_need_their_unique_constraint_11_3() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.11 GR7d ii] A derived
 /// self-referencing column's value is derived from the derivational
-/// attributes: equal of two rows of equal values, different otherwise;
-/// SR13a: inserting into it needs an override clause, and OVERRIDING USER
+/// attributes, equal of two rows of equal values and different otherwise.
+/// By SR13a, inserting into it needs an override clause, and OVERRIDING USER
 /// VALUE derives it in place of the value given.
 #[test]
 fn derived_references_follow_their_attributes_14_11() {
@@ -156,7 +156,7 @@ fn derived_references_follow_their_attributes_14_11() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.11 SR13a, GR7d i, GR7e ii, SR13]
 /// Inserting into a system-generated self-referencing column needs an
-/// override clause: OVERRIDING USER VALUE replaces the value given by a
+/// override clause. OVERRIDING USER VALUE replaces the value given by a
 /// new REF value, OVERRIDING SYSTEM VALUE keeps it, here one a row has
 /// already, so the column's UNIQUE constraint refuses it. An override
 /// clause of a table of neither identity nor such a column is refused.
@@ -190,7 +190,7 @@ fn user_generated_references_are_given_14_11() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR11g iv to vi, SR14] Column
 /// options give an originally-defined column a scope, a default and
-/// constraints; SR11g i, iv, SR14: they are refused of no column, of the
+/// constraints. By SR11g i, iv and SR14, they are refused of no column, of the
 /// self-referencing column, of a scope of a column of no reference type,
 /// and of a scope that is a view.
 #[test]
@@ -260,7 +260,7 @@ fn a_subtables_supertable_is_checked_11_3() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 GR4f iii, §14.11 GR7d i] The rows
 /// of a supertable and of its subtables take REF values of one sequence
-/// generator, the family's: no two are alike.
+/// generator, the family's, so no two are alike.
 #[test]
 fn a_family_shares_its_references_14_11() {
     let (_db, a) = database();
@@ -287,7 +287,7 @@ fn a_family_shares_its_references_14_11() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.11 SR5, §11.3 GR4n] A typed table
-/// of a type NOT INSTANTIABLE is not insertable-into: an INSERT into it is
+/// of a type NOT INSTANTIABLE is not insertable-into. An INSERT into it is
 /// refused, one into its subtable of an instantiable type is not.
 #[test]
 fn a_table_of_a_type_not_instantiable_takes_no_insert_14_11() {

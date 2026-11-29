@@ -1,7 +1,7 @@
 //! Subtable families [ISO/IEC 9075-2:2023 §4.17.9, §7.6 GR3b, AR1b ii 2;
 //! §11.3 GR8; §11.11 SR2; §11.17; §11.18; §11.23 SR3; §12.2 SR3, GR8;
 //! §12.7; §14.8 SR9; §14.9 AR1b ii; §14.10 GR5; §14.12; §14.13 SR9;
-//! §14.15 SR3]: a typed table read with its subtables' rows, its
+//! §14.15 SR3]. A typed table read with its subtables' rows, its
 //! constraints holding of them, its cursors and MERGE over them, TRUNCATE
 //! of the family or ONLY the table, SELECT WITH HIERARCHY OPTION, a
 //! reference column's scope added and dropped, and the statements a
@@ -17,7 +17,7 @@ use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::{Scratch, after_crash, rows};
 
-/// Schema A: PERSON of NAME and AGE; EMP under it of PAY; PEOPLE of
+/// Schema A holds PERSON of NAME and AGE; EMP under it of PAY; PEOPLE of
 /// PERSON, UNIQUE (NAME) and CHECK (AGE > 0); STAFF of EMP under PEOPLE;
 /// ANN and BOB in PEOPLE, CAT and DAN in STAFF. Schema B.
 fn family() -> (Database, Session) {
@@ -91,7 +91,7 @@ fn a_table_is_read_with_its_subtables_7_6() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.17.9, §11.7, §11.8 GR] The
-/// constraints of a supertable hold of its subtables' rows: UNIQUE over
+/// constraints of a supertable hold of its subtables' rows. They are UNIQUE over
 /// the family, the CHECK, and a foreign key that references the
 /// supertable, matched by and cascaded from a subtable's row.
 #[test]
@@ -278,7 +278,7 @@ fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.11.1, §11.3 SR11c] [DESIGN] RULES.md
 /// D81 a family's system generated references come from one counter,
-/// which a database reopened after a crash goes on from: a REF given once
+/// which a database reopened after a crash goes on from, so a REF given once
 /// is never given again.
 #[test]
 fn system_generated_references_survive_a_reopen_4_11_1() {

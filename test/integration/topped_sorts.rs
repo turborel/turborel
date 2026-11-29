@@ -1,4 +1,4 @@
-//! \[DESIGN\] Top-N and sorts given by batches (RULES.md D379, D380): a
+//! \[DESIGN\] Top-N and sorts given by batches (RULES.md D379, D380). A
 //! FETCH FIRST of the column store reads its first keys' columns alone,
 //! gathers its other columns of the rows it keeps, and tells the scan the
 //! bound of its first key, so groups past it are not read; a whole sort
@@ -18,11 +18,11 @@ use turborel::value::{Decimal, Value};
 use crate::common::{exec, rows};
 use crate::spilling::{SMALL, bytes};
 
-/// Rows of each table: past four times the most rows a FETCH FIRST asks
+/// Rows of each table, past four times the most rows a FETCH FIRST asks
 /// for, so its other columns are read late.
 const ROWS: i64 = 20_000;
 
-/// The values of row `k`: K its key; A an integer, null every 9th; D a
+/// The values of row `k`. K is its key; A an integer, null every 9th; D a
 /// decimal; F a date; T one of 40 texts, null every 13th; U a text of each
 /// row; N the rows in order.
 fn row(k: i64) -> String {
@@ -97,7 +97,7 @@ fn answers(s: &Session, table: &str, set: &[&str]) -> Vec<Vec<String>> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5, GR7d] [DESIGN] RULES.md
-/// D379, D380: a FETCH FIRST of the column store, its other columns read
+/// D379, D380. A FETCH FIRST of the column store, its other columns read
 /// late and its first key's bound told the scan, ONLY and WITH TIES, of
 /// OFFSET, of each kind of key, each way and null ordering, under a filter
 /// and one that could raise; a projection of a whole sort's batches; a
@@ -121,11 +121,11 @@ fn topped_sorts_give_what_rows_give() {
     assert_eq!(answers(&s, "C", &parallel), expected, "the column store in parallel past 64 KiB");
 }
 
-/// Verifies: [DESIGN] RULES.md D379, D361, D15: a top-N whose filter or
-/// projection could raise tells the scan no bound, so it raises of a row
-/// past its first rows as a row at a time raises it, a data exception; a top-N of rows changed after they
-/// were frozen, updated past the bound and back within it, gives what the
-/// row store gives.
+/// Verifies: [DESIGN] RULES.md D379, D361, D15. A top-N whose filter or
+/// projection could raise tells the scan no bound, so it raises of a row past
+/// its first rows as a row at a time raises it, a data exception; a top-N of
+/// rows changed after they were frozen, updated past the bound and back
+/// within it, gives what the row store gives.
 #[test]
 fn topped_sorts_raise_and_read_changes_as_rows() {
     let (_db, s) = tables();
@@ -144,7 +144,7 @@ fn topped_sorts_raise_and_read_changes_as_rows() {
         exec(&s, &format!("DELETE FROM {t} WHERE K BETWEEN 3 AND 5")).unwrap();
     }
     // Rows changed are in another place of each store, so peers come in
-    // another order: each answer's rows compared as a set.
+    // another order, so each answer's rows compared as a set.
     let unordered = |mut answers: Vec<Vec<String>>| {
         for a in &mut answers {
             a.sort();
@@ -157,7 +157,7 @@ fn topped_sorts_raise_and_read_changes_as_rows() {
     assert_eq!(unordered(answers(&s, "C", &[])), rows_of(&s), "changed, committed");
 }
 
-/// Verifies: [DESIGN] RULES.md D1241: a scan under a FETCH FIRST judges
+/// Verifies: [DESIGN] RULES.md D1241. A scan under a FETCH FIRST judges
 /// the sort's bound of each row, so on one thread it gives the filter
 /// fewer rows than the table holds, of a key spread through every group,
 /// whose zone maps pass over none; with a bound never set, of a key whose
@@ -192,7 +192,7 @@ fn a_scan_judges_a_top_bound_of_each_row_and_a_top_is_a_part() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D380, D44: a sort held in memory looks for a
+/// Verifies: [DESIGN] RULES.md D380, D44. A sort held in memory looks for a
 /// cancel as it gives its rows, its input read already. A cursor of a whole
 /// sort of 200,000 rows, its first row fetched, then fetched from as another
 /// thread cancels, fails before its last row (SQLCODE -920), and every

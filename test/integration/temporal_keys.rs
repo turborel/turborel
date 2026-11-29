@@ -1,5 +1,5 @@
 //! UNIQUE and PRIMARY KEY WITHOUT OVERLAPS of an application-time period
-//! [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7]: two rows of equal values in
+//! [ISO/IEC 9075-2:2023 §4.25.3.2, §11.7]. Two rows of equal values in
 //! the constraint's columns are a duplicate only if their periods overlap.
 
 use turborel::db::{Database, Session};
@@ -132,7 +132,7 @@ fn a_null_is_distinct_as_the_unique_null_treatment_says_11_7() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR6d i; ISO/IEC 9075:1992
 /// §10.6] a DEFERRABLE INITIALLY DEFERRED key WITHOUT OVERLAPS lets rows
-/// overlap within the transaction, judged as it commits: kept once moved
+/// overlap within the transaction, judged as it commits, kept once moved
 /// apart, refused while they overlap (SQLSTATE 40002).
 #[test]
 fn a_deferred_key_is_judged_as_the_transaction_commits_11_7() {
@@ -157,7 +157,7 @@ fn a_deferred_key_is_judged_as_the_transaction_commits_11_7() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR6d i; ISO/IEC 9075:1992
 /// §11.16] ALTER TABLE ADD CONSTRAINT of a key WITHOUT OVERLAPS judges
-/// the rows there: refused while two of a key overlap, kept once apart;
+/// the rows there. It is refused while two of a key overlap, kept once apart;
 /// DROP CONSTRAINT then lets them overlap again.
 #[test]
 fn a_key_added_judges_the_rows_there_11_7() {
@@ -180,7 +180,7 @@ fn a_key_added_judges_the_rows_there_11_7() {
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR6d i] with an index method that
 /// finds no rows by their first columns behind unique constraints
 /// (TABLES.UNIQUE_INDEX_METHOD of hash), the table is read whole for rows
-/// that overlap: the same rows kept, of a key or of other keys, and
+/// that overlap, the same rows kept, of a key or of other keys, and
 /// refused.
 #[test]
 fn a_key_of_a_hash_index_reads_the_table_for_an_overlap_11_7() {
@@ -245,10 +245,10 @@ fn drop_period_drops_a_key_without_overlaps_of_it_only_with_cascade_11_28() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM PRICES").unwrap(), ["3"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25: a key WITHOUT OVERLAPS is kept with
+/// Verifies: [DESIGN] RULES.md D25. A key WITHOUT OVERLAPS is kept with
 /// the definitions, its period with it, after stopping without a
 /// checkpoint, by its logged definition, and after a checkpoint, by the
-/// snapshot: still refusing a row that overlaps.
+/// snapshot, still refusing a row that overlaps.
 #[test]
 fn a_key_without_overlaps_is_kept_across_reopening_11_7() {
     let scratch = Scratch::new("temporal-keys-reopen");
