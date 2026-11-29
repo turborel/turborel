@@ -34,9 +34,9 @@ SET TRANSACTION: set the next transaction's modes
 
 ## DESCRIPTION
 
-SET TRANSACTION sets the modes of the session's next transaction: how it
-reads, whether it may change data, and how many conditions its
-diagnostics area holds. It takes effect when the next transaction
+SET TRANSACTION sets the modes of the session's next transaction. They
+are how it reads, whether it may change data, and how many conditions
+its diagnostics area holds. It takes effect when the next transaction
 begins, and lasts for that transaction alone. The one after takes the
 defaults again, unless SET TRANSACTION is run again. It begins no
 transaction itself.

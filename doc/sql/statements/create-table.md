@@ -828,33 +828,43 @@ OK
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.3 to §11.9, and §10.6 for constraint names and
-attributes; X3.135-1986 §6.2 to §6.4, whose tables have NOT NULL and
-UNIQUE only. Identity columns and generated columns are ISO/IEC
-9075-2:2023 §4.17.12, §4.17.13 and §11.4, Features T174 and T175. LIKE
-is ISO/IEC 9075-2:2023 §11.3, Feature T171, and its options Feature
-T173; AS is Feature T172. Periods are ISO/IEC 9075-2:2023 §4.16 and
-§11.3, Feature T181, the name of the period constraint left to the
-implementation, and so are WITHOUT OVERLAPS, §11.7, and a foreign key
-of a period, §11.8. RESTRICT is §15.18, Feature T191, and the view
-PERIODS is this implementation's own. System-versioned tables are
-§4.17.2.3 and §11.3, Feature T180, the transaction timestamp's type
-TIMESTAMP(6) WITH TIME ZONE (IV072). TABLE_TYPE SYSTEM VERSIONED is an
-extension. That AS is not written in a CREATE SCHEMA, and
-that neither names a declared local temporary table, are this
-implementation's own. The null treatment of UNIQUE is ISO/IEC
-9075-2:2023 §11.7, Feature F292. With none written it is NULLS DISTINCT,
-and NULLS NOT DISTINCT takes two rows all null as the same, both choices
-the standard leaves to the implementation. Outside a `<schema definition>`, CREATE TABLE is SQL-92's
-`<SQL schema statement>` [§20.1], and a constraint's name written without
-a schema is of the default schema [§5.4 SR8b]. USING and WITH are
-extensions. AS NODE, AS EDGE, the pseudo-columns and CONNECTION
-constraints are the property graph implementation standard's Mode B,
-§4.2, R5.1 for the identities and R12.1 and R12.2 for a node's edges and
-CONNECTION. The views GRAPH_TABLES and CONNECTION_CONSTRAINTS and the
-column IS_HIDDEN are this implementation's own. PARTITION BY and
-PARTITION OF are extensions. The XML options of a
-CHECK and of a generation expression are ISO/IEC 9075-14:2006 draft
-§12.1 and §12.2, Features X083 and X133.
+attributes. X3.135-1986 §6.2 to §6.4, whose tables have NOT NULL and
+UNIQUE only. Outside a `<schema definition>`, CREATE TABLE is SQL-92's
+`<SQL schema statement>` [§20.1], and a constraint's name written
+without a schema is of the default schema [§5.4 SR8b].
+
+The parts SQL-92 lacks are of ISO/IEC 9075-2:2023:
+
+- Identity columns and generated columns are §4.17.12, §4.17.13 and
+  §11.4, Features T174 and T175.
+- LIKE is §11.3, Feature T171, and its options Feature T173. AS is
+  Feature T172.
+- Periods are §4.16 and §11.3, Feature T181, and so are WITHOUT
+  OVERLAPS, §11.7, and a foreign key of a period, §11.8. The name of the
+  period constraint is left to the implementation.
+- RESTRICT is §15.18, Feature T191.
+- System-versioned tables are §4.17.2.3 and §11.3, Feature T180. The
+  transaction timestamp's type is TIMESTAMP(6) WITH TIME ZONE (IV072).
+- The null treatment of UNIQUE is §11.7, Feature F292. With none
+  written it is NULLS DISTINCT, and NULLS NOT DISTINCT takes two rows
+  all null as the same. Both are choices the standard leaves to the
+  implementation.
+
+The XML options of a CHECK and of a generation expression are ISO/IEC
+9075-14:2006 draft §12.1 and §12.2, Features X083 and X133.
+
+AS NODE, AS EDGE, the pseudo-columns and CONNECTION constraints are the
+property graph implementation standard's Mode B, §4.2, with R5.1 for
+the identities and R12.1 and R12.2 for a node's edges and CONNECTION.
+
+These are this implementation's own:
+
+- the view PERIODS, the views GRAPH_TABLES and CONNECTION_CONSTRAINTS,
+  and the column IS_HIDDEN
+- TABLE_TYPE SYSTEM VERSIONED
+- that AS is not written in a CREATE SCHEMA, and that neither LIKE nor
+  AS names a declared local temporary table
+- USING, WITH, PARTITION BY and PARTITION OF
 
 ## SEE ALSO
 

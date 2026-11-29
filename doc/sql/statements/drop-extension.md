@@ -21,8 +21,8 @@ DROP EXTENSION drops an extension and its objects, and stops its
 processes once no statement calls it. An extension that requires it,
 and a view, generated column, constraint or routine that calls one of
 its objects, depend on it. With RESTRICT the drop is refused while one
-does. With CASCADE they are dropped first. Its package stays installed;
-`turborel extension remove` removes it.
+does. With CASCADE they are dropped first. Its package stays installed,
+and `turborel extension remove` removes it.
 
 DROP EXTENSION runs within the session's transaction, so ROLLBACK undoes
 it.

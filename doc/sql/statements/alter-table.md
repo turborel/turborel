@@ -531,20 +531,27 @@ OK
 ## STANDARD
 
 ISO/IEC 9075:1992 §11.10 to §11.17. A column dropped takes a table
-constraint that reads it alone, even with RESTRICT [§11.15 SR4]. The
-actions of an identity column and DROP EXPRESSION are ISO/IEC 9075-2:2023
-§11.20 to §11.22, Features T178, F384, F385 and F386, and the drop of a
-column a generation expression references is §11.23 SR7f and GR3. ADD
-PERIOD and DROP PERIOD are §11.27 and §11.28, Features T181 and T502, and what a
-period keeps of its columns §11.23 SR6 and §11.26 SR10. ADD and DROP
-SYSTEM VERSIONING are §11.29 and §11.30, Feature T180, the start given
-existing rows by ADD PERIOD FOR SYSTEM_TIME the transaction timestamp
-(IV181). SET NOT NULL and DROP NOT NULL are ISO/IEC 9075-2:2023 §11.15 and
-§11.16, Feature F383, and SET DATA TYPE §11.19, Feature F382. ADD SCOPE
-and DROP SCOPE are §11.17 and §11.18. SET, USING, RESEAL, RENAME
-COLUMN, RENAME TO, ATTACH PARTITION and DETACH PARTITION are
-extensions, and SQL:2023 renames no column or table. SQL-86 has no
-ALTER TABLE.
+constraint that reads it alone, even with RESTRICT [§11.15 SR4]. SQL-86
+has no ALTER TABLE.
+
+The other actions are of ISO/IEC 9075-2:2023:
+
+- The actions of an identity column and DROP EXPRESSION are §11.20 to
+  §11.22, Features T178, F384, F385 and F386. The drop of a column a
+  generation expression references is §11.23 SR7f and GR3.
+- ADD PERIOD and DROP PERIOD are §11.27 and §11.28, Features T181 and
+  T502. What a period keeps of its columns is §11.23 SR6 and §11.26
+  SR10.
+- ADD and DROP SYSTEM VERSIONING are §11.29 and §11.30, Feature T180.
+  The start ADD PERIOD FOR SYSTEM_TIME gives the rows there are is the
+  transaction timestamp (IV181).
+- SET NOT NULL and DROP NOT NULL are §11.15 and §11.16, Feature F383,
+  and SET DATA TYPE is §11.19, Feature F382.
+- ADD SCOPE and DROP SCOPE are §11.17 and §11.18.
+
+SET, USING, RESEAL, RENAME COLUMN, RENAME TO, ATTACH PARTITION and
+DETACH PARTITION are extensions, and SQL:2023 renames no column or
+table.
 
 ## SEE ALSO
 

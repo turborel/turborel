@@ -22,8 +22,9 @@ the session's own. The owner hands the database on, so a running
 server's owner is changed without stopping it. The new owner manages the
 users and sets the database's settings from its next statement on.
 
-Sessions go on as they are: none is ended. A session of the owner
-before goes on as the owner no more, from its next statement.
+Sessions go on as they are, and none is ended. A session of the
+owner handed on runs as the owner until its next statement, and not
+from then on.
 
 It is made at once, apart from any transaction, so no ROLLBACK undoes
 it. It is kept with the definitions, so it holds when the database is

@@ -194,9 +194,10 @@ nothing. The library's `Session::analyzed` gives the statement as its
 first operator, its rows those it changed.
 
 ANALYZE is not a key word either. It is read as this option only right
-after EXPLAIN and before a query's or a data change's first token. Before a parenthesis it
-is read so only when the next token begins a query too. A table named
-ANALYZE is read as before.
+after EXPLAIN and before a query's or a data change's first token.
+Before a parenthesis it is read so only when the next token begins a
+query too. Anywhere else, as in the name of a table, ANALYZE is an
+identifier.
 
 ## RULES
 

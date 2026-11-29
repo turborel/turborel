@@ -103,7 +103,7 @@ VECTOR column is refused with SQLCODE -103 before any method is asked
 
 ALTER INDEX REBUILD builds the index again, with the parameters given
 set first, each named as CREATE VECTOR INDEX names it. MERGE DELTA runs
-now the maintenance the index otherwise leaves to the database's
+at once the maintenance the index otherwise leaves to the database's
 maintenance job, such as merging the rows changed since it was built.
 A DiskANN index grown row by row also trains its codes then, once it
 holds DISKANN.TRAIN_AT rows, and caches again the nodes its searches
