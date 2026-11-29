@@ -275,11 +275,8 @@ impl Statics<'_> {
         let (name, document) = match item {
             Item::Element(n) => (n.name.clone(), false),
             Item::Document(content) => {
-                let names: Vec<_> = prime(content)?
-                    .into_iter()
-                    .filter_map(|i| if let Item::Element(n) = i { Some(n.name.clone()) } else { None })
-                    .collect();
-                (names.into_iter().next().unwrap_or(super::types::Name::ANY), true)
+                let first = prime(content)?.into_iter().find_map(|i| if let Item::Element(n) = i { Some(n.name) } else { None });
+                (first.unwrap_or(super::types::Name::ANY), true)
             }
             Item::Attribute(_) | Item::Text | Item::Comment | Item::Pi | Item::Atomic(_) => return Ok(Type::None),
         };
