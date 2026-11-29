@@ -35,8 +35,8 @@ impl State {
         of: &QualifiedName,
         (constraints, pending): (&[ConstraintDesc], &[Pending]),
     ) -> Result<()> {
-        let names = constraints.iter().filter(|c| c.domain.is_none()).map(|c| &c.name).chain(pending.iter().map(|p| &p.name));
-        names.into_iter().try_for_each(|name| self.constraint_schema(name, of))
+        let mut names = constraints.iter().filter(|c| c.domain.is_none()).map(|c| &c.name).chain(pending.iter().map(|p| &p.name));
+        names.try_for_each(|name| self.constraint_schema(name, of))
     }
 
     /// Checks that the schema of constraint `name`, of table or domain

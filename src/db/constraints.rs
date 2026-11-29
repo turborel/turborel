@@ -197,8 +197,8 @@ impl<'a> Described<'a> {
     /// [ISO/IEC 9075-2:2023 §11.7 SR1, §11.8, §9.12 SR3] (RULES.md
     /// D120).
     fn grouped(&self, columns: &[usize], what: &str) -> Result<()> {
-        let types = columns.iter().filter_map(|&i| self.columns.get(i)).map(|c| &c.data_type);
-        types.into_iter().try_for_each(|t| {
+        let mut types = columns.iter().filter_map(|&i| self.columns.get(i)).map(|c| &c.data_type);
+        types.try_for_each(|t| {
             if let Some((family, kind)) = crate::value::types::family::family_of(t) {
                 return Err(rule(format!(
                     "[ISO/IEC 9075-2:2023 §9.12 SR3] {what} groups values of {}, which has an ordering of EQUALS ONLY ({}), so it is ST-EC-ordered",
