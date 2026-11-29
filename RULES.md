@@ -27305,7 +27305,9 @@ It starts its own once its timer runs out, or joins at once one its
 primary started. A later view needs a quorum, which shares a member with
 the quorum that echoed the beat. That member takes part only a view
 timeout after it heard the beat, which came after the beat was sent. The
-lease is at most half the view timeout, so it lapses first even if the
+lease is shorter than the view timeout, which the options require, so it
+lapses first. By default it is half the view timeout, 5 ticks of 10
+(`LEASE_TICKS`, `VIEW_TIMEOUT_TICKS`), so it lapses first even if the
 primary's clock runs at half the backups' rate. A backup cut off alone
 from its primary therefore does not move the others while they hear the
 primary, which still has a quorum.
@@ -27381,9 +27383,11 @@ EPOCHSTARTED stands for, so the member leaving is removed on hearing it
 from any one member. A member waiting to hear a quorum of the new
 members normal in the new epoch, each by its own EPOCHSTARTED, would
 never hear enough if cut off from half of them, and would serve reads
-on. A group appending nothing in the new epoch still removes it by the
-count alone. VR [VRR §7] has the old replicas wait for the new ones'
-quorum in the same way.
+on. So a member leaving is removed either way, on hearing EPOCHSTARTED
+from a quorum of the new members, as VR [VRR §7] has the old replicas
+wait, or on hearing it from one whose commit-number is past the mark
+(`on_epoch_started` in `vr/reconfigure.rs`). A group appending nothing
+in the new epoch still removes it by the quorum.
 
 #### D1423. A replica steps each frame after the ticks due before it arrived
 
