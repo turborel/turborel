@@ -16850,273 +16850,294 @@ given its defaults again only where one reads the user or the instant
 #### D903. A kept plan whose rows are made of its slots' values alone is read where it is kept
 
 The executor takes a plan whole, and each operator it opens owns its
-part. So every execution of a kept plan that is no point read ran a
-copy of it (`physical::Kept::opened`), and of an INSERT's query the copy
-was opened as a stream whose rows were held once before a candidate row
-was made of each.
+part. So an execution of a kept plan that is no point read runs a copy
+of it (`physical::Kept::opened`). Of an INSERT's query the copy is
+opened as a stream, and its rows are held once before a candidate row
+is made of each.
 
-A projection of a collection derived table over nothing before it reads
-no table of its own. An order's lines unnested from its arrays are such
-a query. Its rows are the elements of the collections its slots hold,
-each given to the projection's expressions. A kept INSERT now reads such
-a plan where it is kept (`exec/lent.rs`, `write/inserted.rs`), lent by
-`Kept::lent`, with no copy made and no operator opened.
+A projection of a collection derived table over nothing before it
+reads no table of its own. The lines of an order unnested from its
+arrays are such a query. Its rows are the elements of the collections
+its slots hold, each given to the projection's expressions. A kept
+INSERT reads such a plan where it is kept (`exec/lent.rs`,
+`write/inserted.rs`). It is lent by `Kept::lent`, with no copy made and
+no operator opened.
 
 The rows are made as the operators make them. The collections are
-evaluated once and a row made for each ordinal (`unnest::of_row`, the
-operator's own function). Each expression is evaluated over it in turn,
-its subqueries run by one runner that keeps what they settled with the
-plan (D793), and a row's draws of a sequence generator are one. A cancel
-is looked for before the rows are made and as each is given. The plan's
-tables are locked first, as a stream locks them. Every row is found
-before a candidate row is made of any, as a plan that can raise has its
-rows read as it opens, so the error a statement is refused for is the
-same.
+evaluated once and a row is made for each ordinal (`unnest::of_row`,
+the operator's own function). Each expression is evaluated over the
+row in turn. Its subqueries are run by one runner that keeps what they
+settled with the plan (D793), and a row's draws of a sequence generator
+are one. A cancel is looked for before the rows are made and as each is
+given. The plan's tables are locked first, as a stream locks them.
+Every row is found before a candidate row is made of any, as a plan
+that can raise has its rows read as it opens. So a statement is refused
+for the same error either way.
 
-A plan filled and prepared again at each execution, a point read, a
-projection of its input's columns as they are, a JSON table, a
-GRAPH_TABLE, a collection derived table over other rows and every other
-operator are opened by the executor as before.
+The executor opens every other plan. That is a plan filled and prepared
+again at each execution, a point read, a projection of its input's
+columns as they are, a JSON table, a GRAPH_TABLE, a collection derived
+table over other rows, and every other operator.
 
 #### D910. A value that is one of a type already is read, cast and assigned as it is, an array with no element copied
 
 A slot of a kept plan is read cast to its type (D610), since a `?`'s
 value comes as the caller gave it. An SQL parameter or variable is a
-slot too (D406), and holds a value of its declared type already, as
-store assignment put it there. Each read of one cast it again. Of an
-array that made a new array, each element cast and copied, to take one
-element of it. A procedure that walks three array parameters in a loop
-made three arrays at every turn.
+slot too (D406). It holds a value of its declared type already, as
+store assignment put it there. Casting it at each read would cost a
+new array, each element cast and copied, to take one element of an
+array.
 
-`value::held` says whether a value is one of a type already, so that
-CAST to the type [ISO/IEC 9075-2:2023 §6.13] and store assignment to it
-[§9.2] both give the value itself and raise neither an exception nor a
-warning. It answers for the null value, an exact number of the type's
-scale within its precision, a character string of a fixed type's length
-or within a varying type's, a truth value, and an array within the
-maximum cardinality whose elements are each so. Of any other value it
-says no, and the value is cast or assigned as before. A unit test holds
-it to what `cast_warned` and `assign` give.
+`value::held` says whether a value is one of a type already. For such
+a value CAST to the type [ISO/IEC 9075-2:2023 §6.13] and store
+assignment to it [§9.2] both give the value itself and raise neither an
+exception nor a warning. It answers yes for the following:
 
-Where it says yes, the cast is not made. An array is cast and assigned
-as it is where each element is held (`ArrayKind::cast`, `assign`), with
-no element copied. A slot read gives its value with no cast
-(`exec/eval.rs`). An operand of an operator, a comparison or a call
-that is a slot holding such a value, or an outer reference, is borrowed
-where the statement holds it (`eval/called.rs`), so `A[i]` of an array
+- the null value of an exact number, character string, truth value or
+  array type;
+- an exact number of the type's scale within its precision;
+- a character string of a fixed type's length, or within a varying
+  type's length;
+- a truth value;
+- an array within the maximum cardinality whose elements are each so,
+  nested no deeper than `MAX_TYPE_NESTING` (R-CF-6).
+
+Of any other value it says no, and the value is cast or assigned in
+full. A unit test holds it to what `cast_warned` and `assign` give.
+
+Where it says yes, the cast is not made. An array whose elements are
+each held is cast and assigned as it is (`ArrayKind::cast`, `assign`),
+with no element copied. A slot read gives its value with no cast
+(`exec/eval.rs`). An operand of an operator, a comparison or a call is
+borrowed where the statement holds it (`eval/called.rs`) if it is an
+outer reference or a slot holding such a value. So `A[i]` of an array
 in a slot reads one element. The check reads each element of an array
 and allocates nothing.
 
 #### D911. A point change places its probe once, each value read over the slots where they are
 
-A kept UPDATE or DELETE whose plan is a point read (D752) learned
-whether its values place its probe (`Kept::places`, D793) by evaluating
-each probe value that may raise, and threw the values away. The point
-read then placed the probe and evaluated them all again. Each
-evaluation copied the value's expression, replaced its slots by
-constants cast to their types, and evaluated the copy.
+A kept UPDATE or DELETE whose plan is a point read (D752) learns
+whether its values place its probe (`Kept::places`, D793). It does so
+by evaluating each probe value that may raise.
 
-A probe value is now read over the slots where they are
-(`physical/kept.rs`, `read`). A slot alone is its value, cast unless
-held of its type (D910). A sum, a difference or an element of an array
-is evaluated as it stands, its slots read as an execution reads them.
-If that raises anything, or the slot's own cast warns, the value is
-found as before by filling a copy, which raises what it raised. So a
-value that places gives the same value by less work, and one that does
-not takes the old path whole.
+A probe value is read over the slots where they are
+(`physical/kept.rs`, `read`). A slot alone is its value, cast unless it
+is held of its type (D910). A sum, a difference or an element of an
+array is evaluated as it stands, its slots read as an execution reads
+them. If that raises anything, or the slot's own cast warns, the value
+is found by filling a copy of the expression with its slots' values as
+constants. The copy raises what it raises. So a value that places gives
+the same value with no copy made, and one that does not takes the full
+path.
 
 The plan of a point change places its probe once
-(`prepared/plans/point.rs`). Placed, every value raised nothing, so the
-values place it, and the change carries the probe to its read
+(`prepared/plans/point.rs`). Once it is placed, no value raised, so the
+values place it. The change carries the placed probe to its read
 (`PointRead::entry_under`), which looks under it and places nothing. A
-probe that does not place is judged as before. If a value that may
-raise raised, the change runs the plan made with its values. If
-another did, the read places the probe again and raises the error where
-it raised it before.
+probe that does not place is judged in full. If a value that may raise
+raised, the change runs the plan made with its values. If another did,
+the read places the probe again and raises the error where the full
+path raises it.
 
 #### D912. A point change makes its candidate row of the row it read
 
 The candidate row of an UPDATE is a copy of the object row with each
-SET value [X3.135-1986 §8.12 GR2, GR3]. A point change (D841) read its
-row, copied every value the update leaves into a new row, and dropped
-the row it read. A row of many strings was copied whole to change one
-number.
+SET value [X3.135-1986 §8.12 GR2, GR3]. A point change (D841) makes it
+of the row it read, with no copy of the values the update leaves.
 
 `assignment::candidate_of` takes the row itself. It computes every SET
 value from the row and assigns each to its column's type, in the order
-written, before any takes its place, so each is computed from the
-object row before any value of it is updated, and raises what
+written, before any takes its place. So each is computed from the
+object row before any value of it is updated, and it raises what
 `candidate` raises in the same order. Then each value takes its
 column's place, and the generated columns are computed of the row so
 made [ISO/IEC 9075-2:2023 §15.14 GR9]. A row another transaction
-changed first is still recomputed from the version it committed by
+changed first is recomputed from the version it committed by
 `candidate`, which copies.
 
 #### D913. A compiled program's row of values is evaluated over the frame's slots where they hold values of their types
 
 A leaf of a program that is one row of values reads its variables and
 parameters as outer references, each bound to the frame's slot (D841).
-Each evaluation read every outer value out of the frame into a list,
-then evaluated the row over the list, then wrapped the row in a list of
-rows to give its first value. A WHILE condition over two integers
-allocated three times at each test.
+Evaluated as bound, the row reads every outer value out of the frame
+into a list, is evaluated over the list, and is wrapped in a list of
+rows to give its first value.
 
 As it is compiled, such a row is also written over the slots
 themselves, each outer reference replaced by the slot it names
 (`compiled/valued.rs`, `Direct`). At each evaluation, if every slot it
 reads holds a value of its type (D910), the row so written is evaluated
-over the frame. Each slot read then gives what the outer value was, as
-its cast gives it as it is and raises nothing, so the row has the same
-values and raises the same. If any slot holds another value, the row is
-evaluated as bound, its outer values read first and cast once each. A
-row of one value read so is given with no row made of it.
+over the frame. Each slot read then gives what the outer value would
+be, as its cast gives it as it is and raises nothing. So the row has
+the same values and raises the same. If any slot holds another value,
+the row is evaluated as bound, its outer values read first and cast
+once each. A row of one value read over the slots is given with no row
+made of it.
 
 #### D914. A compiled program appends in place where it assigns an array its own concatenation with one element
 
-`SET A = A || ARRAY[x]` read `A`, made an array of its elements and
-`x` [ISO/IEC 9075-2:2023 §6.47 GR2], and assigned it to `A` element by
-element [§9.2 GR3b xxii]. Each step copied every element, so a loop
-that gathers a value at each turn copied what it had gathered twice a
-turn.
+`SET A = A || ARRAY[x]` makes an array of `A`'s elements and `x`
+[ISO/IEC 9075-2:2023 §6.47 GR2] and assigns it to `A` element by
+element [§9.2 GR3b xxii]. Done as written, each step copies every
+element twice, so a loop that gathers a value at each turn would copy
+all it has gathered at every turn.
 
 The compiled program recognises the assignment as it is compiled
 (`compiled/append.rs`). Its one target is an SQL variable or parameter
-of an array type as a whole. Its source is the concatenation of that
-same variable, as it is or cast to an array type of its element type
-and no smaller maximum cardinality, with an array constructor of one
-element, of the element type or cast to an array of it. A function says
-which of these operations it is (`ScalarFunction::array_operation`), so
-no name is matched.
+of an array type as a whole. Its source is the concatenation of two
+operands. The first is that same variable, as it is or cast to an array
+type of its element type and no smaller maximum cardinality. The second
+is an array constructor of one element, of the element type or cast to
+an array of it. A function says which of these operations it is
+(`ScalarFunction::array_operation`), so no name is matched.
 
 At each run, if `A` holds an array of its type with room for one
 element more, the assignment as bound would leave its elements as they
 are and put `x` after them, cast and assigned to the element type. So
 `x` alone is evaluated, cast as the constructor's array is cast, and
-assigned by the rule that assigns the array, raising what each raises
-at the place the assignment raises it. The array is taken out of the
-frame (`Params::take_slot`), so nothing else holds it, and gives its
-elements to the longer array, moved. An array that is null, full or
-not of its type is assigned as bound. That keeps the null result, the
-null element dropped past the maximum cardinality, and the error of any
-other element there [§9.2 GR3b xxii 2].
+assigned by the rule that assigns the array. It raises what each step
+raises, at the place the assignment raises it. The array is taken out
+of the frame (`Params::take_slot`), so nothing else holds it, and its
+elements are moved to the longer array.
+
+An array that is null, full or not of its type is assigned as bound.
+That keeps the null result, the null element dropped past the maximum
+cardinality, and the error of any other element there [§9.2 GR3b xxii
+2].
 
 #### D915. A record is made of another record's bytes where an update sets some of its columns
 
-A row's record was always encoded from the row whole (D31). An update
-of one number in a row of many strings decoded every string into a
-value of its own and encoded each again, to write bytes that were
-already in the record it replaced.
+A row's record is encoded from the row whole (D31). An update of one
+number in a row of many strings would then decode every string and
+encode each again, to write bytes already in the record it replaces.
 
 Every column of a record is found from the format alone. So
 `RecordFormat::patched` (`record/patched.rs`) makes the record of the
 row after from the record of the row before and the values of the
 columns set. It copies the header, the null bitmap, the fixed part and
-the ends, sets or clears the null bit of each column set, and writes
-its fixed field, zeros for NULL. If a column set is of varying width
-it builds the ends and the variable bytes again, the bytes of each
-column kept copied as they lie and those of each column set written by
+the ends. It sets or clears the null bit of each column set and writes
+its fixed field, zeros for NULL. If a column set is of varying width it
+builds the ends and the variable bytes again. The bytes of each column
+kept are copied as they lie. Those of each column set are written by
 the encoder that writes them in a whole record, so a CHARACTER string
 loses its trailing spaces there too. No column kept is decoded.
 
 The record made is, byte for byte, the one `encode_spilling` writes of
-the same row, which a unit test holds for every kind of column. Where
-that cannot be so, no record is made and the caller encodes the row
-whole. That is a record that keeps a value out of line, whose
-reference a whole write stores again. It is a record not of this
-format, such as a sealed one. And it is a record the spill would not
-keep whole once changed, with a value past the threshold or longer
-than the most a row may take.
+the same row, and a unit test holds this for every kind of column.
+Where that cannot be so, no record is made and the caller encodes the
+row whole. These are the cases:
+
+- a record that keeps a value out of line, whose reference a whole
+  write stores again;
+- a record not of this format, such as a sealed one;
+- a record the spill would not keep whole once changed, with a value
+  past the threshold or longer than the most a row may take.
 
 #### D916. The row store writes an update told the columns it sets as a patch of the row's newest version
 
-`TableStorage::replace_set` (D875) took the row after whole. It now
-also takes a patch (`storage::Patch`), if its caller holds only the
-values of the columns set, and the row then keeps every other column
-as the table holds it.
+`TableStorage::replace_set` (D875) takes the row after whole, and also
+takes a patch (`storage::Patch`) when its caller holds only the values
+of the columns set. The row then keeps every other column as the table
+holds it.
 
 An update's log record holds the row after whole (D475), and only the
-table holds the columns the update did not set. So the patch carries
-an image for the table to fill (`storage::AfterImage`), the values of
-the row after in column order, each as the log's codec writes it, and
-where those of the columns set lie. The log record is made of the
-image and of the values those columns had before
-(`log::record::put_update_record_image`), and is the bytes the record
-of the two rows whole would be.
+table holds the columns the update did not set. So the patch carries an
+image for the table to fill (`storage::AfterImage`). It holds the
+values of the row after in column order, each as the log's codec writes
+it, and where those of the columns set lie. The log record is made of
+the image and of the values those columns had before
+(`log::record::put_update_record_image`). It is the same bytes as the
+record of the two rows whole.
 
 The row store's write reads the row's newest version before it writes,
 to check it against what another transaction wrote. Told the columns
-set, it makes the new record of that version's record (D915) and
-writes it over the version it read, which the tree replaces only if it
-is still the entry (`mvcc/patch.rs`, `write_found`). A write succeeds
-only over the version its transaction sees, so the record patched is
-the one a whole encode of the row the statement read would give. The
-version's header, the version before it in the undo store, the change
-noted for rollback and the counts are those of `replace_set` as it
-was. The zone is widened by the columns it keeps, decoded of the new
+set, it makes the new record of that version's record (D915). It writes
+it over the version it read, which the tree replaces only if it is
+still the entry (`mvcc/patch.rs`, `write_found`). A write succeeds only
+over the version its transaction sees, so the record patched is the one
+a whole encode of the row the statement read would give. The version's
+header, the version before it in the undo store, the change noted for
+rollback and the counts are those a whole `replace_set` gives.
+
+The zone is widened by the columns the row keeps, decoded of the new
 record, as the caller holds no other value. The image is made of the
 new record too (`record/image.rs`). Each value is decoded and written
-by the codec, but a character string, the one kind whose value is an
-allocation of its own, which is written from the record's bytes, a
+by the codec. A character string is the exception, as its value is an
+allocation of its own. It is written from the record's bytes, a
 CHARACTER one with the spaces its record leaves out.
 
-A record not made so is written as before, the row read whole, given
-the columns set (`Patch::whole`) and encoded, its image that of the
-row whole. That is a table
-whose rows are sealed (D30) or hold large objects, whose owners a
-write finds in the row (D79), a frozen row, a write outside any
-transaction, and the records D915 does not make. The trait's default
-does the same for an engine that is not the row store, so every engine
-gives the row the same values.
+A record not made so is written whole. The row is read whole, given the
+columns set (`Patch::whole`) and encoded, and its image is that of the
+row whole. This holds for the following:
+
+- a table whose rows are sealed (D30);
+- a table whose rows hold large objects, whose owners a write finds in
+  the row (D79);
+- a frozen row;
+- a write outside any transaction;
+- the records D915 does not make.
+
+The trait's default writes whole too for an engine that is not the row
+store, so every engine gives the row the same values.
 
 #### D917. A point UPDATE reads of its row the columns it needs alone and holds the values it sets
 
-A compiled program's point UPDATE (D841) read its row whole, as its
-write took the whole row after. With D916 its write takes the values
-set, so the statement reads of the row only what it uses.
+A compiled program's point UPDATE (D841) writes the values it sets
+(D916), so the statement reads of the row only what it uses. Those are
+the following columns:
 
-Those are the columns its SET values read, the columns it sets, the
-columns its table's index keys read, and the columns its caller reads
-of the row written, a delta table's select list (D918). The read asks
-its table for them alone (`PointRead::entry_reading`) and gets a row
-of the table's width with every other column null. The candidate row
-(D912), the row constraints and the index entries all read columns
-of that list, and the log record is made of the image the table gives
-of the row after (D916) and the columns set of the row before (D875),
-so each gives what it gave of the row whole. An UPDATE that sets a column
-of an index key is patched too. Its row holds every column of every
-key, so the new entry is made of it, and the old one is kept for the
-versions that still have it (D443).
+- the columns its SET values read;
+- the columns it sets;
+- the columns its table's index keys read;
+- the columns its caller reads of the row written, a delta table's
+  select list (D918).
+
+The read asks its table for them alone (`PointRead::entry_reading`) and
+gets a row of the table's width with every other column null. The
+candidate row (D912), the row constraints and the index entries all
+read columns of that list. The log record is made of the image the
+table gives of the row after (D916) and the columns set of the row
+before (D875). So each gives what it gives of the row whole. An UPDATE
+that sets a column of an index key is patched too. Its row holds every
+column of every key, so the new entry is made of it, and the old one is
+kept for the versions that still have it (D443).
 
 A statement is read and written so only where nothing reads another
-column (`Straight::inputs`, `Writing::patched`). Its SET values read
-the row alone, with no subquery, routine or sequence generator. It has
-no generated column. Its row constraints are NOT NULL, each of a
-column it sets. Its table has no system-time period, no partition and
-no registered spatial column, each index's key columns have a bit, and
-its engine undoes its own changes and keeps versions (D875). Any other
-statement reads its row whole and writes as before. A row another
-transaction changed first is rechecked and written from the version
-committed, whole, as before (D29).
+column (`Straight::inputs`, `Writing::patched`). That is, all of the
+following hold:
+
+- its SET values read the row alone, with no subquery, routine or
+  sequence generator;
+- it has no generated column;
+- its row constraints are NOT NULL, each of a column it sets;
+- its table has no system-time period, no partition and no registered
+  spatial column;
+- each index's key columns have a bit;
+- its engine undoes its own changes and keeps versions (D875).
+
+Any other statement reads its row whole and writes it whole. A row
+another transaction changed first is rechecked and written whole from
+the version committed (D29).
 
 #### D918. A delta table's select list reads the columns of the CASE result its frame's values choose
 
 `SELECT CASE d WHEN 1 THEN c1 ... WHEN 10 THEN c10 END INTO v FROM
 FINAL TABLE (UPDATE ...)` reads one of ten columns, chosen by a
-variable. The columns its select list reads were taken as all ten, so
-D917 would decode ten strings to give one.
+variable. Taking all ten as read would make D917 decode ten strings to
+give one.
 
 A CASE gives the result of its first WHEN that is true and evaluates
 no other [ISO/IEC 9075:1992 §6.9 GR2]. Before the row is read,
 `compiled/change/read.rs` judges each WHEN whose condition is of
-constants and the frame's values alone, cast, negated or in
-arithmetic, and takes the columns of the result the CASE will give.
-Such a condition reads no table, draws no value, runs no routine and
-raises no warning, and it is judged with no session behind it, so
-judging it twice shows nowhere. A condition of any other shape, or one
-that fails, leaves the CASE reading all its columns, and the error is
-raised where the select list is evaluated. The list so found is only
-what the point UPDATE reads of its row. Whether an increment may be
-reserved (D849) still goes by all the columns the list may read.
+constants and the frame's values alone, cast, negated or in arithmetic.
+It takes the columns of the result the CASE will give. Such a condition
+reads no table, draws no value, runs no routine and raises no warning.
+It is judged with no session behind it, so judging it twice shows
+nowhere. A condition of any other shape, or one that fails, leaves the
+CASE reading all its columns, and the error is raised where the select
+list is evaluated. The list so found is only what the point UPDATE
+reads of its row. Whether an increment may be reserved (D849) goes by
+all the columns the list may read.
 
 #### D920. A commit collects a table only once a batch is due, quiet or busy, and the maintenance job's pass collects what a batch leaves
 
