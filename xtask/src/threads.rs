@@ -77,10 +77,12 @@ pub fn check(root: &Path) -> Result<()> {
 }
 
 /// Whether `file` is production code, so not of the tests, the benchmarks
-/// or the tools, nor a file of tests.
+/// or the tools, nor a file of tests. The examples of the server and of
+/// the kernels are benchmarks (RULES.md D236, R-BENCH-2).
 fn production(file: &str) -> bool {
     let tests = file.starts_with("test/") || file.contains("/test/") || file.ends_with("/tests.rs") || file.contains("/tests/");
-    !tests && !file.starts_with("bench/") && !file.starts_with("xtask/") && !file.starts_with("support/")
+    let benchmarks = file.starts_with("bench/") || file.starts_with("server/examples/") || file.starts_with("simd/examples/");
+    !tests && !benchmarks && !file.starts_with("xtask/") && !file.starts_with("support/")
 }
 
 /// The lines of `text`, numbered from 1, that start a thread, but within
@@ -196,6 +198,8 @@ mod tests {
 
     /// Verifies: [TOOL] R-SAFE-5 the tests, benchmarks, tools and the
     /// test support are not production code; the library's sources are.
+    /// The server's and the kernels' examples are benchmarks, and the
+    /// example plug-in is production code.
     #[test]
     fn production_code_is_told_apart() {
         for file in [
@@ -203,11 +207,14 @@ mod tests {
             "server/test/main.rs",
             "src/engine/hash/tests.rs",
             "bench/scaling.rs",
+            "server/examples/network/workloads.rs",
+            "simd/examples/kernels.rs",
             "xtask/src/main.rs",
             "support/src/server.rs",
         ] {
             assert!(!production(file), "{file}");
         }
         assert!(production("src/db/maintenance.rs") && production("server/src/server.rs"));
+        assert!(production("plugin/examples/echo.rs"));
     }
 }
