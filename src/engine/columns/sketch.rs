@@ -88,10 +88,10 @@ impl Bin {
     /// `equal`. None if its values order variously against it.
     pub fn order(self, (lo, equal): (usize, bool)) -> Option<Ordering> {
         match self {
-            Bin::Point(edge) => Some(match edge.cmp(&lo) {
-                Ordering::Less => Ordering::Less,
-                Ordering::Equal if equal => Ordering::Equal,
-                Ordering::Equal | Ordering::Greater => Ordering::Greater,
+            Bin::Point(edge) => Some(match (edge.cmp(&lo), equal) {
+                (Ordering::Less, _) => Ordering::Less,
+                (Ordering::Equal, true) => Ordering::Equal,
+                (Ordering::Equal, false) | (Ordering::Greater, _) => Ordering::Greater,
             }),
             Bin::Below { edge, inclusive } => match edge.cmp(&lo) {
                 Ordering::Less => Some(Ordering::Less),
