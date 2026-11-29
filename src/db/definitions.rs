@@ -291,7 +291,7 @@ impl State {
         match statement {
             SchemaStatement::Table(t) => {
                 let defined = self.create_table((schema, zone), t, (placed, made, epochs))?;
-                // [EXTENSION] (§4.2) A node or edge table joins SYS_GRAPH.
+                // [EXTENSION] (RULES.md D143) A node or edge table joins SYS_GRAPH.
                 self.refresh_sys_graphs()?;
                 Ok(defined)
             }

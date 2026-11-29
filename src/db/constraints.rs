@@ -265,7 +265,7 @@ impl<'a> Described<'a> {
                 self.foreign_key(c.name.as_ref(), (columns, period.clone()), references, c.at)
             }
             TableConstraintKind::Check(check) => self.check(c.name.as_ref(), check),
-            // [EXTENSION] (§4.2) Its node tables are named in the schema of
+            // [EXTENSION] (RULES.md D143) Its node tables are named in the schema of
             // the table's names.
             TableConstraintKind::Connection { clauses, cascade } => {
                 let of = |n: &TableName| qualify(n, &self.names);

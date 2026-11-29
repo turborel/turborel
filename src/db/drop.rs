@@ -44,7 +44,7 @@ impl State {
     /// As each kind's drop says.
     pub(super) fn drop_object(&mut self, object: &DropTarget, cascade: bool) -> Result<Dropped> {
         let dropped = self.drop_one(object, cascade)?;
-        // [EXTENSION] (§4.2) The implicit graph is made again of what is
+        // [EXTENSION] (RULES.md D143) The implicit graph is made again of what is
         // left.
         self.refresh_sys_graphs()?;
         Ok(dropped)
