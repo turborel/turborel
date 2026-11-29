@@ -79,11 +79,6 @@ impl Feed {
         Some(Arc::new(feed))
     }
 
-    /// The names of the settings it tells.
-    pub fn names(&self) -> &[String] {
-        &self.names
-    }
-
     /// Takes the database's values of `settings`, as they are published.
     pub fn tell(&self, settings: &Settings) {
         let told = self.names.iter().filter_map(|n| Some((n.clone(), settings.get(settings.key(n)?).clone()))).collect();

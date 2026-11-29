@@ -63,7 +63,7 @@ use crate::value::DataType;
 
 use super::errors::{invalid_manifest, violation};
 use super::host::Host;
-use super::manifest::{Declared, Manifest, ObjectKind};
+use super::manifest::{Declared, Manifest};
 use super::pool::{CallContext, Pool, Request};
 
 /// What resolves a type a manifest names, as a column's is.
@@ -113,11 +113,6 @@ impl Installed {
             .map(|d| Ok((d.clone(), bridge(d, (&pool, host.owner()), resolve).map_err(|e| declared_wrongly(d, &e))?)))
             .collect::<Result<Vec<_>>>()?;
         Ok(Installed { manifest, directory, pool, objects, signer: None })
-    }
-
-    /// Its objects of `kind`.
-    pub fn of_kind(&self, kind: ObjectKind) -> impl Iterator<Item = &Bridged> {
-        self.objects.iter().filter(move |(d, _)| d.kind == kind).map(|(_, b)| b)
     }
 }
 
