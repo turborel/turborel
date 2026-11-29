@@ -322,28 +322,17 @@ impl Kept {
 }
 
 /// Whether a scalar call of `e`, at any depth, takes an argument that reads
-/// a slot.
+/// a slot. A call's children are its arguments, so that is a slot below a
+/// call. One walk marks each node below a call, so no argument is walked
+/// again for each call above it.
 fn calls_slot(e: &Expr) -> bool {
-    let mut work = vec![e];
-    while let Some(next) = work.pop() {
-        if let Expr::Call(_, args) = next
-            && args.iter().any(reads_slot)
-        {
+    let mut work = vec![(e, false)];
+    while let Some((next, below_call)) = work.pop() {
+        if below_call && matches!(next, Expr::Dynamic(_)) {
             return true;
         }
-        next.for_each_child(&mut |child| work.push(child));
-    }
-    false
-}
-
-/// Whether `e` reads a slot, at any depth.
-fn reads_slot(e: &Expr) -> bool {
-    let mut work = vec![e];
-    while let Some(next) = work.pop() {
-        if let Expr::Dynamic(_) = next {
-            return true;
-        }
-        next.for_each_child(&mut |child| work.push(child));
+        let below = below_call || matches!(next, Expr::Call(..));
+        next.for_each_child(&mut |child| work.push((child, below)));
     }
     false
 }
