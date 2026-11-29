@@ -47,10 +47,10 @@ impl Session {
             // locator is the value it names.
             given.push(conformed_row(self.unlocated(row)?, &types)?);
         }
-        let first = match given.first() {
-            Some(first) => first.clone(),
-            None if load == Load::Ending => vec![Value::Null; types.len()],
-            None => {
+        let first = match (given.first(), load == Load::Ending) {
+            (Some(first), _) => first.clone(),
+            (None, true) => vec![Value::Null; types.len()],
+            (None, false) => {
                 let msg = "[DESIGN] an execution for many rows is given at least one, unless it ends a load";
                 return Err(SqlError::new(Code::Dynamic, msg).with_state(SqlState::USING_CLAUSE_MISMATCH));
             }

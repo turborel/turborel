@@ -166,8 +166,11 @@ impl Layout {
             }
         }
         match component {
-            Component::Describe if self.describes_result => out.push(name(INITIAL_RESULT)),
-            Component::Describe => {}
+            Component::Describe => {
+                if self.describes_result {
+                    out.push(name(INITIAL_RESULT));
+                }
+            }
             Component::Start | Component::Fulfill | Component::Finish => out.push(name(INTERMEDIATE_RESULT)),
         }
         out.push(area.status.clone());

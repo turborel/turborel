@@ -137,7 +137,7 @@ impl State {
     /// read from its descriptor, never found again among those left.
     pub(in crate::db) fn invoking(&self, gone: &[QualifiedName]) -> Abandoned {
         let on = |h: &Horizon| h.subjects().is_some_and(|s| s.iter().any(|r| gone.contains(r)));
-        let checks = |c: &ConstraintDesc| matches!(&c.kind, ConstraintKind::Check { horizon, .. } if on(horizon));
+        let checks = |c: &ConstraintDesc| if let ConstraintKind::Check { horizon, .. } = &c.kind { on(horizon) } else { false };
         let views = self.catalog.views().into_iter().filter(|v| on(&v.horizon)).map(|v| v.name.clone()).collect();
         let mut abandoned = Abandoned { views, ..Abandoned::default() };
         for t in self.catalog.tables() {
