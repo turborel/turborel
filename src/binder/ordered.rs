@@ -55,4 +55,13 @@ impl Binder<'_> {
         let func = make(orders, collations);
         self.sorted(|| self.aggregate(func, (Some(&row), false), sf.filter.as_deref(), scope))
     }
+
+    /// `bind`, the first row it binds holding an aggregate's sort keys
+    /// after its first field (`Binder::sorting`).
+    pub(super) fn sorted<T>(&self, bind: impl FnOnce() -> T) -> T {
+        let before = self.sorting.replace(true);
+        let bound = bind();
+        self.sorting.set(before);
+        bound
+    }
 }
