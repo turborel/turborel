@@ -28,7 +28,7 @@ const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Sp
 const COORDINATE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
 const TYPE_NAME_LENGTH: u32 = 32;
 /// The most octets of a large object a constructor reads (RULES.md D85).
-const MAX_LOB_INPUT: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_LOB_INPUT: u64 = 16 * 1024 * 1024;
 const TWO_ARGS: usize = 2;
 const THREE_ARGS: usize = 3;
 const FOUR_ARGS: usize = 4;

@@ -485,7 +485,7 @@ impl Dispatched {
         let methods: Vec<&Method> = self.set.iter().map(|(m, _)| *m).collect();
         let chosen = run_method(&methods, kind).and_then(|m| self.set.iter().find(|(n, _)| std::ptr::eq(*n, m)));
         chosen.map(|(_, r)| r).ok_or_else(|| {
-            SqlError::new(crate::error::Code::Corrupt, format!("a value of {} has no method {}", kind.sql_name(), self.name))
+            SqlError::new(crate::error::Code::Corrupt, format!("[DESIGN] a value of {} has no method {}", kind.sql_name(), self.name))
         })
     }
 }

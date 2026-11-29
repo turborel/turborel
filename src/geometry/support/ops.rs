@@ -10,6 +10,7 @@ use super::{Support, data_type};
 use crate::catalog::SpatialCatalog;
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::{CallContext, ScalarFunction};
+use crate::geometry::functions::MAX_LOB_INPUT;
 use crate::geometry::model::{Geom, Kind};
 use crate::geometry::{MAX_GEOMETRY_ARRAY_ELEMENTS, data_type_of};
 use crate::spatial::srs::Fault;
@@ -23,8 +24,6 @@ pub type Systems<'a> = Option<&'a SpatialCatalog>;
 /// called on null input, and the systems the call knows.
 pub type Run = fn(&[Value], Systems<'_>) -> Result<Value>;
 
-/// The longest text a large object argument is read to (RULES.md D85).
-const MAX_LOB_INPUT: u64 = 16 * 1024 * 1024;
 
 /// A parameter's or a result's type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
