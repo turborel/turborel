@@ -27,9 +27,10 @@ impl Made {
         self.keys.chunk_octets(each);
     }
 
-    /// Copies out the texts of every chunk of its keys that `keep` does
-    /// not keep, told its address and its room (`Chunks::settle`).
-    pub(in crate::exec) fn settle(&mut self, keep: &impl Fn(usize, usize) -> bool) {
-        self.keys.settle(keep);
+    /// Settles each chunk of its keys as `judge` says, told its address
+    /// and its room: copied out, or kept and charged its share
+    /// (`Chunks::settle`).
+    pub(in crate::exec) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) {
+        self.keys.settle(judge);
     }
 }

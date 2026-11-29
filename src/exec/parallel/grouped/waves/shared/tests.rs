@@ -39,7 +39,7 @@ fn morsel(keys: &[String], first: u64, seed: &Seed) -> Arc<Made> {
 /// mostly new to the partitions and those of the rest mostly not.
 fn wave(own: usize, seed: &Seed) -> Vec<Arc<Made>> {
     let morsel_of = |m: usize| {
-        let mut keys: Vec<String> = (0..600).map(|k| format!("a text every morsel holds {k}")).collect();
+        let mut keys: Vec<String> = (0_usize..600).map(|k| format!("a text every morsel holds {k}")).collect();
         keys.extend((0..own).map(|k| format!("a text of morsel {m} alone, {k}")));
         morsel(&keys, u64::try_from(m.saturating_mul(10_000)).unwrap(), seed)
     };
@@ -154,7 +154,7 @@ fn partitions_holding_shared_chunks_are_spilled_read_back_and_merged_again() {
             thawed.absorb(made, p).unwrap();
         }
         let mut settled = thawed.frozen().unwrap();
-        settled.settle(&|_, _| false);
+        settled.settle(&|_, _| None);
         again.push(settled);
         copied.push(plain.frozen().unwrap());
     }
@@ -175,10 +175,10 @@ fn a_chunk_is_judged_by_what_every_partition_takes_of_it() {
     let shared = Shared::of(&wave, Sharing::Bound);
     let (at, room) = (shared.chunks.first().copied().unwrap(), 1000);
     let half = shared.octets.first().unwrap();
-    assert!(!shared.keeps(at, room), "nothing taken yet");
+    assert_eq!(shared.judged(at, room), None, "nothing taken yet");
     half.fetch_add(499, std::sync::atomic::Ordering::Relaxed);
-    assert!(!shared.keeps(at, room), "less than half taken");
+    assert_eq!(shared.judged(at, room), None, "less than half taken");
     half.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    assert!(shared.keeps(at, room), "half taken");
-    assert!(shared.keeps(usize::MAX, room), "a chunk of no Made of the wave is kept");
+    assert_eq!(shared.judged(at, room), Some(500), "half taken");
+    assert_eq!(shared.judged(usize::MAX, room), Some(0), "a chunk of no Made of the wave is kept as it is");
 }

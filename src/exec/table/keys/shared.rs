@@ -25,12 +25,12 @@ impl Keys {
         }
     }
 
-    /// Copies the texts of every chunk of its lanes that `keep` does not
-    /// keep, told its address and its room (`Chunks::settle`).
-    pub(in crate::exec) fn settle(&mut self, keep: &impl Fn(usize, usize) -> bool) {
+    /// Settles each chunk of its lanes as `judge` says, told its address
+    /// and its room (`Chunks::settle`).
+    pub(in crate::exec) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) {
         for lane in &mut self.lanes {
             if let Data::Texts(texts) = &mut lane.data {
-                texts.settle(keep);
+                texts.settle(judge);
             }
         }
     }

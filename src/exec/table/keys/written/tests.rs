@@ -77,7 +77,7 @@ fn every_lane_is_read_back_as_written() {
         reader.finish().unwrap();
         let empty = || Keys { lanes: back.lanes.iter().map(|lane| Lane { unpadded: lane.unpadded, ..Lane::default() }).collect() };
         let whole = read.get_or_insert_with(empty);
-        whole.extend(&back, &(0..u32::try_from(piece.len()).unwrap()).collect::<Vec<_>>());
+        whole.extend(&back, &(0..u32::try_from(piece.len()).unwrap()).collect::<Vec<_>>(), false);
     }
     let read = read.unwrap();
     assert!(matches!(keys.lanes.get(5).map(|l| &l.data), Some(Data::Values { .. })), "a number past 64 bits made values");

@@ -355,7 +355,8 @@ fn lanes_of_texts_are_appended_and_gathered_as_their_groups_were() {
 /// and the lane that wrote it, cut back and filled again, leaves the
 /// texts the other reads as they were. Settled with no chunk kept, the
 /// texts are the same, each copied once into a chunk held alone, and the
-/// shared chunk is let go.
+/// shared chunk is let go. Kept, by a lane that takes every text the
+/// chunks it shares hold of it, each chunk is charged its whole room.
 #[test]
 fn a_chunk_shared_is_never_written_and_settles_to_the_same_texts() {
     let mut from = Chunks::default();
@@ -375,11 +376,19 @@ fn a_chunk_shared_is_never_written_and_settles_to_the_same_texts() {
     assert!(from.push("after") && kept.push("mine after"));
     assert_eq!((from.buffers.len(), kept.buffers.len()), (theirs.saturating_add(1), mine), "the writer opens a chunk of its own");
     assert_eq!((from.get(300), kept.get(5)), (Some("after"), Some("mine after")));
-    settled.settle(&|_, _| false);
+    settled.settle(&|_, _| None);
     assert_eq!((texts(&settled), settled.get(0)), (given.clone(), Some("own")), "settled, its own texts with them");
     assert!(settled.buffers.iter().all(|chunk| Arc::strong_count(chunk) == 1), "no chunk shared after");
     assert!((1..5).all(|g| from.buffers.iter().all(|chunk| !chunk.as_bytes().as_ptr_range().contains(&place(&settled, g)))), "copied");
     from.shorten(0);
-    (0..400).for_each(|_| assert!(from.push("overwritten")));
+    (0_usize..400).for_each(|_| assert!(from.push("overwritten")));
     assert_eq!(texts(&kept), given, "the writer cut back and filled again");
+    let mut taken = std::collections::BTreeMap::new();
+    kept.chunk_octets(&mut |at, _, octets| {
+        taken.insert(at, octets);
+    });
+    let (first, rooms) = (kept.room, kept.buffers.iter().map(|chunk| chunk.capacity()).sum::<usize>());
+    kept.settle(&|at, _| taken.get(&at).copied());
+    assert!(first > 0 && kept.room == rooms, "a lane that takes every text it shares is charged each chunk's room: {}", kept.room);
+    assert_eq!(texts(&kept), given, "kept where they lie");
 }

@@ -160,7 +160,8 @@ impl Chunks {
     /// each chunk of `other` a text of theirs lies in is shared as one of
     /// these, once a call, and the group told where its text lies there.
     /// Such a chunk is charged twice the octets of the texts taken of it,
-    /// what the bound of `settle` lets the lanes that share it hold.
+    /// the most the bound of `settle` lets the lanes that share it hold,
+    /// until it is settled.
     pub(super) fn extend_shared(&mut self, other: &Chunks, places: &[u32]) {
         self.spans.reserve(places.len());
         let mut shared: Vec<Option<u32>> = vec![None; other.buffers.len()];
@@ -201,31 +202,51 @@ impl Chunks {
     /// not, told by its address, with its room and the octets of its
     /// groups' texts that lie there.
     pub(super) fn chunk_octets(&self, each: &mut impl FnMut(usize, usize, usize)) {
-        let mut octets = vec![0_usize; self.buffers.len()];
-        for span in &self.spans {
-            if let Some(sum) = octets.get_mut(index(span.chunk)) {
-                *sum = sum.saturating_add(index(span.to.saturating_sub(span.from)));
-            }
-        }
-        for (chunk, octets) in self.buffers.iter().zip(octets) {
+        for (chunk, octets) in self.buffers.iter().zip(self.octets_by_chunk()) {
             each(Arc::as_ptr(chunk).addr(), chunk.capacity(), octets);
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1411) Copies, into chunks held alone, the
-    /// texts of every chunk that `keep` does not keep, told its address
-    /// and its room, and lets that chunk go: of those it shares, as the
-    /// chunks it made are kept. A text copied
-    /// is a group's still, where its span tells, so nothing that reads
-    /// the group by its number reads it elsewhere.
-    pub(super) fn settle(&mut self, keep: &impl Fn(usize, usize) -> bool) {
-        let copied: Vec<bool> = self.buffers.iter().map(|chunk| !keep(Arc::as_ptr(chunk).addr(), chunk.capacity())).collect();
-        if !copied.contains(&true) {
-            return;
+    /// The octets of its groups' texts in each chunk.
+    fn octets_by_chunk(&self) -> Vec<usize> {
+        let mut sums = vec![0_usize; self.buffers.len()];
+        for span in &self.spans {
+            if let Some(sum) = sums.get_mut(index(span.chunk)) {
+                *sum = sum.saturating_add(index(span.to.saturating_sub(span.from)));
+            }
         }
+        sums
+    }
+
+    /// \[DESIGN\] (RULES.md D1411) Settles each chunk as `judge` says,
+    /// told its address and its room: copied out where it gives none, its
+    /// texts copied into chunks held alone and the chunk let go; kept
+    /// where it gives the octets every lane that shares the chunk took of
+    /// it, and charged its room in the share its own texts are of those.
+    /// A chunk it judges with no octets taken, one it made or kept
+    /// before, keeps its charge. A text copied is a group's still, where
+    /// its span tells, so nothing that reads the group by its number
+    /// reads it elsewhere.
+    pub(super) fn settle(&mut self, judge: &impl Fn(usize, usize) -> Option<usize>) {
+        let judged: Vec<Option<usize>> = self.buffers.iter().map(|chunk| judge(Arc::as_ptr(chunk).addr(), chunk.capacity())).collect();
+        let mine = self.octets_by_chunk();
+        for (((charge, chunk), taken), octets) in self.charged.iter_mut().zip(&self.buffers).zip(&judged).zip(mine) {
+            if let Some(all) = taken.filter(|&all| all > 0) {
+                *charge = chunk.capacity().saturating_mul(octets).div_ceil(all);
+            }
+        }
+        if judged.contains(&None) {
+            self.copied_out(&judged);
+        }
+        self.room = self.charged.iter().fold(0, |sum, &charge| sum.saturating_add(charge));
+    }
+
+    /// Copies the texts of every chunk `judged` gives none of into chunks
+    /// held alone, each span rewritten, and lets those chunks go.
+    fn copied_out(&mut self, judged: &[Option<usize>]) {
         let olds: Vec<Arc<String>> = self.buffers.iter().map(Arc::clone).collect();
         for g in 0..self.spans.len() {
-            let Some(span) = self.spans.get(g).copied().filter(|span| copied.get(index(span.chunk)).copied().unwrap_or(false)) else {
+            let Some(span) = self.spans.get(g).copied().filter(|span| judged.get(index(span.chunk)).is_some_and(Option::is_none)) else {
                 continue;
             };
             let text = olds.get(index(span.chunk)).and_then(|chunk| chunk.get(index(span.from)..index(span.to))).unwrap_or("");
@@ -235,10 +256,9 @@ impl Chunks {
                 *slot = moved;
             }
         }
-        for ((chunk, charge), _) in self.buffers.iter_mut().zip(&mut self.charged).zip(&copied).filter(|(_, copied)| **copied) {
+        for ((chunk, charge), _) in self.buffers.iter_mut().zip(&mut self.charged).zip(judged).filter(|(_, taken)| taken.is_none()) {
             (*chunk, *charge) = (Arc::new(String::new()), 0);
         }
-        self.room = self.charged.iter().fold(0, |sum, &charge| sum.saturating_add(charge));
     }
 
     /// Puts its groups in the order of `places`, each the number of a
@@ -284,7 +304,7 @@ impl Chunks {
             last.truncate(index(to));
         }
         self.open = self.open.min(self.buffers.len().saturating_sub(1));
-        self.held = self.buffers.iter().map(|chunk| chunk.len()).sum();
+        self.held = self.buffers.iter().map(|buffer| buffer.len()).sum();
         self.room = self.charged.iter().sum();
     }
 

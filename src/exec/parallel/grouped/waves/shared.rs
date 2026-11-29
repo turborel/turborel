@@ -14,8 +14,9 @@
 //! the partitions that share it took at least half its room, and copies
 //! out the texts of every other, then is held or written to the spill as
 //! before. So the chunks held past the wave are at most twice the texts
-//! they are held for, and each partition is charged twice the octets it
-//! took of each, all of them together at least the chunk's room. A later
+//! they are held for, and each partition is charged a kept chunk's room
+//! in the share its texts are of those all took, all of them together
+//! the chunk's room. A later
 //! Made's lookups in the first pass compare with the texts an earlier
 //! one made where they lie, as the copies would read alike.
 //!
@@ -45,7 +46,7 @@ use crate::txn::TxId;
 
 /// \[DESIGN\] (RULES.md D1411) Which chunks a wave's merge keeps shared.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Sharing {
+pub(in crate::exec::parallel::grouped) enum Sharing {
     /// Those the partitions that share them take at least half the room
     /// of.
     Bound,
@@ -87,7 +88,9 @@ impl Shared {
     /// The chunks of `wave`'s Mades, none taken yet.
     fn of(wave: &[Arc<Made>], sharing: Sharing) -> Shared {
         let mut chunks = Vec::new();
-        wave.iter().for_each(|made| made.chunks(&mut |at| chunks.push(at)));
+        for made in wave {
+            made.chunks(&mut |at| chunks.push(at));
+        }
         chunks.sort_unstable();
         chunks.dedup();
         let octets = chunks.iter().map(|_| AtomicUsize::new(0)).collect();
@@ -141,23 +144,26 @@ impl Shared {
     }
 
     /// \[DESIGN\] (RULES.md D1411) Whether the chunk at `at`, of `room`
-    /// bytes, is kept shared: one of no Made of the wave, shared by an
-    /// earlier wave, is; one of the wave is where the partitions took at
-    /// least half its room, so what they hold of it is at most twice the
-    /// texts they hold there.
-    fn keeps(&self, at: usize, room: usize) -> bool {
-        let Ok(n) = self.chunks.binary_search(&at) else { return true };
+    /// bytes, is kept shared, and the octets the partitions took of it if
+    /// so. One of no Made of the wave, a chunk made by the partition or
+    /// shared by an earlier wave, is kept as it is, no octets told. One of
+    /// the wave is kept where the partitions took at least half its room,
+    /// so what they hold of it is at most twice the texts they hold
+    /// there; none if they took less, and it is copied out.
+    fn judged(&self, at: usize, room: usize) -> Option<usize> {
+        let Ok(n) = self.chunks.binary_search(&at) else { return Some(0) };
+        let all = self.octets.get(n).map_or(0, |sum| sum.load(Ordering::Relaxed));
         match self.sharing {
-            Sharing::Bound => self.octets.get(n).is_some_and(|sum| sum.load(Ordering::Relaxed).saturating_mul(2) >= room),
+            Sharing::Bound => (all.saturating_mul(2) >= room).then_some(all),
             #[cfg(test)]
-            Sharing::Every => true,
+            Sharing::Every => Some(all),
             #[cfg(test)]
-            Sharing::Off => false,
+            Sharing::Off => None,
         }
     }
 
     /// The second pass's partition `p`: its groups, taken, each chunk
-    /// they share kept or copied out (`keeps`).
+    /// they share kept or copied out (`judged`).
     ///
     /// # Errors
     ///
@@ -165,10 +171,10 @@ impl Shared {
     pub(super) fn taken(&self, p: usize) -> Result<Kept> {
         let slot = self.merged.get(p).and_then(|slot| slot.lock().unwrap_or_else(PoisonError::into_inner).take());
         let mut merged = slot.ok_or_else(|| broken("a partition the first pass did not merge"))?;
-        let keep = |at: usize, room: usize| self.keeps(at, room);
+        let judge = |at: usize, room: usize| self.judged(at, room);
         match &mut merged {
-            Kept::Table(made) => made.settle(&keep),
-            Kept::Wide(adopted) => adopted.mades_mut().for_each(|made| made.settle(&keep)),
+            Kept::Table(made) => made.settle(&judge),
+            Kept::Wide(adopted) => adopted.mades_mut().for_each(|made| made.settle(&judge)),
         }
         Ok(merged)
     }

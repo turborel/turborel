@@ -4,26 +4,41 @@
 
 use super::super::How;
 use super::super::shared::Sharing;
-use super::{HELD, NONE, PASSED, WAVED, differing, set, waved};
+use super::{HELD, NONE, PASSED, differing, set, waved};
 use crate::db::{Database, Session};
 
 /// Rows of U.
 const ROWS: i64 = 24_000;
 
-/// U, kept by column, of `ROWS` rows: W a text of its own for each of
-/// half the rows and one of 300 for the rest, so the morsels hand the
-/// partitions both texts mostly new and texts mostly held before; S a
-/// text of one of 7 lengths.
+/// A grant under which the grouping of U merges several waves and holds
+/// its partitions in memory.
+const WAVES: i128 = 1_048_576;
+
+/// A grant under which the grouping of U merges several waves, then
+/// writes its partitions to the spill.
+const SPILLED: i128 = 524_288;
+
+/// U, kept by column, of `ROWS` rows: W a long text of its own for a
+/// row in five and one of 120 short ones for the rest, so a morsel's
+/// chunks hold some texts new to the partitions and many held before,
+/// and the chunks of the waves after the first are mostly copied out;
+/// S a text of one of 7 lengths.
 fn texts() -> (Database, Session) {
     let db = Database::new();
     db.schema(
         "CREATE SCHEMA AUTHORIZATION A
-           CREATE TABLE U (K INTEGER NOT NULL, W VARCHAR(40) NOT NULL, S VARCHAR(12) NOT NULL) USING columnstore",
+           CREATE TABLE U (K INTEGER NOT NULL, W VARCHAR(80) NOT NULL, S VARCHAR(12) NOT NULL) USING columnstore",
     )
     .unwrap();
     let a = db.session("A");
     for first in (0..ROWS).step_by(1000) {
-        let w = |k: i64| if k.rem_euclid(2) == 0 { format!("a text of its own {k}") } else { format!("one of few {}", k.rem_euclid(300)) };
+        let w = |k: i64| {
+            if k.rem_euclid(5) == 0 {
+                format!("a text of its own, of a row in five, {k:0>40}")
+            } else {
+                format!("one of few {}", k.rem_euclid(150))
+            }
+        };
         let s = |k: i64| "s".repeat(usize::try_from(k.rem_euclid(7)).unwrap_or(0).saturating_add(1));
         let values: Vec<String> = (first..first.saturating_add(1000)).map(|k| format!("({k}, '{}', '{}')", w(k), s(k))).collect();
         a.run(&format!("INSERT INTO U VALUES {}", values.join(", "))).unwrap();
@@ -42,23 +57,23 @@ fn texts() -> (Database, Session) {
 /// chunk, or none, merged in one pass with every text copied: of a grant
 /// that holds the partitions in one wave, of one that merges several
 /// waves, a partition's chunks shared in one wave read again in the
-/// next, and of one its groups pass, so partitions holding shared chunks
-/// are written to the spill and read back.
+/// next, and of two its groups pass, so partitions holding chunks shared
+/// over several waves are written to the spill and read back. Each
+/// merges waves and spills where the others do.
 #[test]
 fn a_grouping_by_texts_gives_the_same_groups_whichever_chunks_are_shared() {
     let (db, a) = texts();
     let sql = "SELECT W, COUNT(*), SUM(K), MIN(S), MAX(S) FROM U GROUP BY W";
-    for grant in [HELD, WAVED, PASSED] {
+    for grant in [HELD, WAVES, SPILLED, PASSED] {
         set(&db, "MEMORY.WORK_BYTES", grant);
         let off = waved(&a, sql, &How { forced: NONE, sharing: Sharing::Off, ..How::default() }, 3);
-        assert_eq!(off.rows.len(), 12_300, "a grant of {grant}");
-        assert!(off.spills > 0 || grant != PASSED, "{} spills of a grant of {grant}", off.spills);
-        assert!(off.spills == 0 || grant != HELD, "{} spills of a grant of {grant}", off.spills);
-        assert!(off.waves > 0 || grant != WAVED, "{} waves of a grant of {grant}", off.waves);
+        assert_eq!(off.rows.len(), 4920, "a grant of {grant}");
+        assert_eq!(off.spills > 0, grant <= SPILLED, "{} spills of a grant of {grant}", off.spills);
+        assert!(off.waves > 0 || grant == HELD, "{} waves of a grant of {grant}", off.waves);
         for sharing in [Sharing::Bound, Sharing::Every] {
             let made = waved(&a, sql, &How { forced: NONE, sharing, ..How::default() }, 3);
             assert_eq!(differing(&made, &off), None, "{sharing:?}, a grant of {grant}");
-            assert_eq!((made.waves, made.spills), (off.waves, off.spills), "{sharing:?}, a grant of {grant}");
+            assert_eq!((made.waves > 0, made.spills > 0), (off.waves > 0, off.spills > 0), "{sharing:?}, a grant of {grant}");
         }
     }
 }

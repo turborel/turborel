@@ -235,20 +235,6 @@ impl Merging {
             Merging::Wide(wide) => wide.frozen().map(Kept::Wide),
         }
     }
-
-    /// Its groups as a table, a wide partition's gathered, in the order
-    /// of their first rows.
-    ///
-    /// # Errors
-    ///
-    /// As `Accumulator::merge`; SQLCODE -910 if an accumulator writes no
-    /// state.
-    pub(super) fn into_table(self) -> Result<GroupTable> {
-        match self {
-            Merging::Table(table) => Ok(*table),
-            Merging::Wide(wide) => wide.into_table(),
-        }
-    }
 }
 
 /// The groups a partition of `grouping` gives of `merged`, finished, as
