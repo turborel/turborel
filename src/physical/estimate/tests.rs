@@ -251,3 +251,22 @@ fn a_remembered_answer_keeps_its_functions_until_the_statistics_go() {
     drop(stats);
     assert_eq!(std::sync::Arc::strong_count(&of), before, "let go with the statistics");
 }
+
+/// Verifies: [DESIGN] RULES.md D382. A call's arguments are counted in
+/// its key, so a call of two arguments and an operand after it is not
+/// one question with a call of one and other operands that write the
+/// same words. A CASE's arms and a LIKE's ESCAPE are counted alike.
+///
+/// Regression test (R-TEST-7). The arguments were written one after
+/// another with no count, so `HELD(C0, C2) + outer` and
+/// `HELD(C0) + -(C5)` were one key.
+#[test]
+fn a_call_counts_its_arguments() {
+    let f = crate::functions::ScalarRef(std::sync::Arc::new(Held(5)));
+    let call = |args: Vec<Expr>| Box::new(Expr::Call(f.clone(), args));
+    let two =
+        Expr::Arith(call(vec![Expr::Column(7), Expr::Column(2)]), crate::value::ArithOp::Add, Box::new(Expr::Outer(0, String::new())));
+    let one = Expr::Arith(call(vec![Expr::Column(7)]), crate::value::ArithOp::Add, Box::new(Expr::Neg(Box::new(Expr::Column(5)))));
+    let key = |e: &Expr| fingerprint::key_of_expr("kept", e, &|_| {});
+    assert_ne!(key(&two), key(&one));
+}
