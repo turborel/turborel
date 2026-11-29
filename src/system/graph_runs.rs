@@ -13,13 +13,14 @@
 //! and the others read them. So the algorithm runs once and is noted once.
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use super::{Seen, SystemTable, identifier, text, text_column};
 use crate::catalog::ColumnDesc;
 use crate::error::Result;
 use crate::storage::Row;
+use crate::sync::lock_builtin;
 use crate::txn::TxId;
 use crate::value::datetime::Moment;
 use crate::value::datetime::utc_of_unix;
@@ -111,7 +112,7 @@ pub struct Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        self.runs.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&self.tx);
+        lock_builtin(&self.runs.held).remove(&self.tx);
     }
 }
 
@@ -119,7 +120,7 @@ impl GraphRuns {
     /// Notes `run`, numbered after the last, the oldest dropped past
     /// `KEPT`.
     pub fn note(&self, mut run: GraphRun) {
-        let mut log = self.log.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut log = lock_builtin(&self.log);
         log.0 = log.0.saturating_add(1);
         run.id = log.0;
         if log.1.len() >= KEPT {
@@ -132,20 +133,20 @@ impl GraphRuns {
     /// run's rows are kept, and each later run of the same invocation is
     /// given them.
     pub fn hold(self: &Arc<Self>, tx: TxId) -> Held {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner).insert(tx, None);
+        lock_builtin(&self.held).insert(tx, None);
         Held { runs: Arc::clone(self), tx }
     }
 
     /// The rows held of `tx`'s invocation `call`, if they are.
     pub fn held(&self, tx: TxId, call: &str) -> Option<Arc<Vec<Row>>> {
-        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = lock_builtin(&self.held);
         held.get(&tx).and_then(Option::as_ref).filter(|(c, _)| c == call).map(|(_, rows)| Arc::clone(rows))
     }
 
     /// Keeps `rows`, of `tx`'s invocation `call`, if a hold of `tx`'s has
     /// none yet.
     pub fn keep(&self, tx: TxId, call: &str, rows: &[Row]) {
-        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut held = lock_builtin(&self.held);
         if let Some(slot @ None) = held.get_mut(&tx) {
             *slot = Some((call.to_owned(), Arc::new(rows.to_vec())));
         }
@@ -153,7 +154,7 @@ impl GraphRuns {
 
     /// The runs kept, oldest first.
     pub fn runs(&self) -> Vec<GraphRun> {
-        self.log.lock().unwrap_or_else(PoisonError::into_inner).1.iter().cloned().collect()
+        lock_builtin(&self.log).1.iter().cloned().collect()
     }
 }
 
