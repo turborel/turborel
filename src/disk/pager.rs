@@ -47,7 +47,7 @@ use named::{Keyed, Named};
 use super::encoding::{Encoding, LivePipeline, Pipeline};
 use super::io::{DiskFile, Durability, FileSystem, OpenMode, begin_file};
 use crate::error::{Code, Result, SqlError};
-use crate::hash::{HashFunction, HashId};
+use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The smallest page size. It is a modern disk sector, and it
@@ -355,11 +355,6 @@ impl Pager {
     /// Free pages.
     pub fn free_pages(&self) -> u64 {
         lock_builtin(&self.free).free_pages()
-    }
-
-    /// The id of the hash function that checksums the pages.
-    pub fn hash_id(&self) -> HashId {
-        self.hash.current().id()
     }
 
     /// \[DESIGN\] Pages are written through `pipeline` from now on
