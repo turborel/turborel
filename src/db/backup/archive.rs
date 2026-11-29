@@ -11,6 +11,7 @@
 //! ARCHIVE.RETENTION_SECONDS, whose records the newest backup does not
 //! need, is removed.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -224,8 +225,12 @@ impl Database {
         let cutoff = st.clock.now().saturating_sub(seconds.saturating_mul(MICROS));
         let history = self.backup_history()?;
         let needed = history.iter().filter_map(newest_from).max().unwrap_or_default();
+        let mut when: BTreeMap<String, i64> = BTreeMap::new();
+        for (name, wall) in history.iter().filter_map(|e| archived_when(e, &asked.location)) {
+            when.entry(name).or_insert(wall);
+        }
         for segment in segments(target, asked.timeline)? {
-            let archived_at = history.iter().find_map(|e| archived_when(e, &asked.location, &segment.name));
+            let archived_at = when.get(&segment.name).copied();
             if crate::backup::decide::segment_expired(archived_at, cutoff, (segment.last, needed)) {
                 target.remove(&segment.name)?;
                 let removed = SegmentEntry {
@@ -265,13 +270,11 @@ fn newest_from(entry: &Entry) -> Option<Lsn> {
     }
 }
 
-/// When the segment `name` of the archive at `location` was archived, if
-/// `entry` records it.
-fn archived_when(entry: &Entry, location: &str, name: &str) -> Option<i64> {
+/// The segment of the archive at `location` that `entry` records
+/// archived, and when, if it records one.
+fn archived_when(entry: &Entry, location: &str) -> Option<(String, i64)> {
     match entry {
-        Entry::Archived(s) => {
-            ((s.location.as_str(), segment_name(s.timeline, s.first, s.last).as_str()) == (location, name)).then_some(s.wall)
-        }
+        Entry::Archived(s) => (s.location == location).then(|| (segment_name(s.timeline, s.first, s.last), s.wall)),
         Entry::Backup(_) | Entry::Removed(_) | Entry::Point { .. } | Entry::Restored { .. } => None,
     }
 }
