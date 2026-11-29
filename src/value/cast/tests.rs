@@ -1,6 +1,6 @@
-//! Unit tests: the literals a cast reads and writes, read where they
-//! lie, against the text a reading of them made before (RULES.md
-//! R-TEST-1, D1148).
+//! Unit tests of the literals a cast reads and writes. They are read
+//! where they lie and checked against a reading that makes text of their
+//! digits (RULES.md R-TEST-1, D1148).
 
 use super::*;
 
@@ -8,9 +8,9 @@ use super::*;
 /// `<signed numeric literal>`, and the shortest approximate literal;
 /// [ISO/IEC 9075-2:2023 §5.3 SR22] its digits with underscores between them.
 ///
-/// `placed`'s decision, MC/DC pairs against "1_0", true: "_1" shows
-/// the first underscore, "1_" the last, "1__0" two together, "A1" a
-/// character neither digit nor underscore.
+/// `placed`'s decision has MC/DC pairs against "1_0", which is true.
+/// "_1" shows the first underscore, "1_" the last, "1__0" two together
+/// and "A1" a character neither digit nor underscore.
 #[test]
 fn numeric_literals() {
     let literal_value = |s: &str| literal_parts(s).and_then(|lit| literal_value(&lit));
@@ -30,7 +30,7 @@ fn numeric_literals() {
     assert_eq!(approximate_literal(-1.5e-3), "-1.5E-3");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR8b, GR9b] RULES.md D970: a
+/// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR8b, GR9b] (RULES.md D970) a
 /// literal's text no number holds is 22003, one that is no literal
 /// 22018. Its leading zeros count toward no limit; a fraction past what
 /// its whole digits leave of the maximum precision is truncated; whole
@@ -63,7 +63,7 @@ fn reference_digits(t: &str) -> Option<String> {
 type Reference = (bool, String, usize, Option<i64>, Option<Value>);
 
 /// `s` read, and its value, as the reading that made text of its digits
-/// read it: the reference the reading where they lie must equal.
+/// read it. The reading where they lie must equal it.
 fn reference(s: &str) -> Option<Reference> {
     let (negative, body) = match s.strip_prefix('-') {
         Some(rest) => (true, rest),
@@ -113,8 +113,8 @@ fn bits(v: Option<Value>) -> Option<(i128, u32, u64)> {
     Some((0, u32::MAX, x.to_bits()))
 }
 
-/// Every text the sweep reads: signs, digits, periods, exponents and
-/// underscores in many places, long digit runs and spaces.
+/// Every text the sweep reads. They are signs, digits, periods, exponents
+/// and underscores in many places, long digit runs and spaces.
 fn swept() -> Vec<String> {
     let mut texts: Vec<String> = [
         "1E+-5",
@@ -185,11 +185,11 @@ fn generated() -> Vec<String> {
     texts
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a `<signed numeric literal>` read
-/// where it lies, with no text made of its digits, reads as the reading
-/// that made text of them did: the same parts, digits gathered for
-/// DECFLOAT, and the same value, exact or approximate, to the bit; for
-/// every text of a sweep, literals and not.
+/// Verifies: [DESIGN] (RULES.md D1148) a `<signed numeric literal>`
+/// read where it lies, with no text made of its digits, reads as the
+/// reading that made text of them did. It gives the same parts, digits
+/// gathered for DECFLOAT, and the same value, exact or approximate, to
+/// the bit. This holds for every text of a sweep, literals and not.
 #[test]
 fn a_literal_read_where_it_lies_reads_as_one_made_text() {
     for text in swept() {
@@ -204,9 +204,9 @@ fn a_literal_read_where_it_lies_reads_as_one_made_text() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §5.3 SR22] [ISO/IEC 9075:1992 §6.10
 /// GR3b] an approximate literal with underscores among its digits, which
-/// `f64` parsing does not take, is read from its digits gathered: the
-/// same number as without them; and "1E+-5", whose exponent's two signs
-/// parsing does not take either, as 1E-5.
+/// `f64` parsing does not take, is read from its digits gathered, so it
+/// is the same number as without them. "1E+-5", whose exponent's two
+/// signs parsing does not take either, reads as 1E-5.
 #[test]
 fn a_literal_parsing_does_not_take_is_read_from_its_digits() {
     let approx = |s: &str| if let Ok(Value::Approx(x)) = numeric_literal(s) { x.to_bits() } else { panic!("{s} is approximate") };
