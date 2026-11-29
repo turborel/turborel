@@ -12,7 +12,7 @@ use crate::storage::mask::index;
 use crate::value::DataType;
 
 /// \[DESIGN\] (RULES.md D1256) The digits under which an exact total
-/// raises nothing as it is finished: one fewer than the most an exact
+/// raises nothing as it is finished, one fewer than the most an exact
 /// number has, so a total of that many fits whatever its last digit.
 const QUIET_DIGITS: u32 = crate::value::MAX_EXACT_PRECISION.saturating_sub(1);
 

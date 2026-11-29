@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1123) The keys of a table's groups given as the
-//! columns of a batch, a group a row: each lane's vector as it is, of its
+//! columns of a batch, a group a row. Each lane's vector is as it is, of its
 //! type, with no row of values made of a group, so what reads the groups
 //! next reads them as it reads a scan's batches. Each column's value of a
 //! row is the value the lane gives of that group (`Lane::value`). A lane
@@ -11,9 +11,9 @@ use crate::storage::mask::mask_of;
 use crate::storage::{Column, Floats, Ints, Nulls, Texts};
 
 impl Lane {
-    /// Its groups' values as a column, a group a row: its vector of
+    /// Its groups' values as a column, a group a row. That is its vector of
     /// integers or approximate numbers as it is, its texts in one buffer,
-    /// its nulls a mask; of any other type the values.
+    /// its nulls a mask, or of any other type the values.
     fn into_column(self) -> Column {
         let len = self.nulls.len();
         if matches!(self.data, Data::Datetimes(_) | Data::Bools(_)) {

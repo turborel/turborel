@@ -139,7 +139,7 @@ fn colliding_keys_turn_the_table_keyed() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D356) a table kept to its first groups
-/// finds those as before and no other, makes new ones after them, gives
+/// still finds those and no other, makes new ones after them, gives
 /// back the room of the others, its slots' too, and is full only of a
 /// group past its limit, never empty.
 #[test]
@@ -213,8 +213,9 @@ fn keys_grouped_unpadded_tell_trailing_spaces_apart() {
     }
 }
 
-/// The hash of the exact number of `units` at `scale` as it was made
-/// before RULES.md D1351, by `Decimal::normalized` alone.
+/// The hash of the exact number of `units` at `scale` by
+/// `Decimal::normalized` alone, with none of the shortcuts of RULES.md
+/// D1351.
 fn exact_by_decimal(seed: &Seed, units: i128, scale: u32) -> u64 {
     let (units, scale) = Decimal::new(units, scale).normalized();
     if let (0, Ok(integer)) = (scale, i64::try_from(units)) {
@@ -226,7 +227,7 @@ fn exact_by_decimal(seed: &Seed, units: i128, scale: u32) -> u64 {
 }
 
 /// Verifies: [DESIGN] RULES.md D1351, D356: an exact number hashes as its
-/// normalized form did by `Decimal::normalized`, whole numbers and units
+/// normalized form does by `Decimal::normalized`, whole numbers and units
 /// within 64 bits normalized apart from it: of every scale from 0 to 38,
 /// of zero, of units with trailing zeros and without, negative ones, the
 /// least and greatest within 64 bits and the units just past them. So

@@ -2,7 +2,7 @@
 //! thread that takes it, of a built operand of more rows than a morsel
 //! holds. A hashed table's slot is the high bits of a hash, so the rows
 //! whose hashes share their `PART_BITS` highest bits own a run of slots
-//! next to each other and no other row is placed among them: each such
+//! next to each other and no other row is placed among them. Each such
 //! part is a table of its own, its directory, its rows and their hashes,
 //! made of its rows alone, and a probe finds its part by those bits. A
 //! direct table (RULES.md D601) is parted likewise by the high bits of a
@@ -11,7 +11,7 @@
 //!
 //! The rows are first sorted by part, a run of them at a time
 //! (`Parted`), each run by one thread, a counting sort that keeps the
-//! rows of a part in the order they were built; a part is then made of
+//! rows of a part in the order they were built. A part is then made of
 //! every run's rows of it, the runs in order, so a slot's rows, and a
 //! key's, are in the order built, as the table made by one thread holds
 //! them (`placed.rs`), and a probe finds the same rows in the same order
@@ -34,10 +34,10 @@ pub(in crate::exec) const BUILD_PARTS: usize = 1 << PART_BITS;
 /// How a table made in parts places its rows.
 #[derive(Debug, Clone, Copy)]
 pub(in crate::exec) enum Parting {
-    /// A hashed table's: how far a hash is turned to give its slot, and
+    /// A hashed table's, by how far a hash is turned to give its slot, and
     /// how many of a slot's bits place it within its part.
     Hashed { shift: u32, within: u32 },
-    /// A direct table's: its least key, the places of its span, and how
+    /// A direct table's, by its least key, the places of its span, and how
     /// many of a place's bits place it within its part.
     Dense { least: i64, width: usize, within: u32 },
 }
@@ -51,7 +51,7 @@ pub(in crate::exec) enum BuiltPart {
     Dense(DensePart),
 }
 
-/// A run of a build's rows sorted by part: each with its hash, or of a
+/// A run of a build's rows sorted by part, each with its hash, or of a
 /// direct table its key's place in the span.
 #[derive(Debug, Default)]
 pub(in crate::exec) struct Parted {
@@ -92,8 +92,8 @@ impl Parting {
         }
     }
 
-    /// The part of a row and what places it within the part: of a hashed
-    /// table, of its hash `word`, the hash; of a direct one, of its key's
+    /// The part of a row and what places it within the part. Of a hashed
+    /// table, of its hash `word`, it is the hash. Of a direct one, of its key's
     /// number `word`, the key's place in the span, none of a null's.
     fn placed(&self, word: u64) -> Option<(usize, u64)> {
         match self {
@@ -169,7 +169,7 @@ impl Parted {
     }
 }
 
-// Unit tests: a table made in parts against the table one thread makes
+// Unit tests of a table made in parts against the table one thread makes
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {

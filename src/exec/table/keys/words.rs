@@ -7,7 +7,7 @@
 //! pair still takes. A table of many groups is found in by a key
 //! compared with one group or two, each read from memory the processor
 //! does not hold. With no null in the lane (`Lane::is_null`) the compare
-//! reads one word of it where it read two.
+//! reads one word of it, not two.
 //!
 //! \[DESIGN\] (RULES.md D1323) A lane of integers of no fraction is
 //! hashed by its words too (`Lane::hash`), as the partitions of a pair of

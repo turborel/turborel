@@ -218,7 +218,7 @@ fn columns_of_parts_merged_as_they_are_give_the_groups_their_values_give() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D1280) a part that is no column of counts
-/// or exact totals is given as its value, as before, and its group's
+/// or exact totals is given as its value, and its group's
 /// result is its accumulator's: a column that turned to accumulators,
 /// given a sum of another scale; a plug-in's set function, which no
 /// column holds; and a sum of approximate numbers, which writes no state.

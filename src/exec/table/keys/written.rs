@@ -1,11 +1,11 @@
 //! \[DESIGN\] (RULES.md D1226) The keys of a table's groups written to a
-//! spill and read back as they were, lane by lane: whether the lane is
+//! spill and read back as they were, lane by lane. That is whether the lane is
 //! grouped unpadded, its nulls, and its vector of its type, each value's
 //! bits as it holds them, a null's place too, so a lane read back is the
 //! lane written. A lane of texts writes their whole length, each one's
 //! length, and their octets in one run, so it is read back into one
 //! buffer of that length (RULES.md D1255). A lane of values writes each
-//! with `codec::put_value` and its key's bytes; of a large object, an XML
+//! with `codec::put_value` and its key's bytes. Of a large object, an XML
 //! value, a value of a type beyond the standard, or one that holds
 //! others, it writes nothing, as what keeps such a value apart, or the
 //! types it is read by, are not the spill's, and the table's groups stay
@@ -85,7 +85,8 @@ fn at<T: Copy>(items: &[T], g: usize, missing: T) -> T {
 }
 
 impl Lane {
-    /// Appends the groups at `places`: whether it could write them.
+    /// Appends the groups at `places`, and returns whether it could write
+    /// them.
     fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         let groups = || places.iter().map(|&i| crate::storage::mask::index(i));
         out.put_u8(u8::from(self.unpadded));
@@ -160,7 +161,7 @@ impl Lane {
 }
 
 /// \[DESIGN\] (RULES.md D1255) Reads the texts of `len` groups as
-/// `put_groups` wrote them: their whole length, each one's length, then
+/// `put_groups` wrote them. That is their whole length, each one's length, then
 /// their octets in one run. They are put in one chunk made with that
 /// whole length, so a lane read back holds no room its texts do not
 /// fill, and no text is copied twice.
@@ -192,8 +193,8 @@ fn text_at_bytes<'k>(keys: &'k [u8], ends: &[usize], g: usize) -> &'k [u8] {
 }
 
 impl Keys {
-    /// Appends the keys of the groups at `places`, lane by lane: whether
-    /// every lane could write them.
+    /// Appends the keys of the groups at `places`, lane by lane, and returns
+    /// whether every lane could write them.
     pub(in crate::exec) fn put_groups(&self, places: &[u32], out: &mut Vec<u8>) -> bool {
         out.put_u32(u32::try_from(self.lanes.len()).unwrap_or(u32::MAX));
         self.lanes.iter().all(|lane| lane.put_groups(places, out))
@@ -210,6 +211,6 @@ impl Keys {
     }
 }
 
-// Unit tests: every lane read back as written (RULES.md R-TEST-1).
+// Unit tests that every lane is read back as written (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

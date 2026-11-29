@@ -1,6 +1,6 @@
 //! \[DESIGN\] (RULES.md D1313) The states of rows handed on ungrouped,
 //! set as each row's. A row that is a group of its own gives its group
-//! the state of one row: COUNT(\*) one, and a set function of an integer
+//! the state of one row. COUNT(\*) takes one, and a set function of an integer
 //! column that integer taken once, or nothing of a null. So a column of
 //! such states is made at its size, each group's written once in the
 //! order the groups lie, where feeding the rows adds each into a state
@@ -55,7 +55,7 @@ impl Typed {
 }
 
 impl Exact {
-    /// As `Typed::set_apart`, of a column of integers of one scale: each
+    /// As `Typed::set_apart`, of a column of integers of one scale. Each
     /// group's total or best value its row's integer, taken once, and of
     /// a null nothing taken [X3.135-1986 §5.8 GR1].
     fn set_apart(&mut self, take: &Taken, held: &Held, sources: &[(u32, u32)]) -> Option<bool> {

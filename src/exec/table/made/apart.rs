@@ -4,11 +4,11 @@
 //! among the partitions as any morsel's groups are. Appending each row's
 //! key, hash, first row's number and states in the order the rows come
 //! and then putting every column in the partitions' order writes each
-//! group twice. Here the morsel's rows are hashed first, the rows of each
+//! group twice. So the morsel's rows are hashed first, the rows of each
 //! partition counted, and each row given its place, after the rows
 //! before it of its partition and of the partitions before. Then every
-//! column is made at its size and each row's value written at its place:
-//! the hashes, the first rows' numbers, the keys (`keys/placed.rs`), and
+//! column is made at its size and each row's value written at its place.
+//! That is the hashes, the first rows' numbers, the keys (`keys/placed.rs`), and
 //! the states, a set function at a time. A column of states that one row
 //! sets is made whole, each group's written once
 //! (`states/typed/apart.rs`). Any other is grown once and fed each
@@ -29,7 +29,7 @@ use crate::storage::{Batch, Row, Sel};
 mod runs;
 pub(in crate::exec) use runs::Runs;
 
-/// Where the rows of a table written by partition lie: the place of each
+/// Where the rows of a table written by partition lie. It holds the place of each
 /// row as it came, the row at each place, its batch and its row in it,
 /// where each partition's rows begin and the last's end, and the lanes
 /// of the keys the partitions are of, none of whole keys.
@@ -59,7 +59,7 @@ fn sources(held: &[(Batch, Option<Sel>)], places: &[u32]) -> Vec<(u32, u32)> {
 }
 
 /// Of each batch of `held`, in order, which of the rows kept of them all
-/// are its own: from which to which, as they come.
+/// are its own, from which to which, as they come.
 fn spans(held: &[(Batch, Option<Sel>)]) -> Vec<(usize, usize)> {
     let mut from = 0_usize;
     let span = |(batch, rows): &(Batch, Option<Sel>)| {
@@ -90,8 +90,8 @@ impl Placed {
 }
 
 /// Where each partition's rows begin among `parts` partitions, and the
-/// last's end, and the place of each row of hash `by` as they come: its
-/// partition's rows one after another, by the sub-parts up to `fine`
+/// last's end, and the place of each row of hash `by` as they come. A
+/// partition's rows lie one after another, by the sub-parts up to `fine`
 /// bits below it name (RULES.md D1405), in the order they came.
 fn placed_by(by: &[u64], (parts, fine): (usize, u32)) -> (Vec<u32>, Vec<u32>) {
     let fine = fine_bits(by.len(), parts, fine);
@@ -120,7 +120,7 @@ fn scattered(values: impl Iterator<Item = u64>, places: &[u32]) -> Vec<u64> {
 impl GroupTable {
     /// \[DESIGN\] (RULES.md D1313) A table of the rows kept of `held`, a
     /// morsel's batches, each a group of its own, of the key of its
-    /// columns at `at`, computing `aggs`, fed nothing yet: the `n`th row
+    /// columns at `at`, computing `aggs`, fed nothing yet. The `n`th row is
     /// of hash `hashes[n]`, its first row numbered the `n`th of
     /// `numbers`. The groups lie by partition among `parts`, a row's
     /// partition of its hash, or of `by`'s, the hashes of its key's
@@ -151,7 +151,7 @@ impl GroupTable {
     /// once in the order they lie (`States::set_apart`). Any other is
     /// grown to the groups' count and fed each batch's rows with their
     /// places as their groups, as `taken` says, of `lanes`, a batch's
-    /// each, where evaluated by vectors; an expression's row made in
+    /// each, where evaluated by vectors, an expression's row made in
     /// `scratch`, warnings heard by `runner`. Of batches held an entry a
     /// run, as `runs` says, each entry is given its run's states
     /// (`runs.rs`, RULES.md D1325).
@@ -190,7 +190,7 @@ impl GroupTable {
 
     /// Where each partition's groups begin, and the last's end, if its
     /// groups were written by partition among `parts` by the lanes
-    /// `lanes` (`placed`): what `made` hands over then, with no group
+    /// `lanes` (`placed`). That is what `made` hands over then, with no group
     /// moved. Forgets how its groups lie either way.
     pub(super) fn starts_placed(&mut self, parts: usize, lanes: &[usize]) -> Option<Vec<u32>> {
         let placed = self.placed.take()?;
@@ -213,7 +213,7 @@ impl GroupTable {
     }
 }
 
-// Unit tests: rows written by partition are the rows appended and then
+// Unit tests that rows written by partition are the rows appended and then
 // gathered (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

@@ -348,7 +348,7 @@ fn merged_while_a_table<'a>(
 ///
 /// # Errors
 ///
-/// As `Accumulator::merge`; a sum past 128 bits.
+/// As `Accumulator::merge`, or a sum past 128 bits.
 pub(super) fn thawed_and_merged(
     grouping: &Grouping,
     (frozen, p): (&Frozen, usize),

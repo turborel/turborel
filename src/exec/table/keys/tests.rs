@@ -71,7 +71,7 @@ fn lanes_equal_as_their_keys_bytes() {
 
 /// Verifies: [DESIGN] (RULES.md D356) a lane of integers given one of
 /// another scale, or a value of another type, turns into values, its
-/// groups kept and found as before; a lane of nulls first takes the type
+/// groups kept and still found; a lane of nulls first takes the type
 /// of the first value not null.
 #[test]
 fn a_lane_widens_to_values_once() {

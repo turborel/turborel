@@ -22,7 +22,7 @@ use crate::logical::AggCall;
 
 impl GroupTable {
     /// Whether the states of every one of `aggs` merged in any order are
-    /// those merged in their rows' order: each a count, or an exact
+    /// those merged in their rows' order, each a count, or an exact
     /// total or extreme kept in a column, its own or a part's.
     pub(in crate::exec) fn merged_in_any_order(aggs: &[AggCall]) -> bool {
         aggs.iter().all(|agg| {
@@ -34,9 +34,9 @@ impl GroupTable {
 
     /// Whether the states of every one of `aggs`, a pair's second
     /// grouping's, each taken as `taken` says, merged in any order are
-    /// those merged in their rows' order: of one kept in the side `sided`
-    /// names, so; of one that merges a part of `firsts`, the first's set
-    /// functions beside its `width` keys, as that part's are; of any other,
+    /// those merged in their rows' order. One kept in the side `sided`
+    /// names is so. One that merges a part of `firsts`, the first's set
+    /// functions beside its `width` keys, is as that part's are. Any other is
     /// as its own are (`merged_in_any_order`).
     pub(in crate::exec) fn seconds_merged_in_any_order(
         (aggs, taken): (&[AggCall], &[Taken]),
