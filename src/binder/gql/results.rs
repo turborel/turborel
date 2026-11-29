@@ -122,6 +122,7 @@ impl Lowering<'_> {
             fresh_name(&probe, &v.name)?;
             probe.vars.push(v.clone());
         }
+        grouping_names(&items, &r.group_by)?;
         let grouped = items.iter().any(|i| matches!(i, Item::Value(_, _, true))) || !r.group_by.is_empty();
         let (select, keys) = select_list(&items, &a);
         let mut sql = format!("SELECT {}{} FROM ({}) AS {a}", if r.distinct { "DISTINCT " } else { "" }, select.join(", "), table.sql);
@@ -190,6 +191,26 @@ impl Item {
             Item::Carried(_, v) | Item::Value(_, v, _) => v,
         }
     }
+}
+
+/// Checks that each name of GROUP BY names a returned item that calls no
+/// aggregate. The items calling none are the grouping keys, so a name
+/// of no such item would be ignored.
+fn grouping_names(items: &[Item], names: &[(String, usize)]) -> Result<()> {
+    for (name, at) in names {
+        let key = items.iter().any(|i| match i {
+            Item::Carried(_, v) | Item::Value(_, v, false) => v.name == *name,
+            Item::Value(_, _, true) => false,
+        });
+        if !key {
+            return Err(SqlError::at(
+                Code::SyntaxRule,
+                *at,
+                format!("[EXTENSION] GROUP BY names {name}, which is no returned item that calls no aggregate"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The select list of `items` over the table correlated as `a`, and the

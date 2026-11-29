@@ -1,6 +1,6 @@
 //! GQL's clauses over graph BANK (Mode A).
 
-use super::{bank, direct, gql};
+use super::{bank, direct, failed, gql};
 
 /// Verifies: [EXTENSION] graph standard §9 R9.1: MATCH of a fixed path
 /// and RETURN of properties, ordered.
@@ -63,6 +63,21 @@ fn return_groups_and_pages_9() {
     assert_eq!(distinct, ["Bob"]);
     let paged = gql(&s, "MATCH (a:ACCOUNT) ORDER BY a.owner DESC LIMIT 2 RETURN a.owner AS o ORDER BY o");
     assert_eq!(paged, ["Cy", "Dee"]);
+}
+
+/// Verifies: [EXTENSION] graph standard §9: each name of RETURN's GROUP
+/// BY names a returned item that calls no aggregate, else it is refused
+/// (SQLCODE -103). It is a regression test, since the names were read
+/// and then ignored, so a name of nothing or of an aggregate passed.
+#[test]
+fn group_by_names_a_grouping_item_9() {
+    let (_db, s) = bank();
+    for name in ["NOSUCH", "n"] {
+        let text = format!("MATCH (a:ACCOUNT)-[:TRANSFER]->() RETURN a.owner AS o, COUNT(*) AS n GROUP BY {name}");
+        let (code, msg) = failed(&s, &format!("EXECUTE GQL ON GRAPH BANK '{text}'"));
+        assert_eq!(code, -103, "{msg}");
+        assert!(msg.contains("no returned item"), "{msg}");
+    }
 }
 
 /// Verifies: [EXTENSION] graph standard §9, §6: a quantified edge, its
