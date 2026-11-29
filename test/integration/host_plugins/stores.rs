@@ -5,7 +5,6 @@
 //! given back after.
 
 use turborel::db::{Database, OpenOptions};
-use turborel::value::Value;
 
 use super::{crash, hosted, started};
 use crate::common::{exec, rows};
