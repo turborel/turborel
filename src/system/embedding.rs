@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use super::{INFORMATION_SCHEMA, Seen, SystemTable, cardinal, catalog_name, identifier, number, text, text_column, yes};
+use super::{INFORMATION_SCHEMA, SYSTEM_GRANTOR, Seen, SystemTable, cardinal, catalog_name, identifier, number, text, text_column, yes};
 use crate::catalog::{ColumnDesc, ModelDesc, QualifiedName, owner_of, sole};
 use crate::error::Result;
 use crate::storage::Row;
@@ -26,8 +26,6 @@ use crate::value::Value;
 
 /// The longest text of a chunking, a version tag or an error shown.
 const TEXT_LENGTH: u32 = 1000;
-/// The grantor of the privilege a model's owner holds.
-const SYSTEM: &str = "_SYSTEM";
 
 /// EMBEDDING_MODELS.
 struct Models;
@@ -120,7 +118,7 @@ impl SystemTable for Privileges {
         let mut rows = Vec::new();
         for m in &seen.state.catalog.embeddings().models {
             let owner = owner_of(&*seen.state.catalog, &m.name.auth);
-            let first = std::iter::once((SYSTEM, owner, true));
+            let first = std::iter::once((SYSTEM_GRANTOR, owner, true));
             let granted = m.execute.iter().map(|u| (u.grantor.as_str(), u.grantee.as_deref().unwrap_or("PUBLIC"), u.grantable));
             for (grantor, grantee, grantable) in first.chain(granted) {
                 if !(who.includes(owner) || who.includes(grantor) || who.includes(grantee) || grantee == "PUBLIC") {
