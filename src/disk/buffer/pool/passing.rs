@@ -9,8 +9,19 @@
 use std::sync::PoisonError;
 
 use super::super::{BufferPool, FileId, Key, Pin};
-use crate::disk::pager::{Extent, PageId};
-use crate::error::Result;
+use crate::disk::pager::{Extent, PageId, Pager};
+use crate::error::{Code, Result, SqlError};
+
+/// The one page `pager` allocates. A pager always allocates the pages
+/// asked, so none is an error, never a page taken for page 0.
+///
+/// # Errors
+///
+/// SQLCODE -910 if it allocated none.
+pub(super) fn one_page(pager: &Pager) -> Result<PageId> {
+    let first = pager.allocate(1).first().map(|e| e.start);
+    first.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] the pager allocated no page where one was asked (RULES.md D30)"))
+}
 
 impl BufferPool {
     /// A new page of pager file `file` holding `content`, written to the
@@ -23,7 +34,7 @@ impl BufferPool {
     /// errors of writing it.
     pub fn write_passing(&self, file: FileId, content: &[u8]) -> Result<PageId> {
         let pager = self.pager(file)?;
-        let id = pager.allocate(1).first().map_or(PageId(0), |e| e.start);
+        let id = one_page(pager)?;
         match pager.reserve(id).and_then(|()| pager.write(id, content)) {
             Ok(()) => Ok(id),
             Err(e) => {

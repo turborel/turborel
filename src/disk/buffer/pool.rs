@@ -339,7 +339,7 @@ impl BufferPool {
     /// back the page whose frame it takes.
     pub fn new_page(&self, file: FileId) -> Result<(PageId, PageMut<'_>)> {
         let pager = self.pager(file)?;
-        let id = pager.allocate(1).first().map_or(PageId(0), |e| e.start);
+        let id = passing::one_page(pager)?;
         match pager.reserve(id).and_then(|()| self.hold(Key { file, id: id.0 }, Fill::Empty)) {
             Ok((frame, _)) => Ok((id, self.held_for_writing(frame))),
             Err(e) => {
