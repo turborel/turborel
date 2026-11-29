@@ -4,6 +4,7 @@ mod altered;
 mod dynamic;
 mod encodings;
 mod fixtures;
+pub mod held_log;
 pub mod made;
 pub mod refusing;
 mod settings;
