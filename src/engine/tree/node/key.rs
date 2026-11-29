@@ -58,8 +58,13 @@ impl<'a> KeyRef<'a> {
     pub(in crate::engine::tree) fn cmp_bytes(&self, other: &[u8]) -> Ordering {
         let (head, rest) = other.split_at_checked(self.prefix.len()).unwrap_or((other, &[]));
         match self.prefix.get(..head.len()).unwrap_or(self.prefix).cmp(head) {
-            Ordering::Equal if head.len() < self.prefix.len() => Ordering::Greater,
-            Ordering::Equal => self.tail.cmp(rest),
+            Ordering::Equal => {
+                if head.len() < self.prefix.len() {
+                    Ordering::Greater
+                } else {
+                    self.tail.cmp(rest)
+                }
+            }
             unequal @ (Ordering::Less | Ordering::Greater) => unequal,
         }
     }

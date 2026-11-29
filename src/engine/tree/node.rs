@@ -420,10 +420,10 @@ impl<'a> Node<'a> {
     ///
     /// SQLCODE -916 if the mark is past its entries.
     pub(super) fn last_insert(&self) -> Result<Option<usize>> {
-        match self.last {
-            Some(last) if last >= self.count => Err(corrupt("the entry inserted last is past its entries")),
-            Some(_) | None => Ok(self.last),
+        if self.last.is_some_and(|last| last >= self.count) {
+            return Err(corrupt("the entry inserted last is past its entries"));
         }
+        Ok(self.last)
     }
 
     /// Its first child.

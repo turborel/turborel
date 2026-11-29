@@ -333,9 +333,9 @@ impl<T: Deref<Target = BLinkTree>> Scan<T> {
 /// into it since its parent was read (`merge.rs`). Then it is below the
 /// lowest.
 pub(super) fn below_taken(first: Option<&[u8]>, low: Vec<u8>) -> Bound<Vec<u8>> {
-    match first {
-        Some(first) if first <= low.as_slice() => Bound::Excluded(first.to_vec()),
-        _ => Bound::Included(low),
+    match first.filter(|first| *first <= low.as_slice()) {
+        Some(first) => Bound::Excluded(first.to_vec()),
+        None => Bound::Included(low),
     }
 }
 

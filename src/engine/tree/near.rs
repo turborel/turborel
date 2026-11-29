@@ -341,9 +341,13 @@ where
     F: FnOnce(&[u8]) -> Result<R>,
 {
     let next = at.and_then(|at| at.checked_add(1)).filter(|&next| next < leaf.len());
-    let found = match next {
-        Some(next) if leaf.key(next)?.is(key) => Ok(next),
-        _ => leaf.search(key)?,
+    let hit = match next {
+        Some(next) => leaf.key(next)?.is(key).then_some(next),
+        None => None,
+    };
+    let found = match hit {
+        Some(next) => Ok(next),
+        None => leaf.search(key)?,
     };
     *at = found.ok();
     match found {
