@@ -96,7 +96,7 @@ fn group_aggregates_4_4() {
     assert_eq!(rows(&s, q), ["4,31,4,10,4", "5,43,6,10,4"]);
 }
 
-/// Verifies: [EXTENSION] [GS §8 R8.4] `v.*` gives every property of `v`,
+/// Verifies: [EXTENSION] [GS §8 R8.2] `v.*` gives every property of `v`,
 /// named by each.
 #[test]
 fn all_properties_8() {

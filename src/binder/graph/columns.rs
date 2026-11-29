@@ -108,7 +108,7 @@ fn column_name(v: &ValueExpression, name: Option<&String>) -> Result<String> {
     if let ValueExpression::Column(cs) = v {
         return Ok(cs.column.clone());
     }
-    Err(rule("[GS §8 R8.4] a COLUMNS item that is no property reference is named by AS"))
+    Err(rule("[GS §8 R8.2] a COLUMNS item that is no property reference is named by AS"))
 }
 
 /// A column of a GRAPH_TABLE's result.
@@ -148,7 +148,7 @@ pub(super) fn columns(binder: &Binder<'_>, g: &GraphTable, scope: Scope<'_>) -> 
     }
     for (k, c) in out.iter().enumerate() {
         if out.iter().skip(k.saturating_add(1)).any(|d| d.name == c.name) {
-            return Err(rule(format!("[GS §8 R8.4] two columns of a GRAPH_TABLE are named {}", c.name)).or_at(g.at));
+            return Err(rule(format!("[GS §8 R8.2] two columns of a GRAPH_TABLE are named {}", c.name)).or_at(g.at));
         }
     }
     Ok((exprs, out))

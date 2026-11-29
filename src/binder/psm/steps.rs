@@ -61,7 +61,7 @@ impl ProgramBinder<'_> {
                 let (what, at) = first.map_or((String::new(), a.at), |(t, given)| {
                     (format!(" of {given} cannot be stored in {} ({})", t.spec.name, t.data_type), t.spec.at)
                 });
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §9.2 SR2] a value{what}")).or_at(at));
+                return Err(rule(format!("[ISO/IEC 9075-2:2023 §9.2 SR3] a value{what}")).or_at(at));
             };
             Some(cast)
         } else {
@@ -100,13 +100,13 @@ impl ProgramBinder<'_> {
             }
             let DataType::Row(row) = data_type.represented() else {
                 let msg = format!(
-                    "[ISO/IEC 9075-2:2023 §6.25 SR1] {} is of {data_type}, no row type, so it has no field {}",
+                    "[ISO/IEC 9075-2:2023 §6.16 SR2] {} is of {data_type}, no row type, so it has no field {}",
                     t.target.name, field.name
                 );
                 return Err(rule(msg).or_at(field.at));
             };
             let Some((k, f)) = row.fields.iter().enumerate().find(|(_, f)| f.name == field.name) else {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.25 SR2] {data_type} has no field {}", field.name)).or_at(field.at));
+                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.16 SR4] {data_type} has no field {}", field.name)).or_at(field.at));
             };
             fields.push(Modified::Field(k));
             data_type = f.data_type.clone();
@@ -294,7 +294,7 @@ impl ProgramBinder<'_> {
         let Some(v) = &r.value else { return Ok(Step::Return(None)) };
         let (leaf, t) = self.value(v, r.at)?;
         let Some(leaf) = self.assigned_leaf(leaf, std::slice::from_ref(&t), &[result])? else {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §16.2 SR3] a value of {t} is not returned as {result}")).or_at(r.at));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §16.2 SR4] a value of {t} is not returned as {result}")).or_at(r.at));
         };
         Ok(Step::Return(Some(leaf)))
     }

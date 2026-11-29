@@ -203,7 +203,7 @@ fn star(from: &[TableReference]) -> Result<Vec<SelectSublist>> {
             | TableReference::Hybrid(_) => {
                 return Err(SqlError::new(
                     Code::Unsupported,
-                    "[GS §10.1] SELECT * of a MATCH over this FROM clause is not supported; name the columns",
+                    "[EXTENSION] SELECT * of a MATCH over this FROM clause is not supported; name the columns",
                 ));
             }
         };
