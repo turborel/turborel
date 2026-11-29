@@ -334,16 +334,22 @@ impl ScalarFunction for XmlValid {
         if !fits {
             return Ok(Value::Bool(false));
         }
-        let mut unknown = false;
-        for item in v.items() {
-            match self.truth(item)? {
-                Some(false) => return Ok(Value::Bool(false)),
-                Some(true) => {}
-                None => unknown = true,
-            }
-        }
-        Ok(if unknown { Value::Null } else { Value::Bool(true) })
+        Ok(conjunction(v.items().iter().map(|item| self.truth(item)))?.map_or(Value::Null, Value::Bool))
     }
+}
+
+/// True AND each of `truths` in turn, None being Unknown. It is False as
+/// soon as one is, and the truths after that one are not found.
+fn conjunction(truths: impl Iterator<Item = Result<Option<bool>>>) -> Result<Option<bool>> {
+    let mut unknown = false;
+    for truth in truths {
+        match truth? {
+            Some(false) => return Ok(Some(false)),
+            Some(true) => {}
+            None => unknown = true,
+        }
+    }
+    Ok(if unknown { None } else { Some(true) })
 }
 
 impl XmlValid {
@@ -366,23 +372,14 @@ impl XmlValid {
     /// it is True AND that of each element child \[iii 3\].
     fn of_document(&self, d: &Node) -> Result<Option<bool>> {
         let tree = d.tree();
-        let mut unknown = false;
-        for child in tree.children(d.id()) {
-            let truth = match tree.kind(child) {
-                Some(Kind::Element) => {
-                    let item = if self.dcs == Dcs::Document { d.clone() } else { d.at(child) };
-                    self.of_element(&d.at(child), &item)?
-                }
-                Some(Kind::Comment | Kind::ProcessingInstruction) => Some(true),
-                Some(Kind::Document | Kind::Attribute | Kind::Text) | None => Some(false),
-            };
-            match truth {
-                Some(false) => return Ok(Some(false)),
-                Some(true) => {}
-                None => unknown = true,
+        conjunction(tree.children(d.id()).map(|child| match tree.kind(child) {
+            Some(Kind::Element) => {
+                let item = if self.dcs == Dcs::Document { d.clone() } else { d.at(child) };
+                self.of_element(&d.at(child), &item)
             }
-        }
-        Ok(if unknown { None } else { Some(true) })
+            Some(Kind::Comment | Kind::ProcessingInstruction) => Ok(Some(true)),
+            Some(Kind::Document | Kind::Attribute | Kind::Text) | None => Ok(Some(false)),
+        }))
     }
 
     /// [§8.5 GR7a iii 3, GR7b] The truth of element `element`, validated as
