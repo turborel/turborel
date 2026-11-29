@@ -114,8 +114,6 @@ pub struct Scratch {
     pub entries: Vec<Scored>,
     /// A decoded vector.
     pub a: Vec<f32>,
-    /// Another decoded vector.
-    pub b: Vec<f32>,
     /// Ids being changed, as a node's neighbours.
     pub ids: Vec<u32>,
     /// Ids of a list being written.
@@ -148,22 +146,6 @@ pub struct Scratch {
     pub owned: Vec<f32>,
     /// A shared read's copies.
     pub hop: Hop,
-}
-
-impl Scratch {
-    /// Readies it for vectors of `dims` and ids below `n`.
-    pub fn begin(&mut self, dims: usize, n: usize) {
-        self.visited.begin(n);
-        self.candidates.clear();
-        self.results.clear();
-        self.chosen.clear();
-        self.pruned.clear();
-        self.kept.clear();
-        self.entries.clear();
-        self.a.resize(dims, 0.0);
-        self.b.resize(dims, 0.0);
-        self.base.resize(dims, 0.0);
-    }
 }
 
 /// Scratch sets given back, for the next searches.
