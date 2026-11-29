@@ -19680,69 +19680,68 @@ and never read the bits, so they need none of this.
 #### D1110. A grouping run in parallel merges each morsel's groups a column at a time, into tables made with room
 
 A grouping run in parallel groups each morsel in a table of its own and
-merges the morsels' groups by partition (D293, D356). Each group was
-merged alone. Its key was read as a cell and compared and appended by
-its kind, and each set function's state was merged by its kind, group
-after group. Each morsel's table and each partition's grew a vector a
-group at a time, and a morsel's groups were split among the partitions
-into a vector a partition. Of a grouping of many groups, as one by an
-order's key over its line items, the merge and the allocator took more
-time than grouping the rows did.
+merges the morsels' groups by partition (D293, D356). Merged group by
+group, each key would be read as a cell and compared and appended by
+its kind, and each set function's state merged by its kind. Of a
+grouping of many groups, as one by an order's key over its line items,
+the merge and the allocator would take more time than grouping the rows
+does.
 
-A partition now merges a morsel's groups a column at a time
+So a partition merges a morsel's groups a column at a time
 (`exec/table/made.rs`). Each group is looked up by the hash it came
 with. A morsel's groups are of distinct keys, so those not found are
-all new, and they are appended lane by lane, integers in one loop, and
-then placed. Each set function's states are then merged in one loop,
-the kind of the two columns and their scale compared once
+all new. They are appended lane by lane, integers in one loop, and then
+placed. Each set function's states are then merged in one loop, the
+kind of the two columns and their scale compared once
 (`exec/table/states/typed/merged.rs`). Columns of different kinds, and
-accumulators, merge group by group as before. A table placed by keyed
-hashes (D357) makes its new groups one by one, and one whose probe
-grows long as new groups are placed turns keyed with every group
-placed.
+accumulators, merge group by group. A table placed by keyed hashes
+(D357) makes its new groups one by one. One whose probe grows long as
+new groups are placed turns keyed with every group placed.
 
 A morsel's table is made with room for the groups the morsel last
 grouped made, so its vectors and slots are made once. A partition's
 table is given room for every group of the wave it merges. The places
 of a morsel's groups are kept partition after partition in one vector,
-counted and then placed, in place of a vector a partition. None of
-this changes a group, its number or the order the groups are given in.
+counted and then placed, in place of a vector a partition. None of this
+changes a group, its number or the order the groups are given in.
 
 #### D1111. A HAVING condition judged by its grouping's part is judged of a group before the group takes a row
 
-A part that judges its grouping's HAVING condition (D1073) finished
-every group into a row of its own and then dropped the rows the
-condition was not true of. Of many groups few of which are kept, the
-rows made and freed cost more than judging them. Each group's row is
-now made in the room of one row, the condition is judged of it there,
-and only a group kept takes a row of its own (`exec/table.rs`). The
-groups kept, their rows and their order are as before.
+A part that judges its grouping's HAVING condition (D1073) makes each
+group's row in the room of one row and judges the condition of it
+there (`exec/table.rs`). Only a group kept takes a row of its own. Of
+many groups few of which are kept, a row made and freed for each would
+cost more than judging them. The groups kept, their rows and their
+order are those of finishing every group into a row first.
 
 #### D1112. A grouping over a LEFT outer join groups the join's right operand first by its keys
 
 A grouping by the left operand's columns over a LEFT outer join, as the
-count of each customer's orders, read every pair the join made, and the
-join held every row of its right operand. The rule
-`group_before_outer_join` (`optimizer/pregrouped.rs`) now groups the
-right operand first, by its columns of the join's equalities, and
-computes each set function of each of those groups. The join then
-holds a row a key, a left row matches one group at most, and the
-grouping above merges what the groups below computed: MAX and MIN
-their greatest and least, COUNT their sum. A projection above gives a
-count of 0 where the sum is null, of a left row no group matched, in
-COUNT's type.
+count of each customer's orders, would read every pair the join made,
+and the join would hold every row of its right operand. So the rule
+`group_before_outer_join` (`optimizer/pregrouped.rs`) groups the right
+operand first, by its columns of the join's equalities, and computes
+each set function of each of those groups. The join then holds a row a
+key, and a left row matches one group at most. The grouping above
+merges what the groups below computed, MAX and MIN their greatest and
+least, COUNT their sum. A projection above gives a count of 0 where the
+sum is null, of a left row no group matched, in COUNT's type.
 
-The rule takes a join whose condition is equalities of a column of
-each operand alone, and set functions that are COUNT, MAX or MIN of a
-column of the right operand declared to hold no null, neither DISTINCT
-nor filtered. The right operand is a table's rows, as they are or
-filtered by a condition that cannot raise. So the grouping below warns
-of no null, and the grouping above warns of the null of a left row no
-group matched, as the function did of that row before. Nothing that
-could raise is evaluated of a row it was not before (D15). MAX and MIN
-are taken of exact numbers alone. COUNT(*), which counts a left row
-nothing matched, SUM and AVG, whose sums of parts could pass a bound
-their whole does not, and every other shape are left as they were.
+The rule takes a join and a grouping such that all of these hold:
+
+- the join's condition is equalities of a column of each operand alone;
+- the set functions are COUNT, MAX or MIN of a column of the right
+  operand declared to hold no null, neither DISTINCT nor filtered;
+- MAX and MIN are of exact numbers;
+- the right operand is a table's rows, as they are or filtered by a
+  condition that cannot raise.
+
+So the grouping below warns of no null, and the grouping above warns of
+the null of a left row no group matched, as the function does of that
+row without the rule. Nothing that could raise is evaluated of a row it
+would not be evaluated of (D15). COUNT(*), which counts a left row
+nothing matched, is left as it is. So are SUM and AVG, whose sums of
+parts could pass a bound their whole does not, and every other shape.
 
 Grouping the right operand first costs a row grouped for each of its
 rows. It spares the join every row beyond one a key, and the grouping
@@ -19755,121 +19754,135 @@ are taken as its table's rows (D370), so the rule then leaves the plan.
 
 DISTINCT_AGGREGATES (D340) makes a query of DISTINCT set functions two
 groupings, the first by the grouping columns and each argument, the
-second by the grouping columns alone. Only the first was a part run in
-parallel (D293). Its groups, as many as the query's rows nearly, were
-merged in order on the statement's thread, which then grouped them
-again a row at a time while the workers waited.
+second by the grouping columns alone. Were only the first a part run in
+parallel (D293), its groups, nearly as many as the query's rows, would
+be merged in order on the statement's thread, which would then group
+them again a row at a time while the workers waited.
 
-A grouping over another is now one part when the second groups by some
-of the first's grouping columns and no others, neither by a collation
-nor with groups of empty grouping sets, its set functions none DISTINCT
-nor an inverse distribution function and each evaluated by a worker
-alone, and the first's states merge (`physical::first_level`). The
-first's groups are split among the partitions by the hash of their
+So a grouping over another is one part (`physical::first_level`) when
+all of these hold:
+
+- the second groups by some of the first's grouping columns and no
+  others;
+- it groups neither by a collation nor with groups of empty grouping
+  sets;
+- none of its set functions is DISTINCT or an inverse distribution
+  function, and a worker evaluates each alone;
+- the first's states merge.
+
+The first's groups are split among the partitions by the hash of their
 values of the second's columns alone (`GroupTable::made`), the same of
-a value in every morsel, so each partition holds every group of the
+a value in every morsel. So each partition holds every group of the
 first that a group of the second takes.
 
 The thread finishing a partition orders its groups by their first rows
-and groups them again (`exec/parallel/grouped/regrouped.rs`), each set
-function taking its values in that order, as the serial plan feeds
-them. A group of the second is numbered by its first group of the
-first, so the statement's thread merges only the second's groups, in
-the order the plan run alone gives them. A HAVING condition over the
-pair is judged of the second's groups by the same thread. A join's
-runtime filters (D1063) are of the second's columns, so the part's
-pipeline is told none. The results, their order and the warnings are as
-before. EXPLAIN shows both groupings under one `Parallel`, and EXPLAIN
-ANALYZE counts the first's groups as its partitions finish them.
+and groups them again (`exec/parallel/grouped/regrouped.rs`). Each set
+function takes its values in that order, as the serial plan feeds them.
+A group of the second is numbered by its first group of the first, so
+the statement's thread merges only the second's groups, in the order
+the plan run alone gives them. A HAVING condition over the pair is
+judged of the second's groups by the same thread. A join's runtime
+filters (D1063) are of the second's columns, so the part's pipeline is
+told none. The results, their order and the warnings are those of the
+serial plan. EXPLAIN shows both groupings under one `Parallel`, and
+EXPLAIN ANALYZE counts the first's groups as its partitions finish
+them.
 
-A grouping by no column is left as it was, as its one group would be
-one partition's and one thread's.
+A grouping by no column is not taken, as its one group would be one
+partition's and one thread's.
 
 #### D1114. An index nested-loop join over a part run in parallel probes its index on the part's threads
 
-An index nested-loop join probed its index for each row of its left
-operand on the statement's thread, though that operand held a part run
-in parallel and so many rows. A semi join by an index over an inner one
-over such a part, as of a correlated EXISTS, made every probe and every
-joined row there while the workers waited.
+An index nested-loop join whose left operand holds a part run in
+parallel has many left rows. Probed on the statement's thread, every
+probe and every joined row would be made there while the workers wait.
+A semi join by an index over an inner one over such a part, as of a
+correlated EXISTS, is such a join.
 
-Such a join now probes on the part's threads (`exec/parallel/looped.rs`).
-The statement's thread reads the left operand's rows, a wave of
-morsels at a time, four for each thread, and each morsel is joined by a
-thread through the join and every index join below it of the chain, as
-one thread joins them. A morsel of probes takes a sixteenth of
-EXECUTOR.MORSEL_ROWS of left rows, a probe costing a walk of the index
-and a read of its row. A sweep of 1, 4, 16 and 64 measured 16 the
-fastest. The morsels' rows are given in the order of their numbers, so
-each left row's matches come where they would alone, and the first
-error in that order is the one raised, after the rows before it.
+So such a join probes on the part's threads
+(`exec/parallel/looped.rs`). The statement's thread reads the left
+operand's rows, a wave of morsels at a time, four for each thread
+(`WAVE_PER_THREAD`). Each morsel is joined by a thread through the join
+and every index join below it of the chain, as one thread joins them. A
+morsel of probes takes a sixteenth of EXECUTOR.MORSEL_ROWS of left rows
+(`PROBE_SHARE`), as a probe costs a walk of the index and a read of its
+row, about as much as sixteen rows scanned. The share was found by a
+sweep of the divisor. The morsels' rows are given in the order of their
+numbers, so each left row's matches come where they would alone. The
+first error in that order is the one raised, after the rows before it.
 
 A join takes part if it gives each left row's rows as it reads that
 row, an inner, LEFT, semi or antijoin, and a worker evaluates its
-condition alone, as of a part's pipeline (D291). A FULL join, which
-gives the table's unmatched rows at the end, a spatial join and a probe
-by a function's predicate, which a statement's prepared budget bounds,
-stay on the statement's thread, as does a join over a left operand that
-holds no part. The degree is the greatest of the parts the left operand
-holds.
+condition alone, as of a part's pipeline (D291). These stay on the
+statement's thread:
+
+- a FULL join, which gives the table's unmatched rows at the end;
+- a spatial join;
+- a probe by a function's predicate, which a statement's prepared
+  budget bounds;
+- a join over a left operand that holds no part.
+
+The degree is the greatest of the parts the left operand holds.
 
 #### D1115. A semi join that builds its left holds a left run in parallel by the threads that read it
 
-A semi join or an antijoin that builds its left (D1070) read its left
-operand's batches on the statement's thread, though that operand was a
-part run in parallel. Each batch's kept rows were gathered into a
-batch of their own, then all of them joined into one, hashed and put
-in the join's table there, while the workers that read the part waited.
-Of a wide left of many rows, as the lines and suppliers of an order
-waiting on its suppliers are, that thread ran a stretch of the join
-alone between the left's reading and the right's.
+A semi join or an antijoin that builds its left (D1070) may have a left
+operand that is a part run in parallel. On the statement's thread, each
+batch's kept rows would be gathered into a batch of their own, all of
+them joined into one, hashed and put in the join's table, while the
+workers that read the part waited. Of a wide left of many rows that
+thread would run a stretch of the join alone between the left's reading
+and the right's.
 
-Such a left is now held by the threads that read it
+So such a left is held by the threads that read it
 (`exec/parallel/held.rs`). Each morsel's kept rows are gathered into
-one batch by the thread that read them, and the statement's thread
-takes the morsels' batches in the order of their numbers, so the rows
-are held in the order the part alone gives them. They are put in their
+one batch by the thread that read them. The statement's thread takes
+the morsels' batches in the order of their numbers, so the rows are
+held in the order the part alone gives them. They are put in their
 table by those threads too, as a hash join's built operand is (D1080).
 
 Each morsel's rows are charged to the join's work grant as its thread
 gathers them (D1150). Once a morsel outgrows the grant, or the rows
-taken are on course to, the batches taken so far are given on, then the
-rest in order, to the join that builds its right, a morsel past the
-grant read again by the statement's thread a batch at a time, so every
-left row is read once and in order. The
-first morsel that fails, in the order of their numbers, is the error
-raised, after the rows before it are taken (D15). A pipeline whose
-morsels are not read by batch, or whose batches hold other columns
-than the plan's, and a left asked for in an order are read as before.
+taken are on course to, the batches taken so far are given on to the
+join that builds its right, and then the rest in order. A morsel past
+the grant is read again by the statement's thread a batch at a time,
+so every left row is read once and in order. The first morsel that
+fails, in the order of their numbers, is the error raised, after the
+rows before it are taken (D15).
+
+These are held by the statement's thread:
+
+- a pipeline whose morsels are not read by batch;
+- a pipeline whose batches hold other columns than the plan's;
+- a left asked for in an order.
 
 #### D1116. An analyzed grouping over another that crosses its partitions passes the counts of the projections between them
 
 EXPLAIN ANALYZE wraps each operator in a count (D378). Of a grouping
 crossing another's partitions (D1133), as a query groups customers by
-their count of orders, a projection between the two was wrapped too.
-The pair was found by the projections down from the second grouping,
-and a count is no projection, so the part no longer saw a pair. It took
-the rows for a pipeline, met the first grouping, which is no step of
-one, and failed with "a part run in parallel is not a pipeline". The
-query ran, and its analysis failed.
+their count of orders, a projection between the two is wrapped too.
+The pair is found by the projections down from the second grouping,
+and a count is no projection. So the projections between the two are
+found under their counts (`physical::between`), and an analyzed plan
+runs the part the plan run alone runs. Found otherwise, the part would
+take the rows for a pipeline, meet the first grouping, which is no step
+of one, and fail with "a part run in parallel is not a pipeline".
 
-The projections between the two are now found under their counts
-(`physical::between`), so an analyzed plan runs the part the plan run
-alone runs. A partition's thread takes each group of the first through
-the projections, so each projection's count is given a row for each
-group of the first, as the first grouping's own count is, and is shown
-with no time of its own, as a step of a pipeline is.
+A partition's thread takes each group of the first through the
+projections. So each projection's count is given a row for each group
+of the first, as the first grouping's own count is, and is shown with
+no time of its own, as a step of a pipeline is.
 
 #### D1117. A grouping over a LEFT outer join by a key of its left table, its right grouped first, is a projection of the joined rows
 
 D1112 groups the right operand of a LEFT join first, by its columns of
 the join's equalities, and merges what those groups computed in the
 grouping above, by the left operand's columns. Of a query that groups
-its customers by their key, each group above held one joined row, and
-the grouping hashed and merged every row into a group of its own to
-give them back as they were.
+its customers by their key, each group above holds one joined row.
+Hashing and merging every row into a group of its own would give them
+back as they were.
 
-The grouping above is now a projection of the joined rows
+So the grouping above is a projection of the joined rows
 (`optimizer/pregrouped.rs`) when each of its groups holds exactly one
 of them. That holds when all of the following hold:
 
@@ -19881,200 +19894,197 @@ of them. That holds when all of the following hold:
    left rows are then alike in the grouping columns, as grouping
    compares them [ISO/IEC 9075-2:2023 §11.7 GR2, §8.9].
 3. Each column the join equates, of either operand, is an exact number.
-   Two exact numbers equal by the join's comparison are one value, so
+   Two exact numbers equal by the join's comparison are one value. So
    the groups of the right operand's keys, which differ in that value,
    differ by the join's comparison too. A left row matches at most one
-   of them, and the LEFT join gives it once: joined with that group, or
+   of them, and the LEFT join gives it once, joined with that group, or
    with nulls if it matches none [§7.10 GR1].
 
 A group of one row computes each set function over that one row. MAX
-and MIN of one value are that value. The grouping above computed MAX
+and MIN of one value are that value. The grouping above computes MAX
 and MIN of the group's MAX and MIN, and the sum of its counts for
 COUNT, so each is the value the group below computed. A left row no
-group matched has null in each, as the grouping above found it. COUNT
+group matched has null in each, as the grouping above finds it. COUNT
 gives that row 0, as D1112 has it, and MAX and MIN give null. The
-grouping above raised the warning that a null value was eliminated
+grouping above raises the warning that a null value was eliminated
 (01003) of that null [§10.9 GR4b]. The projection raises it of the same
 row, by an expression that warns as it gives the null, so the
-statement's warning is the one it was.
+statement's warning is the same.
 
-COUNT of a column that may hold a null is left as it was, by D1112's
-own condition. A right row whose column is null counts nothing below,
-and its warning would differ. The projection changes nothing below.
-Every other shape keeps the grouping above: grouping columns that hold
-no key, a key that may hold a null, a deferrable key, a key or a
+COUNT of a column that may hold a null is not taken, by D1112's own
+condition. A right row whose column is null counts nothing below, and
+its warning would differ. The projection changes nothing below. Every
+other shape keeps the grouping above. That is grouping columns that
+hold no key, a key that may hold a null, a deferrable key, a key or a
 grouping of a collation, a left operand that is a join, and a join
 equating strings, whose equal strings may differ as values.
 
 #### D1118. A LIKE pattern's pieces are each made once into a finder that marks eight places at a time
 
-A pattern of no `_` is matched by its pieces (D1074), each piece between
-its first and its last searched for by the library's substring search.
-That search made its searcher again for each value it searched, so of
-a pattern as `'%special%requests%'` over many short comments the making
-took a large part of the matching's time.
+A pattern of no `_` is matched by its pieces (D1074). The library's
+substring search makes its searcher again for each value it searches.
+Of a pattern as `'%special%requests%'` over many short comments the
+making would take a large part of the matching's time.
 
-Each piece between is now made once, as its pattern is, into a finder
-(`value/like/finder.rs`). The finder reads the eight bytes from a place
-of the value and the eight bytes the piece's length less one further on
-as two words. It marks each of the eight places whose byte is the
-piece's first and whose byte that far on is its last, by the test of a
-word for zero bytes. That test marks every zero byte and at times a
-byte above one, so a mark is a candidate, which is compared with the
-whole piece. No place that holds the piece goes unmarked. The places
-past the last whole word are compared one at a time. The first place
-that holds the piece is taken, as the substring search took it, so the
-rows are those D1074 gives, as a test compares the finder with that
-search over pieces and values.
+So each piece between the first and the last is made once, as its
+pattern is, into a finder (`value/like/finder.rs`). The finder reads as
+two words the eight bytes from a place of the value and the eight bytes
+the piece's length less one further on. It marks each of the eight
+places whose byte is the piece's first and whose byte that far on is
+its last, by the test of a word for zero bytes. That test marks every
+zero byte and at times a byte above one, so a mark is a candidate,
+which is compared with the whole piece. No place that holds the piece
+goes unmarked. The places past the last whole word are compared one at
+a time. The first place that holds the piece is taken, as the substring
+search takes it. So the rows are those D1074 gives, and a test compares
+the finder with that search over pieces and values.
 
 #### D1119. A LIKE of a piece between two `%`s searches a batch's whole text at once, on vector instructions where the processor has them
 
-A batch keeps its strings one after another in one arena, each row's end
-noted. A pattern of a piece between two `%`s, as
-`'%special%requests%'`, was matched a value at a time, each value's
-pieces searched for alone (D1074, D1118). A comment is a few dozen
-bytes, so the search spent much of itself starting, finishing a word
-and comparing the bytes past its last whole word one at a time.
+A batch keeps its strings one after another in one arena, each row's
+end noted. A comment is a few dozen bytes. Searched a value at a time
+(D1074, D1118), much of the search would be spent starting, finishing a
+word and comparing the bytes past its last whole word one at a time.
 
-The longest piece between is now searched for in the batch's whole
+So the longest piece between is searched for in the batch's whole
 arena by a kernel, `Kernels::find_bytes` (`value/like/arena.rs`). A
 place found is in the row whose end is the first past it. If the piece
 ends past that row's end, the row does not hold it there. Otherwise the
 row is matched whole by its pieces, as a value alone is, and the search
 goes on from the row's end. A row the search never stops in lacks the
 piece, and any value that matches holds every piece, so no such row
-matches. The rows are those a match of each value alone gives, as a
-test compares the two over rows that hold the piece across their ends,
+matches. The rows are those a match of each value alone gives. A test
+compares the two over rows that hold the piece across their ends,
 twice, out of order and not at all.
 
-The kernel's portable body is the search of D1118, moved to the
-kernels (`kernels/portable/find.rs`), and a value alone is still
-searched by it. On AVX2 and AVX-512 the kernel loads the 32 or 64 bytes
-from a place and as many from the needle's length less one further on,
-compares them with the needle's first and last bytes, and compares each
-place where both are equal with the whole needle, in order
-(`simd/src/x86/find.rs`). The places past the last whole step are left
-to the portable body. NEON has no instruction that gathers a compare's
-lanes into a mask of bits, so it runs the portable body. The contract
-and differential tests hold each set to the portable body, of needles
-of every length to past a step and haystacks of few letters.
+The kernel's portable body is the search of D1118
+(`kernels/portable/find.rs`), and a value alone is searched by it. On
+AVX2 and AVX-512 the kernel loads the 32 or 64 bytes from a place and as
+many from the needle's length less one further on. It compares them
+with the needle's first and last bytes, and compares each place where
+both are equal with the whole needle, in order (`simd/src/x86/find.rs`).
+The places past the last whole step are left to the portable body. NEON
+has no instruction that gathers a compare's lanes into a mask of bits,
+so it runs the portable body. The contract and differential tests hold
+each set to the portable body, of needles of every length to past a
+step and haystacks of few letters.
 
 The arena is searched of a filter's conjunct when it judges at least
-half the batch's rows, and of a program's LIKE, which NOT LIKE is
-judged by. Neither searches a store's dictionaries, whose entries are
-each matched once (D31). A pattern of no piece between, as `'PROMO%'`,
-compares only a value's ends, and a pattern with `_` has no pieces, so
-each is matched a value at a time as before. A scan that decodes each
-value into its own buffer matches it by its bytes (`BytesLike`), the
-pieces made once for its conjunct.
+half the batch's rows, and of a program's LIKE, by which NOT LIKE is
+judged. Neither searches a store's dictionaries, whose entries are each
+matched once (D31). A pattern of no piece between, as `'PROMO%'`,
+compares only a value's ends. A pattern with `_` has no pieces. So each
+is matched a value at a time. A scan that decodes each value into its
+own buffer matches it by its bytes (`BytesLike`), the pieces made once
+for its conjunct.
 
 #### D1120. The sums and counts of a grouping of few groups are fed by lanes, and a batch's dictionary places made a column at a time
 
 A grouping of few groups, as one of a table's lines into four, gives
-each group many rows in turn. A typed SUM, AVG or COUNT state added
-each row's value to its group's total, and the add of one row waited on
-the store of the row before it of the same group. Each row also matched
-the set function's kind, and COUNT(*) asked a boxed closure whether the
-row was null.
+each group many rows in turn. Fed a row at a time, a typed SUM, AVG or
+COUNT state adds each row's value to its group's total, and the add of
+one row waits on the store of the row before it of the same group.
 
-A sum of at most 64 groups, of a vector with no null, is now fed in
-lanes. Rows go in turn to four partial totals and counts of each group,
-so the adds of a lane do not wait on the others, and the partials are
-added to the groups' states once the batch is fed
-(`exec/table/states/typed/few.rs`). COUNT(*) of at most 64 groups
-counts its rows the same way. A sum of at most 2^63 numbers below 2^63
-each stays below 2^126, so no partial or total reaches the 128 bits the
-states sum in; the overflow is still checked, and the totals are those
-the rows fed one at a time give. A vector with a null, or more groups,
-is fed a row at a time as before.
+So a sum of at most 64 groups (`FEW`), of a vector with no null, is fed
+in lanes (`exec/table/states/typed/few.rs`). Rows go in turn to four
+partial totals and counts of each group (`LANES`), so the adds of a
+lane do not wait on the others. The partials are added to the groups'
+states once the batch is fed. COUNT(*) of at most 64 groups counts its
+rows the same way. A sum of at most 2^63 numbers below 2^63 each stays
+below 2^126, so no partial or total reaches the 128 bits the states sum
+in. The overflow is still checked, and the totals are those the rows
+fed one at a time give. A vector with a null, or more groups, is fed a
+row at a time.
 
-A row's group is below 64 in every table fed so, so its place among
-the partials is masked to six bits, and no row checks its place. A
-partial count holds no more rows than the batch, so it is added to with
-no check of its width, and the totals are added to saturated as
-before. The rows of each turn of four are fed apart from those the last
-turn leaves, so the loop of a turn is unrolled. A row of COUNT(\*) then
-costs a load, an add and a store. A loop of the rows that checked
-both, and took the last turn with the others, ran one compare and one
-branch more a row, and spanned three of the 32-byte windows the
-processor decodes from, or two, as the code before it was laid out, so
-the same instructions cost more or less as unrelated code moved.
+A row's group is below 64 in every table fed so, so its place among the
+partials is masked to six bits, and no row checks its place. A partial
+count holds no more rows than the batch, so it is added to with no
+check of its width, and the totals are added to saturated. The rows of
+each turn of four are fed apart from those the last turn leaves, so the
+loop of a turn is unrolled. A row of COUNT(\*) then costs a load, an
+add and a store. A loop that checked both and took the last turn with
+the others would run one compare and one branch more a row. It would
+also span two or three of the 32-byte windows the processor decodes
+from as unrelated code moved, so its cost would change with the layout
+of other code.
 
-Grouping by dictionary codes (D1161) made each row's place by asking
-each key column for its vector and code, row by row. The places of a
-batch's rows are now made a column at a time, each column's codes read
-in one loop into a vector of places, and the rows then look their
-places up in the memo (`exec/batch/groups/coded.rs`).
+Grouping by dictionary codes (D1161) makes the places of a batch's rows
+a column at a time. Each column's codes are read in one loop into a
+vector of places, and the rows then look their places up in the memo
+(`exec/batch/groups/coded.rs`). No row asks each key column for its
+vector and code.
 
 #### D1122. The pager's free list finds the smallest free run that holds a request by its runs kept by size, and counts its free pages as they change
 
-A spill area keeps its pages in a pager file of its own (D38), and a
+A spill area keeps its pages in a pager file of its own (D38). A
 grouping or sort that spills takes and frees pages there a page at a
-time, so its free list holds many runs. The list found the smallest
-free run that held a request by a pass over every run, and counted its
-free pages by another, at each page taken.
+time, so its free list holds many runs. A pass over every run to find
+the smallest that holds a request, and another to count the free pages,
+would be made at each page taken.
 
-The free runs are now kept by size and first page beside the map by
-first page, and their pages counted as runs are added and removed
+So the free runs are kept by size and first page beside the map by
+first page, and their pages are counted as runs are added and removed
 (`disk/pager/free.rs`). The smallest run that holds a request is the
 first of those by size at least the request's, the first by page of
-runs of one size, which is the run the pass found. A request no run
-holds is made as before (D30). The runs by size and the count are
-those of the runs after every change, which a unit test checks through
-merges, splits and the run that ends the file taken and released.
+runs of one size. That is the run a pass would find. A request no run
+holds grows the file, the free run that ends it taken first (D30). The runs by size and the count
+are those of the runs after every change, which a unit test checks
+through merges, splits and the run that ends the file taken and
+released.
 
 #### D1123. The second grouping of a pair is made in the executor's table, of the first's groups given as a batch
 
-A pair of groupings run as one part (D1113) finished each partition in
-three steps. The first grouping's table gave each of its groups as a row
-of values, the rows were put in the order of their first rows, and the
-second grouping keyed each row by the bytes of its grouping values in a
-map of accumulators, one a group. Of a DISTINCT set function the first
-grouping holds nearly a group a row of the query, so the part made a
-row, a key and a probe of the map for each, where the first grouping
-itself had made none.
+A pair of groupings run as one part (D1113) finishes each partition.
+Of a DISTINCT set function the first grouping holds nearly a group a
+row of the query. Giving each of its groups as a row of values, ordering
+the rows, and keying each by the bytes of its grouping values in a map
+of accumulators would make a row, a key and a probe of the map for
+each, where the first grouping itself made none.
 
-A table now gives its groups as one batch, a group a row in the order
+So a table gives its groups as one batch, a group a row in the order
 the groups were made (`exec/table/given.rs`). The lanes of its keys are
-the columns as they are, integers, approximate numbers and texts in
-vectors of their types with their nulls a mask, any other lane its
-values. Each set function's results are a column after them, COUNT's
-counts as integers and every other function's as its accumulator
-finishes each group, so each value is the one the group's row held. A
-set function that fails raises what the rows raised, the error of the
-first group that fails.
+the columns as they are. Integers, approximate numbers and texts are in
+vectors of their types with their nulls a mask, and any other lane is
+its values. Each set function's results are a column after them,
+COUNT's counts as integers and every other function's as its
+accumulator finishes each group. So each value is the one the group's
+row would hold. A set function that fails raises what the rows raise,
+the error of the first group that fails.
 
 The second grouping reads that batch as a grouping by batch reads a
-scan's (`exec/parallel/grouped/second.rs`). Its keys are hashed a vector
-at a time, each row's group is found or made by its key in the vectors,
-and each set function's states are fed the rows in one loop, in columns
-where a column holds them (D356). A group of the second is numbered by
-its first group of the first, as before, so the statement's thread
+scan's (`exec/parallel/grouped/second.rs`). Its keys are hashed a
+vector at a time, and each row's group is found or made by its key in
+the vectors. Each set function's states are fed the rows in one loop,
+in columns where a column holds them (D356). A group of the second is
+numbered by its first group of the first, so the statement's thread
 merges the partitions' groups in the plan's order.
 
-It does so when three things hold. The second crosses no partition
-(D1133). Each of its set functions is one a grouping by batch reads
-(D354), which a filtered one is not. And the first's groups lie in the
-order of their first rows, which the table tells of its numbers
-(`GroupTable::in_order`) and which holds when its morsels were merged in
-order. That is the order the plan run alone feeds each set function in,
-so a set function whose result depends on that order gives the plan's
-result. Any other pair, and a
-pipeline read a row at a time, is grouped again of rows as before
-(`regrouped.rs`). The batch is made only as the last wave finishes a
-partition, so what the part holds and when it gives way are unchanged.
+It does so when three things hold:
+
+- the second crosses no partition (D1133);
+- each of its set functions is one a grouping by batch reads (D354),
+  which a filtered one is not;
+- the first's groups lie in the order of their first rows, which the
+  table tells of its numbers (`GroupTable::in_order`), and which holds
+  when its morsels were merged in order.
+
+That is the order the plan run alone feeds each set function in. So a
+set function whose result depends on that order gives the plan's
+result. Any other pair, and a pipeline read a row at a time, is grouped
+again of rows (`regrouped.rs`). The batch is made only as the last wave
+finishes a partition, so what the part holds and when it gives way do
+not change.
 
 #### D1124. The first rows of a sort over a grouping run in parallel are taken from its partitions' tables
 
 A sort of which only the first rows are asked for (D379), over a
-grouping run in parallel, read every group back. Each partition's thread
-made a row of values of each of its groups, the statement's thread
-merged the partitions' rows in the order of their first rows, and the
-sort kept its few. Of a grouping of many groups nearly all of that work,
-and all of the memory the rows took, which no grant was charged, was for
-rows the sort dropped.
+grouping run in parallel, needs few of the groups. Were each partition
+to make a row of values of each of its groups, and the statement's
+thread to merge them all before the sort kept its few, nearly all of
+that work, and all of the memory the rows took, which no grant is
+charged, would be for rows the sort drops.
 
-Each partition's thread now takes the first rows from its own table
+So each partition's thread takes the first rows from its own table
 (`exec/parallel/grouped/top.rs`). The table gives its groups as a batch
 (D1123), the columns the projection over the grouping names in its
 order, and each group's first row's number as a column after them. The
@@ -20085,46 +20095,51 @@ thread sorts the partitions' rows the same way, gives the first asked
 for, and leaves the number out.
 
 The plan run alone sorts the groups stably, in the order of their first
-rows, so of two groups of equal keys the one whose first row came
+rows. So of two groups of equal keys the one whose first row came
 earlier comes first. The number as the last key orders any two groups
-so, in whatever partitions they are. The rows given and their order are
-therefore the plan's.
+so, in whatever partitions they are. So the rows given and their order
+are the plan's.
 
 It does so of a grouping by hash, alone at the top of its part, whose
 groups are made by batch, under a projection of its columns and of
-constants alone, or none. A sort that asks the peers of its last row (WITH TIES) is not
-taken so, as the number would part groups that are peers. Neither is one
-over a HAVING condition, a projection that computes a value or DISTINCT;
-the sort reads those groups as before. A pair of groupings (D1113) gives
-them from the second's tables (D1281). A
-grouping whose groups are made of rows gives its groups in order, which
-are projected and sorted. A part that gives way is grouped alone and its
-rows projected and sorted, the part not tried again.
+constants alone, or none. These are read from the merged groups:
+
+- a sort that asks the peers of its last row (WITH TIES), as the number
+  would part groups that are peers;
+- a sort over a HAVING condition, a projection that computes a value or
+  DISTINCT.
+
+A pair of groupings (D1113) gives them from the second's tables
+(D1281). A grouping whose groups are made of rows gives its groups in
+order, which are projected and sorted. A part that gives way is grouped
+alone and its rows projected and sorted, the part not tried again.
 
 #### D1125. A partition of a grouping run in parallel gives its table's groups as a batch, a row made of a group as it is given
 
-Each partition of a grouping run in parallel finished its table into a
-row of values a group, every row made before the first was read. The
-rows were held beside the tables they were made of, in memory charged to
-no grant (D38), so a grouping of very many groups held several times its
-grant, and its threads spent their time growing the vectors of rows.
+Finishing each partition's table into a row of values a group, every
+row made before the first is read, would hold the rows beside the
+tables they were made of, in memory charged to no grant (D38). A
+grouping of very many groups would hold several times its grant.
 
-A partition of a grouping with no HAVING condition and no second
-grouping over it now gives its table's groups as one batch (D1123) and
+So a partition of a grouping with no HAVING condition and no second
+grouping over it gives its table's groups as one batch (D1123) and
 their first rows' numbers (`exec/parallel/grouped/runs.rs`). The batch
-is the table's own vectors, which the grant was charged as the table was
-made, so the part holds nothing more to give its groups. The statement's
-thread still takes the partitions' groups in the order of their first
-rows, as a merge of sorted runs takes them, and makes a row of a group
-only as that group is given. A run read to its end gives back what it
-held.
+is the table's own vectors, which the grant was charged as the table
+was made, so the part holds nothing more to give its groups. The
+statement's thread takes the partitions' groups in the order of their
+first rows, as a merge of sorted runs takes them, and makes a row of a
+group only as that group is given. A run read to its end gives back
+what it held.
 
-A grouping under a HAVING condition, a pair of groupings (D1113), a
-grouping whose groups are made of rows, and a table whose groups are not
-in the order of their first rows give rows as before. So does a
-partition asked a sort's first rows (D1124), which are few, and one
-whose groups go to the grouping's spill (D1226), which writes them there
-as rows.
+These give rows of values:
+
+- a grouping under a HAVING condition;
+- a pair of groupings (D1113);
+- a grouping whose groups are made of rows;
+- a table whose groups are not in the order of their first rows;
+- a partition asked a sort's first rows (D1124), which are few;
+- a partition whose groups go to the grouping's spill (D1226), which
+  writes them there as rows.
 
 #### D1126. SUBSTRING of a constant start and length, and IN a list of strings, are evaluated of a vector's text
 
