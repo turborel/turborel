@@ -1,8 +1,8 @@
-//! \[DESIGN\] One smooth piece of a curve on its natural parameter:
-//! a segment, a conic arc o + U cos a + V sin a (circular arcs, circles
+//! \[DESIGN\] One smooth piece of a curve on its natural parameter. It
+//! is a segment, a conic arc o + U cos a + V sin a (circular arcs, circles
 //! and ellipses of ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.3, §7.4,
 //! §7.6), a NURBS span set (§7.7), a clothoid (§7.8), a spiral (§7.9) or
-//! a geodesic (§7.5). Lengths integrate the speed; a conic's speed is
+//! a geodesic (§7.5). Lengths integrate the speed. A conic's speed is
 //! constant for a circle, so its length is exact to rounding.
 
 use super::geodesy::Geodesy;
@@ -69,7 +69,8 @@ pub enum Shape {
     },
     /// A spiral of the transition's length.
     Spiral {
-        /// The placement: origin at the start, heading along the first direction.
+        /// The placement, its origin at the start and its heading along the
+        /// first direction.
         placement: Placement,
         /// The curvature function.
         transition: Transition,
@@ -83,7 +84,7 @@ pub enum Shape {
     },
 }
 
-/// A piece and its m at each end; m is linear in 3D length between.
+/// A piece and its m at each end. Between them m is linear in 3D length.
 #[derive(Clone, Debug)]
 pub struct Piece {
     /// The geometry.
@@ -93,7 +94,7 @@ pub struct Piece {
 }
 
 impl Piece {
-    /// The natural parameter's range, start to end; it may decrease.
+    /// The natural parameter's range, start to end. It may decrease.
     ///
     /// # Errors
     ///
@@ -139,7 +140,7 @@ impl Piece {
         })
     }
 
-    /// The derivative of the point by the parameter; a geodesic's is
+    /// The derivative of the point by the parameter. A geodesic's is
     /// taken by central differences of its direct problem.
     ///
     /// # Errors
@@ -164,8 +165,8 @@ impl Piece {
         })
     }
 
-    /// Parameters strictly inside the range where the speed may jump:
-    /// a spline's interior knots.
+    /// Parameters strictly inside the range where the speed may jump, which
+    /// are a spline's interior knots.
     fn breaks<G: Geodesy>(&self, geo: &G) -> Result<Vec<f64>> {
         let (lo, hi) = self.range(geo)?;
         Ok(match &self.shape {
@@ -270,7 +271,7 @@ impl Piece {
 /// The relative step of a geodesic's numerical derivative.
 const DIFFERENCE_STEP: f64 = 1e-6;
 
-/// d1 cos θ + d2 sin θ: the placed unit tangent at heading θ.
+/// The placed unit tangent at heading θ, d1 cos θ + d2 sin θ.
 fn turn(placement: &Placement, heading: f64) -> V3 {
     let (sin, cos) = heading.sin_cos();
     let origin = placement.map(0.0, 0.0);

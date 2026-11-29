@@ -150,7 +150,7 @@ pub fn empties() -> Vec<Body> {
     out
 }
 
-/// Every sample value of `dims`: each type, its empty value and the
+/// Every sample value of `dims`, each type, its empty value and the
 /// collections of them.
 pub fn values(dims: Dims) -> Vec<Geometry> {
     let curves = curves(dims);

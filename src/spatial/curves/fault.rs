@@ -60,7 +60,7 @@ pub enum Fault {
 }
 
 impl Fault {
-    /// The SQLSTATE: class 2F, subclass F01 to F98.
+    /// The SQLSTATE, class 2F with the condition's subclass.
     pub fn sqlstate(self) -> &'static str {
         match self {
             Fault::InvalidArgument => "2FF02",

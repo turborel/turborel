@@ -4,7 +4,7 @@
 //! inside a super triangle, never growing a cavity across a constrained
 //! edge. Constraints go in by flipping the edges they cross (Sloan),
 //! after splitting them at vertices they pass through and at earlier
-//! constraints they cross; Lawson flips then restore the Delaunay
+//! constraints they cross. Lawson flips then restore the Delaunay
 //! property everywhere a constraint allows. Directed edges map to their
 //! triangle, so neighbours are found by looking up the reversed edge.
 
@@ -43,7 +43,7 @@ enum Spot {
 /// A triangulation under construction.
 #[derive(Clone, Debug)]
 pub struct Mesh {
-    /// Vertices: the three super vertices, then the inserted points.
+    /// The vertices, the three super vertices first and then the inserted points.
     pub points: Vec<V3>,
     triangles: Vec<Option<[usize; 3]>>,
     owners: HashMap<(usize, usize), usize>,
@@ -70,14 +70,16 @@ impl Mesh {
         self.points.get(v).map_or((0.0, 0.0), |[x, y, _]| (*x, *y))
     }
 
-    /// Twice the signed area of a b c, zero within the tolerance.
+    /// Twice the signed area of `first`, `second` and `third`, zero within
+    /// the tolerance.
     pub fn orient(&self, first: usize, second: usize, third: usize) -> f64 {
         let ((ax, ay), (bx, by), (cx, cy)) = (self.xy(first), self.xy(second), self.xy(third));
         let value = (bx - ax).mul_add(cy - ay, -((by - ay) * (cx - ax)));
         if value.abs() <= DEGENERATE * self.scale * self.scale { 0.0 } else { value }
     }
 
-    /// Positive when d is inside the circle through counterclockwise a b c.
+    /// Positive when `point` is inside the circle through the counterclockwise
+    /// `triangle`.
     fn in_circle(&self, triangle: [usize; 3], point: usize) -> f64 {
         let (px, py) = self.xy(point);
         let rows = triangle.map(|vertex| {
@@ -266,7 +268,8 @@ impl Mesh {
         Some(edge(w1, w2))
     }
 
-    /// Whether flipping (u, v) would make its triangles Delaunay.
+    /// Whether edge (u, v) is not locally Delaunay, so that flipping it would
+    /// make its two triangles Delaunay.
     fn illegal(&self, u: usize, v: usize) -> bool {
         let (Some(t1), Some(t2)) = (self.owners.get(&(u, v)), self.owners.get(&(v, u))) else {
             return false;

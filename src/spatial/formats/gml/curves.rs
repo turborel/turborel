@@ -1,7 +1,7 @@
 //! Reads GML curves and positions for ST_GMLToSQL, ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §5.1.60 and Table 14: line strings, Curve segments
-//! of every kind the table names, composite curves, and the positions of
-//! rules 3 to 5 (pos, posList, coordinates, coord).
+//! (DIS, SC32 N2593) §5.1.60 and Table 14. It reads line strings, Curve
+//! segments of every kind the table names, composite curves, and the
+//! positions of D3 to D5 (pos, posList, coordinates, coord).
 
 use super::xml::{Node, invalid};
 use crate::error::Result;
@@ -14,9 +14,9 @@ const HALF_TURN_GRADIANS: f64 = 200.0;
 /// The coordinates of a position with z.
 const SPACE: usize = 3;
 
-/// The reading state: whether every position so far had a z.
+/// The reading state, whether every position so far had a z.
 pub struct Reader {
-    /// False once a position with two coordinates is read (rule 5).
+    /// False once a position with two coordinates is read (§5.1.60 D5).
     pub all_z: bool,
 }
 
@@ -40,8 +40,8 @@ fn field(node: &Node, name: &str) -> Result<f64> {
     number(node.child(name).ok_or_else(|| invalid(&format!("<{}> has no <{name}>", node.name)))?)
 }
 
-/// An angle in radians, by the element's uom: rad, grad or gon, else
-/// degrees.
+/// An angle in radians, by the element's uom. It is rad, grad or gon, and
+/// degrees for any other uom or none.
 fn angle(node: &Node, name: &str) -> Result<f64> {
     let child = node.child(name).ok_or_else(|| invalid(&format!("<{}> has no <{name}>", node.name)))?;
     let value = number(child)?;
@@ -78,8 +78,9 @@ impl Reader {
         self.position(&values)
     }
 
-    /// The positions a list element holds: a posList (srsDimension, else
-    /// two), pos elements, a coordinates element or coord elements.
+    /// The positions a list element holds. They come from a posList
+    /// (srsDimension, else two), pos elements, a coordinates element or
+    /// coord elements.
     ///
     /// # Errors
     ///
@@ -121,7 +122,7 @@ impl Reader {
         Ok(out)
     }
 
-    /// A curve element: LineString, Curve, CompositeCurve or a segment.
+    /// A curve element, a LineString, Curve, CompositeCurve or segment.
     ///
     /// # Errors
     ///

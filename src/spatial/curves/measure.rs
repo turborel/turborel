@@ -1,9 +1,10 @@
 //! ST_LocateAlong and ST_LocateBetween, ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §5.1.13 and §5.1.15: the parts of a measured value whose m lies
-//! in a range, z left out. Curves are interpolated linearly in m along
-//! their linearization; the operation on a surface or a solid, which
-//! the standard leaves to the implementation, is that on its boundary
-//! rings.
+//! N2593) §5.1.13 and §5.1.15. They give the parts of a measured value
+//! whose m lies in a range, z left out. ST_LocateAlong is the range of one
+//! measure. Curves are interpolated linearly in m along their
+//! linearization. The operation on a surface or a solid, which the
+//! standard leaves to the implementation (§5.1.15 D2f), is that on its
+//! boundary rings.
 
 use super::fault::{Fault, fault};
 use super::geodesy::Geodesy;
@@ -20,9 +21,10 @@ struct Found {
     lines: Vec<Vec<Coord>>,
 }
 
-/// ST_LocateBetween(start, end) of `value`, not empty: the multipoint,
-/// the multicurve of line strings or the collection of both whose m lies
-/// in the range, an empty point when none does or the value has no m.
+/// ST_LocateBetween(start, end) of `value`, not empty. The result is the
+/// multipoint, the multicurve of line strings or the collection of both
+/// whose m lies in the range. It is an empty point when none does or the
+/// value has no m.
 ///
 /// # Errors
 ///

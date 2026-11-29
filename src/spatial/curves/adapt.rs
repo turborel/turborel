@@ -1,7 +1,7 @@
 //! Moves curves between the geometry model, whose points lie flat in one
 //! vector of numbers, and the curve engines' plain coordinate types, and
 //! gives the model its curve linearizer (ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §7.1.6 ST_CurveToLine).
+//! N2593) §7.1.10 ST_CurveToLine).
 
 use super::geodesy::Planar;
 use super::linearize::Tolerance;
@@ -174,7 +174,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.6] The model's
+    /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.10] The model's
     /// linear form of a circular arc runs from its start to its end
     /// through points on the circle.
     #[test]

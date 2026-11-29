@@ -1,13 +1,14 @@
 //! A minimal XML reader for GML, ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.60: elements with attributes and text, the five predefined
-//! entities and character references, comments, processing
-//! instructions, a document type declaration and CDATA sections.
+//! §5.1.60. It reads elements with attributes and text, the five
+//! predefined entities and character references, comments, processing
+//! instructions, a document type declaration without an internal subset
+//! and CDATA sections.
 //! Namespace prefixes are dropped, so `gml:Point` is `Point`.
 
 use crate::error::{Result, SqlError};
 use crate::spatial::curves::fault::{Fault, fault};
 
-/// An element: its local name, attributes, child elements and text.
+/// An element, its local name, attributes, child elements and text.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Node {
     /// The name without its namespace prefix.
@@ -45,7 +46,7 @@ pub fn invalid(detail: &str) -> SqlError {
     fault(Fault::InvalidGml, CLAUSE, detail)
 }
 
-/// The deepest nesting read, against runaway documents.
+/// The deepest nesting read, against runaway documents (RULES.md R-CF-6).
 const MAX_DEPTH: usize = 256;
 
 /// The document element of `text`.

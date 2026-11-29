@@ -17,8 +17,8 @@ use super::types::{Coord, Curve};
 use crate::error::Result;
 use std::f64::consts::{PI, TAU};
 
-/// The coordinate plane of the scan: the axes scanned along (`along`),
-/// across (`across`) and dropped (`dropped`).
+/// The coordinate plane of the scan, given by the axes scanned along
+/// (`along`), across (`across`) and dropped (`dropped`).
 #[derive(Clone, Copy, Debug)]
 struct Frame {
     along: usize,

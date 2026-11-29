@@ -1,14 +1,14 @@
 //! Triangulating a TIN from its elements, ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §8.6.2 D10 to D15 and §8.6.3 D4 and D5, which leave the element
-//! types' effects implementation defined. Here: points and spots are
-//! vertices; breaklines, soft breaks and control contours are vertices
-//! and constrained edges; a boundary keeps only what it encloses; voids,
-//! break voids, drape voids and holes cut out what they enclose; stop
-//! lines remove the triangles they pass through (ISO 19107 GM_Tin). Drape
-//! voids, holes and a boundary without z take z from the surface the
-//! other elements make. The maximum side length peels long-sided
-//! triangles off the outside (§8.6.1 D6, an implementation-defined
-//! choice).
+//! N2593) §8.6.2 D10 to D15 and §8.6.3 D4 and D5. These and §17.1.1 D5,
+//! D6 and D25 leave the element types' effects implementation defined.
+//! Points and spots are vertices. Breaklines, soft breaks and control
+//! contours are vertices and constrained edges. A boundary keeps only what
+//! it encloses. Voids, break voids, drape voids and holes cut out what
+//! they enclose. Stop lines remove the triangles they pass through (ISO
+//! 19107 GM_Tin). Drape voids, holes and a boundary without z take z from
+//! the surface the other elements make. The maximum side length peels
+//! long-sided triangles off the outside (§8.6.1 D6, an
+//! implementation-defined choice).
 
 use super::cdt::Mesh;
 use super::fault::{Fault, fault};
@@ -135,8 +135,8 @@ impl ElementKind {
     }
 }
 
-/// An element's geometry as point lists: its points, its lines or its
-/// rings, as its kind says.
+/// An element's geometry as point lists. They are its points, its lines
+/// or its rings, as its kind says.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Constraint {
     /// The element type.
@@ -221,8 +221,8 @@ fn drape(element: &Constraint, base: &Mesh) -> Constraint {
     Constraint { parts, has_z: true, ..element.clone() }
 }
 
-/// The surface's z at (x, y): in its triangle, or the nearest vertex's
-/// outside it, zero with no vertices.
+/// The surface's z at (x, y). It is taken in the point's triangle, or from
+/// the nearest vertex outside the mesh, and is zero with no vertices.
 fn height(mesh: &Mesh, x: f64, y: f64) -> f64 {
     let points = mesh.vertices();
     for triangle in mesh.triangles() {
