@@ -75,9 +75,9 @@ impl<'a> Evaluator<'a> {
             Method::Number => casts::converted(&self.lax_unwrap(base), &casts::NUMBER),
             Method::String => casts::converted(&self.lax_unwrap(base), &casts::STRING),
             Method::Time(precision) => casts::converted(&self.lax_unwrap(base), &casts::time(*precision)),
-            Method::TimeTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::time_tz(*precision)),
+            Method::TimeTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::time_tz(*precision, self.zone)),
             Method::Timestamp(precision) => casts::converted(&self.lax_unwrap(base), &casts::timestamp(*precision)),
-            Method::TimestampTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::timestamp_tz(*precision)),
+            Method::TimestampTz(precision) => casts::converted(&self.lax_unwrap(base), &casts::timestamp_tz(*precision, self.zone)),
         }
     }
 
