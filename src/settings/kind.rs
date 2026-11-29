@@ -3,9 +3,9 @@
 use crate::value::Value;
 use crate::value::datetime::displacement_range;
 
-/// What values a setting takes. A value is given as a `Value`: a whole
-/// number as an exact number of scale 0 (or a scale whose digits are 0), a
-/// number as either kind, a word or a name as a character string.
+/// What values a setting takes. A value is given as a `Value`. A whole
+/// number is an exact number of scale 0, or of a scale whose digits are 0.
+/// A number is of either kind, and a word or a name a character string.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Kind {
     /// A whole number from `min` to `max`.
@@ -31,23 +31,23 @@ pub enum Kind {
     /// The name of a registered hash function (`Database::register_hash_function`).
     HashFunction,
     /// The names of registered encodings, by commas, in the order data
-    /// passes through them; none, empty (`Database::register_encoding`).
+    /// passes through them, empty for none (`Database::register_encoding`).
     Encodings,
-    /// An `<identifier>`'s body: at most `MAX_IDENTIFIER_LENGTH`
+    /// An `<identifier>`'s body, of at most `MAX_IDENTIFIER_LENGTH`
     /// characters, not empty, as given, its ends trimmed.
     Identifier,
     /// A time zone displacement, ±HH:MM, from -12:59 to +14:00 [ISO/IEC
     /// 9075-2:2023 §4.7.2] (`value/datetime.rs`).
     Displacement,
-    /// Text of at most `max` characters, as given, its ends trimmed; it
-    /// may be empty.
+    /// Text of at most `max` characters, as given, its ends trimmed. It may
+    /// be empty.
     Text {
         /// The most characters.
         max: usize,
     },
-    /// \[EXTENSION\] Of a table option only: names of the table's columns,
-    /// by commas, at most `most` of them, none twice; none, empty. A column
-    /// named is not dropped (`db/alter/columns.rs`).
+    /// \[EXTENSION\] Of a table option only. Names of the table's columns,
+    /// by commas, at most `most` of them, none twice, empty for none. A
+    /// column named is not dropped (`db/alter/columns.rs`).
     Columns {
         /// The most columns.
         most: usize,
@@ -75,9 +75,10 @@ impl Kind {
 }
 
 /// \[EXTENSION\] The column names of `text`, a value of `Kind::Columns`,
-/// by commas: each an `<identifier>` as SQL reads one, a regular one upper
-/// case, a delimited one, in double quotes, as written, a quote in it
-/// doubled [ISO/IEC 9075:1992 §5.2 SR10, SR13, SR14]; none if it is malformed.
+/// by commas, or none if it is malformed. Each is an `<identifier>` as SQL
+/// reads one. A regular one is upper case. A delimited one, in double
+/// quotes, is as written, a quote in it doubled [ISO/IEC 9075:1992 §5.2
+/// SR10, SR13, SR14].
 pub fn column_names(text: &str) -> Option<Vec<String>> {
     let mut names = Vec::new();
     let mut chars = text.chars().peekable();
@@ -118,8 +119,8 @@ pub fn column_names(text: &str) -> Option<Vec<String>> {
     }
 }
 
-/// \[EXTENSION\] `names` as a value of `Kind::Columns`: by commas, each
-/// regular one as it is, each other delimited.
+/// \[EXTENSION\] `names` as a value of `Kind::Columns`, by commas. Each
+/// regular one is as it is, and each other delimited.
 pub fn column_list(names: &[String]) -> String {
     let written: Vec<String> = names
         .iter()

@@ -1,5 +1,5 @@
-//! \[DESIGN\] RULES.md D36: the values the settings taken as what reads
-//! them starts (`Effect::Start`) had as it started, so a change that waits
+//! \[DESIGN\] RULES.md D36. The values the settings taken as what reads
+//! them starts (`Effect::Start`) had as it started. So a change that waits
 //! for a restart says so where settings are shown.
 
 use std::sync::Mutex;
@@ -7,10 +7,10 @@ use std::sync::Mutex;
 use crate::sync::lock_builtin;
 use crate::value::Value;
 
-/// The values settings had as what reads them started, by name: shared by
-/// a database's snapshots of its definitions, as what started holds them
-/// whatever the definitions become; never kept, as nothing started is once
-/// the database is closed.
+/// The values settings had as what reads them started, by name. A
+/// database's snapshots of its definitions share them, because what
+/// started holds them whatever the definitions become. They are never
+/// kept, because nothing started is once the database is closed.
 #[derive(Debug, Default)]
 pub struct Started(Mutex<Vec<(String, Value)>>);
 

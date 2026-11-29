@@ -1,12 +1,9 @@
-//! \[DESIGN\] The settings of parallel queries (RULES.md D290, D291): the
-//! executor's workers, shared by every statement of a database, and what a
-//! statement asks of them, its degree, the rows of its morsels and the
-//! least rows it reads in parallel; and whether a hash join filters its
-//! probing rows by its built ones' keys (RULES.md D369); and whether a
-//! correlated subquery keeps its plan across its runs (RULES.md D675);
-//! and whether a hash join of dense keys finds its rows by their places
-//! (RULES.md D601); and whether a kept point statement runs straight on
-//! its table (RULES.md D752).
+//! \[DESIGN\] The executor's settings. Those of parallel queries (RULES.md
+//! D290, D291) are the workers every statement of a database shares, and a
+//! statement's degree, morsel rows and least rows read in parallel. The
+//! others turn on and off runtime filters (D369), kept subquery plans
+//! (D675), dense joins (D601), point operations (D752) and compiled
+//! procedures (D841).
 
 use super::builtin::{ON, SWITCHES, at_least, count, defined, text};
 use super::{Definition, Effect, Key, Kind};
@@ -35,18 +32,18 @@ pub const EXECUTOR_POINT_OPERATIONS: Key = Key(94);
 /// the planner's predicate transfer.
 pub const COMPILED_PROCEDURES: Key = Key(96);
 
-/// The most bytes of EXECUTOR.KERNELS: a kernels set's name.
+/// The most bytes of EXECUTOR.KERNELS, a kernels set's name.
 const KERNELS_NAME_MAX: usize = 64;
 
-/// \[DESIGN\] The default of EXECUTOR.MORSEL_ROWS: enough rows that taking a
-/// morsel costs little beside reading it, few enough that the last
-/// morsels of a scan even out among its workers (Leis et al.,
-/// "Morsel-Driven Parallelism", 2014, §3.3, measure the trade).
+/// \[DESIGN\] The default of EXECUTOR.MORSEL_ROWS. Taking a morsel of so
+/// many rows costs little beside reading it, and the last morsels of a scan
+/// still even out among its workers (Leis et al., "Morsel-Driven
+/// Parallelism", 2014, §3.3, weigh the trade).
 pub const DEFAULT_MORSEL_ROWS: i128 = 16_384;
 
-/// \[DESIGN\] The default of EXECUTOR.PARALLEL_MIN_ROWS: four morsels, below
-/// which a statement's own thread reads its table as soon as workers
-/// would, a point query's never offered to them.
+/// \[DESIGN\] The default of EXECUTOR.PARALLEL_MIN_ROWS, four morsels. Below
+/// it a statement's own thread reads its table as soon as workers would,
+/// so a point query is never offered to them.
 pub const DEFAULT_PARALLEL_MIN_ROWS: i128 = 65_536;
 
 /// A database's setting, from the statements that begin after it changes.

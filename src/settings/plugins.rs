@@ -1,7 +1,8 @@
 //! \[DESIGN\] The settings of extensions from other parties, run as
-//! plug-in processes (RULES.md D170-D173): where a plug-in may be, how many
-//! of an extension's processes run, how long a call may take, how much a
-//! program may send and use, and how packages are trusted.
+//! plug-in processes (RULES.md D170-D173). They say where a plug-in may be,
+//! how many of an extension's processes run, and how long a call may take.
+//! They say how much a program may send and use, and how packages are
+//! trusted.
 //!
 //! PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
 //! are the node's, given by the host as the database opens, and SQL may

@@ -1,7 +1,8 @@
-//! \[DESIGN\] The words of the built-in two-way choices (RULES.md D36),
-//! ON and OFF, as the transaction coordinator's types: LOCKS.WAIT,
-//! SESSION.COMMIT_AT_END and TRANSACTION.STRICT; LOG.DURABILITY's, as the
-//! log's; and TRANSACTION.ISOLATION's, as the parser's.
+//! \[DESIGN\] The words of the built-in choices (RULES.md D36) as the
+//! types of what reads them. ON and OFF of LOCKS.WAIT, SESSION.COMMIT_AT_END
+//! and TRANSACTION.STRICT are the transaction coordinator's types.
+//! LOG.DURABILITY's words are the log's, and TRANSACTION.ISOLATION's the
+//! parser's.
 
 use super::builtin::{LOG_DURABILITY, READ_COMMITTED, READ_UNCOMMITTED, REPEATABLE_READ};
 use super::{OFF, ON, Settings};

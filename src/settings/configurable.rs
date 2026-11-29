@@ -1,47 +1,49 @@
-//! \[DESIGN\] RULES.md D36: the settings a plug-in of any kind declares and
-//! is told, one hook for every kind. A plug-in that has settings gives
+//! \[DESIGN\] RULES.md D36. The settings a plug-in of any kind declares and
+//! is told, by one hook for every kind. A plug-in that has settings gives
 //! itself as its `Configurable` (`StorageEngine::configurable`,
 //! `IndexMethod::configurable`, and so for every kind the database
-//! registers); one that gives none has none.
+//! registers). One that gives none has none.
 
 use super::{Definition, Settings, builtin, canonical, misuse};
 use crate::error::Result;
 
 /// \[DESIGN\] What a plug-in declares of the database's settings, and how it
-/// is told their values (RULES.md D36): never by a configuration of its own.
+/// is told their values (RULES.md D36), never by a configuration of its own.
 ///
-/// Contract (RULES.md R-SAFE-3): `configure` returns soon, never calls back
-/// into the database (R-ERR-4), and keeps what it needs of the values,
-/// which are a copy, never changed under it.
+/// Its contract (RULES.md R-SAFE-3) is that `configure` returns soon and
+/// never calls back into the database (R-ERR-4). It keeps what it needs of
+/// the values, which are a copy, never changed under it.
 pub trait Configurable: Send + Sync {
     /// The database's settings it declares, each named under the
     /// plug-in's own name ("ROWSTORE.X"), with its kind, default and
-    /// effect: declared as it is registered, a value the database was given
-    /// before kept, one declared already kept as it is. Default: none.
+    /// effect. They are declared as it is registered. A value the database
+    /// was given before is kept, and a setting declared already is kept as
+    /// it is. By default there are none.
     fn settings(&self) -> Vec<Definition> {
         Vec::new()
     }
 
     /// Takes the database's values of the settings, `settings`, as they are
-    /// published: once it is registered, after each change of one, and once
-    /// the database is opened, its values replayed. It reads its own
-    /// (`Settings::key`, `get`) and takes a change as the effect it
-    /// declared says: a setting of `Effect::Start` it keeps as it started,
+    /// published. That is once it is registered, after each change of one,
+    /// and once the database is opened and its values replayed. It reads
+    /// its own (`Settings::key`, `get`) and takes a change as the effect it
+    /// declared says. A setting of `Effect::Start` it keeps as it started,
     /// recording that value (`Settings::mark_started`), so a change shows
-    /// as waiting for a restart. Default: nothing.
+    /// as waiting for a restart. By default it does nothing.
     fn configure(&self, _settings: &Settings) {}
 }
 
 impl Settings {
     /// Declares the settings `hook`, of the plug-in `plugin`, declares
-    /// (`Configurable::settings`), those declared already kept as they are:
-    /// a plug-in registered again under its name, as an engine opened from
-    /// its files replacing the one in memory, declares its own again.
+    /// (`Configurable::settings`). Those declared already are kept as they
+    /// are, because a plug-in registered again under its name declares its
+    /// own again. An engine opened from its files that replaces the one in
+    /// memory does so.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if one is not under the plug-in's name, or is named as
-    /// a built-in setting is (RULES.md D36); or its default is not of its
+    /// a built-in setting is (RULES.md D36), or if its default is not of its
     /// kind.
     pub(crate) fn declare_plugin(&mut self, plugin: &str, hook: &dyn Configurable) -> Result<()> {
         let group = format!("{}.", canonical(plugin));
@@ -58,7 +60,7 @@ impl Settings {
     }
 }
 
-// Unit tests: the hook's defaults (RULES.md R-TEST-1).
+// Unit tests of the hook's defaults (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::{Configurable, Settings};
@@ -68,7 +70,7 @@ mod tests {
 
     impl Configurable for Bare {}
 
-    /// Verifies: [DESIGN] RULES.md D36: a hook by default declares no
+    /// Verifies: [DESIGN] RULES.md D36. A hook by default declares no
     /// setting, and being told the values changes nothing.
     #[test]
     fn a_hook_by_default_declares_nothing() {
@@ -79,10 +81,10 @@ mod tests {
         assert_eq!(settings.list(&super::super::Own::default()).len(), before);
     }
 
-    /// Verifies: [DESIGN] RULES.md D36: a log, a diagnostics sink and a
+    /// Verifies: [DESIGN] RULES.md D36. A log, a diagnostics sink and a
     /// clock that give no name of their own are named by default under no
-    /// built-in setting's group, so a setting one declares there is never
-    /// taken for the database's; and give no hook by default.
+    /// built-in setting's group. So a setting one declares there is never
+    /// taken for the database's. They give no hook by default.
     #[test]
     fn a_log_a_sink_and_a_clock_are_named_apart_from_built_in_groups() {
         use crate::clock::{CLOCK_PLUGIN, Clock, SystemClock};

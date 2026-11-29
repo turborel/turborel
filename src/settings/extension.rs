@@ -1,13 +1,13 @@
 //! \[EXTENSION\] The settings plug-ins' manifests declare (RULES.md D280,
-//! D281): declared as an extension is created or a host plug-in started,
-//! each named under its plug-in's name; changed by its new manifest as an
-//! extension is updated; and retired as it is dropped.
+//! D281). They are declared as an extension is created or a host plug-in
+//! started, each named under its plug-in's name. Its new manifest changes
+//! them as an extension is updated, and they are retired as it is dropped.
 //!
-//! A key is a setting's place, held by a session's own values and by
-//! what reads a setting often, so a setting retired keeps its place,
-//! unnamed: its name no longer finds it, no listing shows it, no image
-//! keeps its value, and one declared again of the same name takes a place
-//! of its own. A setting is live while its name finds its place.
+//! A key is a setting's place, held by a session's own values and by what
+//! reads a setting often. So a setting retired keeps its place, unnamed.
+//! Its name no longer finds it, no listing shows it, and no image keeps its
+//! value. One declared again of the same name takes a place of its own. A
+//! setting is live while its name finds its place.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use std::sync::Arc;
 use super::{Definition, Key, Settings, accepted, canonical, misuse};
 use crate::error::Result;
 
-/// Whose a setting a plug-in declared is.
+/// The plug-in that declared a setting.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owner {
     /// The plug-in's name, as its manifest gives it.
@@ -29,7 +29,8 @@ pub struct Owner {
 pub(super) type Owners = Arc<HashMap<String, Owner>>;
 
 impl Settings {
-    /// Whether the setting at `at` is live: its name finds it.
+    /// Whether the setting at `at` is live, which it is while its name finds
+    /// it.
     pub(super) fn live(&self, at: usize) -> bool {
         self.definitions.get(at).is_some_and(|d| self.places.get(&d.name) == Some(&at))
     }
@@ -41,16 +42,16 @@ impl Settings {
     }
 
     /// Whether the setting `name` is one the host gives and SQL may not
-    /// set: of `HOST_ONLY`, or a host plug-in's (RULES.md D173, D281).
+    /// set. It is one of `HOST_ONLY`, or a host plug-in's (RULES.md D173,
+    /// D281).
     pub fn host_only(&self, name: &str) -> bool {
         super::HOST_ONLY.contains(&canonical(name).as_str()) || self.owner(name).is_some_and(|o| o.host)
     }
 
-    /// Declares the settings `definitions` the manifest of `owner`
-    /// declares, each under its name, or, of one live already, its
-    /// definition changed in place, its value kept if still of its kind;
-    /// then retires the settings `owner` declared before and declares no
-    /// more.
+    /// Declares the settings `definitions` the manifest of `owner` declares,
+    /// each under its name. A setting live already has its definition
+    /// changed in place, its value kept if still of its kind. Then it
+    /// retires the settings `owner` declared before and declares no more.
     ///
     /// # Errors
     ///
@@ -88,7 +89,7 @@ impl Settings {
         }
     }
 
-    /// The setting `name` retired: unnamed, its value gone.
+    /// Retires the setting `name`. It is unnamed and its value gone.
     fn retire(&mut self, name: &str) {
         if let Some(at) = Arc::make_mut(&mut self.places).remove(name)
             && let Some(slot) = self.values.get_mut(at)
@@ -113,7 +114,7 @@ impl Settings {
     }
 }
 
-// Unit tests: settings declared, changed and retired by their owner
+// Unit tests of settings declared, changed and retired by their owner
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
@@ -135,12 +136,12 @@ mod tests {
         }
     }
 
-    /// Verifies: [EXTENSION] RULES.md D280: a plug-in's settings declared
+    /// Verifies: [EXTENSION] RULES.md D280. A plug-in's settings declared
     /// again keep their places and the database's values still of their
-    /// kinds; those it no longer declares are retired, unnamed, unlisted,
-    /// in no image, their values gone; none is declared outside its name
-    /// or over another's; and one retired declared again takes a place of
-    /// its own at its default.
+    /// kinds. Those it no longer declares are retired, unnamed, unlisted, in
+    /// no image, their values gone. None is declared outside its name or
+    /// over another's. One retired and declared again takes a place of its
+    /// own at its default.
     #[test]
     fn owned_settings_are_redeclared_and_retired() {
         let mut s = Settings::default();
