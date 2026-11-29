@@ -33,7 +33,7 @@ use super::from::{Bounds, From, FromItem};
 use super::unnest::{Unnested, lateral_binder, lateral_item};
 use super::{Binder, Context, qualify};
 use crate::ast::{GraphReference, GraphTable};
-use crate::catalog::GraphDesc;
+use crate::catalog::{ColumnDesc, GraphDesc};
 use crate::error::{Code, Result, SqlError};
 use crate::graph::program::MatchMode;
 use crate::logical::{GraphMatch, VarShape};
@@ -141,12 +141,22 @@ pub(in crate::binder) fn graph_table_item(b: Bounds<'_>, g: &GraphTable, offset:
     graph.within = within_shapes;
     graph.sizing = sizing::of(b.cx, &graph);
     segments::acyclic(&graph)?;
+    graph_item((b.cx, g, out), (graph, operands), (offset, from))
+}
+
+/// The FROM item of GRAPH_TABLE `g`, of columns `out`, bound as `graph`
+/// over `operands`, its first column at `offset` of the FROM row `from`.
+fn graph_item(
+    (cx, g, out): (Context<'_>, &GraphTable, Vec<ColumnDesc>),
+    (mut graph, operands): (GraphMatch, Operands),
+    (offset, from): (usize, &mut From),
+) -> Result<FromItem> {
     let reads: BTreeSet<usize> = operands.reads.clone();
     from.used.extend(reads.iter().copied());
     let correlation = g.correlation.clone().unwrap_or_else(|| format!("$GRAPH_TABLE{offset}"));
     // [GS §16 R16.2] A rigid pattern that reads no table before it is
     // planned as joins.
-    let joined = if reads.is_empty() { joins::planned(b.cx, &mut graph, &operands.exprs) } else { None };
+    let joined = if reads.is_empty() { joins::planned(cx, &mut graph, &operands.exprs) } else { None };
     let mut item = lateral_item(&correlation, g.at, out, offset, Unnested::graph(graph, operands.exprs, reads));
     if let Some(plan) = joined {
         item.source = super::views::Source::Derived(plan);
