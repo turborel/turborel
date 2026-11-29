@@ -25704,12 +25704,12 @@ value as the session shows it (ISO/IEC 9075:1992 §6.1 GR5). So the
 binder wraps its source in a CAST to its own type that takes the
 session's displacement (`binder/datetime.rs`, `shown`), as it wraps the
 datetime of datetime arithmetic, of AT TIME ZONE and of a difference of
-datetimes. That CAST had no body over vectors (D363). Over a batch each
-timestamp was made a value, cast as a row's is, and made a value again.
-The body EXTRACT had took a vector of datetimes alone, so it too was
-called a row at a time, and it read the calendar for a field of the
-time of day. A grouping by the field then received a vector of values,
-where it hashes and keeps integers a vector at a time.
+datetimes. That CAST and EXTRACT both have bodies over vectors (D363),
+so a field of a column is computed of its vector's microseconds. Called
+a row at a time, each timestamp would be made a value, cast as a row's
+is, and made a value again, and a grouping by the field would receive a
+vector of values, where it hashes and keeps integers a vector at a
+time.
 
 - CAST of a vector of datetimes to a datetime type has a body
   (`functions/over_vectors/datetimes.rs`, `cast`). It follows the rule
@@ -25726,7 +25726,7 @@ where it hashes and keeps integers a vector at a time.
   (D1289).
 - A cast to or from a character string, a cast of a constant, and a
   cast of a date to a time or of a time to a date, which raises, are
-  called a row at a time as before.
+  called a row at a time.
 - EXTRACT's body computes each field of the microseconds as shown
   (`fields`). HOUR, MINUTE and SECOND are arithmetic alone. A day is 24
   whole hours and an hour 60 whole minutes, so the hour is the local
@@ -25737,7 +25737,7 @@ where it hashes and keeps integers a vector at a time.
   minutes of each row's displacement, of its sign. The result is a
   vector of integers, of the scale of SECOND or of 0, null where the
   datetime is. A field the type has not gives no vector, and its rows
-  are null as before.
+  are null, as a row at a time gives them.
 - A column store reads a datetime type WITH TIME ZONE as values
   (`engine/columns/scan.rs`, `datetime_shape`), so a field of such a
   column is still called a row at a time. A vector of datetimes that
@@ -25780,7 +25780,7 @@ and the undo of a change start it at the row's newest version as the
 tree holds it then.
 
 The message is built only once a read has failed, so a read that
-succeeds does no more than before. It holds positions, transaction ids
+succeeds does no more work for it. It holds positions, transaction ids
 and timestamps, and never a value of the row, so it can be quoted from
 a log as it is.
 
@@ -25788,19 +25788,18 @@ a log as it is.
 
 An index built beside writers (D27, D443) is filled from the table's
 versions, read outside any transaction. It is given an entry for each
-version a reader at or after a horizon may still read, and the fill read
-that horizon from the clock as it began. The build collects its table
-just before (D920). A transaction beginning, or moving to its next
+version a reader at or after a horizon may still read, and the fill
+reads that horizon from the clock as it begins. The build collects its
+table just before (D920). A transaction beginning, or moving to its next
 snapshot, holds its stripe's oldest at 0 until its snapshot is taken, so
 that no horizon read meanwhile passes it. A horizon read in that window
 is 0, and one read just after a begin that took the durable timestamp
-before the build's collection can be below that collection's too. The
-fill took every version committed after it for one a reader may read,
-went back past them to versions the collection had released, and CREATE
-INDEX failed (SQLCODE -916). It was seen once in some ten thousand runs
-of a build beside updates.
+before the build's collection can be below that collection's too. With
+such a horizon the fill would take every version committed after it for
+one a reader may read, go back past them to versions the collection had
+released, and CREATE INDEX would fail (SQLCODE -916).
 
-The walk of a table's versions now raises the horizon it is given to the
+So the walk of a table's versions raises the horizon it is given to the
 latest one the table was collected at (`RowTable::versions_as_of`), as
 a maintenance pass's reads do (`RowTable::unpinned`). Every version a
 reader could read before it is collected, and collection has reported
@@ -25810,14 +25809,14 @@ entries keeps the highest horizon it has read, not the last.
 
 #### D1323. A grouping looks up the first row alone of rows of one key that come one after another
 
-A table of groups took every row by its key's hash and a probe of its
+A table of groups takes a row by its key's hash and a probe of its
 slots. A store that keeps rows in the order they were written holds the
 rows of one key one after another wherever the data was made so, as a
 log of visits holds a visitor's rows. A grouping by one column the
-store keeps as runs already gave a run's rows to one group (D31). A
-grouping by two columns or more looked every row up, a pair's first
-grouping among them (D340), whose key is the grouping columns and the
-argument of the DISTINCT set function.
+store keeps as runs gives a run's rows to one group (D31). A grouping by
+two columns or more follows runs too, a pair's first grouping among
+them (D340), whose key is the grouping columns and the argument of the
+DISTINCT set function.
 
 - Each row's key is compared with the key of the row given before it, a
   grouping column at a time over the column's vector
@@ -25834,31 +25833,32 @@ argument of the DISTINCT set function.
   compares keys (D356, D1183). A key grouped under a collation whose
   key is not the text is grouped by its sort key, a column that tells
   no run. Of approximate numbers, of truth values and of any other
-  column no run is told, and every row is looked up as before.
+  column no run is told, and every row is looked up.
 - The grouping by batch (`groups.rs`) and a morsel's (`morsel.rs`) ask
   the same runs (`run_ends`), the store's own of one column kept as
   runs and the compared ones of any other grouping. A morsel hashes the
   first row of each run alone. A group is numbered by its first row,
   which is a run's first, and takes every row of the run in order, so
-  the groups, their order and each set function's value are unchanged.
+  the groups, their order and each set function's value are those of
+  every row looked up.
 - A grouping by batch whose keys are all codes of dictionaries takes
   each row by its codes (D1161), and must follow no run. A row taken by
   its code tells the loop that follows runs no group, so a run followed
   there gives its later rows to the group of the run before, and the
-  grouping counts wrong. Before this decision no run was told of a
-  column of codes, so the two never met. Now runs are told of codes
-  too, for a key of codes and other columns, and where rows are taken
-  by their codes no run is asked. A morsel's rows of such a key never
+  grouping counts wrong. Runs are told of codes too, for a key of codes
+  and other columns, so where rows are taken by their codes no run is
+  asked. A morsel's rows of such a key never
   reach the lookup that follows runs (`coded.rs`).
 - Where no row of a batch repeats the one before it, the batch is
-  hashed a vector at a time and every row looked up, as before. The
+  hashed a vector at a time and every row looked up. The
   compare that found none is one pass over each grouping column's
   vector. No count of groups, no estimate and no constant chooses
   between the two.
 - The hash a pair's groups are split among the partitions by
   (`Keys::hash_of`, D1113) reads an integer of no fraction as its word
   from the lane's vector. It is the hash the value's cell has, so the
-  partitions are unchanged, and no number is normalized a group.
+  partitions are those of the cells, and no number is normalized a
+  group.
 
 Unit tests tell the runs of two columns of integers with nulls, of
 selected rows, of character strings with trailing spaces, nulls and
@@ -25874,116 +25874,121 @@ fails where runs are followed of rows taken by their codes.
 
 A grouping with a DISTINCT set function is made by two groupings
 (D340), and a set function without DISTINCT beside it is computed in
-parts (D341). The first grouping, by the grouping columns and the
-DISTINCT argument, kept a part's state in each of its groups, a column
-of states a function (D1186), and the second merged the parts of each
-of its groups (D1280). So a count of rows beside a count of distinct
-users kept a state for every user of every group. Each such state was
-grown with its group, sent to its partition, merged there, and merged
-again by the second grouping, though the function asks one state a
-group of the second.
+parts (D341). The first grouping is by the grouping columns and the
+DISTINCT argument. Kept there, a part's state would sit in each of the
+first's groups, a column of states a function (D1186), and the second
+would merge the parts of each of its groups (D1280). A count of rows
+beside a count of distinct users would keep a state for every user of
+every group. Each such state would be grown with its group, sent to its
+partition, merged there, and merged again by the second grouping,
+though the function asks one state a group of the second. So the plain
+set functions of such a pair are kept by the second grouping's columns
+alone, in a side.
 
-- Where every part is a column of counts or of exact totals, which
-  merge in any order (D1280), the first grouping of such a pair
-  computes no set function (`exec/parallel/grouped/sided.rs`). Its
-  tables hold keys alone, and its morsels, its partitions and what it
-  writes to the spill are those of a pair with no plain function.
+- Where every part is a column of counts or of exact totals, which merge
+  in any order (D1280), the first grouping of such a pair computes no
+  set function (`exec/parallel/grouped/sided.rs`). Its tables hold keys
+  alone, and its morsels, its partitions and what it writes to the spill
+  are those of a pair with no plain function.
 - Each morsel's batches are grouped a second time, by the second
   grouping's columns alone, and the parts are fed there
   (`exec/batch/groups/sided.rs`). That side table is grouped as a
   morsel's is, by codes, a run of a stored run at a time, or by hashes.
   It is parted by its key's hash, which is the hash the first's groups
-  of the same values are parted by (D1113), and each part is merged at
-  once into its partition's side table, under that partition's lock.
-- The thread that makes a partition's second grouping (D1123) feeds
-  its table the first's groups for the other set functions, and each
-  function that merges a part takes the side's column of states as it
-  takes a part's column, a group's state from the side group of its
-  key (`exec/table/sided.rs`). The first's groups are put in the order
-  of their first rows first if they are not in it, since they hold no
-  part a row could give.
-- A pair is left as it was if a part is anything else, an approximate
-  sum or the least of strings, if the second grouping reads a part any
+  of the same values are parted by (D1113). Each part is merged at once
+  into its partition's side table, under that partition's lock.
+- The thread that makes a partition's second grouping (D1123) feeds its
+  table the first's groups for the other set functions. Each function
+  that merges a part takes the side's column of states as it takes a
+  part's column, a group's state from the side group of its key
+  (`exec/table/sided.rs`). The first's groups are put in the order of
+  their first rows first if they are not in it, since they hold no part
+  a row could give.
+- A pair keeps no side if a part is anything else, as an approximate sum
+  or the least of strings, if the second grouping reads a part any
   other way than to merge it whole, if it reads the first's groups
-  through a projection, or if it has no column of its own and so
-  crosses the first's partitions (D1133).
-- The first morsel decides, once for the statement, whether such a
-  pair keeps a side (`Grouping::sided`). Its rows are grouped by the
-  first grouping's whole key and by the side's key, no set function
-  fed, and the later half of its rows by the side's key alone. The side
-  saves a state of each part for each group of the first, which a pair
-  of parts grows, hands to its partition and merges twice. It costs a
-  lookup a row, and a merge into its partition a side group, which
-  costs what grouping two rows does (D1247). Two conditions keep it.
-- The states saved must be three for every five lookups at least.
-  Measured over one to five plain parts beside two grouping keys whose
-  side keys recur, every pair at that or above ran faster sided, and
-  every pair that ran slower saved fewer. Where the DISTINCT argument is fixed by the grouping
-  columns, every group of the first is a side group too, and the side
-  saves too little.
+  through a projection, or if it has no column of its own and so crosses
+  the first's partitions (D1133).
+
+The first morsel decides, once for the statement, whether such a pair
+keeps a side (`Grouping::sided`). Its rows are grouped by the first
+grouping's whole key and by the side's key, no set function fed, and
+the later half of its rows by the side's key alone. The side saves a
+state of each part for each group of the first, which a pair of parts
+grows, hands to its partition and merges twice. It costs a lookup a row,
+and a merge into its partition a side group, which costs what grouping
+two rows does (D1247). Two conditions keep it.
+
+- The states saved must be three for every five lookups at least
+  (`STATES_FOR_LOOKUPS`). The ratio was found by running pairs of one to
+  five plain parts beside two grouping keys whose side keys recur, both
+  ways. Every pair at that ratio or above ran faster sided, and every
+  pair that ran slower saved fewer. Where the DISTINCT argument is fixed
+  by the grouping columns, every group of the first is a side group too,
+  and the side saves too little.
 - The side's keys must recur. Of the keys the later half of the morsel
-  makes, one in four at least must be keys the earlier half made. A key
-  that never recurs is a group the partitions' side tables grow by,
-  each looked up again by later morsels and by the second grouping,
-  and tables that grow so leave the threads' caches. Over side keys of
-  a thousand to a million values, pairs whose keys recurred one in two
-  or more ran faster sided, and those that recurred one in seven or
-  fewer ran slower. One in four lies between the two by their ratio.
-- A pair that keeps no side runs as a pair of parts, exactly as before
-  this decision. The morsel's batches are kept and given to its
-  worker, so no row is read twice. An analyzed plan shows
-  `side groups=` on the first grouping of a pair that keeps a side,
-  with the groups its first morsel made by the side's key (D620).
+  makes, one in four at least must be keys the earlier half made
+  (`RECURRING`). A key that never recurs is a group the partitions' side
+  tables grow by, each looked up again by later morsels and by the
+  second grouping, and tables that grow so leave the threads' caches.
+  The share was found by running side keys of many counts of values
+  both ways. One in four lies, by ratio, between the shares that ran
+  faster sided and those that ran slower.
+
+A pair that keeps no side runs as a pair of parts. The morsel's batches
+are kept and given to its worker, so no row is read twice. An analyzed
+plan shows `side groups=` on the first grouping of a pair that keeps a
+side, with the groups its first morsel made by the side's key (D620).
 
 The side's tables stay in memory. What they hold is charged to the
 grouping's grant after every morsel. If the grant cannot hold it, the
 first grouping's partitions go to the spill (D1226). If the side alone
 then passes the grant, the part gives way to the serial plan, which
-gives the same rows. Before this decision such a pair spilled its parts
-with the first's groups and finished. The side holds one group a value
-of the second grouping's columns. The second grouping's own tables hold
-that many groups in memory when the partitions are finished, and they
-are never spilled, so a pair that gives way now for its side had no
-room for its result either way.
+gives the same rows. The side holds one group a value of the second
+grouping's columns. The second grouping's own tables hold that many
+groups in memory when the partitions are finished, and they are never
+spilled, so a pair that gives way for its side has no room for its
+result either way.
 
 Unit tests hold a sided pair to the pair of parts, with every morsel
 handed whole, none, and every morsel's rows handed on ungrouped, with a
 null group and values all null, and with its partitions in the spill.
 One test gives the side a grant it alone passes and sees the part give
 way, and an integration test sees the statement give the plan's rows
-then. Another lists the pairs that keep no side, and one holds each
-of the first morsel's conditions to what it decides, one shape kept and one refused by each.
+then. Another lists the pairs that keep no side, and one holds each of
+the first morsel's conditions to what it decides, one shape kept and
+one refused by each.
 
 #### D1325. A morsel's table is judged by the rows it looked up, and a morsel handed on ungrouped hands on a run of one key as one entry
 
 A morsel whose table reduces nothing hands its rows on ungrouped
-(D1260), and the table was judged by the groups it left of the rows it
-took. Since a grouping looks up the first row alone of rows of one key
-that come one after another (D1323), the rows that repeat the key
-before them cost the table nothing. A table of a log of visits, whose
-rows come a few of a visitor running and each run a visitor the morsel
-has not held, then looked a group up for the first row of each run
-alone and made a group nearly every time it looked. Judged by its rows
-it reduced them well, so the morsels went on making tables nearly every
-lookup of which missed, each group given a slot the partition gives it
-again.
+(D1260). A grouping looks up the first row alone of rows of one key
+that come one after another (D1323), so the rows that repeat the key
+before them cost the table nothing. A table is therefore judged by the
+rows it looked up, not by the rows it took. A table of a log of visits,
+whose rows come a few of a visitor running and each run a visitor the
+morsel has not held, looks a group up for the first row of each run
+alone and makes a group nearly every time it looks. Judged by its rows
+it would seem to reduce them well, and the morsels would go on making
+tables nearly every lookup of which missed, each group given a slot the
+partition gives it again.
 
 - A table counts the rows it looked a group up for
   (`exec/table.rs`, `looked`; `exec/batch/groups/morsel.rs`, `hashed`):
   the first row of each run where it followed runs, every row where no
   row repeated the one before it. Rows taken by their codes (D1161)
   are each counted, as no run is followed of them and a row taken so
-  costs no probe, so a grouping by such a key is judged as it was.
+  costs no probe, so a grouping by such a key is judged by its rows.
 - The morsels' tables tell the groups they ended with of the rows they
   looked up (`exec/parallel/grouped/waves.rs`, `Reduction`), and the
   bound of D1260 is read of those: after a table that left more than
   750 groups a thousand rows looked up, the next morsels are handed on.
-  The bound's measurement stands as it was made, as every row of its
-  groupings was looked up. What a table spends is a lookup and a slot,
+  The bound holds as derived, as every row of the groupings it was
+  found by was looked up. What a table spends is a lookup and a slot,
   and what it saves is an entry the partition need not merge, and both
-  are now counted of the same rows. This hands on more groupings than
-  before, those whose rows repeat only the row before them. The probes
-  and their gaps are unchanged (D1260).
+  are counted of the same rows. So groupings whose rows repeat only the
+  row before them are handed on too. The probes and their gaps are those
+  of D1260.
 - A morsel handed on after a table that followed runs hands on an
   entry a run, not a row (`morsel.rs`, `rows_apart`;
   `exec/table/made/apart/runs.rs`). The runs are those a table follows
@@ -25994,7 +25999,7 @@ again.
   the partition merges as it merges two rows of one key. A batch that
   tells a run is held with the first rows of its runs as the rows kept
   of it, so the keys, the hashes and the places are written of those
-  rows as D1313 writes them of any rows, and nothing there is changed.
+  rows as D1313 writes them of any rows.
   A batch no row of which repeats the one before it is held as it
   came, an entry a row.
 - An entry's states are those of its run's rows, every row taken by
@@ -26020,11 +26025,12 @@ again.
   entries may be few beside its rows. Its entries lie by partition, not
   in the order of their first rows, which a table handed whole keeps.
 
-What is handed over has the form a morsel's groups always had, with
+What is handed over has the form a morsel's groups have, with
 `Made::repeats` true as of rows handed on. The partitions merge it,
-hold it, adopt it where it lies (D1300) and regroup it before the
-spill (D1260) as before. The groups, their order and each set
-function's value are unchanged, and nothing stored or sent changes.
+hold it, adopt it where it lies (D1300) and regroup it before the spill
+(D1260). The groups, their order and each set function's value are
+those of every row looked up, and nothing stored or sent depends on
+it.
 
 Unit tests compare the entries of a morsel of three batches, one that
 tells no run, one a filter kept some rows of, and one whose keys come
@@ -26049,8 +26055,9 @@ columns (D1113), so that each partition's groups of the first are
 grouped again by the second where they lie. A value of those columns
 that many groups of the first share puts them all in one partition. A
 count of distinct visitors by a column one value of which most rows
-hold then merged most of the last wave's groups, and grouped them
-again, on one thread, while the other threads had finished theirs.
+hold would then merge most of the last wave's groups, and group them
+again, on one thread, while the other threads had finished theirs. So
+such a partition is split.
 
 - The last wave counts, before it merges, the groups each partition
   holds of the waves before and is handed by the wave's morsels
@@ -26060,13 +26067,13 @@ again, on one thread, while the other threads had finished theirs.
   into the fewest sub-parts of which each would hold no more than a
   share were its groups spread evenly, a power of two (`units`), so no
   more than the power of two next to the degree. Every other partition
-  is one unit, as before. The units are merged on the threads in the order of
+  is one unit. The units are merged on the threads in the order of
   their partitions, a split partition's sub-parts one after another.
   D1435 splits a partition at a part of a share and takes the units
   largest first.
 - A sub-part is named by bits of the hash of its groups' whole key
   (`exec/table/made/split.rs`, `absorb_sub`), the bits a wide
-  partition's sub-parts are named by (D1302), which no partition is
+  partition's sub-parts are named by (D1301), which no partition is
   found by. Each group of the first falls in one sub-part, and all its
   entries with it. A sub-part's groups are merged into a table of its
   own in the order a partition's are, the waves' frozen groups first
@@ -26080,11 +26087,10 @@ again, on one thread, while the other threads had finished theirs.
   `absorb_keeping_firsts`), so a group's value is that of its first
   row, as the partition's table merged whole keeps it, where the values
   of its first groups are equal but unlike, as strings that differ by
-  trailing spaces are [ISO/IEC 9075-2:2023 §7.13 GR2]. Before, it kept
-  the first sub-part's value, which a plan that split the partition and
-  one that did not gave differently. That was the same from run to run
-  of one plan, as the sub-parts are merged in their order whatever
-  order they end in. They are then finished as the partition's second
+  trailing spaces are [ISO/IEC 9075-2:2023 §7.13 GR2]. A plan that
+  splits the partition and one that does not thus give the same value.
+  It is the same from run to run, as the sub-parts are merged in their
+  order whatever order they end in. They are then finished as the partition's second
   table is, its first rows of a sort, else the groups its HAVING
   condition keeps, put in the order of their numbers.
 - Only a pair whose second grouping reads the first's groups as a
@@ -26095,7 +26101,7 @@ again, on one thread, while the other threads had finished theirs.
   and extremes kept in columns, their own or a part's (D1186). A sum of
   approximate numbers rounds as it adds, an extreme of texts keeps the
   first of values equal, and an accumulator merges as its own code
-  does, so a pair with any of them is merged as before. A partition the
+  does, so a pair with any of them is merged whole. A partition the
   waves before left wide is not split. A set function of the second
   that merges a part of the first's (D1280) keeps that part's states,
   so it is judged by the first's function the part is of
@@ -26103,7 +26109,7 @@ again, on one thread, while the other threads had finished theirs.
   judged, as it is taken once.
 - A sub-part whose groups are not in the order of their first rows,
   which the second's table needs, gives nothing, and its partition is
-  merged whole again on the statement's thread, as before.
+  merged whole again on the statement's thread.
 - Of a pair whose plain set functions are kept in a side (D1324), a
   second group of a split partition is made by each sub-part whose
   groups of the first hold its values, so no sub-part's second table
@@ -26121,8 +26127,9 @@ groups, whose states are merged as partial aggregates are in a two
 phase aggregation (Shatdal and Naughton, "Adaptive Parallel
 Aggregation Algorithms", SIGMOD 1995, section 2).
 
-The groups, their order and each set function's value are unchanged,
-and nothing stored or sent changes. A unit test splits a partition of
+The groups, their order and each set function's value are those of the
+partition merged whole, and nothing stored or sent depends on the
+split. A unit test splits a partition of
 morsels and of a frozen table into 1, 2, 4 and 8 sub-parts and shows
 their tables hold the partition's groups, each once, with its states
 and first row. A unit test shows which partitions are split and into
@@ -26146,17 +26153,17 @@ plan run a row at a time.
 
 A scan of frozen groups asks the pool to read ahead the pages it is
 about to read (D30), and the pool first asks of each whether it holds
-the page already. It answered from the page table of the page's shard,
-locked shared. Of a table the pool holds whole every answer is yes, so
-every thread of a scan run in parallel took a shard's lock a page to
-learn nothing, the lock's word passed from one processor to the next.
+the page already. Answered from the page table of the page's shard,
+locked shared, every thread of a scan run in parallel over a table the
+pool holds whole would take a shard's lock a page to learn nothing, the
+lock's word passed from one processor to the next.
 
 The pool keeps a hint a page, a word read without a lock that names the
 frame the page was last found in, and a read of a page goes by it
-(`disk/buffer/hits.rs`). Read-ahead now asks the hint first
+(`disk/buffer/hits.rs`). Read-ahead asks the hint first
 (`BufferPool::hinted`, `pool/ahead.rs`). If the frame it names holds the
 page, the page is in the pool and nothing is locked. A page its hint
-does not vouch for is asked of the map as before, so a page in the pool
+does not vouch for is asked of the map, so a page in the pool
 whose hint another page's has written over is still found.
 
 The hint's answer is a guess. The frame may be taken for another page
