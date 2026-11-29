@@ -1,12 +1,12 @@
-//! \[EXTENSION\] A host plug-in's spill (RULES.md D250): where a sort, a
-//! hash join or a grouping puts what memory does not hold.
+//! \[EXTENSION\] A host plug-in's spill (RULES.md D250). It is where a
+//! sort, a hash join or a grouping puts what memory does not hold.
 //!
 //! An area keeps one process of the program for as long as it lives, so
 //! its tables and runs are that program's to hold however it likes. A
-//! run's records are pushed a batch at a time, as many as the area's
-//! batch of bytes, one call a batch, and read back a page of them a call.
-//! A table's inserts are sent a batch at a time too, sent before any read
-//! of it, and a read of a key is one call.
+//! run's records are pushed one call a batch, a batch being the area's
+//! batch of bytes, and read back a page of them a call. A table's inserts
+//! are sent a batch at a time too, and before any read of it. A read of a
+//! key is one call.
 
 use std::sync::{Arc, Mutex};
 
@@ -49,14 +49,15 @@ impl Spill for PluginSpill {
     }
 }
 
-/// An area of a host spill: the process it keeps, and its batch of bytes.
+/// An area of a host spill. It holds the process it keeps and its batch of
+/// bytes.
 struct PluginArea {
     lease: Arc<HostLease>,
     batch: usize,
 }
 
 impl PluginArea {
-    /// A new table or run, by `op`: its id.
+    /// A new table or run, made by `op`, and its id.
     fn made(&self, op: u8) -> Result<Held> {
         let id = answer(&self.lease.call(op, Vec::new())?, number)?;
         Ok(Held { lease: Arc::clone(&self.lease), id, batch: self.batch, pending: Mutex::new((Vec::new(), 0)) })
@@ -72,7 +73,8 @@ impl SpillArea for PluginArea {
     }
 }
 
-/// A table or run the program holds: its id, and what waits to be sent.
+/// A table or run the program holds. It keeps its id and what waits to be
+/// sent.
 struct Held {
     lease: Arc<HostLease>,
     id: u64,
@@ -117,7 +119,7 @@ impl Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
-        // Dropped or not, the program's process goes with the area; one
+        // Dropped or not, the program's process goes with the area. One
         // that cannot answer has stopped the node.
         drop(self.lease.call(SPILL_DROP, self.payload()));
     }
@@ -153,7 +155,7 @@ impl SpillRun for PluginRun {
 struct PluginTable(Held);
 
 impl PluginTable {
-    /// A payload of its id and `parts`, what waits sent first.
+    /// A payload of its id and `parts`. The caller sends what waits first.
     fn asked(&self, parts: &[&[u8]]) -> Vec<u8> {
         let mut payload = self.0.payload();
         for part in parts {

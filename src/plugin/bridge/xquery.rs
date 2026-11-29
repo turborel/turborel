@@ -1,11 +1,13 @@
 //! \[EXTENSION\] A plug-in's XQuery function (RULES.md D222), an
-//! `XQueryFunction` of atomic parameters and result, each of the XML
-//! Schema type its manifest's SQL type maps to: a character string
-//! `xs:string`, an exact number of no scale `xs:integer`, of a scale
-//! `xs:decimal`, an approximate number `xs:double`, BOOLEAN `xs:boolean`;
-//! each zero or one item. A call is one CALL of one row of arguments,
-//! each the SQL value of its atomic value's lexical form, an empty
-//! sequence null; the value answered is the result's lexical form.
+//! `XQueryFunction` of atomic parameters and result. Each is zero or one
+//! item of the XML Schema type its manifest's SQL type maps to. A
+//! character string maps to `xs:string`, an exact number of no scale to
+//! `xs:integer` and of a scale to `xs:decimal`, an approximate number to
+//! `xs:double`, and BOOLEAN to `xs:boolean`.
+//!
+//! A call is one CALL of one row of arguments. Each argument is the SQL
+//! value of its atomic value's lexical form, and an empty sequence is
+//! null. The value answered is the result's lexical form.
 
 use crate::error::Result;
 use crate::plugin::errors::invalid_manifest;
@@ -27,8 +29,9 @@ const LEXICAL_LENGTH: u32 = 1_048_576;
 pub struct PluginXQuery {
     link: Link,
     name: QName,
-    /// Each parameter's SQL type, its XQuery type.
+    /// Each parameter's SQL type.
     parameters: Vec<DataType>,
+    /// Each parameter's XQuery type.
     types: Vec<SeqType>,
     result: (AtomicType, SeqType),
 }
@@ -66,7 +69,7 @@ fn optional(t: AtomicType) -> SeqType {
     SeqType::Of(ItemKind::Atomic(SchemaType::Atomic(t)), Occurrence::Optional)
 }
 
-/// `{uri}local`, split; none if it is not so written.
+/// `{uri}local`, split, none if it is not so written.
 fn expanded(name: &str) -> Option<QName> {
     let (uri, local) = name.strip_prefix('{')?.split_once('}')?;
     let ok = !uri.is_empty() && !local.is_empty();

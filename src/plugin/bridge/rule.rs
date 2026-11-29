@@ -1,9 +1,9 @@
-//! \[EXTENSION\] A plug-in's optimizer rule (RULES.md D275, D276): a
+//! \[EXTENSION\] A plug-in's optimizer rule (RULES.md D275, D276). It is a
 //! rewrite of the plan form (`plan.rs`), one REWRITE a pass, answered by
-//! the form rewritten or no change. Its PHASE says when it runs, on the
-//! plan as bound (BOUND) or after the built-in rules, before joins are
-//! ordered (REWRITTEN, the default), and its PASSES how many REWRITEs a
-//! statement makes of it at most (1 unless written).
+//! the form rewritten or no change. Its PHASE says when it runs. BOUND
+//! runs on the plan as bound. REWRITTEN, the default, runs after the
+//! built-in rules, before joins are ordered. Its PASSES says how many
+//! REWRITEs a statement makes of it at most, 1 unless written.
 
 use crate::bytes::Put;
 use crate::error::Result;
@@ -39,7 +39,7 @@ impl PluginRule {
         PluginRule { link, name, phase, passes: d.passes.unwrap_or(1).max(1) }
     }
 
-    /// Its name as EXPLAIN shows it: its extension's dotted with its own.
+    /// Its name as EXPLAIN shows it, its extension's dotted with its own.
     pub fn name(&self) -> &'static str {
         self.name
     }

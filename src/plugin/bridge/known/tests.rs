@@ -1,13 +1,13 @@
-//! Unit tests: what a program knows, asked once and kept until stale
+//! Unit tests of what a program knows, asked once and kept until stale
 //! (RULES.md R-TEST-1).
 
 use std::cell::Cell;
 
 use super::*;
 
-/// Verifies: [EXTENSION] RULES.md D278: an answer is asked once and kept;
-/// asked again once the writes reach the count it gave, and at once when
-/// refreshed; a call that fails is kept as none until then; an answer
+/// Verifies: [EXTENSION] RULES.md D278. An answer is asked once and kept.
+/// It is asked again once the writes reach the count it gave, and at once
+/// when refreshed. A call that fails is kept as none until then. An answer
 /// that says no count is never stale.
 #[test]
 fn an_answer_is_kept_until_stale() {

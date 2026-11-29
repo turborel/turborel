@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A plug-in's partitioning strategy (RULES.md D169), a
 //! `PartitionStrategy` each of whose questions is one CALL. Bounds and
-//! restrictions cross as protocol 1 writes them:
+//! restrictions cross as protocol 1 writes them.
 //!
 //! ```text
 //! bound       := u8 0 DEFAULT | 1 RANGE data data | 2 LIST rows | 3 WITH count u32 (str value)...
@@ -77,7 +77,7 @@ pub fn put_bound(out: &mut Vec<u8>, b: &PartitionBound) -> Result<()> {
     Ok(())
 }
 
-/// The ends of a range, written.
+/// The data of one end of a range, written.
 fn put_data(out: &mut Vec<u8>, data: &[RangeDatum]) -> Result<()> {
     out.put_u32(u32::try_from(data.len()).unwrap_or(u32::MAX));
     for d in data {
@@ -108,7 +108,7 @@ pub fn bound(r: &mut Reader<'_>) -> Result<PartitionBound> {
     })
 }
 
-/// The ends of a range, read.
+/// The data of one end of a range, read.
 fn data(r: &mut Reader<'_>) -> Result<Vec<RangeDatum>> {
     (0..r.u32()?)
         .map(|_| match r.u8()? {
@@ -143,7 +143,7 @@ pub fn put_restriction(out: &mut Vec<u8>, restriction: Option<&Restriction>) -> 
     Ok(())
 }
 
-/// A restriction, read: what `put_restriction` wrote.
+/// A restriction, read as `put_restriction` wrote it.
 ///
 /// # Errors
 ///

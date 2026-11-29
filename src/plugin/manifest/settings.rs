@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The settings a plug-in's manifest declares and reads
-//! (RULES.md D280, D281): each `SETTING` a setting of the database's,
+//! (RULES.md D280, D281). Each `SETTING` is a setting of the database's,
 //! named under its extension's name, of a kind the settings system has
-//! (`settings::Kind`), and `READS SETTINGS` the built-in settings its
+//! (`settings::Kind`). `READS SETTINGS` names the built-in settings its
 //! program is told besides its own, read-only.
 //!
 //! ```text
@@ -23,11 +23,11 @@ use crate::value::{Decimal, Value};
 
 use super::super::errors::invalid_manifest;
 
-/// The most characters of a TEXT setting with no MAX: as many as a
-/// setting's description holds.
+/// \[DESIGN\] The most characters of a TEXT setting with no MAX, a bound
+/// chosen so no value read from a manifest is unbounded.
 const TEXT_MOST: usize = 4000;
-/// The least and greatest whole numbers of an INTEGER with no MIN or MAX:
-/// those of a BIGINT, as a program reads them.
+/// The least and greatest whole numbers of an INTEGER with no MIN or MAX.
+/// They are those of a BIGINT, as a program reads them.
 const INTEGER_RANGE: (i128, i128) = (-9_223_372_036_854_775_808, 9_223_372_036_854_775_807);
 
 /// The values a declared setting takes, as its TYPE names them.
@@ -114,13 +114,13 @@ impl SettingDeclared {
         }
     }
 
-    /// Its name under its extension `extension`'s: `EXTENSION.NAME`.
+    /// Its name under its extension `extension`'s, as `EXTENSION.NAME`.
     pub fn qualified(&self, extension: &str) -> String {
         format!("{}.{}", extension.to_ascii_uppercase(), self.name.to_ascii_uppercase())
     }
 
-    /// Its scope: as written, else NODE of a host plug-in's and DATABASE
-    /// of an extension's.
+    /// Its scope as written, else NODE of a host plug-in's and DATABASE of
+    /// an extension's.
     pub fn scope_of(&self, host: bool) -> Scope {
         self.scope.unwrap_or(if host { Scope::Node } else { Scope::Database })
     }
@@ -203,9 +203,9 @@ fn whole(v: &Value) -> Option<i128> {
     d.units.checked_div(unit).filter(|n| n.checked_mul(unit) == Some(d.units))
 }
 
-/// The value a setting of `kind` has when its manifest writes no DEFAULT:
-/// 0 or the end of its range nearest it, the first choice, OFF, or empty
-/// text. An identifier has none, as it is never empty.
+/// The value a setting of `kind` has when its manifest writes no DEFAULT.
+/// It is 0 or the end of its range nearest it, the first choice, OFF, or
+/// empty text. An identifier has none, as it is never empty.
 fn first_value(kind: &Kind) -> std::result::Result<Value, String> {
     match kind {
         Kind::Integer { min, max } => Ok(Value::Exact(Decimal::new(0_i128.clamp(*min, *max), 0))),
@@ -226,7 +226,7 @@ fn first_value(kind: &Kind) -> std::result::Result<Value, String> {
 }
 
 /// `words`, kept as long as the program runs, as a choice's words are
-/// `&'static`; each list kept once, however often an extension is made
+/// `&'static`. Each list is kept once, however often an extension is made
 /// again.
 fn kept_words(words: &[String]) -> &'static [&'static str] {
     static KEPT: OnceLock<Mutex<BTreeMap<Vec<String>, &'static [&'static str]>>> = OnceLock::new();
@@ -240,9 +240,8 @@ fn kept_words(words: &[String]) -> &'static [&'static str] {
     made
 }
 
-/// The rules of a manifest's settings and the built-in settings it
-/// reads: no setting declared twice, nor read twice, and each read one
-/// built in.
+/// The rules of a manifest's settings and the built-in settings it reads.
+/// No setting is declared twice or read twice, and each read is built in.
 ///
 /// # Errors
 ///

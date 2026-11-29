@@ -1,28 +1,29 @@
 //! \[EXTENSION\] A plug-in's index method (RULES.md D226, D227), an
 //! `IndexMethod` whose indexes keep their entries in the program's care.
 //!
-//! Writes: inserts and removes, of transactions' statements and of the
-//! coordinator's undo alike, are kept here in order and given the program
-//! a batch at a time (WRITE): when BATCH of them wait, before any read,
-//! and at a checkpoint. A WRITE that fails damages the index (SQLSTATE
-//! 38T10): its every call fails from then, until the database is opened
-//! again and rebuilds it.
+//! Inserts and removes, of statements and of the coordinator's undo
+//! alike, are kept here in order. They are given the program a batch at a
+//! time (WRITE) when BATCH of them wait, before any read, and at a
+//! checkpoint. A WRITE that fails damages the index (SQLSTATE 38T10).
+//! Every later call of it fails until the database is opened again and
+//! rebuilds it.
 //!
-//! Reads: a search is SEARCH, a page of BATCH entries a call; ROWS gives
-//! a key's rows; NEAREST the nearest entries by the query's metric, an
+//! A search is SEARCH, a page of BATCH entries a call. ROWS gives a key's
+//! rows. NEAREST gives the nearest entries by the query's metric, an
 //! approximate search (`NearestSupport::Approximate`). Each entry's key is
 //! checked against the probe, so an entry the program gives wrongly is
-//! never read, and the reader rechecks each row against the version it
-//! sees, as of every index (RULES.md D34).
+//! never read. The reader rechecks each row against the version it sees
+//! (RULES.md D226).
 //!
-//! Recovery: WRITE marks an index not clean in the program's care, and
-//! CHECKPOINT, as the database makes its indexes durable, marks it clean;
-//! an index not clean when the database opens is rebuilt from its table
-//! (`IndexMethod::open` gives none).
+//! WRITE marks an index not clean in the program's care. CHECKPOINT, as
+//! the database makes its indexes durable, marks it clean. An index not
+//! clean when the database opens is rebuilt from its table, as
+//! `IndexMethod::open` gives none.
 //!
-//! The manifest's SUPPORTS names what it answers: EQUALITY, `=` and keys'
-//! rows; RANGE, every comparison but `<>`, prefixes and ranges, its
-//! entries in order of key; NEAREST, approximate nearest searches.
+//! The manifest's SUPPORTS names what it answers. EQUALITY answers `=` and
+//! keys' rows. RANGE answers every comparison but `<>`, prefixes and
+//! ranges, its entries in order of key. NEAREST answers approximate
+//! nearest searches.
 
 mod search;
 
@@ -210,8 +211,8 @@ impl Shared {
     }
 
     /// What the program knows of the index's entries, and after how many
-    /// written it is stale; none if it knows nothing (STATISTICS): the
-    /// writes waiting given first, as before any read.
+    /// written it is stale, none if it knows nothing (STATISTICS). The
+    /// writes waiting are given first, as before any read.
     ///
     /// # Errors
     ///

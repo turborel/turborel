@@ -1,9 +1,9 @@
 //! \[EXTENSION\] A plug-in's collation (RULES.md D221), a `Collation`
 //! whose strings' sort keys are made a batch of strings at a time, one
-//! CALL (`sort_keys`), and compared by the database as bytes: no
+//! CALL (`sort_keys`), and compared by the database as bytes. No
 //! comparison is a call. A projection's sort keys of a batch of rows are
-//! one call (`exec/batch/project.rs`); a key asked of one string alone is
-//! a call of its own.
+//! one call (`exec/batch/project.rs`), and a key asked of one string alone
+//! is a call of its own.
 //!
 //! As its keys are calls, which may fail and are never made under a
 //! lock, no index keys by it, and LIKE, TRIM and XQuery, which compare a
@@ -43,7 +43,7 @@ impl Collation for PluginCollation {
         &self.version
     }
     fn sort_key(&self, text: &str, pad: Pad, out: &mut Vec<u8>) {
-        // Reached only where a failure cannot be told: those places refuse
+        // Reached only where a failure cannot be told. Those places refuse
         // a plug-in's collation first (`character_wise`), so a failure
         // leaves the key empty there and nowhere else.
         if let Ok(mut keys) = self.sort_keys(&[text], pad) {

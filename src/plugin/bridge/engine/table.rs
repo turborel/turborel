@@ -1,6 +1,6 @@
-//! \[EXTENSION\] A plug-in engine's table (RULES.md D224): its rows the
-//! program's, each transaction's changes an overlay kept here until it
-//! commits.
+//! \[EXTENSION\] A plug-in engine's table (RULES.md D224). Its rows are
+//! the program's. Each transaction's changes are an overlay kept here
+//! until it commits.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -22,24 +22,24 @@ use super::super::{answer, counted};
 /// A transaction's changes to a table, not yet the program's.
 #[derive(Debug, Default)]
 pub(in crate::plugin::bridge) struct Overlay {
-    /// Each row it wrote, as it is now: none if deleted.
+    /// Each row it wrote, as it is now, none if deleted.
     pub(super) rows: BTreeMap<RowId, Option<Row>>,
-    /// Each write, what its row was in the overlay before, oldest first:
-    /// none if the overlay did not hold it.
+    /// Each write and what its row was in the overlay before, oldest
+    /// first.
     journal: Vec<(RowId, Held)>,
-    /// The pool's processes stopped after a failure, as the transaction
-    /// began here.
+    /// The count of the pool's processes stopped after a failure when the
+    /// transaction began here.
     stopped: u64,
     /// Once validated, what each row changed held before.
     applied: Option<Vec<(RowId, Option<Row>)>>,
 }
 
-/// A row as an overlay holds it: not at all, or written, none if deleted.
+/// A row as an overlay holds it.
 #[derive(Debug, Clone)]
 pub(in crate::plugin::bridge) enum Held {
-    /// The overlay holds it not.
+    /// The overlay does not hold it.
     Not,
-    /// The overlay holds it as this.
+    /// The overlay holds it as this, none if deleted.
     Written(Option<Row>),
 }
 
@@ -66,7 +66,7 @@ impl PluginTable {
         PluginTable(shared)
     }
 
-    /// The pool's failures so far.
+    /// The count of the pool's processes stopped after a failure so far.
     fn stopped(&self) -> u64 {
         self.0.link.pool.info().stopped
     }
@@ -105,8 +105,8 @@ impl PluginTable {
         Err(SqlError::new(Code::Api, format!("[DESIGN] no live row has id {id}")))
     }
 
-    /// `tx`'s overlay applied, all or none, its rows read first so a failed
-    /// call is put back; the table damaged if it cannot be.
+    /// `tx`'s overlay applied, all or none. Its rows are read first, so a
+    /// failed call is put back. The table is damaged if it cannot be.
     fn flush(&self, tx: TxId, changes: &[(RowId, Option<Row>)]) -> Result<()> {
         let ids: Vec<RowId> = changes.iter().map(|(id, _)| *id).collect();
         let before = self.fetched(&ids)?;

@@ -3,7 +3,7 @@
 //!
 //! The values go with the calls, never in a call of their own. Before a
 //! CALL, the values that call runs with are compared with the last a
-//! process was sent; if they differ, a SETTINGS frame goes first on the
+//! process was sent. If they differ, a SETTINGS frame goes first on the
 //! same pipe, so it is read before the CALL. A call costs no round trip
 //! more, and a frame only when a value changed for that process.
 //!
@@ -32,7 +32,8 @@ std::thread_local! {
 }
 
 /// While held, the calls of plug-ins this thread makes run with the
-/// settings `source` gives; dropped, as before it was held.
+/// settings its source gives. Once dropped, they run as before it was
+/// held.
 #[must_use]
 pub struct Calling(Option<Source>);
 
@@ -50,8 +51,8 @@ impl Drop for Calling {
     }
 }
 
-/// The settings one plug-in's program is told: those its manifest
-/// declares, under its name, and the built-in ones it reads.
+/// The settings one plug-in's program is told. They are those its
+/// manifest declares, under its name, and the built-in ones it reads.
 #[derive(Debug)]
 pub struct Feed {
     names: Vec<String>,
@@ -60,8 +61,8 @@ pub struct Feed {
 }
 
 impl Feed {
-    /// The feed of `manifest`'s settings, a host plug-in's if `host`; none
-    /// if it declares and reads none.
+    /// The feed of `manifest`'s settings, a host plug-in's if `host`. It is
+    /// none if the manifest declares and reads none.
     pub fn of(manifest: &Manifest, host: bool) -> Option<Arc<Feed>> {
         let own = manifest.settings.iter().map(|d| d.qualified(&manifest.name));
         let names: Vec<String> = own.chain(manifest.reads_settings.iter().cloned()).collect();
@@ -89,8 +90,8 @@ impl Feed {
         *self.told.write().unwrap_or_else(std::sync::PoisonError::into_inner) = told;
     }
 
-    /// The values a call made now runs with: its statement's, if it has
-    /// one on this thread, else the database's.
+    /// The values a call made now runs with. They are its statement's, if
+    /// it has one on this thread, else the database's.
     pub fn values(&self) -> Vec<(String, Value)> {
         let told = self.told.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
         let source = CALLING.with(|c| c.borrow().clone());
@@ -98,8 +99,9 @@ impl Feed {
         told.into_iter().map(|(n, v)| (n.clone(), source(&n).unwrap_or(v))).collect()
     }
 
-    /// The SETTINGS a process last sent the values `sent` is to be sent
-    /// before its next call, if they changed; `sent` then the values sent.
+    /// The SETTINGS frame to send a process before its next call, if the
+    /// values differ from `sent`, the frame it was last sent. `sent` then
+    /// holds the frame to send.
     ///
     /// # Errors
     ///

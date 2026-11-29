@@ -56,7 +56,8 @@ impl AggregateFunction for PluginAggregate {
     }
 }
 
-/// A group's state: the program's bytes, and the values not yet sent.
+/// A group's state. It holds the program's bytes and the values not yet
+/// sent.
 struct PluginAccumulator {
     link: Arc<Link>,
     result: DataType,

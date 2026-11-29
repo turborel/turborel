@@ -46,7 +46,7 @@ impl PluginMetric {
     }
 }
 
-/// `v`, as protocol 1 carries a vector: dense or sparse, its values as
+/// `v`, as protocol 1 carries a vector, dense or sparse, its values as
 /// DOUBLE.
 fn put_vector(out: &mut Vec<u8>, v: VectorRef<'_>) {
     match v.layout() {
@@ -102,7 +102,7 @@ impl VectorMetric for PluginMetric {
     }
 }
 
-/// A distance answered: a DOUBLE, or null.
+/// A distance answered, a DOUBLE or null.
 fn distance_of(v: &Value) -> Result<Option<f64>> {
     if let Value::Approx(d) = v {
         return Ok(Some(*d));

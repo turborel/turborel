@@ -1,11 +1,11 @@
 //! \[EXTENSION\] An archive served by a host plug-in (kind 36, RULES.md
-//! D274): a backup target's provider of the scheme its declaration names,
-//! made of the node's configuration, so a location of that scheme is
-//! reached before any database opens, as a restore needs. Its calls are a
-//! backup target's (`backup.rs`). A process that fails stops the node, as
-//! any host plug-in's does, but a program's own ERROR fails only its
-//! call: a target out of reach fails the backup, the archive round or the
-//! restore asked, as a built-in target's does, and leaves nothing a
+//! D274). It is a backup target's provider of the scheme its declaration
+//! names, made of the node's configuration. So a location of that scheme
+//! is reached before any database opens, as a restore needs. Its calls
+//! are a backup target's (`backup.rs`). A process that fails stops the
+//! node, as any host plug-in's does. A program's own ERROR fails only its
+//! call. So a target out of reach fails the backup, the archive round or
+//! the restore asked, as a built-in target's does, and leaves nothing a
 //! restore would take.
 
 use std::sync::Arc;
@@ -32,8 +32,8 @@ impl std::fmt::Debug for Stopping {
 }
 
 impl Stopping {
-    /// `e`, a call's failure: a process's failing trips the stop, and is
-    /// SQLSTATE 38T11; a program's ERROR is returned as it is.
+    /// `e`, a call's failure. A process failing trips the stop and is
+    /// SQLSTATE 38T11. A program's ERROR is returned as it is.
     pub fn failed(&self, link: &Link, e: SqlError) -> SqlError {
         let process = e.state.is_some_and(|s| [ENDED, TIMED_OUT, VIOLATION, TOO_LONG].contains(&s));
         if !process {

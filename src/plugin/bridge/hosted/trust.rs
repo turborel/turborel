@@ -44,7 +44,7 @@ impl PluginCrypto {
 
 impl PackageCrypto for PluginCrypto {
     fn sha256(&self, bytes: &[u8]) -> Digest {
-        // A digest the program cannot give stops the node; the zeros given
+        // A digest the program cannot give stops the node. The zeros given
         // in its place match no package's.
         self.digest(bytes).unwrap_or_else(|e| {
             self.link.plugin().stop.stop(&e.msg);

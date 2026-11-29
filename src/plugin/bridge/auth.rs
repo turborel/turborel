@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A plug-in's authentication mechanism (RULES.md D169).
 //! The server's `Authenticator` is the server's own trait, so the server
-//! wraps this one (`server/src/extensions.rs`): BEGIN starts an exchange on a
-//! process kept for it, and each STEP answers the client's bytes with a
+//! wraps this one (`server/src/extensions.rs`). BEGIN starts an exchange
+//! on a process kept for it. Each STEP answers the client's bytes with a
 //! challenge, an acceptance or a refusal. The process is let go as the
 //! exchange is dropped.
 
@@ -47,7 +47,7 @@ pub enum AuthStep {
 }
 
 impl PluginAuthenticator {
-    /// The mechanism `d` declares, named by its string.
+    /// The mechanism `link` names.
     pub fn new(link: Link) -> PluginAuthenticator {
         PluginAuthenticator { link: Arc::new(link) }
     }
@@ -61,7 +61,7 @@ impl PluginAuthenticator {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T05 if no process is free; the program's own error.
+    /// SQLSTATE 38T05 if no process is free, or the program's own error.
     pub fn begin(&self, who: &Connecting<'_>) -> Result<PluginExchange> {
         let mut lease = self.link.pool.lease()?;
         let mut payload = Vec::new();
@@ -93,7 +93,8 @@ impl PluginExchange {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T01 if its process ended; 38T03 of an outcome no step's.
+    /// SQLSTATE 38T01 if its process ended, or 38T03 of an outcome no
+    /// step has.
     pub fn step(&mut self, bytes: &[u8]) -> Result<AuthStep> {
         let mut payload = Vec::new();
         payload.put_u64(self.exchange);

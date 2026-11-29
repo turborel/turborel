@@ -1,4 +1,4 @@
-//! \[EXTENSION\] A plug-in's backup target (RULES.md D169): a
+//! \[EXTENSION\] A plug-in's backup target (RULES.md D169), a
 //! `TargetProvider` of the scheme its manifest names, whose targets are
 //! the program's. Opening a target keeps a process for it, as its uploads
 //! live in that program, and lets it go as the target is dropped.
@@ -118,7 +118,7 @@ impl BackupTarget for PluginTarget {
     }
 }
 
-/// Operation `op` of `link`'s object, on the process `lease` keeps; its
+/// Operation `op` of `link`'s object, on the process `lease` keeps. Its
 /// process failing trips `stop`, if given.
 fn call(lease: &mut Lease, (link, stop): (&Link, Option<&super::archive::Stopping>), op: u8, payload: Vec<u8>) -> Result<Vec<u8>> {
     let got = lease.call(&Request { kind: link.kind, op, object: &link.object, payload }, &mut CallContext { interrupt: None, sql: None });

@@ -17,7 +17,7 @@ use super::{Link, answer, leaked};
 
 /// The rows a page holds when the manifest says no BATCH.
 pub const DEFAULT_BATCH: u32 = 1024;
-/// \[DESIGN\] The most rows a system table gives one query: its rows are
+/// \[DESIGN\] The most rows a system table gives one query. Its rows are
 /// held together (`SystemTable::rows`), so a program that never says it
 /// is done is stopped.
 pub const MOST_ROWS: usize = 1_000_000;

@@ -1,5 +1,5 @@
-//! \[EXTENSION\] A host plug-in's file system (RULES.md D251): the files
-//! a database is opened from, kept wherever the program keeps them.
+//! \[EXTENSION\] A host plug-in's file system (RULES.md D251). It holds
+//! the files a database is opened from, wherever the program keeps them.
 //!
 //! Each operation names its file by path, so any process of the program
 //! answers it, and a read or write of a page is one call. A lock is the
@@ -94,7 +94,7 @@ impl Drop for Held {
     fn drop(&mut self) {
         let mut payload = Vec::new();
         payload.put_u64(self.token);
-        // Given up or not, the lock is the database's no more; a program
+        // Given up or not, the lock is the database's no more. A program
         // that cannot answer has stopped the node.
         drop(self.link.call(FILES_UNLOCK, payload));
     }

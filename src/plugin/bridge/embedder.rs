@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A plug-in's embedding model (RULES.md D169), an
 //! `Embedder` whose batch of texts is one CALL, answered by a vector each,
 //! which is taken in the model's format and layout. Its time is bounded by
-//! PLUGINS.CALL_TIMEOUT_MS, as a model's own time is its to bound.
+//! PLUGINS.CALL_TIMEOUT_MS alone, as a model bounds its own time.
 
 use crate::bytes::Put;
 use crate::error::Result;

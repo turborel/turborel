@@ -1,14 +1,14 @@
 //! \[EXTENSION\] A plug-in's objects that serve the database as a whole
-//! (RULES.md D222): what makes users' verifiers (`Credentials`), which
-//! an extension's state puts in place of the host's; and a sink of the
-//! database's events (`Diagnostics`), beside the host's.
+//! (RULES.md D222). One makes users' verifiers (`Credentials`), which an
+//! extension's state puts in place of the host's. The other is a sink of
+//! the database's events (`Diagnostics`), beside the host's.
 //!
-//! A sink's events go to a queue, at most `QUEUE` of them, never waiting
-//! on the program: the database tells events under locks, where a call
-//! may not be made (R-ERR-4). A thread of the sink's own hands its
-//! program the queue a batch at a time; events past a full queue, or of
-//! a call that failed, are counted as dropped and the count told with
-//! the next batch.
+//! A sink's events go to a queue of at most `QUEUE`, never waiting on the
+//! program, because the database tells events under locks where a call
+//! may not be made (R-ERR-4). A thread of the sink's own hands its program
+//! the queue a batch at a time. Events past a full queue, or of a call
+//! that failed, are counted as dropped, and the count is told with the
+//! next batch.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -24,7 +24,8 @@ use crate::sync::lock_builtin;
 
 use super::{Link, answer, leaked};
 
-/// \[DESIGN\] The events a sink holds unsent at most; past them, dropped.
+/// \[DESIGN\] The events a sink holds unsent at most. Past them, events are
+/// dropped.
 pub const QUEUE: usize = 4096;
 /// The events a call carries when the manifest says no BATCH.
 pub const DEFAULT_BATCH: usize = 256;
@@ -110,7 +111,7 @@ impl PluginDiagnostics {
     }
 }
 
-/// The thread's work: each batch held handed to the program, until the
+/// The thread's work. It hands the program each batch held, until the
 /// sink is dropped.
 fn send(queue: &Queue, link: &Link, batch: usize) {
     while !queue.gone.load(Ordering::Relaxed) {

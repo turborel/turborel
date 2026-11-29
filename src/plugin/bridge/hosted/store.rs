@@ -1,13 +1,13 @@
 //! \[EXTENSION\] A host plug-in's log and catalog storage (RULES.md D248).
 //!
 //! The log's positions are its records' numbers from 1. An append is the
-//! database's alone, and a sync sends every record appended and not yet
-//! sent in one call, the program durable through them once it answers:
-//! commits that sync together are made durable together, a group commit,
-//! one call for as many as waited. A sync that fails stops the node, and
-//! every later sync fails too, so a record the program may have lost is
-//! never taken as durable. Recovery opens the log as the program left it
-//! and reads it a page of BATCH records a call (256 if not written).
+//! database's alone. A sync sends every record appended and not yet sent
+//! in one call, and the program is durable through them once it answers.
+//! So commits that sync together are made durable together, one call for
+//! as many as waited. A sync that fails stops the node, and every later
+//! sync fails too. So a record the program may have lost is never taken
+//! as durable. Recovery opens the log as the program left it and reads it
+//! a page of BATCH records a call (256 if not written).
 //!
 //! A catalog store records each image in one call, durable once answered,
 //! and keeps the last as the database reads it.
@@ -48,7 +48,7 @@ pub struct PluginLogStorage {
 }
 
 impl PluginLogStorage {
-    /// The log storage `d` declares: BATCH records a page read, and
+    /// The log storage `d` declares, of BATCH records a page read, and
     /// DURABLE 0 if a sync does not survive a crash.
     ///
     /// # Errors
@@ -101,17 +101,20 @@ impl LogStorage for PluginLogStorage {
     }
 }
 
-/// What a host log holds of its own: the next position, the records not
-/// yet sent, the position durable through, whether a sync is sending,
-/// and how one failed, if one did: every later sync fails so too; and
-/// the bytes of the records appended since it was opened, from the
-/// position of the first marked (RULES.md D1231).
+/// What a host log holds of its own.
 struct Held {
+    /// The next position.
     next: u64,
+    /// The records appended and not yet sent.
     sent: Vec<(u64, Vec<u8>)>,
+    /// The position it is durable through.
     durable: u64,
+    /// Whether a sync is sending.
     sending: bool,
+    /// How a sync failed, if one did. Every later sync fails so too.
     failed: Option<SqlError>,
+    /// The bytes of the records appended since it was opened, from the
+    /// position of the first marked (RULES.md D1231).
     marked: (u64, ByteMarks),
 }
 

@@ -20,7 +20,7 @@ use crate::plugin::manifest::HostDeclared;
 use crate::plugin::payload::hosted::{CLOCK_NOW, JOB_RUN};
 use crate::threads::BackgroundJob;
 
-/// A host plug-in's clock: the program's time, last pushed.
+/// A host plug-in's clock. It reads the program's time as last pushed.
 #[derive(Debug)]
 pub struct PluginClock {
     link: HostLink,

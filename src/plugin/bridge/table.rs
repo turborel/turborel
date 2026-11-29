@@ -1,6 +1,6 @@
 //! \[EXTENSION\] A plug-in's table function (RULES.md D169), a
 //! `TableFunction`. If its manifest says READS SQL DATA, the program is
-//! asked, as the invocation is bound, which queries it reads (op 2); the
+//! asked, as the invocation is bound, which queries it reads (op 2). The
 //! statement runs them in its own transaction with its user's privileges,
 //! as it does a built-in table function's, and the rows are sent with the
 //! arguments (op 1).

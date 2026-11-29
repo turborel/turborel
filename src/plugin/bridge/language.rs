@@ -1,16 +1,18 @@
 //! \[EXTENSION\] A plug-in's language of full-text search (RULES.md D328),
-//! a `ServedLanguage` whose calls are batches: a SEGMENT call cuts
-//! `batch` documents into words, a STEM call stems `batch` words, and the
-//! stop words are asked by one STOP call as the extension is registered.
-//! A stem is kept once answered, as a language is deterministic by its
-//! contract, so a word asked again makes no call, and so are the words of
-//! the last few short documents cut, as an index reads a document twice,
-//! for its key's hash and for its postings, and its recheck once more.
+//! a `ServedLanguage` whose calls are batches. A SEGMENT call cuts `batch`
+//! documents into words, and a STEM call stems `batch` words. The stop
+//! words are asked by one STOP call as the extension is registered.
+//!
+//! A language is deterministic by its contract, so answers are kept. A
+//! stem is kept once answered, so a word asked again makes no call. The
+//! words of the last few short documents cut are kept too, as an index
+//! cuts a document twice, for its key's hash and for its postings, and
+//! its recheck once more.
 //!
 //! A part the plug-in does not SERVE is the built-in language's it is
 //! LIKE, NONE unless written. A failed call is the statement's error, of
 //! class 38, and the process is started again for the next call, as any
-//! kind's (D167).
+//! kind's is (RULES.md D170).
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, OnceLock};
@@ -28,10 +30,10 @@ use super::{Link, answer, counted};
 /// The documents or words a call carries when the manifest says no BATCH.
 pub const DEFAULT_BATCH: usize = 256;
 
-/// \[DESIGN\] The stems kept at most; past it they are forgotten together.
+/// \[DESIGN\] The stems kept at most. Past it they are forgotten together.
 pub const KEPT: usize = 65_536;
 
-/// \[DESIGN\] The documents whose words are kept, the last cut.
+/// \[DESIGN\] The documents whose words are kept, the last ones cut.
 pub const RECENT: usize = 32;
 
 /// \[DESIGN\] The bytes of the longest document whose words are kept.
@@ -68,7 +70,7 @@ impl PluginLanguage {
         Ok(PluginLanguage { link, base, serves, batch, stop: OnceLock::new(), kept: Mutex::default(), recent: Mutex::default() })
     }
 
-    /// The stems of `words`, none of them kept: a call a batch.
+    /// The stems of `words`, none of them kept, a call a batch.
     fn asked(&self, words: &[&str]) -> Result<Vec<String>> {
         let mut all = Vec::with_capacity(words.len());
         for chunk in words.chunks(self.batch) {

@@ -17,8 +17,8 @@ use crate::value::{DataType, Value};
 
 use super::{Link, Resolve, answer, resolved};
 
-/// [ISO/IEC 9075-2:2023 §24.1] SQLSTATE 2F002, modifying SQL-data not
-/// permitted.
+/// [ISO/IEC 9075-2:2023 §24.1, Table 40] SQLSTATE 2F002, modifying
+/// SQL-data not permitted.
 const MODIFYING_PROHIBITED: SqlState = SqlState::of_bytes(*b"2F002");
 
 /// A plug-in's procedure.

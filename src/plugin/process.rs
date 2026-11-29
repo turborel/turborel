@@ -1,8 +1,8 @@
-//! \[DESIGN\] One plug-in process (RULES.md D170): started with
-//! `std::process`, its standard input written by the caller, its standard
-//! output and error read by threads of their own (`threads/pipes.rs`),
-//! which hand on each frame, the memory it takes reserved first (D38),
-//! and keep the last of what it wrote to its standard error.
+//! \[DESIGN\] One plug-in process (RULES.md D170). It is started with
+//! `std::process`, and the caller writes its standard input. Threads of
+//! their own read its standard output and error (`threads/pipes.rs`). One
+//! hands on each frame, the memory it takes reserved first (RULES.md
+//! D38). The other keeps the last of what it wrote to its standard error.
 //!
 //! A process is stopped and waited for as it is dropped, so none outlives
 //! its pool, whatever drops it.
@@ -23,16 +23,16 @@ use super::errors::{ended, unavailable, unwelcomed, violation};
 use super::limits::Limits;
 use super::wire::{HOST_CAPABILITIES, Hello, Message, Welcome, read_body, read_length, write_message};
 
-/// The most bytes of a program's standard error kept: its last.
+/// The most bytes of a program's standard error kept, its last ones.
 const TAIL_BYTES: usize = 4096;
 /// The bytes the error pipe's reader reads at a time.
 const ERROR_CHUNK: usize = 512;
-/// The environment variables a program is given, of the database's: what
-/// a program needs to find others and a temporary directory on the three
-/// platforms, and nothing that may hold a secret. `LLVM_PROFILE_FILE`
-/// names where a program built with coverage writes its profile, so a
-/// plug-in run by the measured tests is measured too (R-COV); a program
-/// built without coverage never reads it.
+/// The environment variables a program is given, of the database's. They
+/// are what a program needs to find others and a temporary directory on
+/// the three platforms, and nothing that may hold a secret.
+/// `LLVM_PROFILE_FILE` names where a program built with coverage writes
+/// its profile, so a plug-in run by the measured tests is measured too
+/// (R-COV). A program built without coverage never reads it.
 const KEPT_ENVIRONMENT: [&str; 6] = ["PATH", "SYSTEMROOT", "TMPDIR", "TEMP", "TMP", "LLVM_PROFILE_FILE"];
 /// What a reservation of a frame's bytes is called.
 const FRAME_RESERVED: &str = "a plug-in's message";
@@ -80,13 +80,14 @@ pub(super) struct Process {
 }
 
 impl Process {
-    /// Starts `spawn`'s program and greets it, bounded by `limits`: the
-    /// start, spawning and WELCOME together, by `Limits::start_timeout`.
+    /// Starts `spawn`'s program and greets it, bounded by `limits`. The
+    /// spawning and the WELCOME together are bounded by
+    /// `Limits::start_timeout`.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T05 if it cannot be started; 38T02 if it gives no
-    /// WELCOME in time; 38T01, 38T03 or 38T04 if it ends first or does not
+    /// SQLSTATE 38T05 if it cannot be started, or 38T02 if it gives no
+    /// WELCOME in time. 38T01, 38T03 or 38T04 if it ends first or does not
     /// answer HELLO with a WELCOME of protocol 1 and of its manifest's
     /// name and kinds.
     pub(super) fn start(spawn: &Spawn, limits: &Limits) -> Result<Process> {
@@ -95,6 +96,8 @@ impl Process {
         let mut child = spawned(spawn, deadline)?;
         let pipes = (child.stdin.take(), child.stdout.take(), child.stderr.take());
         let (Some(stdin), Some(stdout), Some(stderr)) = pipes else {
+            // Stopping it is all that is left. One that ended already
+            // cannot be stopped, and that is as good.
             let _ = child.kill();
             return Err(unavailable("its pipes could not be opened"));
         };
@@ -142,7 +145,7 @@ impl Process {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T01 if its input is closed; 38T03 if a value cannot be
+    /// SQLSTATE 38T01 if its input is closed, or 38T03 if a value cannot be
     /// written in protocol 1.
     pub(super) fn tell_settings(&mut self, feed: &super::settings::Feed) -> Result<()> {
         if !self.welcome.capabilities.iter().any(|c| c == super::wire::SETTINGS_CAPABILITY) {
@@ -167,7 +170,8 @@ impl Process {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T01 if it ended; 38T03 or 38T04 of what its frame broke.
+    /// SQLSTATE 38T01 if it ended, or 38T03 or 38T04 of what its frame
+    /// broke.
     pub(super) fn next(&mut self, wait: Duration) -> Result<Next> {
         let frame = match self.frames.recv_timeout(wait) {
             Ok(frame) => frame,
@@ -199,8 +203,10 @@ impl Process {
         !matches!(self.child.try_wait(), Ok(None))
     }
 
-    /// Asks it to end, waiting `grace` for it to; then stops it.
+    /// Asks it to end, waiting `grace` for it to, and then stops it.
     pub(super) fn shut_down(mut self, grace: Duration) {
+        // A program whose input is closed has ended or is stopped as this
+        // is dropped, so the send's failure cannot matter.
         let _ = self.send(&Message::Shutdown);
         let until = Instant::now().checked_add(grace);
         loop {
@@ -208,7 +214,7 @@ impl Process {
             if ended || until.is_none_or(|u| Instant::now() >= u) {
                 return;
             }
-            // Its output's end tells that it ended; a message it sends is
+            // Its output's end tells that it ended. A message it sends is
             // of no call and is let go.
             let _ = self.next(Duration::from_millis(super::pool::POLL_MS));
         }
@@ -218,18 +224,19 @@ impl Process {
 /// Stopped and waited for, so it outlives nothing that dropped it.
 impl Drop for Process {
     fn drop(&mut self) {
-        // A process that ended already cannot be stopped again: either way
+        // A process that ended already cannot be stopped again. Either way
         // it is waited for next.
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
 }
 
-/// `spawn`'s program started, in its directory with the environment
-/// kept. A start the system refuses as its executable is busy, as it is
+/// `spawn`'s program started, in its directory with the environment kept.
+/// The system refuses a start while the executable is busy. It is busy
 /// while a process another thread starts at that moment still holds the
-/// file open for writing until it runs its own program, is tried again
-/// until `deadline`; any other refusal fails at once.
+/// file open for writing, until that process runs its own program. Such a
+/// start is tried again until `deadline`, and any other refusal fails at
+/// once.
 fn spawned(spawn: &Spawn, deadline: Option<Instant>) -> Result<Child> {
     loop {
         let mut command = Command::new(&spawn.program);

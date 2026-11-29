@@ -73,7 +73,7 @@ fn check_rule(d: &Declared) -> Result<()> {
 }
 
 /// That a language SERVES at least one part, each one known, is named as
-/// no built-in language is, and is LIKE a built-in one, if written.
+/// no built-in language is, and is LIKE a built-in one if that is written.
 fn check_language(d: &Declared) -> Result<()> {
     let built_in = |name: &str| crate::fulltext::Language::all().any(|l| l.name().eq_ignore_ascii_case(name));
     let fault = if let Some(s) = d.supports.iter().find(|s| !SERVED_PARTS.contains(&s.as_str())) {
