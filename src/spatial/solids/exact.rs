@@ -7,12 +7,8 @@
 
 use std::cmp::Ordering;
 
-/// IEEE 754 binary64: 52 fraction bits and 11 exponent bits.
-const FRACTION_BITS: u32 = 52;
-/// The fraction field's mask.
-const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-/// The exponent field's mask, after shifting the fraction out.
-const EXPONENT_MASK: u64 = 0x7ff;
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK};
+
 /// The exponent bias plus the fraction width: a normal number is its
 /// significand times `2^(field - UNBIAS)`.
 const UNBIAS: i64 = 1075;

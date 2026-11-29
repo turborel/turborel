@@ -11,6 +11,7 @@ use std::ops::RangeInclusive;
 
 use super::shape::Point;
 use crate::spatial::Bounds;
+use crate::value::binary64::{EXPONENT_BIAS, EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK};
 
 /// The fewest cells the grid aims for in all, and the most along a side.
 const MIN_CELLS: u32 = 64;
@@ -31,11 +32,6 @@ const CELL_NUMBER_LIMIT: f64 = 17_592_186_044_416.0;
 /// and other round coordinates rarely fall on a bound, where a closed cell
 /// on each side would be marked.
 const SHIFT: f64 = 0.003_906_25;
-/// IEEE 754 binary64 layout.
-const FRACTION_BITS: u32 = 52;
-const EXPONENT_MASK: u64 = 0x7ff;
-const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-const EXPONENT_BIAS: u64 = 1_023;
 /// The error bound's factors: a column computed from a band's edge is off
 /// by at most 2u|dx/dy| + 2^-51|dx| + u for unit u; doubled.
 const SLOPE_UNITS: f64 = 4.0;
@@ -251,7 +247,7 @@ fn integral(value: f64) -> Option<usize> {
     }
     let bits = value.to_bits();
     let exponent = (bits >> FRACTION_BITS) & EXPONENT_MASK;
-    let shift = u64::from(FRACTION_BITS).checked_sub(exponent.checked_sub(EXPONENT_BIAS)?)?;
+    let shift = u64::from(FRACTION_BITS).checked_sub(exponent.checked_sub(u64::from(EXPONENT_BIAS.unsigned_abs()))?)?;
     let mantissa = (bits & FRACTION_MASK) | (1_u64 << FRACTION_BITS);
     let positive = value > 0.0_f64;
     let whole = mantissa.checked_shr(u32::try_from(shift).ok()?)?;

@@ -6,14 +6,12 @@
 
 use std::cmp::Ordering;
 
-/// IEEE 754 binary64 layout, with 52 fraction bits, 11 exponent bits and
-/// a sign.
-const FRACTION_BITS: u32 = 52;
-const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-const EXPONENT_MASK: u64 = 0x7ff;
-const SIGN_SHIFT: u32 = 63;
-/// The unbiased exponent of the least subnormal's unit, 2^-1074.
-const LEAST_EXPONENT: i32 = -1074;
+// A power of two is built within the binary64 exponents from the least
+// normal to the greatest.
+use crate::value::binary64::{
+    EXPONENT_BIAS, EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK, LEAST_EXPONENT, MAX_NORMAL_EXPONENT, MIN_NORMAL_EXPONENT, SIGN_SHIFT,
+};
+
 const LIMB_BITS: u32 = 64;
 const LIMB_PLACES: i32 = 64;
 const HALF_BITS: u32 = 32;
@@ -24,10 +22,6 @@ const LIMB_MASK: u128 = 0xffff_ffff_ffff_ffff;
 /// 2^64 and 2^-64, exact in binary64, for the approximate value.
 const LIMB_SCALE: f64 = 1.844_674_407_370_955_2e19;
 const LIMB_FRACTION: f64 = 1.0 / LIMB_SCALE;
-/// The binary64 exponent range a power of two is built within.
-const MIN_NORMAL_EXPONENT: i32 = -1022;
-const MAX_NORMAL_EXPONENT: i32 = 1023;
-const EXPONENT_BIAS: i32 = 1023;
 /// The remaining scale is applied in two normal power-of-two steps.
 const TWO_STEPS: i32 = 2;
 

@@ -15,9 +15,8 @@
 use std::cmp::Ordering;
 
 use crate::geometry::shape::Point;
+use crate::value::binary64::FRACTION_BITS;
 
-/// IEEE 754 binary64: 52 fraction bits below the exponent field.
-const FRACTION_BITS: u32 = 52;
 /// The biased exponent of 2^-969. A product at least this large has two
 /// factors whose exponents sum to at least -970, so its rounding error is
 /// a multiple of 2^-1074 and a binary64 number: one fused multiply-add

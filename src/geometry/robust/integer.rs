@@ -5,11 +5,8 @@
 
 use std::cmp::Ordering;
 
-/// IEEE 754 binary64: 52 fraction bits, 11 exponent bits, one sign bit.
-const FRACTION_BITS: u32 = 52;
-const FRACTION_MASK: u64 = 0x000f_ffff_ffff_ffff;
-const EXPONENT_MASK: u64 = 0x7ff;
-const SIGN_SHIFT: u32 = 63;
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK, SIGN_SHIFT};
+
 const LIMB_BITS: usize = 64;
 const LOW_LIMB: u128 = 0xffff_ffff_ffff_ffff;
 const HALF_BITS: u32 = 32;

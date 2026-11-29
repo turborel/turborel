@@ -10,6 +10,7 @@ use super::robust::distance::{point, segment};
 use super::shape::{Point, Shape};
 use crate::error::Result;
 use crate::spatial::{Bounds, DIMENSIONS};
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS};
 
 /// A deliberately conservative domain for an error-free distance scan.
 /// Differences are at most MAX/4 and point L1 norms at most MAX/2.
@@ -59,9 +60,6 @@ fn lines(left: &[Point], right: &[Point]) -> f64 {
 /// its hierarchy.
 const SEARCH_PAIRS: usize = 4_096;
 
-/// IEEE 754 binary64 layout, for a unit in the last place.
-const FRACTION_BITS: u32 = 52;
-const EXPONENT_MASK: u64 = 0x7ff;
 /// The widening of a search beyond its best measure: far more than a
 /// measure's relative rounding, plus far more than the absolute rounding
 /// of coordinate differences, in units of the largest coordinate's last
