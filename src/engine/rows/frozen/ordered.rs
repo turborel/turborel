@@ -52,11 +52,6 @@ impl Part {
         self.keep.get(self.at).copied()
     }
 
-    /// Row `n`'s values of the columns decoded at `places`.
-    fn key(&self, places: &[usize], n: usize) -> Vec<Value> {
-        places.iter().map(|&c| self.values.get(c).and_then(|v| v.get(n)).cloned().unwrap_or(Value::Null)).collect()
-    }
-
     /// Row `n`'s value of the column decoded at `c`. It is a copy if it is
     /// to be given `again`, else it is taken out.
     fn give(&mut self, c: usize, n: usize, again: bool) -> Value {
@@ -85,10 +80,17 @@ struct Source {
     runs: Option<Unread>,
 }
 
-/// How two rows' keys compare, as ORDER BY sorts them, then their ids;
-/// reversed, each descending, if `backward`.
-fn by_keys(a: (&[Value], RowId), b: (&[Value], RowId), backward: bool) -> Ordering {
-    let ascending = a.0.iter().zip(b.0).map(|(x, y)| sort_cmp(x, y)).find(|o| o.is_ne()).unwrap_or_else(|| a.1.cmp(&b.1));
+/// How row `a` of one part and row `b` of another compare by the columns
+/// decoded at `keys`, as ORDER BY sorts them, then by their ids. Each is
+/// descending if `backward`. A value not decoded compares as null.
+fn rows_cmp((one, a): (&Part, usize), (other, b): (&Part, usize), keys: &[usize], backward: bool) -> Ordering {
+    let null = Value::Null;
+    let id = |part: &Part, r: usize| part.ids.get(r).copied().unwrap_or_default();
+    let ascending = keys
+        .iter()
+        .map(|&k| sort_cmp(value_of(one, k, a).unwrap_or(&null), value_of(other, k, b).unwrap_or(&null)))
+        .find(|o| o.is_ne())
+        .unwrap_or_else(|| id(one, a).cmp(&id(other, b)));
     if backward { ascending.reverse() } else { ascending }
 }
 
@@ -237,10 +239,7 @@ impl Ordered {
     /// whole sort gives.
     fn sort(&self, part: &mut Part) {
         let mut keep = mem::take(&mut part.keep);
-        let order = |a: &usize, b: &usize| {
-            let id = |n: usize| part.ids.get(n).copied().unwrap_or_default();
-            by_keys((&part.key(&self.keys, *a), id(*a)), (&part.key(&self.keys, *b), id(*b)), self.backward)
-        };
+        let order = |a: &usize, b: &usize| rows_cmp((&*part, *a), (&*part, *b), &self.keys, self.backward);
         if let Some(most) = self.most.filter(|&most| most < keep.len()) {
             if let Some(last) = most.checked_sub(1) {
                 keep.select_nth_unstable_by(last, order);
@@ -340,13 +339,7 @@ impl Ordered {
     fn row_cmp(&self, first: usize, second: usize) -> Ordering {
         let (Some(one), Some(other)) = (self.sources.get(first), self.sources.get(second)) else { return Ordering::Equal };
         let (Some(row), Some(other_row)) = (one.part.current(), other.part.current()) else { return Ordering::Equal };
-        let id = |part: &Part, at: usize| part.ids.get(at).copied().unwrap_or_default();
-        let keys = self.keys.iter().map(|&k| match (value_of(&one.part, k, row), value_of(&other.part, k, other_row)) {
-            (Some(value), Some(other_value)) => sort_cmp(value, other_value),
-            (Some(_) | None, _) => Ordering::Equal,
-        });
-        let ascending = keys.into_iter().find(|o| o.is_ne()).unwrap_or_else(|| id(&one.part, row).cmp(&id(&other.part, other_row)));
-        if self.backward { ascending.reverse() } else { ascending }
+        rows_cmp((&one.part, row), (&other.part, other_row), &self.keys, self.backward)
     }
 
     /// Whether the source at heap place `i` comes before the one at `j`.
