@@ -142,7 +142,7 @@ fn undone_and_unwritten_objects_are_freed() {
     let _unwritten = kept(&table, 11, None, row(2, &long(300_000, 'd')), &mut logged);
     let id = table.insert(11, kept_row.clone()).unwrap();
     let refused = table.insert(11, kept_row).err().map(|e| e.code);
-    assert_eq!(refused, Some(crate::error::Code::Api), "another row naming its objects");
+    assert_eq!(refused, Some(Code::Api), "another row naming its objects");
     table.validate(11, 2).unwrap();
     table.commit(11, 2);
     assert_eq!(objects(&table), 300_000_usize.div_ceil(crate::value::lob::CHUNK_OCTETS) + 1, "the unwritten value's freed");

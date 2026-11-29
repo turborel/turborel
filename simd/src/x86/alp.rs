@@ -8,9 +8,9 @@
 //! processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
-    __m256d, __m512d, _mm256_add_epi64, _mm256_castpd_si256, _mm256_castsi256_pd, _mm256_div_pd, _mm256_loadu_si256, _mm256_mul_pd,
-    _mm256_set1_epi64x, _mm256_set1_pd, _mm256_storeu_si256, _mm256_sub_pd, _mm512_add_epi64, _mm512_castpd_si512, _mm512_castsi512_pd,
-    _mm512_div_pd, _mm512_loadu_si512, _mm512_mul_pd, _mm512_set1_epi64, _mm512_set1_pd, _mm512_storeu_si512, _mm512_sub_pd,
+    __m256d, __m512d, _mm256_add_epi64, _mm256_castpd_si256, _mm256_castsi256_pd, _mm256_loadu_si256, _mm256_mul_pd, _mm256_set1_epi64x,
+    _mm256_set1_pd, _mm256_storeu_si256, _mm256_sub_pd, _mm512_add_epi64, _mm512_castpd_si512, _mm512_castsi512_pd, _mm512_loadu_si512,
+    _mm512_mul_pd, _mm512_set1_epi64, _mm512_set1_pd, _mm512_storeu_si512, _mm512_sub_pd,
 };
 
 use turborel::kernels::{AlpScale, portable};

@@ -1,6 +1,5 @@
 //! A whole build's handling of vectors of one row that share a hash.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::super::tests::{layout, plugins, pool, tuning};
@@ -23,7 +22,7 @@ fn a_build_probes_past_a_shared_hash() {
         vectors: Some(b.to_vec()),
         rows: vec![7],
         counts: vec![1],
-        keys: HashMap::from([((hash, 7), 0)]),
+        keys: [((hash, 7_u64), 0_u32)].into_iter().collect(),
         sample: Vec::new(),
         seen: 0,
         reservation: budget.reserve(0, RESERVED_AS).unwrap(),

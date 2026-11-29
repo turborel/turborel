@@ -65,7 +65,7 @@ impl HashFunction for Panics {
 #[test]
 fn an_extent_whose_plug_in_panicked_is_refused() {
     let panics = Arc::new(Panics { crc: Crc::new(CRC32_ISCSI).unwrap(), now: AtomicBool::new(false) });
-    let plugged: Arc<dyn HashFunction> = Arc::clone(&panics);
+    let plugged: Arc<dyn HashFunction> = Arc::<Panics>::clone(&panics);
     let sink = Sink::new(plugged).unwrap();
     sink.put(&[1; 100]).unwrap();
     panics.now.store(true, Ordering::Relaxed);
