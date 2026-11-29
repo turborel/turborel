@@ -58,9 +58,10 @@ fn nullable(name: &str, data_type: DataType) -> ColumnDesc {
     ColumnDesc { data_type, ..identifier(name, false) }
 }
 
-/// The type of a count, BIGINT.
+/// The type of a count, NUMERIC(18), as of every column of counts
+/// (`statements::counted`).
 fn whole_type() -> DataType {
-    DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Bigint }
+    DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }
 }
 
 /// The type of a share or a width, DECIMAL(18, 4).
