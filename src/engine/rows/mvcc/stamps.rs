@@ -41,10 +41,13 @@ impl ListItem for Stamp {
     }
 }
 
+/// The bytes of a stamp's record, its three u64s.
+const STAMP_BYTES: usize = 3 * size_of::<u64>();
+
 /// A stamp as a record. It holds the row id, the leaf and the tree's stamp,
 /// each a u64.
 fn encode_stamp(stamp: &Stamp) -> Vec<u8> {
-    let mut out = Vec::with_capacity(24);
+    let mut out = Vec::with_capacity(STAMP_BYTES);
     out.put_u64(stamp.0);
     out.put_u64(stamp.1.leaf);
     out.put_u64(stamp.1.stamp);
