@@ -188,3 +188,15 @@ fn component_functions_refuse_other_durations() {
         assert!(texts(&call(local, &[empty()]).unwrap()).is_empty(), "{local}");
     }
 }
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.3] a
+/// duration whose lexical form is no duration of its type is refused with
+/// err:XPTY0004, not read as a zero duration. A regression test: each
+/// such form was read as zero.
+#[test]
+fn lexical_forms_that_are_no_duration_are_refused() {
+    assert_eq!(error(add_year_month_durations(&ym("x"), &ym("P1M"))), "XPTY0004");
+    assert_eq!(error(add_day_time_durations(&dt("P1D"), &dt("PT"))), "XPTY0004");
+    let d = |t: &str| Atomic::new(AtomicType::Duration, t);
+    assert_eq!(error(duration_equal(&d("P"), &d("PT0S")).map(|_| ym("P0M"))), "XPTY0004");
+}

@@ -14,7 +14,7 @@ use std::cmp::Ordering;
 use super::super::error::{ErrorCode, error};
 use super::super::functions::Context;
 use super::Builtin;
-use super::args::{arg, as_type, optional, optional_of};
+use super::args::{arg, as_type, optional, optional_of, wrong_type};
 use super::decimal::{Decimal, Rounding};
 use super::numeric::Number;
 use crate::error::{Result, SqlError};
@@ -44,14 +44,20 @@ fn overflow() -> SqlError {
     error(ErrorCode::FODT0002, "a duration is too large to hold [XQueryFO §10.1.1]")
 }
 
+/// The months and microseconds of `typed`, a duration of its type. A
+/// lexical form that is no duration of its type is refused, not read as
+/// zero, as it is no value of the type [XQueryFO §10.3].
+fn read(typed: &Atomic) -> Result<(i128, i128)> {
+    duration_value(typed).ok_or_else(|| wrong_type("a duration", &format!("'{}' is none", typed.lexical)))
+}
+
 /// The months of `a`, as a parameter of `xdt:yearMonthDuration` takes it.
 ///
 /// # Errors
 ///
-/// err:XPTY0004 of a value of another type.
+/// err:XPTY0004 of a value of another type or a lexical form that is none.
 pub(super) fn months_of(a: &Atomic) -> Result<i128> {
-    let typed = as_type(a.clone(), AtomicType::YearMonthDuration)?;
-    Ok(duration_value(&typed).map_or(0, |(months, _)| months))
+    Ok(read(&as_type(a.clone(), AtomicType::YearMonthDuration)?)?.0)
 }
 
 /// The microseconds of `a`, as a parameter of `xdt:dayTimeDuration` takes
@@ -59,10 +65,9 @@ pub(super) fn months_of(a: &Atomic) -> Result<i128> {
 ///
 /// # Errors
 ///
-/// err:XPTY0004 of a value of another type.
+/// err:XPTY0004 of a value of another type or a lexical form that is none.
 pub(super) fn micros_of(a: &Atomic) -> Result<i128> {
-    let typed = as_type(a.clone(), AtomicType::DayTimeDuration)?;
-    Ok(duration_value(&typed).map_or(0, |(_, micros)| micros))
+    Ok(read(&as_type(a.clone(), AtomicType::DayTimeDuration)?)?.1)
 }
 
 /// The `xdt:yearMonthDuration` of `months` [XQueryFO §10.3.1.3].
@@ -134,8 +139,7 @@ pub fn day_time_duration_greater_than(a: &Atomic, b: &Atomic) -> Result<bool> {
 /// The months and microseconds of `a`, a duration of any of the three
 /// types.
 fn units(a: &Atomic) -> Result<(i128, i128)> {
-    let typed = as_type(a.clone(), AtomicType::Duration)?;
-    Ok(duration_value(&typed).unwrap_or_default())
+    read(&as_type(a.clone(), AtomicType::Duration)?)
 }
 
 /// [XQueryFO §10.4.7.1] `op:duration-equal`: whether the year-month and
