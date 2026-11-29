@@ -1,25 +1,18 @@
 //! Real databases in the simulator (RULES.md D57). Each replica keeps a
-//! turborel `Database` in a directory of a file system in memory, kept
-//! across its crashes. Its log is its driver's (`GroupLogs`).
+//! turborel `Database` in a file system in memory, kept across its
+//! crashes. Its log is its driver's (`GroupLogs`). Opened to follow
+//! (`Database::open_following`), it recovers from its last checkpoint
+//! alone, and its driver delivers it the committed records after. It is
+//! promoted when its replica serves, and deposed and opened again in place
+//! when it stops. It is lost in a crash, and opened again from its files.
 //!
-//! Opened to follow (`Database::open_following`), a database recovers from
-//! its last checkpoint alone, and its driver delivers it the committed
-//! records after. It is promoted when its replica serves. It is deposed and
-//! opened again in place when its replica stops. It is lost when its
-//! replica crashes, and opened again from its files when the replica is
-//! made again.
-//!
-//! The primary's database takes SQL at random. Its sessions' transactions
-//! span moments. So the records a backup is given end inside transactions,
-//! a view change leaves some open, and a commit waits on the group as the
-//! world moves on. The databases take checkpoints at random, the backups'
-//! as following databases. The primary's database is asked
-//! reconfigurations (`Database::reconfigure`), a spare joining as a member
-//! leaves.
-//!
-//! At the end every backup must hold the same rows and the same catalog as
-//! the primary. Every database whose replica left the group must be
-//! retired, serving nothing.
+//! The primary's database takes SQL at random, and its transactions span
+//! moments. So a backup is given records that end inside transactions, a
+//! view change leaves some open, and a commit waits on the group. The
+//! databases take checkpoints at random. The primary's database is asked
+//! reconfigurations (`Database::reconfigure`). At the end every backup must
+//! hold the primary's rows and catalog, and every database whose replica
+//! left the group must be retired.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
