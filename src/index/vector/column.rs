@@ -132,11 +132,6 @@ pub(crate) fn default_desc(method: &str) -> IndexDesc {
     }
 }
 
-/// The projection of every vector, one value, the empty binary string.
-fn projected() -> Key {
-    Key(vec![Value::Binary(Binary::new(Vec::new()))])
-}
-
 /// \[EXTENSION\] Projects every vector to one value, and a null to a null
 /// (D85), as the module's documentation explains.
 pub(crate) struct Projection;
@@ -144,7 +139,7 @@ pub(crate) struct Projection;
 impl KeyProjection for Projection {
     fn project(&self, key: &Key) -> Result<Key> {
         let [v] = key.0.as_slice() else { return Err(SqlError::new(Code::Api, "[DESIGN] a vector index's key has one column")) };
-        Ok(if v.is_null() { key.clone() } else { projected() })
+        Ok(if v.is_null() { key.clone() } else { entry_key() })
     }
 }
 
@@ -153,7 +148,8 @@ pub(crate) fn projection() -> Arc<dyn KeyProjection> {
     Arc::new(Projection)
 }
 
-/// The projected key of every entry.
+/// The projected key of every entry, one value, the empty binary string.
+/// A hybrid index's entries have it too.
 pub(crate) fn entry_key() -> Key {
-    projected()
+    Key(vec![Value::Binary(Binary::new(Vec::new()))])
 }

@@ -22,11 +22,12 @@ use std::sync::Arc;
 
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::Statistics;
+use crate::index::vector::column::entry_key;
 use crate::index::{Entries, Index, Key, KeyOrder, KeyProjection, NearestQuery, NeighbourEntries, Probe, RowFilter, RowIds};
 use crate::memory::MemoryBudget;
 use crate::spill::{Area, WorkAreas};
 use crate::storage::RowId;
-use crate::value::{Binary, Value};
+use crate::value::Value;
 
 /// The position in the key of the text column.
 pub(super) const TEXT: usize = 0;
@@ -37,17 +38,12 @@ fn malformed() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] a hybrid index's key is a text and a vector")
 }
 
-/// The projected key of every entry.
-fn projected() -> Key {
-    Key(vec![Value::Binary(Binary::new(Vec::new()))])
-}
-
 /// Projects every key to one (D85).
 struct Projection;
 
 impl KeyProjection for Projection {
     fn project(&self, key: &Key) -> Result<Key> {
-        if key.0.len() == 2 { Ok(projected()) } else { Err(malformed()) }
+        if key.0.len() == 2 { Ok(entry_key()) } else { Err(malformed()) }
     }
 }
 
@@ -64,7 +60,7 @@ fn single(value: &Value) -> Option<Key> {
 
 /// The entries of `found`, each of the projected key.
 fn rekeyed(found: NeighbourEntries) -> NeighbourEntries {
-    let key = projected();
+    let key = entry_key();
     Box::new(found.map(move |entry| entry.map(|(distance, _, row)| (distance, key.clone(), row))))
 }
 
@@ -131,7 +127,7 @@ impl Index for HybridIndex {
         filter: Option<&mut dyn RowFilter>,
     ) -> Result<Option<NeighbourEntries>> {
         let part = if query.column == VECTOR { &self.vector } else { &self.text };
-        let mut rekeyed_filter = filter.map(|f| Rekeyed(f, projected()));
+        let mut rekeyed_filter = filter.map(|f| Rekeyed(f, entry_key()));
         let asked = rekeyed_filter.as_mut().map(|f| -> &mut dyn RowFilter { f });
         Ok(Arc::clone(part).approximate(&Self::of_part(query), budget, asked)?.map(rekeyed))
     }
@@ -240,12 +236,12 @@ impl Index for HybridIndex {
                 if predicate.column != TEXT {
                     return Box::new(std::iter::once(Err(refused())));
                 }
-                return Box::new(Arc::clone(&self.text).search(probe, order).map(|entry| entry.map(|(_, row)| (projected(), row))));
+                return Box::new(Arc::clone(&self.text).search(probe, order).map(|entry| entry.map(|(_, row)| (entry_key(), row))));
             }
             Probe::Columns(_) | Probe::Compare { .. } | Probe::Prefix { .. } | Probe::Range { .. } | Probe::Xml(_) => Err(refused()),
         };
         match rows {
-            Ok(rows) => Box::new(rows.into_iter().map(|row| Ok((projected(), row)))),
+            Ok(rows) => Box::new(rows.into_iter().map(|row| Ok((entry_key(), row)))),
             Err(error) => Box::new(std::iter::once(Err(error))),
         }
     }
