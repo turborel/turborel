@@ -232,6 +232,34 @@ fn a_transactions_first_record_and_stop_last_until_it_ends() {
     assert!(more.iter().all(|tx| shared.stop_of(tx.id).is_some()), "the others still open");
 }
 
+/// Verifies: [DESIGN] RULES.md D1505. A transaction begun at a snapshot
+/// given reads at it, its stop found by its id until it ends, and changes
+/// nothing; it holds the horizon at its snapshot. Once a horizon past a
+/// snapshot was given, none begins there. MC/DC pair, a horizon given past
+/// the snapshot against none.
+#[test]
+fn a_transaction_begun_at_a_snapshot_given_reads_there_alone() {
+    let shared = Arc::new(Transactions::default());
+    let origin = Arc::new(Origin::new(&shared, None, UndoSpace::default()));
+    let beginning = || (LockWait::NoWait, Reading::Serializable, Arc::default());
+    for _ in 0_u8..3 {
+        let at = shared.clock.take_commit();
+        shared.clock.end_commit(at);
+        shared.clock.end_syncs(std::iter::once(at));
+    }
+    let given = origin.begin_at(2, beginning()).expect("no horizon was given");
+    assert_eq!(given.snapshot(), 2);
+    assert!(lock_builtin(&given.state).doomed.is_some(), "it changes nothing");
+    assert!(shared.stop_of(given.id).is_some());
+    assert_eq!(shared.clock.horizon(), 2, "held at its snapshot");
+    let id = given.id;
+    drop(given);
+    assert!(shared.stop_of(id).is_none(), "ended");
+    assert_eq!(shared.clock.horizon(), 3);
+    assert!(origin.begin_at(2, beginning()).is_none(), "a horizon of 3 was given");
+    assert!(origin.begin_at(3, beginning()).is_some());
+}
+
 /// The record of row `row` of a table deleted.
 fn deletion(row: u64) -> crate::log::record::Change {
     let table = QualifiedName { auth: "A".into(), ident: "T".into() };

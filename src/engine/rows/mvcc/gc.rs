@@ -363,14 +363,14 @@ impl RowTable {
         if deleted {
             dead.push(Dead::Deletion(id));
         }
-        self.versions.add_garbage(at, dead, 0);
+        self.add_garbage(at, dead, 0);
     }
 
     /// \[DESIGN\] Files the large objects `ids` as garbage of the commit at
     /// `at`, freed once no snapshot reads before it (RULES.md D1502).
     pub(in crate::engine::rows) fn file_objects(&self, at: Timestamp, ids: Vec<u64>) {
         if !ids.is_empty() {
-            self.versions.add_garbage(at, vec![Dead::Objects(ids)], 0);
+            self.add_garbage(at, vec![Dead::Objects(ids)], 0);
         }
     }
 }

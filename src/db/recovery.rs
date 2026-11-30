@@ -66,7 +66,7 @@ use crate::log::{Log, Lsn};
 use crate::spill::Area;
 use crate::storage::RowId;
 use crate::txn::Timestamp;
-use crate::txn::{NO_TRANSACTION, Persistence, TxId};
+use crate::txn::{NO_TRANSACTION, TxId};
 use crate::value::types::TypeRegistry;
 
 /// Which of the log's definitions reading it replays. They are all, or those
