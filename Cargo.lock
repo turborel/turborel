@@ -717,14 +717,14 @@ dependencies = [
 
 [[package]]
 name = "turborel"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "turborel-test-support",
 ]
 
 [[package]]
 name = "turborel-aes"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "turborel",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "turborel-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rpassword",
  "tokio",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "turborel-client"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rustls",
  "rustls-native-certs",
@@ -757,11 +757,11 @@ dependencies = [
 
 [[package]]
 name = "turborel-jemalloc"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "turborel-lz4"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "lz4_flex",
  "turborel",
@@ -770,14 +770,14 @@ dependencies = [
 
 [[package]]
 name = "turborel-plugin"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "turborel",
 ]
 
 [[package]]
 name = "turborel-protocol"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "turborel",
@@ -785,7 +785,7 @@ dependencies = [
 
 [[package]]
 name = "turborel-replication"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "turborel",
  "turborel-test-support",
@@ -793,7 +793,7 @@ dependencies = [
 
 [[package]]
 name = "turborel-server"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "rustls",
@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "turborel-simd"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "turborel",
  "turborel-test-support",
@@ -817,7 +817,7 @@ dependencies = [
 
 [[package]]
 name = "turborel-test-support"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rcgen",
  "tokio",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "turboreld"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rpassword",
  "tokio",
@@ -976,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "yasna"

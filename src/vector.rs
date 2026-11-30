@@ -67,7 +67,8 @@ pub const NAME: &str = "VECTOR";
 // The image (vector_standard §4.1, §4.2)
 // ---------------------------------------------------------------------------
 
-/// The image's version (format versions stay 1 in alpha).
+/// The image's version. Every format's version is 1 before 1.0.0
+/// (VERSIONING.md).
 pub const VERSION: u8 = 1;
 /// The header's length in bytes.
 pub const HEADER: usize = 12;

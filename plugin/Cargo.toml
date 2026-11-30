@@ -1,6 +1,6 @@
 [package]
 name = "turborel-plugin"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "The kit for writing turborel plug-ins that run as programs of their own."
@@ -12,7 +12,7 @@ categories = ["database"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
+turborel = { version = "0.1.0", path = ".." }
 
 [lints]
 workspace = true

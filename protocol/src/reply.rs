@@ -56,9 +56,8 @@ pub enum Reply {
         key: CancelKey,
         /// The capabilities both have.
         capabilities: Vec<String>,
-        /// The server's product, version and codename, as
-        /// `turborel::product` writes them. Only an authenticated client is
-        /// told them.
+        /// The server's product and version, as `turborel::product` writes
+        /// them. Only an authenticated client is told them.
         server: String,
     },
     /// [ISO/IEC 9075:1992 §17.8, §17.9 GR3, GR4] A statement prepared, with

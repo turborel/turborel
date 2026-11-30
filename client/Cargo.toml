@@ -1,6 +1,6 @@
 [package]
 name = "turborel-client"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "A client library for the turborel server. It holds a blocking connection, with TLS and SCRAM-SHA-256 as features."
@@ -12,8 +12,8 @@ categories = ["database", "network-programming"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
-turborel-protocol = { version = "0.0.0", path = "../protocol" }
+turborel = { version = "0.1.0", path = ".." }
+turborel-protocol = { version = "0.1.0", path = "../protocol" }
 # TLS (RULES.md D26, D42), only with the feature `tls`: without it, the
 # client has no dependency beyond the standard library and turborel, but
 # for SCRAM-SHA-256 with the feature `scram`.

@@ -20,7 +20,7 @@ Read [RULES.md](RULES.md) §3 (code), §4 (tests), §7 (process) and the
 decisions for your area. Every rule applies to every change, and
 `cargo xtask verify` checks those a tool can.
 [CONFORMANCE.md](CONFORMANCE.md) says what is implemented of the standards,
-and [TODO.md](TODO.md) lists open work.
+and the [issues](https://github.com/turborel/turborel/issues) list open work.
 
 Open an issue first for anything larger than a fix. That covers new
 features, changes to a decision in RULES.md, new dependencies (R-SAFE-4) and
@@ -58,8 +58,8 @@ expected (R-TEST-2). Each test's doc comment starts with `/// Verifies:`
 (R-TEST-7).
 
 Documents change in the same commit. Update CONFORMANCE.md for a clause
-implemented or changed (R-TRACE-3), RULES.md for a decision made or changed,
-and TODO.md for open work done or found. Code never cites TODO.md.
+implemented or changed (R-TRACE-3), and RULES.md for a decision made or
+changed. Open work found goes in an issue.
 
 The manual changes in the same commit too (R-DOC-8). A change to what users,
 operators or programs see updates each page of `doc/` that states it, with
@@ -155,7 +155,7 @@ Pick the area where most of the change is.
 | `regex`, `json`, `xml`, `fulltext`, `spatial`, `vector`, `graph`, `backup`, `plugin` | the module of that name and its folder |
 | `protocol`, `client`, `server`, `turboreld`, `cli`, `lz4`, `aes`, `simd`, `jemalloc`, `replication` | their crates |
 | `xtask`, `bench`, `test`, `support` | the tools, benchmarks and shared test fixtures |
-| `doc` | `doc/`, README.md, RULES.md, CONFORMANCE.md, TODO.md, AGENTS.md, CLAUDE.md, this file |
+| `doc` | `doc/`, README.md, RULES.md, CONFORMANCE.md, AGENTS.md, CLAUDE.md, this file |
 | `treewide` | a mechanical change across many areas |
 
 Trailers go at the end, one per line, never wrapped.

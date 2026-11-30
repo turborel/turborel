@@ -1,6 +1,6 @@
 [package]
 name = "turborel-protocol"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "The turborel server's wire protocol, its messages and their encoding, with no I/O."
@@ -12,7 +12,7 @@ categories = ["database", "network-programming"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
+turborel = { version = "0.1.0", path = ".." }
 # SCRAM-SHA-256 (RULES.md D26, D43), only with the feature `scram`: its
 # HMAC-SHA-256, SHA-256, PBKDF2 and randomness from the aws-lc-rs of TLS.
 # Without it, the protocol has no dependency beyond turborel.
