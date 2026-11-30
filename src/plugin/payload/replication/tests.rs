@@ -97,9 +97,9 @@ fn consensus_inputs_and_outputs_read_back() {
 /// written.
 #[test]
 fn hand_overs_and_foreign_logs_read_back() {
-    let mut out = Vec::new();
-    put_input(&mut out, &Input::HandOver(11));
-    assert_eq!(input(&mut reader(&out)).unwrap(), Input::HandOver(11));
+    let mut asked = Vec::new();
+    put_input(&mut asked, &Input::HandOver(11));
+    assert_eq!(input(&mut reader(&asked)).unwrap(), Input::HandOver(11));
     let all = vec![Output::Handed(0, 20), Output::Handed(4, 0), Output::Event(Event::Foreign(19))];
     let mut out = Vec::new();
     put_outputs(&mut out, &all);
