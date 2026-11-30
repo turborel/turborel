@@ -568,7 +568,7 @@ fn built_operands_are_broadcast_in_order() {
 #[test]
 fn a_quiet_subquery_settled_is_sent() {
     let (db, a) = database();
-    let (st, plan) = planned(&a, "SELECT K FROM T WHERE N > (SELECT MIN(K) FROM U) OR K < 0");
+    let (st, plan) = planned(&a, "SELECT K FROM T WHERE N > (SELECT COUNT(*) FROM U) OR K < 0");
     let Some(Plan::Filter { cond, .. }) =
         found(&plan, &|p| matches!(p, Plan::Filter { cond, .. } if format!("{cond:?}").contains("Subquery")))
     else {
