@@ -149,11 +149,11 @@ pub(super) fn indexed(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     if let Some(found) = in_place.then(|| Arc::clone(&opened.index).search_encoded(&probe, order_of(reverse))).flatten() {
         return encoded::rows(opened, found, (&needed, located), db, tx);
     }
-    let Found { storage, ix, entries, projection, read, pruning } = opened.searched(&probe, (reverse, reads_rows));
+    let Found { storage, ix, entries, projection, read, pruning, mark } = opened.searched(&probe, (reverse, reads_rows));
     if let Err(e) = read.record(&*storage, tx) {
         return failed(e);
     }
-    let mut reading = Reading::of(&ix, Some(&needed), projection).pruned(pruning);
+    let mut reading = Reading::of(&ix, Some(&needed), projection).pruned(pruning).marked(mark);
     let rows = counted(entries, db.tx.stop_of(tx), |_| 1).filter_map(move |entry| {
         let row = |(key, id)| {
             let row = match &deciding {
@@ -195,6 +195,9 @@ pub(super) struct Found {
     /// (RULES.md D837), or none of a global index, whose rows are its
     /// partitions'.
     pub(super) pruning: Option<Pruning>,
+    /// What the table said before the index was searched, which a row is
+    /// asked visible to every reader with (`TableStorage::visible_mark`).
+    pub(super) mark: u64,
 }
 
 /// What an engine is told a probe of `ix` reads, but for a region an index
@@ -277,11 +280,18 @@ impl Probed {
     fn searched(self, probe: &Probe, (reverse, reading): (bool, bool)) -> Found {
         let Probed { storage, ix, index, uses, read, pruning } = self;
         let projection = index.key_projection();
+        // Before the search, which may copy entries as it begins (RULES.md D34).
+        let mark = storage.visible_mark();
         let entries = used(index.search_for(probe, order_of(reverse), reading), uses);
-        Found { storage, ix, entries, projection, read, pruning }
+        Found { storage, ix, entries, projection, read, pruning, mark }
     }
 }
 
 // Unit tests of located reads (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;
+
+// Unit tests that a covering scan makes no row of an entry collection took
+// back after the scan copied it (RULES.md D34, R-TEST-1).
+#[cfg(test)]
+mod settled_tests;

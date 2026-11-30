@@ -164,7 +164,7 @@ impl Zones {
             for slot in zones {
                 let zone = lock_builtin(&slot.zone);
                 // Read under the zone's lock, which a write takes to clear it.
-                let visible = !zone.unsettled && slot.visible.load(AtomicOrdering::Acquire);
+                let visible = !zone.unsettled && slot.visible.load(AtomicOrdering::Acquire) != 0;
                 self.put_zone(&zone, visible, &mut content)?;
             }
             changed.push((segment, content));
@@ -260,7 +260,7 @@ impl Zones {
         // Visible as saved, and no segment changed since it was saved.
         let held = loaded.into_iter().all(|zone| {
             self.slots.push(|slot| {
-                slot.visible.store(!zone.unsettled, AtomicOrdering::Release);
+                slot.visible.store(u64::from(!zone.unsettled), AtomicOrdering::Release);
                 *lock_builtin(&slot.zone) = zone;
             })
         });

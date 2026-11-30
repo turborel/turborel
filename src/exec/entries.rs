@@ -40,6 +40,10 @@ pub(in crate::exec) struct Reading {
     /// What takes back the entries of rows gone for every reader, if the
     /// scan takes them back (RULES.md D837).
     pruning: Option<Pruning>,
+    /// What its table said before the index was read, which it asks whether
+    /// a row is visible to every reader with (`TableStorage::visible_mark`).
+    /// It is none until it is told, so every row is read.
+    mark: u64,
 }
 
 impl Drop for Reading {
@@ -90,7 +94,21 @@ impl Reading {
             read.dedup();
             read
         });
-        Reading { columns, near: Near::default(), projection, notes: noted::noting(), counts: [0; 3], key: Vec::new(), pruning: None }
+        let (counts, key) = ([0; 3], Vec::new());
+        Reading { columns, near: Near::default(), projection, notes: noted::noting(), counts, key, pruning: None, mark: 0 }
+    }
+
+    /// It, asking whether a row is visible to every reader with `mark`,
+    /// which its table gave before the index was read (RULES.md D34).
+    pub(in crate::exec) fn marked(mut self, mark: u64) -> Reading {
+        self.mark = mark;
+        self
+    }
+
+    /// Whether every reader sees row `id` of `storage`, as its mark asks
+    /// (`TableStorage::visible_to_all`).
+    pub(in crate::exec) fn visible(&self, storage: &dyn TableStorage, id: RowId) -> bool {
+        storage.visible_to_all(id, self.mark)
     }
 
     /// It, taking back the entries of rows gone for every reader by
@@ -188,7 +206,7 @@ pub(super) fn entry_row(
     key: Key,
 ) -> Result<Option<Row>> {
     if let Some(width) = width.filter(|_| reading.projection.is_none())
-        && storage.visible_to_all(id)
+        && reading.visible(storage, id)
     {
         reading.entry();
         let mut row = vec![Value::Null; width];
@@ -381,7 +399,7 @@ fn index_entries(
     {
         return super::answered::answered_entries(db, tx, (table, index, asked), None);
     }
-    let Found { storage, ix, entries, projection, read, pruning } = probe_index(db, table, index, &probe, (reverse, true))?;
+    let Found { storage, ix, entries, projection, read, pruning, .. } = probe_index(db, table, index, &probe, (reverse, true))?;
     read.record(&*storage, tx)?;
     let mut reading = Reading::of(&ix, None, projection).pruned(pruning);
     let runner = Runner::new(db, tx);

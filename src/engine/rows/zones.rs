@@ -132,8 +132,9 @@ struct Zone {
 #[derive(Default)]
 pub(super) struct Slot {
     zone: Mutex<Zone>,
-    /// Whether every row of it is visible to every reader.
-    visible: AtomicBool,
+    /// The zones' count of settlings as every row of it was last settled
+    /// visible to every reader, 0 while one is not (`zones/visible.rs`).
+    visible: AtomicU64,
     /// The versions its rows' commits superseded not yet collected, with
     /// their index entries.
     pending: AtomicU64,
@@ -173,6 +174,8 @@ pub(super) struct Zones {
     stale: AtomicUsize,
     /// The zones unsettled.
     unsettled: AtomicUsize,
+    /// How many times a zone was settled visible, from 1.
+    settles: AtomicU64,
     /// The zone a sum up looks from, so zones a reader keeps stale do not
     /// keep the others waiting.
     next_sum: AtomicUsize,
@@ -291,6 +294,7 @@ impl Zones {
             owed: Live::new(),
             stale: AtomicUsize::new(0),
             unsettled: AtomicUsize::new(0),
+            settles: AtomicU64::new(1),
             next_sum: AtomicUsize::new(0),
             swept: AtomicUsize::new(0),
             born: Instant::now(),
@@ -336,7 +340,7 @@ impl Zones {
     /// was added.
     fn push(&self, zone: Zone) -> bool {
         let pushed = self.slots.push(|slot| {
-            slot.visible.store(!zone.unsettled, AtomicOrdering::Release);
+            slot.visible.store(u64::from(!zone.unsettled), AtomicOrdering::Release);
             *lock_builtin(&slot.zone) = zone;
         });
         let mut flagged = pushed;
@@ -396,8 +400,8 @@ impl Zones {
         // flag already clear is only read, so writers of zones side by side
         // do not pass its cache line from one to the next.
         let flag = &slot.visible;
-        if flag.load(AtomicOrdering::Acquire) {
-            flag.store(false, AtomicOrdering::Release);
+        if flag.load(AtomicOrdering::Acquire) != 0 {
+            flag.store(0, AtomicOrdering::Release);
         }
         if !zone.unsettled {
             zone.unsettled = true;

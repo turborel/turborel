@@ -69,7 +69,7 @@ fn each_ask_of_a_zone_makes_an_opened_tables_wanted() {
     assert_eq!(table.zones.ranges(Some(&equal(1, 5))), [(0, None)], "a column not kept");
     assert!(table.zones.ranges(None) == [(0, None)] && table.zones.share(&equal(0, 5)) > 0.0_f64);
     assert!(!table.zones.asked() && !table.maintenance_due(), "none of these asks");
-    assert!(!table.visible_to_all(ids[0]) && table.maintenance_due(), "whether a row is visible");
+    assert!(!table.visible_to_all(ids[0], table.visible_mark()) && table.maintenance_due(), "whether a row is visible");
     let counted = open();
     assert_eq!(counted.zones.settled().0, 0);
     assert!(counted.maintenance_due(), "a count");
