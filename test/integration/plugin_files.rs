@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use turborel::catalog::TableDesc;
 use turborel::db::{Database, OpenOptions};
-use turborel::disk::io::{FileSystem, OpenMode};
+use turborel::disk::io::{Durability, FileSystem, OpenMode};
 use turborel::engine::rows::{RowStore, TableOptions};
 use turborel::error::{Code, Result, SqlError};
 use turborel::files::plugins::Kept;
@@ -135,7 +135,7 @@ fn on_disk(fs: &dyn FileSystem, path: &Path) -> Option<Vec<u8>> {
 /// engine was checkpointed among it, its setting as it was told (RULES.md
 /// D36), replayed as it opens again; the side files are shown as SHADOW,
 /// of the plug-in, and left out of an export. A directory kept as written
-/// is written at once, and a crash leaves it as written.
+/// is written at once, and a crash leaves it as its sync left it.
 #[test]
 fn a_crash_leaves_a_shadowed_directory_as_the_last_checkpoint() {
     let scratch = Scratch::new("plugin-shadowed");
@@ -160,7 +160,9 @@ fn a_crash_leaves_a_shadowed_directory_as_the_last_checkpoint() {
     assert_eq!(on_disk(&*first, &mine.join("kept")).unwrap(), b"before", "not yet on the disk");
     assert!(on_disk(&*first, &mine.join("made")).is_none() && on_disk(&*first, &mine.join("removed")).is_some());
     let (written, place) = host.files.directory("written").unwrap();
-    written.open(&place.join("file"), OpenMode::CreateNew).unwrap().write_all_at(b"at once", 0).unwrap();
+    let file = written.open(&place.join("file"), OpenMode::CreateNew).unwrap();
+    file.write_all_at(b"at once", 0).unwrap();
+    file.sync(Durability::Data).unwrap();
     assert_eq!(on_disk(&*first, &place.join("file")).unwrap(), b"at once", "as written");
     let exported: Vec<String> = db.export_manifest().unwrap().iter().map(|f| f.path.display().to_string()).collect();
     assert!(exported.iter().any(|p| p.ends_with("kept")) && !exported.iter().any(|p| p.contains(".shadow")), "{exported:?}");
