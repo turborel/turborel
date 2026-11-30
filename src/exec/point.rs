@@ -159,8 +159,8 @@ impl PointRead {
             keyed::Probed::Given(row) => return Ok(row),
             keyed::Probed::Unread(probe) => probe,
         };
-        let found = probe_index(st, &self.table, &self.index, &probe, (false, true))?;
-        let Found { storage, ix, entries, projection, read, pruning, mark } = found;
+        let searched = probe_index(st, &self.table, &self.index, &probe, (false, true))?;
+        let Found { storage, ix, entries, projection, read, pruning, mark } = searched;
         read.record(&*storage, tx)?;
         let width = self.covering.then(|| st.catalog.table(&self.table).map(|t| t.columns.len())).flatten();
         let mut reading = Reading::of(&ix, Some(&self.needed), projection).pruned(pruning).marked(mark);
@@ -233,8 +233,8 @@ impl PointRead {
             keyed::Probed::Given(_) => return Ok(None),
             keyed::Probed::Unread(probe) => probe,
         };
-        let found = probe_index(st, &self.table, &self.index, &probe, (false, true))?;
-        let Found { storage, ix, entries, projection, read, pruning, .. } = found;
+        let searched = probe_index(st, &self.table, &self.index, &probe, (false, true))?;
+        let Found { storage, ix, entries, projection, read, pruning, .. } = searched;
         read.record(&*storage, tx)?;
         let mut reading = Reading::of(&ix, None, projection).pruned(pruning);
         for entry in counted(entries, st.tx.stop_of(tx), |_| 1) {
