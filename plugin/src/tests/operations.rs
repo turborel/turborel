@@ -215,8 +215,8 @@ fn database(mut to: std::io::PipeWriter, mut from: std::io::PipeReader) -> Vec<M
 /// closed the pipe".
 #[test]
 fn a_call_reads_an_index_statistics() {
-    let (to_plugin, input) = std::io::pipe().unwrap();
-    let (output, from_plugin) = std::io::pipe().unwrap();
+    let (input, to_plugin) = std::io::pipe().unwrap();
+    let (from_plugin, output) = std::io::pipe().unwrap();
     let db = std::thread::spawn(move || database(to_plugin, from_plugin));
     serve_on(Plugin::new("1.0.0").scalar("E", Entries), input, output).unwrap();
     let all = db.join().unwrap();
