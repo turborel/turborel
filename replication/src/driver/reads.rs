@@ -138,13 +138,13 @@ mod tests {
     fn a_lease_after_ticks_not_stepped_counts_from_the_ticks_taken() {
         let reads = Arc::new(Reads::new());
         let mut gate = Gate::new(Arc::clone(&reads));
-        reads.took(10);
-        for _ in 0..7 {
+        reads.took(10_u64);
+        for _ in 0_u32..7_u32 {
             gate.stepping(&Input::Tick);
         }
         gate.caught_up();
-        gate.lease = Some(gate.stepped.saturating_add(5));
-        assert_eq!(gate.lease, Some(15), "the lease counts from the ticks taken");
+        gate.lease = Some(gate.stepped.saturating_add(5_u64));
+        assert_eq!(gate.lease, Some(15_u64), "the lease counts from the ticks taken");
         assert!(reads.taken.load(Ordering::Acquire) < gate.lease.unwrap(), "it confirms reads now");
     }
 }
