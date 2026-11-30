@@ -54,7 +54,7 @@ impl Scanner {
         self.advance(1);
         loop {
             let Some(ch) = self.peek(0) else {
-                return Err(error(Code::Lexical, start, "[X3.135-1986 §5.2 F] unterminated <character string literal>"));
+                return Err(error(Code::Lexical, start, "[X3.135-1986 §5.2 Format] unterminated <character string literal>"));
             };
             // [X3.135-1986 §5.1 SR1] the end-of-line indicator is not a <character>.
             if self.newline_len().is_some() {

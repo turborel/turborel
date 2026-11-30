@@ -24,9 +24,9 @@ impl AggregateFunction for AnyValue {
         ANY_VALUE
     }
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
-        // [ISO/IEC 9075-2:2023 §10.9 F] only COUNT has the form (*); the
+        // [ISO/IEC 9075-2:2023 §10.9 Format] only COUNT has the form (*); the
         // extension call syntax always passes an argument too.
-        arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.9 F] {ANY_VALUE} takes an argument")))
+        arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.9 Format] {ANY_VALUE} takes an argument")))
     }
     fn accumulator(&self, result: DataType) -> Box<dyn Accumulator> {
         Box::new(First { first: None, written: written(&result) })

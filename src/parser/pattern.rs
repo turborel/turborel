@@ -91,7 +91,7 @@ impl Parser {
     /// name is distinct from every other.
     pub(super) fn unnamed_input(&mut self, query: DerivedTable) -> Result<TableReference> {
         if !self.at_match_recognize() {
-            return Err(self.syntax("[ISO/IEC 9075:1992 §6.3 F] a <derived table> has a correlation name"));
+            return Err(self.syntax("[ISO/IEC 9075:1992 §6.3 Format] a <derived table> has a correlation name"));
         }
         self.recognized(TableReference::Derived(query))
     }

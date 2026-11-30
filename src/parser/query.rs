@@ -193,7 +193,7 @@ impl Parser {
             return Err(SqlError::at(
                 Code::Syntax,
                 at,
-                "[ISO/IEC 9075:1992 §7.10 F] a <query primary> that names a table is a <joined table>",
+                "[ISO/IEC 9075:1992 §7.10 Format] a <query primary> that names a table is a <joined table>",
             ));
         }
         Ok(all_of(joined))
@@ -379,13 +379,13 @@ impl Parser {
     /// `first`, partitioned as `partitioned` says, then the joins after
     /// it, each joining what is before it.
     ///
-    /// [ISO/IEC 9075:1992 §7.5 F] A join's second operand is a `<table
+    /// [ISO/IEC 9075:1992 §7.5 Format] A join's second operand is a `<table
     /// reference>`, so a joined table itself: one that needs a `<join
     /// specification>` and is followed by another join before it has
     /// taken the join that follows as its second operand's, as in "A JOIN B
     /// LEFT JOIN C ON c1 ON c2".
     ///
-    /// [ISO/IEC 9075-2:2023 §7.10 F] A `<partitioned join table>` is an
+    /// [ISO/IEC 9075-2:2023 §7.10 Format] A `<partitioned join table>` is an
     /// operand of a qualified or natural join alone, a `<table factor>`
     /// PARTITION BY its columns.
     fn joins(&mut self, first: TableReference, partitioned: Option<Partitioning>) -> Result<TableReference> {
@@ -397,7 +397,7 @@ impl Parser {
                     Some(p) => Err(SqlError::at(
                         Code::Syntax,
                         p.at,
-                        "[ISO/IEC 9075-2:2023 §7.10 F] a <partitioned join table> is an operand of a join",
+                        "[ISO/IEC 9075-2:2023 §7.10 Format] a <partitioned join table> is an operand of a join",
                     )),
                     None => Ok(left),
                 };
@@ -410,7 +410,7 @@ impl Parser {
                 return Err(SqlError::at(
                     Code::Syntax,
                     p.at,
-                    "[ISO/IEC 9075-2:2023 §7.10 F] a CROSS or UNION join has no <partitioned join table>",
+                    "[ISO/IEC 9075-2:2023 §7.10 Format] a CROSS or UNION join has no <partitioned join table>",
                 ));
             }
             if !(crossed || natural) && self.at_join() {
@@ -520,7 +520,7 @@ impl Parser {
             let inner = self.table_reference()?;
             self.expect_delim(delim::RIGHT_PAREN)?;
             if !matches!(inner, TableReference::Joined(_)) {
-                return Err(self.syntax("[ISO/IEC 9075:1992 §7.5 F] only a <joined table> is in parentheses"));
+                return Err(self.syntax("[ISO/IEC 9075:1992 §7.5 Format] only a <joined table> is in parentheses"));
             }
             return Ok(inner);
         }
@@ -584,9 +584,9 @@ fn all_of(from: TableReference) -> QueryExpression {
     QueryExpression::Spec(Box::new(QuerySpecification { distinct: false, select_list: SelectList::Star, table_expression }))
 }
 
-/// [ISO/IEC 9075:1992 §7.10 F] Why a statement whose first word, `word`,
+/// [ISO/IEC 9075:1992 §7.10 Format] Why a statement whose first word, `word`,
 /// begins no statement and is read as a table's name not followed by a
 /// join is refused.
 fn unknown_statement(word: &str) -> String {
-    format!("[ISO/IEC 9075:1992 §7.10 F] {word} begins no SQL statement, and read as a table's name it is followed by no join")
+    format!("[ISO/IEC 9075:1992 §7.10 Format] {word} begins no SQL statement, and read as a table's name it is followed by no join")
 }

@@ -543,7 +543,7 @@ pub(super) fn from_plan(binder: &Binder<'_>, trees: &[Tree]) -> Result<LogicalPl
     for tree in trees {
         plan = Some(placed(binder, tree, plan)?);
     }
-    plan.map(|p| p.plan).ok_or_else(|| rule("[X3.135-1986 §5.20 F] a <from clause> has at least one <table reference>"))
+    plan.map(|p| p.plan).ok_or_else(|| rule("[X3.135-1986 §5.20 Format] a <from clause> has at least one <table reference>"))
 }
 
 /// The plan of a table, view or derived table `it`.

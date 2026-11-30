@@ -33,7 +33,7 @@ fn refusal(text: &str) -> SqlError {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 Format, §9.24, §12.8 GR3b]
+/// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §9.21 Format, §9.24, §12.8 GR2b]
 /// A module definition reads its name, NAMES ARE, SCHEMA and PATH, its
 /// declared tables named in the module's own schema, then its routines,
 /// each ended by a semicolon, each text the `<schema routine>` it would

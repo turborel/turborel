@@ -1,4 +1,4 @@
-//! Transforms [ISO/IEC 9075-2:2023 §4.9.6, §11.67 to §11.71, §19.13].
+//! Transforms [ISO/IEC 9075-2:2023 §4.9.6, §11.67 to §11.71, §19.9].
 //! This is CREATE, ALTER and DROP TRANSFORM, and the session's transform
 //! groups that SET TRANSFORM GROUP sets.
 //!
@@ -254,7 +254,7 @@ fn drop_elements(group: &mut TransformGroupDesc, kinds: &[TransformKind]) -> Res
 }
 
 impl Session {
-    /// [ISO/IEC 9075-2:2023 §19.13] SET TRANSFORM GROUP. It sets the
+    /// [ISO/IEC 9075-2:2023 §19.9] SET TRANSFORM GROUP. It sets the
     /// session's default transform group, or the group of a user-defined
     /// type and of its subtypes \[GR1\], the name trimmed of spaces.
     ///
@@ -272,7 +272,7 @@ impl Session {
             TransformGroupSetting::ForType(udt, _) => {
                 let qn = qualify(udt, &self.default_schema());
                 if st.catalog.structured_type(&qn).is_none() && st.catalog.user_type(&qn).is_none() {
-                    return Err(rule(format!("[ISO/IEC 9075-2:2023 §19.13 SR1] there is no user-defined type {qn}")).or_at(udt.at));
+                    return Err(rule(format!("[ISO/IEC 9075-2:2023 §19.9 SR2] there is no user-defined type {qn}")).or_at(udt.at));
                 }
                 let mut own = self.own.borrow_mut();
                 let groups = own.transforms_mut();
@@ -284,7 +284,7 @@ impl Session {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §19.13 GR1] The `<group name>` `written` writes,
+/// [ISO/IEC 9075-2:2023 §19.9 GR1a] The `<group name>` `written` writes,
 /// without leading or trailing spaces. It is an `<identifier>`.
 fn group_name(written: &str) -> Result<String> {
     let trimmed = written.trim_matches(' ');

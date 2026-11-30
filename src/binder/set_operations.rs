@@ -177,7 +177,7 @@ fn keyed_operand(plan: LogicalPlan, collations: &[Option<CollationRef>]) -> Logi
     LogicalPlan::Project { exprs, input: Box::new(plan) }
 }
 
-/// [ISO/IEC 9075:1992 §7.10 GR1b, §8.2 GR3d] The set operation `op` of `l`
+/// [ISO/IEC 9075:1992 §7.10 GR1b, §8.2 GR3c] The set operation `op` of `l`
 /// and `r`, of `columns`: rows the same by each column's collation, which
 /// gives the first of each.
 fn collated_set_operation(

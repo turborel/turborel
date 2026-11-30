@@ -303,7 +303,7 @@ fn private_values(cx: Context<'_>, desc: &SqlRoutineDesc, subqueries: &dyn Subqu
             }
             Some((None, _)) | None => Value::Null,
         };
-        out.push(assign(value, t, "ISO/IEC 9075-2:2023 §11.60 SR10e iii, §9.2")?);
+        out.push(assign(value, t, "ISO/IEC 9075-2:2023 §11.60 SR10e ii, §9.2")?);
     }
     Ok(out)
 }

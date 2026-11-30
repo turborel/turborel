@@ -213,7 +213,7 @@ fn refused(a: &Session, sql: &str, rule: &str) -> (Code, bool) {
     cites(fetched(a, sql), rule)
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 F, SR11a, SR11e,
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 Format, SR11a, SR11e,
 /// SR11g, §9.14 SR3] LISTAGG of a value not a character string, with a set
 /// function or a subquery in its value or a key, with a key of an array,
 /// with a separator or filler longer than its result, is SQLCODE -103;
@@ -223,7 +223,7 @@ fn listagg_misused_is_refused_10_9() {
     let (_db, a) = names();
     let within = "WITHIN GROUP (ORDER BY K)";
     let cases = [
-        (format!("SELECT LISTAGG(K, ',') {within} FROM W"), Code::SyntaxRule, "§10.9 F"),
+        (format!("SELECT LISTAGG(K, ',') {within} FROM W"), Code::SyntaxRule, "§10.9 Format"),
         ("SELECT LISTAGG(NAME, ',') WITHIN GROUP (ORDER BY (SELECT 1 FROM E)) FROM W".to_owned(), Code::SyntaxRule, "§10.9 SR11a"),
         ("SELECT LISTAGG(NAME, ',') WITHIN GROUP (ORDER BY COUNT(*)) FROM W".to_owned(), Code::SyntaxRule, "§10.9 SR11a"),
         (format!("SELECT LISTAGG(NAME || (SELECT MAX(NAME) FROM E), ',') {within} FROM W"), Code::SyntaxRule, "§10.9 SR11a"),

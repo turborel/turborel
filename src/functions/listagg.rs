@@ -77,7 +77,10 @@ impl AggregateFunction for Listagg {
         let Some(DataType::Row(r)) = arg else { return Err(not_bound()) };
         let value = r.fields.first().map(|f| &f.data_type).ok_or_else(not_bound)?;
         if !value.is_character() {
-            return fail(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.9 F] LISTAGG joins character strings, not values of {value}"));
+            return fail(
+                Code::SyntaxRule,
+                format!("[ISO/IEC 9075-2:2023 §10.9 Format] LISTAGG joins character strings, not values of {value}"),
+            );
         }
         if let Some((key, these)) = r.fields.iter().skip(1).find_map(|f| Some((&f.data_type, unordered(&f.data_type)?))) {
             return fail(

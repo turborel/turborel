@@ -101,7 +101,7 @@ impl State {
     }
 
     /// The routines `routines` of the module `desc`, each read again in it,
-    /// so MODULE.T names its declared tables [§12.8 GR3b]. It gives the
+    /// so MODULE.T names its declared tables [§12.8 GR2b]. It gives the
     /// locks they take, and whether the privileges their bodies need are
     /// all held grantably [§9.21 GR2].
     ///

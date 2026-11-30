@@ -26,7 +26,7 @@ use crate::value::{DataType, SortOrder};
 
 /// The Syntax Rule an input of IS JSON of another type than a string's
 /// breaks.
-const IS_JSON_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is a <string value expression>";
+const IS_JSON_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 Format] the input of IS JSON is a <string value expression>";
 
 impl Binder<'_> {
     /// [§6.34] JSON_OBJECT or JSON_ARRAY `c`, and its declared type, the
@@ -35,7 +35,7 @@ impl Binder<'_> {
     /// # Errors
     ///
     /// SQLCODE -103 if the returned type is no string type [§10.13 SR2], a
-    /// name no character string [F], a value of no type it may be [§10.12],
+    /// name no character string [§6.34 Format], a value of no type it may be [§10.12],
     /// or a query of more columns than one \[SR7c\]; -900 of a binary
     /// string's JSON text or type.
     pub(in crate::binder) fn json_constructor(&self, c: &JsonConstructor, scope: Scope<'_>) -> Result<(Expr, DataType)> {
@@ -134,7 +134,7 @@ impl Binder<'_> {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if the input is no character string \[F\], or ENCODING
+    /// SQLCODE -103 if the input is no character string [§8.22 Format], or ENCODING
     /// is written of one [§10.12 SR8]; -900 of a binary string.
     pub(in crate::binder) fn is_json(&self, p: &IsJson, scope: Scope<'_>) -> Result<Cond> {
         // [SR2, SR3] VALUE and WITHOUT UNIQUE KEYS if not written.

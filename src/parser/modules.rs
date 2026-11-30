@@ -3,7 +3,7 @@
 //!
 //! Its routines and temporary table declarations are read in the module:
 //! MODULE.T names one of its declared local temporary tables, in the
-//! module's own schema [§12.8 GR3b] (`catalog::module_schema`). A
+//! module's own schema [§12.8 GR1b, GR2b] (`catalog::module_schema`). A
 //! routine's text is kept as the `<schema routine>` it would be, CREATE
 //! then the routine, so its body is read again as any routine's is.
 

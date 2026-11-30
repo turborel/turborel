@@ -170,7 +170,7 @@ fn is_json_8_22() {
     assert_eq!(rows(&s, "SELECT J FROM OBJECTS"), expected(&[r#"{"x":1}"#]));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.34 F, SR7c; §8.22 F; §10.11; §10.12
+/// Verifies: [ISO/IEC 9075-2:2023 §6.34 Format, SR7c; §8.22 Format; §10.11; §10.12
 /// SR3, SR6 to SR8; §10.13 SR2; §9.14 SR3] The binder's refusals, as the
 /// statement is prepared. They are a name no character string, a value of a binary
 /// string without FORMAT JSON or of an array, a value FORMAT JSON of no
@@ -183,7 +183,7 @@ fn constructor_refusals_10_12() {
     let (_db, s) = people();
     let unsupported = (-900, "0A000".to_owned(), None);
     let cases = [
-        ("VALUES JSON_OBJECT(1 VALUE 2)", broke(-103, "42000", "§6.34 F")),
+        ("VALUES JSON_OBJECT(1 VALUE 2)", broke(-103, "42000", "§6.34 Format")),
         ("VALUES JSON_OBJECT('a' VALUE X'00')", broke(-103, "42000", "§10.12 SR7")),
         ("VALUES JSON_OBJECT('a' VALUE ARRAY[1])", broke(-103, "42000", "§10.12 SR3")),
         ("VALUES JSON_ARRAY(1 FORMAT JSON)", broke(-103, "42000", "§10.12 SR6")),
@@ -192,10 +192,10 @@ fn constructor_refusals_10_12() {
         ("VALUES JSON_OBJECT(RETURNING BLOB)", unsupported.clone()),
         ("VALUES JSON_ARRAY(SELECT ID, N FROM P)", broke(-103, "42000", "§6.34 SR7c")),
         ("VALUES JSON_ARRAY(SELECT ARRAY[ID] FROM P)", broke(-103, "42000", "§10.12 SR3")),
-        ("VALUES 1 IS JSON", broke(-103, "42000", "§8.22 F")),
+        ("VALUES 1 IS JSON", broke(-103, "42000", "§8.22 Format")),
         ("VALUES X'00' IS JSON", unsupported.clone()),
         ("VALUES '1' FORMAT JSON ENCODING UTF16 IS JSON", broke(-103, "42000", "§10.12 SR8")),
-        ("SELECT JSON_OBJECTAGG(ID VALUE N) FROM P", broke(-103, "42000", "§6.34 F")),
+        ("SELECT JSON_OBJECTAGG(ID VALUE N) FROM P", broke(-103, "42000", "§6.34 Format")),
         ("SELECT JSON_OBJECTAGG(N VALUE X'00') FROM P", broke(-103, "42000", "§10.12 SR7")),
         ("SELECT JSON_ARRAYAGG(ID FORMAT JSON) FROM P", broke(-103, "42000", "§10.12 SR6")),
         ("SELECT JSON_ARRAYAGG(ID ORDER BY ARRAY[ID]) FROM P", broke(-103, "42000", "§9.14 SR3")),

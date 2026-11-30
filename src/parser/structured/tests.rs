@@ -1,6 +1,6 @@
 //! Unit tests of the Formats and the catalog-free Syntax Rules of the
 //! statements of structured types [ISO/IEC 9075-2:2023 §11.51 to §11.58,
-//! §11.60, §11.63 to §11.71, §19.13], of typed tables and views [§11.3,
+//! §11.60, §11.63 to §11.71, §19.9], of typed tables and views [§11.3,
 //! §11.32], of the `<reference type>` [§6.1] and of the privileges of
 //! structured types [§12.2, §12.3, §12.7]: each form read into its syntax
 //! tree, and each refusal with its code and rule.
@@ -337,7 +337,7 @@ fn transforms_are_defined_altered_and_dropped_11_67() {
     broken("ALTER TRANSFORM FOR PT G (DROP (TO SQL, TO SQL RESTRICT))", "§11.70 SR3");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §19.13] SET DEFAULT TRANSFORM GROUP and
+/// Verifies: [ISO/IEC 9075-2:2023 §19.9] SET DEFAULT TRANSFORM GROUP and
 /// SET TRANSFORM GROUP FOR TYPE, of a literal or a name.
 #[test]
 fn set_transform_group_19_13() {

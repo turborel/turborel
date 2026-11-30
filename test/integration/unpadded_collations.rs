@@ -263,7 +263,7 @@ fn a_range_passes_over_no_zone_of_the_padded_order() {
     assert_eq!(count("S = 'a'"), all);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR3d] EXPLAIN shows a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.2 GR3c] EXPLAIN shows a
 /// grouping column with the collation its groups are told apart by where
 /// that is not the default, as a column of a collation of NO PAD with
 /// COLLATE and the name of the collation that orders it, in the plan as

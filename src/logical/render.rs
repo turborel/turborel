@@ -117,7 +117,7 @@ pub fn render_keys(keys: &[SortKey], names: &[String]) -> String {
         .join(", ")
 }
 
-/// [ISO/IEC 9075:1992 §8.2 GR3d] The grouping columns `groups` as text,
+/// [ISO/IEC 9075:1992 §8.2 GR3c] The grouping columns `groups` as text,
 /// each named from `names` and followed by the collation it is grouped
 /// under, of `collations`, if that is not its default, as a `<collate
 /// clause>` names it, so a plan shows what its groups are told apart by.

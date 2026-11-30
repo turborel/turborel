@@ -452,7 +452,7 @@ impl Parser {
             list.push(self.common_value_expression()?);
         }
         if list.len() < 2 {
-            return Err(self.syntax("[ISO/IEC 9075:1992 §8.4 F] an <in value list> has two or more <value expression>s"));
+            return Err(self.syntax("[ISO/IEC 9075:1992 §8.4 Format] an <in value list> has two or more <value expression>s"));
         }
         self.expect_delim(delim::RIGHT_PAREN)?;
         Ok(Predicate::InList { value, list, not })
@@ -463,7 +463,7 @@ impl Parser {
     /// the `<match value>`, a `<character value expression>`.
     fn like(&mut self, mut values: RowValue, not: bool) -> Result<Predicate> {
         let (Some(value), None) = (values.pop(), values.pop()) else {
-            return Err(self.syntax("[ISO/IEC 9075:1992 §8.5 F] the <match value> of LIKE is one value, not a row"));
+            return Err(self.syntax("[ISO/IEC 9075:1992 §8.5 Format] the <match value> of LIKE is one value, not a row"));
         };
         let pattern = Box::new(self.common_value_expression()?);
         let escape = if self.accept_kw(kw::ESCAPE) { Some(Box::new(self.common_value_expression()?)) } else { None };

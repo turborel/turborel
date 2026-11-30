@@ -5,7 +5,7 @@
 //! \[SR2f\] and no semicolons inserted \[SR2g\].
 //!
 //! A token is an identifier [ECMAScript 5.1 §7.6], a `<SQL/JSON special
-//! symbol>` [§9.45 F], a numeric literal [ECMAScript 5.1 §7.8.3] or a
+//! symbol>` [§9.45 Format], a numeric literal [ECMAScript 5.1 §7.8.3] or a
 //! string literal [ECMAScript 5.1 §7.8.4]. White space [ECMAScript 5.1
 //! §7.2] and line terminators [ECMAScript 5.1 §7.3] separate tokens, and
 //! the longest sequence of characters that is a token is taken [ECMAScript
@@ -70,7 +70,7 @@ const HEX_ESCAPE_DIGITS: u32 = 2;
 /// UnicodeEscapeSequence has.
 const UNICODE_ESCAPE_DIGITS: u32 = 4;
 
-/// A `<SQL/JSON special symbol>` [§9.45 F], but the `<dollar sign>`, which
+/// A `<SQL/JSON special symbol>` [§9.45 Format], but the `<dollar sign>`, which
 /// begins an identifier [ECMAScript 5.1 §7.6].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Symbol {
@@ -171,7 +171,7 @@ pub(super) enum Token {
 pub(super) enum Numeral {
     /// A DecimalIntegerLiteral alone, its digits all that is written. It is
     /// what an `<unsigned integer>` may be too, as the precision of a `<JSON
-    /// method>` is [§9.46 F].
+    /// method>` is [§9.46 Format].
     Integer,
     /// Any other: a DecimalLiteral of a period or an ExponentPart, or a
     /// HexIntegerLiteral.

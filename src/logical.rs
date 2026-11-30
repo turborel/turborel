@@ -163,7 +163,7 @@ pub enum LogicalPlan {
         groups: Vec<usize>,
         /// \[EXTENSION\] What each groups by, if one is not the default
         /// collation. Rows are of a group by their sort keys, and the group
-        /// shows its first row's values [ISO/IEC 9075:1992 §8.2 GR3d].
+        /// shows its first row's values [ISO/IEC 9075:1992 §8.2 GR3c].
         collations: Vec<Option<CollationRef>>,
         /// The set functions computed per group.
         aggs: Vec<AggCall>,

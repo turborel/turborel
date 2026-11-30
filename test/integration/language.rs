@@ -323,7 +323,7 @@ fn is_null_is_never_unknown_5_15() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.6 GR2, GR3, Table 12] any
 /// row value constructor may come before IS NULL, which SQL-86 allows only
-/// a column [X3.135-1986 §5.15 F]. A row IS NULL if all of it is null, IS
+/// a column [X3.135-1986 §5.15 Format]. A row IS NULL if all of it is null, IS
 /// NOT NULL if none is, so a row partly null is neither.
 #[test]
 fn rows_may_precede_is_null_8_6() {
@@ -354,7 +354,7 @@ fn numbers_compare_by_algebraic_value_5_11() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE AMT = 10.5 AND F = 1.5 AND ID = 1E0"), Ok(vec!["1".into()]));
 }
 
-/// Verifies: [X3.135-1986 §5.18 F] a parenthesized value expression and a
+/// Verifies: [X3.135-1986 §5.18 Format] a parenthesized value expression and a
 /// parenthesized search condition are each read as the Format allows,
 /// whichever the parentheses open. A condition missing an operand or a
 /// closing parenthesis is a syntax error, and a value alone is no

@@ -31,7 +31,7 @@ pub const CONSTRUCTOR_SUFFIX: &str = "_CONSTRUCTOR";
 /// have: what bounds a walk up a hierarchy (RULES.md D81).
 pub const MAX_HIERARCHY_DEPTH: usize = 256;
 
-/// [ISO/IEC 9075-2:2023 §4.48.1, §19.13] The transform group names of an
+/// [ISO/IEC 9075-2:2023 §4.48.1, §19.9] The transform group names of an
 /// SQL-session context: its default, and those set for user-defined types.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TransformNames {

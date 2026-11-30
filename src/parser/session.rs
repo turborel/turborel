@@ -85,7 +85,7 @@ impl Parser {
     }
 
     /// SET ROLE [ISO/IEC 9075-2:2023 §19.3], or SET \[DEFAULT\] TRANSFORM
-    /// GROUP [§19.13], if one is next.
+    /// GROUP [§19.9], if one is next.
     fn set_role_or_transform_group(&mut self) -> Result<Option<SqlStatement>> {
         if self.at_set_role() {
             return self.set_role().map(Some);

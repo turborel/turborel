@@ -24,7 +24,7 @@ pub const JSON_OBJECTAGG: &str = "JSON_OBJECTAGG";
 /// JSON_ARRAYAGG [§10.11].
 pub const JSON_ARRAYAGG: &str = "JSON_ARRAYAGG";
 
-/// [§6.34 F] How many operands a `<JSON name and value>` of JSON_OBJECT is
+/// [§6.34 Format] How many operands a `<JSON name and value>` of JSON_OBJECT is
 /// bound to: its `<JSON name>` and its `<JSON input expression>`, in turn.
 pub(crate) const OPERANDS_PER_MEMBER: usize = 2;
 

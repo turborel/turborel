@@ -2,7 +2,7 @@
 //! for a user-defined type [ISO/IEC 9075-2:2023 §11.51 to §11.58, §11.61],
 //! as written: attributes, method specifications and SQL-invoked methods,
 //! ALTER TYPE, user-defined casts, orderings and transforms, and SET
-//! TRANSFORM GROUP [§19.13] (RULES.md D81).
+//! TRANSFORM GROUP [§19.9] (RULES.md D81).
 
 use super::{DefaultOption, ParameterDeclaration, RoutineBody, RoutineDesignator, TableName, TypeName};
 use crate::ast::DataAccess;
@@ -295,7 +295,7 @@ pub struct AlterTransform {
     pub groups: Vec<AlterGroup>,
 }
 
-/// [ISO/IEC 9075-2:2023 §19.13] `<transform group characteristic>`.
+/// [ISO/IEC 9075-2:2023 §19.9] `<transform group characteristic>`.
 #[derive(Debug, Clone)]
 pub enum TransformGroupSetting {
     /// DEFAULT TRANSFORM GROUP `<group name>`.

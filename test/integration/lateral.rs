@@ -79,7 +79,7 @@ fn a_lateral_of_a_left_join_keeps_its_rows_and_one_of_nothing_before_it_is_a_der
     assert_eq!(physical(&s, plain), physical(&s, derived));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.6 F, SR20a, §7.10 SR4, §6.9 SR7]. A
+/// Verifies: [ISO/IEC 9075-2:2023 §7.6 Format, SR20a, §7.10 SR4, §6.9 SR7]. A
 /// lateral derived table has a correlation name; it reads no table
 /// reference after it, nor its own first operand of a RIGHT or FULL join;
 /// a set function of its query is over no outer reference to the FROM row;

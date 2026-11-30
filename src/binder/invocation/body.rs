@@ -99,7 +99,7 @@ pub fn routine_definition(text: &str, module: Option<String>) -> Result<RoutineD
 
 /// The `<SQL-invoked routine>` of the routine `desc`, read again from its
 /// text: of a module's, in the module, so MODULE.T names its declared
-/// tables [ISO/IEC 9075-4:2006 draft §12.8 GR3b].
+/// tables [ISO/IEC 9075-4:2006 draft §12.8 GR2b].
 ///
 /// # Errors
 ///

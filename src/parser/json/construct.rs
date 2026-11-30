@@ -18,7 +18,7 @@ use crate::json::{JsonType, Keys, OnNull};
 use crate::lexer::{Tok, delim, kw};
 use crate::value::types::array::ARRAY_NAME;
 
-// [§8.22 F] How many tokens a `<JSON predicate>`'s prefix has, before
+// [§8.22 Format] How many tokens a `<JSON predicate>`'s prefix has, before
 // its IS or its JSON.
 /// FORMAT JSON.
 const FORMAT_JSON: usize = 2;
@@ -221,7 +221,7 @@ impl Parser {
     /// constraint>`\].
     pub(in crate::parser) fn is_json(&mut self, mut values: RowValue) -> Result<Predicate> {
         let (Some(value), None) = (values.pop(), values.pop()) else {
-            return Err(self.syntax("[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is one <string value expression>, not a row"));
+            return Err(self.syntax("[ISO/IEC 9075-2:2023 §8.22 Format] the input of IS JSON is one <string value expression>, not a row"));
         };
         let format = if self.accept_word(FORMAT) { Some(self.json_representation()?) } else { None };
         self.expect_kw(kw::IS)?;

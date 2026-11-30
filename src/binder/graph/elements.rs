@@ -17,6 +17,7 @@ use super::grf;
 use crate::ast::{DerivedTable, NamedTable, Subquery, SystemTimeRead, TableName};
 use crate::catalog::{EDGE_ID, ElementKind, ElementTableDesc, EndpointDesc, GraphDesc, NODE_ID, Principal, TableDesc, owner_of};
 use crate::error::Result;
+use crate::index::adjacency::SOURCE_COLUMNS_OPTION;
 use crate::logical::{EdgeShape, ElementRead, ElementSource, EndShape, Expr};
 use crate::parser::Parser;
 use crate::value::DataType;
@@ -225,15 +226,13 @@ fn property(cx: Context<'_>, columns: &TableDesc, text: &str) -> Result<(Expr, D
     binder.value_expression(&value, Scope::Rows(ONE_ROW))
 }
 
-/// The option of an adjacency index giving its source's columns.
-const SOURCE_COLUMNS: &str = "ADJACENCY.SOURCE_COLUMNS";
-
 /// The adjacency index of edge table `table` of ends `ends`, if one keeps
 /// their columns, its source's first.
 fn adjacency_index(cx: Context<'_>, table: &crate::catalog::QualifiedName, ends: &EdgeShape) -> Option<String> {
     let columns: Vec<usize> = ends.source.columns.iter().chain(&ends.destination.columns).copied().collect();
     let fits = |ix: &&crate::catalog::IndexDesc| {
-        let source = ix.options.iter().find(|(n, _)| n == SOURCE_COLUMNS).map_or(1, |(_, v)| v.to_string().parse::<usize>().unwrap_or(0));
+        let source =
+            ix.options.iter().find(|(n, _)| n == SOURCE_COLUMNS_OPTION).map_or(1, |(_, v)| v.to_string().parse::<usize>().unwrap_or(0));
         ix.method == crate::index::ADJACENCY_METHOD && ix.columns.starts_with(&columns) && source == ends.source.columns.len()
     };
     cx.db.catalog.indexes(table).into_iter().find(fits).map(|ix| ix.name.clone())

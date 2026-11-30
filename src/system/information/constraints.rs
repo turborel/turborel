@@ -200,7 +200,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND VIEW_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.23] CONSTRAINT_TABLE_USAGE; corrected: the derived table given the correlation name U, which §6.3 F requires.
+    // [ISO/IEC 9075:1992 §21.2.23] CONSTRAINT_TABLE_USAGE; corrected: the derived table given the
+    // correlation name U, which §6.3 Format requires.
     SystemView {
         name: "CONSTRAINT_TABLE_USAGE",
         query: r"SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME,
@@ -231,7 +232,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND CONSTRAINT_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.24] CONSTRAINT_COLUMN_USAGE; corrected: the UNION put inside the derived table it is written beside, named U, as §6.3 F requires.
+    // [ISO/IEC 9075:1992 §21.2.24] CONSTRAINT_COLUMN_USAGE; corrected: the UNION put inside the
+    // derived table it is written beside, named U, as §6.3 Format requires.
     SystemView {
         name: "CONSTRAINT_COLUMN_USAGE",
         query: r"SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME,

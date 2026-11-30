@@ -262,7 +262,7 @@ pub enum SqlStatement {
     /// [ISO/IEC 9075-2:2023 §19.10] `<set session collation statement>`: the
     /// `<collation specification>`, or none for SET NO COLLATION.
     SetCollation(Option<ValueSpecification>),
-    /// [ISO/IEC 9075-2:2023 §19.13] `<set transform group statement>` ::=
+    /// [ISO/IEC 9075-2:2023 §19.9] `<set transform group statement>` ::=
     /// SET `<transform group characteristic>`.
     SetTransformGroup(TransformGroupSetting),
     /// [X3.135-1986 §8.2; ISO/IEC 9075:1992 §14.3] `<commit statement>` ::= COMMIT \[WORK\]. Also what the parser

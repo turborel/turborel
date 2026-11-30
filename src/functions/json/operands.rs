@@ -132,7 +132,7 @@ fn no_encoding(t: &DataType, encoded: Option<bool>, what: &str) -> Result<()> {
     Ok(())
 }
 
-/// [§6.34 F, §10.11 F] That a `<JSON name>`, of type `t`, is a
+/// [§6.34 Format, §10.11 Format] That a `<JSON name>`, of type `t`, is a
 /// `<character value expression>`.
 ///
 /// # Errors
@@ -142,7 +142,7 @@ pub(crate) fn name_type(t: &DataType, function: &str) -> Result<()> {
     if t.is_character() {
         return Ok(());
     }
-    Err(rule(format!("[ISO/IEC 9075-2:2023 §6.34 F] a <JSON name> of {function} is a character string, not {t}")))
+    Err(rule(format!("[ISO/IEC 9075-2:2023 §6.34 Format] a <JSON name> of {function} is a character string, not {t}")))
 }
 
 /// The error of `what`, of a binary string type, valid but not

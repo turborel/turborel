@@ -399,7 +399,7 @@ impl Scanner {
         } else if first == '!' && self.peek(1) == Some('=') {
             // [EXTENSION] "!" is a delimiter of label expressions, and
             // "!=" still no token: not equals is written "<>".
-            Err(error(Code::Lexical, self.at, "[X3.135-1986 §5.3 F] \"!=\" is not a <token>; not equals is written \"<>\""))
+            Err(error(Code::Lexical, self.at, "[X3.135-1986 §5.3 Format] \"!=\" is not a <token>; not equals is written \"<>\""))
         } else if let Some((d, length)) = self.delimiter() {
             self.advance(length);
             Ok(Tok::Delimiter(d))

@@ -421,14 +421,14 @@ impl Binder<'_> {
         let operands = [Some(value), Some(pattern), escape].into_iter().flatten().map(|v| self.derived(v)).collect::<Result<Vec<_>>>()?;
         let collation = self.collation_of(&operands)?;
         if bound.len() < 2 {
-            return Err(rule("[ISO/IEC 9075:1992 §8.5 F] LIKE has a match value and a pattern"));
+            return Err(rule("[ISO/IEC 9075:1992 §8.5 Format] LIKE has a match value and a pattern"));
         }
         if let Some(c) = collation {
             return Ok(negated(like_under(bound, &c), not));
         }
         let mut bound = bound.into_iter();
         let (Some(matched), Some(against)) = (bound.next(), bound.next()) else {
-            return Err(rule("[ISO/IEC 9075:1992 §8.5 F] LIKE has a match value and a pattern"));
+            return Err(rule("[ISO/IEC 9075:1992 §8.5 Format] LIKE has a match value and a pattern"));
         };
         Ok(negated(Cond::Like(matched, against, bound.next()), not))
     }

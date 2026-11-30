@@ -194,7 +194,7 @@ fn parse_exact(text: &str) -> std::result::Result<Decimal, String> {
 /// SR30], its one syntax error [NOTE 130] (RULES.md D970).
 fn parse_approximate(text: &str, at: usize) -> Result<f64> {
     let Some((mantissa, exponent)) = text.split_once(['E', 'e']) else {
-        return Err(SqlError::at(Code::Syntax, at, format!("[X3.135-1986 §5.2 F] {text} is not an <approximate numeric literal>")));
+        return Err(SqlError::at(Code::Syntax, at, format!("[X3.135-1986 §5.2 Format] {text} is not an <approximate numeric literal>")));
     };
     // Give "5." and ".5" the digits Rust's float parser wants on both sides.
     let mantissa = if mantissa.contains('.') { format!("0{mantissa}0") } else { mantissa.to_string() };

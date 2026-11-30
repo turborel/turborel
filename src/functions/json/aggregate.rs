@@ -51,7 +51,7 @@ impl AggregateFunction for JsonObjectAggregate {
         JSON_OBJECTAGG
     }
     /// [§10.11 SR4d] The type of its `<JSON output clause>`, of a ROW of a
-    /// name, a character string [§6.34 F], and a value of a type an input
+    /// name, a character string [§6.34 Format], and a value of a type an input
     /// may be [§10.12].
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
         let Some(DataType::Row(r)) = arg else { return Err(not_bound(JSON_OBJECTAGG)) };

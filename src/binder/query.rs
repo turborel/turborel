@@ -203,7 +203,7 @@ fn selected_plan(
 }
 
 /// `plan`, of `columns`, DISTINCT: rows the same by each column's collation
-/// [ISO/IEC 9075:1992 §8.2 GR3d], grouped if one is not the default, which
+/// [ISO/IEC 9075:1992 §8.2 GR3c], grouped if one is not the default, which
 /// gives the first of each, as DISTINCT does.
 pub(super) fn distinct(plan: LogicalPlan, (db, session): (&State, Option<&CollationRef>), columns: &[OutColumn]) -> LogicalPlan {
     let collations = any_of(columns.iter().map(|c| of_column(db, session, c)).collect());

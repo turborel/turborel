@@ -1,5 +1,5 @@
 //! User-defined casts, orderings and transforms, and the session's
-//! transform groups [ISO/IEC 9075-2:2023 §11.63 to §11.71, §19.13]. Each
+//! transform groups [ISO/IEC 9075-2:2023 §11.63 to §11.71, §19.9]. Each
 //! defined, dropped, and refused by its rule with its SQLCODE and
 //! SQLSTATE.
 
@@ -128,7 +128,7 @@ fn transforms_are_created_altered_and_dropped_11_67() {
     ok(&a, "DROP TRANSFORM ALL FOR PT RESTRICT");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §19.13 GR1, SR1] SET TRANSFORM GROUP of
+/// Verifies: [ISO/IEC 9075-2:2023 §19.9 GR1a, SR2] SET TRANSFORM GROUP of
 /// a group name, for a type or by default; of no <group name> refused with
 /// SQLSTATE 0S000, for a type not there with SQLCODE -103.
 #[test]
@@ -138,5 +138,5 @@ fn transform_groups_are_set_19_13() {
     a.run("SET TRANSFORM GROUP FOR TYPE PT ' G2 '").unwrap();
     let e = a.run("SET DEFAULT TRANSFORM GROUP 'TWO WORDS'").err().unwrap();
     assert_eq!(e.sqlstate().as_str(), "0S000", "{e}");
-    refused_by(&a, "SET TRANSFORM GROUP FOR TYPE NOWHERE G1", "§19.13 SR1");
+    refused_by(&a, "SET TRANSFORM GROUP FOR TYPE NOWHERE G1", "§19.9 SR2");
 }
