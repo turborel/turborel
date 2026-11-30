@@ -18,7 +18,7 @@ use super::{analyzed, reader, spread};
 use crate::replication::eventually;
 
 /// The accounts, and the amount each begins with.
-const ACCOUNTS: usize = 400;
+const ACCOUNTS: usize = 3_000;
 const AMOUNT: usize = 100;
 
 /// The sum a reader reads, as one spread part over the accounts.
@@ -34,8 +34,10 @@ fn accounts(group: &Group) {
         }
         db.schema("CREATE SCHEMA AUTHORIZATION Y CREATE TABLE A (ID INTEGER NOT NULL PRIMARY KEY, BAL INTEGER)").map_err(|e| e.code)?;
         let s = db.session("Y");
-        let values: Vec<String> = (0..ACCOUNTS).map(|id| format!("({id}, {AMOUNT})")).collect();
-        s.run(&format!("INSERT INTO A VALUES {}", values.join(", "))).map_err(|e| e.code)?;
+        for first in (0..ACCOUNTS).step_by(500) {
+            let values: Vec<String> = (first..first + 500).map(|id| format!("({id}, {AMOUNT})")).collect();
+            s.run(&format!("INSERT INTO A VALUES {}", values.join(", "))).map_err(|e| e.code)?;
+        }
         s.commit().map_err(|e| e.code)
     });
     for node in &group.nodes {
