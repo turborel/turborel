@@ -353,10 +353,10 @@ fn zones_unsealable_or_malformed_are_not_known() {
     // more encodings than any pipeline holds.
     for stored in [vec![0_u8, 5, 0, 0, 0, 0, 0, 0, 0], vec![255_u8]] {
         *files.pool.write(files.file, segment).unwrap() = stored;
-        let opened = Arc::new(RowTable::open(&files, meta, &TYPES, TableOptions::default()).unwrap());
-        assert!(reads(&opened, &equal(0, -1), 0) && opened.maintenance_due(), "malformed: not known");
-        summed(&opened, u64::MAX);
-        assert!(!reads(&opened, &equal(0, -1), 0), "summed up from the rows");
+        let malformed = Arc::new(RowTable::open(&files, meta, &TYPES, TableOptions::default()).unwrap());
+        assert!(reads(&malformed, &equal(0, -1), 0) && malformed.maintenance_due(), "malformed: not known");
+        summed(&malformed, u64::MAX);
+        assert!(!reads(&malformed, &equal(0, -1), 0), "summed up from the rows");
     }
 }
 
