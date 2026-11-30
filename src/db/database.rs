@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
 use std::thread::{self, ThreadId};
 
+mod admitted;
 pub(super) mod ended;
 mod events;
 mod handles;
@@ -13,6 +14,7 @@ mod published;
 mod service;
 mod turn;
 
+pub(super) use admitted::Admitted;
 pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
@@ -220,15 +222,21 @@ impl Database {
     /// Changes the definitions. It runs `change` on a copy of the current
     /// snapshot, and publishes the copy if `change` succeeds. A failed
     /// change leaves the definitions as they were. Changes take turns.
-    /// Statements never wait for them, nor they for statements.
+    /// Statements never wait for them, nor they for statements. A change of
+    /// a session's call is made only in the service the call was admitted
+    /// under (`refuse_unadmitted`, RULES.md D1413).
     ///
     /// # Errors
     ///
     /// The error of `change`. SQLCODE -910 if this thread is already
     /// changing the definitions (a call back from a plug-in or closure), or
-    /// if a lock is poisoned.
+    /// if a lock is poisoned. SQLCODE -919 if its call's database was or is
+    /// being opened again since the call began.
     pub(super) fn change<T>(&self, change: impl FnOnce(&mut State) -> Result<T>) -> Result<T> {
+        #[cfg(feature = "test-hooks")]
+        admitted::paused();
         let _turn = self.take_turn()?;
+        self.refuse_unadmitted()?;
         let mut next = State::clone(&*self.snapshot()?);
         next.generation = next.generation.saturating_add(1);
         let out = change(&mut next)?;

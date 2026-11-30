@@ -21,7 +21,9 @@
 //! settings, sinks and the system tables registered since. Its state is
 //! made again as it was before it was first opened from its files, and its
 //! files are opened again into it. A session begun before is refused from
-//! then on (`database/service.rs`). Its first opening is kept, created in
+//! then on (`database/service.rs`), and so is a change of the definitions
+//! a call of it makes outside a transaction, though the call began before
+//! (`database/admitted.rs`). Its first opening is kept, created in
 //! its directory or found there. So a try that failed part way, as a full
 //! disk fails one, giving its files up, is followed by one that begins
 //! from that same opening (RULES.md D57, D1429).

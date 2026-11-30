@@ -467,14 +467,21 @@ impl Database {
     /// # Errors
     ///
     /// As for a commit. SQLCODE -910 for a change that cannot be made then,
-    /// the transaction having committed.
+    /// the transaction having committed; -919 if the database was or is
+    /// being opened again since the call began.
     pub(super) fn commit_staged(&self, tx: &Txn, staged: &Staged, committed: &Cell<bool>) -> Result<()> {
         let current = self.snapshot()?;
         let mut taken = Vec::new();
         let outcome = current.commit_publishing(tx, &mut |at| {
             committed.set(true);
             let dropped = self.change(|st| st.publish(staged, at));
+            // A service ended since the call began refuses the publication
+            // as a connection lost, and the service opened after recovers
+            // the definitions from the log (RULES.md D1413).
             taken = dropped.map_err(|e| {
+                if e.code == Code::Connection {
+                    return e;
+                }
                 SqlError::new(
                     Code::Api,
                     format!("[DESIGN] the transaction committed, but its definitions could not be published: {}", e.described()),
