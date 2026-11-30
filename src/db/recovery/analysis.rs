@@ -58,7 +58,10 @@ impl Analysis {
             Change::StatementUndone { from } => self.cancelled.entry(record.tx).or_default().push((*from, lsn)),
             // A transaction counts once it changed a row or ended. One that
             // only defined an index does neither.
-            Change::Abort { .. } => {
+            Change::Abort { at } => {
+                if *at != 0 {
+                    self.abandoned.push(*at);
+                }
                 self.rolled_back.insert(record.tx, lsn);
                 self.transactions.insert(record.tx);
             }

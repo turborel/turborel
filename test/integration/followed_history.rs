@@ -141,6 +141,7 @@ fn a_snapshot_held_on_a_following_database_reads_its_rows_while_later_commits_re
     let standby = following();
     replay(&standby, &records(&*log, Lsn(0)));
     let held = standby.session("APP");
+    held.run("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ").unwrap();
     let all = "SELECT K, V FROM T ORDER BY K";
     let by_v = "SELECT K FROM T WHERE V = 'two'";
     let before = (rows(&held, all).unwrap(), rows(&held, by_v).unwrap());
@@ -182,6 +183,9 @@ fn a_commit_refused_after_its_timestamp_names_it() {
     let log = Arc::new(MemoryLog::new());
     let db = primary(&log);
     let (one, two) = (db.session("APP"), db.session("APP"));
+    for s in [&one, &two] {
+        s.run("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE").unwrap();
+    }
     rows(&one, "SELECT V FROM T WHERE K = 2").unwrap();
     rows(&two, "SELECT V FROM T WHERE K = 1").unwrap();
     exec(&one, "UPDATE T SET V = 'uno' WHERE K = 1").unwrap();
