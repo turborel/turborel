@@ -107,6 +107,12 @@ impl PhysicalPlanner<'_> {
             }
         }
         let mut best = best?;
+        // An adaptive join may scan the table once in place of its probes,
+        // as a SeqScan costs a row each, and refine each pair it finds
+        // (`exec/join/indexed/adaptive.rs`). So it costs no more than that.
+        if best.spatial {
+            best.total = best.total.min(rows + outer_rows * best.read.each);
+        }
         best.paired = self.paired(outer, &binding, &best, same);
         // Probes dearer than the product are no plan, but a traversal,
         // which compares each entry once, costs less than the product.
