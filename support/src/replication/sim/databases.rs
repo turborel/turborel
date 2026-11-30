@@ -165,7 +165,8 @@ impl Kept {
     fn grown(&mut self, index: usize) {
         while self.systems.len() <= index {
             let system = Arc::new(VolatileFileSystem::new());
-            self.disks.push(Arc::new(FullDisk::over(Arc::clone(&system) as Arc<dyn FileSystem>)));
+            let seen: Arc<dyn FileSystem> = system.clone();
+            self.disks.push(Arc::new(FullDisk::over(seen)));
             self.systems.push(system);
             self.databases.push(None);
             self.open.push(None);
