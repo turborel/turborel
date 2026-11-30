@@ -43,11 +43,12 @@ fn vector_of(id: u64) -> String {
 /// Inserts rows `from..to` into S.T, committed.
 fn insert(s: &Session, (from, to): (u64, u64)) {
     for start in (from..to).step_by(250) {
-        let values: Vec<String> =
-            (start..to.min(start + 250)).map(|i| {
+        let values: Vec<String> = (start..to.min(start + 250))
+            .map(|i| {
                 let v = vector_of(i);
                 format!("({i}, {v}, {v}, {v}, 'word{} text', {})", i % 50, i % 10)
-            }).collect();
+            })
+            .collect();
         s.run(&format!("INSERT INTO T VALUES {}", values.join(","))).unwrap();
     }
     s.commit().unwrap();
@@ -146,6 +147,7 @@ fn a_vector_index_answers_its_first_use_as_before_it_closed() {
     let db = opened(&os(), &dir);
     let s = db.session("S");
     assert_eq!(nearest(&s, 7), before, "the first use answers as before");
+    drop(s);
     db.close().unwrap();
     let db = opened(&os(), &dir);
     let s = db.session("S");

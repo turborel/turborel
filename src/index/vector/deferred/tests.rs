@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 
 use super::*;
-use crate::index::{Approximation, FilterHint};
 use crate::index::vector::default_desc;
+use crate::index::{Approximation, FilterHint};
 
 /// What the counting engine and its opener share.
 #[derive(Default)]
