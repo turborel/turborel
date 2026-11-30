@@ -187,9 +187,12 @@ refused the user.
 or its replicated group's primary. `read-only` keeps a backup replica,
 which follows its group's primary and refuses every change. The server tells each session whether it takes changes, as its
 session status SERVER_READ_ONLY, so any user's connection finds its role
-with no query. A database whose DATABASE.READ_ONLY is ON takes no change
-either, so it is kept for `read-only` and passed for `read-write` until
-it is turned off
+with no query. When the primary changes, after a failure or as ALTER
+DATABASE REPLICATION PRIMARY TO moves it, the old primary's sessions fail
+with SQLSTATE 08006, and a connection made again with `read-write` passes
+the old primary for the new. A database whose DATABASE.READ_ONLY is ON
+takes no change either, so it is kept for `read-only` and passed for
+`read-write` until it is turned off
 ([A read-only database](../operator/03-databases.md#a-read-only-database)).
 
 For a server that does not tell it, the role is read from

@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use turborel::error::SqlError;
 
-use crate::{Configuration, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
+use crate::{Configuration, HandOver, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 
 /// \[EXTENSION\] A consensus protocol, as a state machine.
 ///
@@ -52,6 +52,10 @@ use crate::{Configuration, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 /// * Reads. A `Lease` told a primary lapses before any later view can
 ///   serve, so no replica reads at a state a later view's primary changed
 ///   (RULES.md D1417).
+/// * Hand-overs. Each `HandOver` is answered by one `Output::HandOver`. A
+///   hand-over begun has the replica stop serving, `Role(Backup)` and a
+///   `Lease` of none, before any frame of the view change it starts
+///   (RULES.md D1490).
 pub trait Consensus: Send {
     /// Its name, as the operator sees it, such as `"vr"`. It is borrowed
     /// of the consensus, so one a plug-in names is not kept past it.
@@ -128,6 +132,10 @@ pub enum Input {
     /// replica starts, or again once deposed), holds the log through this
     /// position, every record of it committed. Delivery resumes after it.
     Opened(Lsn),
+    /// \[EXTENSION\] The database, serving, asks that primacy pass to this
+    /// member by one view change (RULES.md D1490). It is answered by one
+    /// `Output::HandOver`, at once or once the member holds every record.
+    HandOver(ReplicaId),
 }
 
 /// \[EXTENSION\] What a consensus tells its driver to do.
@@ -230,6 +238,9 @@ pub enum Output {
         /// The ticks from now.
         ticks: u64,
     },
+    /// \[EXTENSION\] What became of the last `Input::HandOver` (RULES.md
+    /// D1490), answered once for each.
+    HandOver(HandOver),
     /// Report to the operator.
     Event(ReplicaEvent),
 }

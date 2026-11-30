@@ -4,9 +4,10 @@
 //! each definition's effect says, and records those read as it starts
 //! (`mark_started`). So a change of one read later takes effect with no
 //! restart. One that cannot be read is read as its default. The native
-//! protocol's are in `settings/protocol.rs`.
+//! protocol's are in `settings/protocol.rs`, seeding's in `seeding.rs`.
 
 mod protocol;
+pub mod seeding;
 
 use std::num::{NonZeroU32, NonZeroUsize};
 
@@ -22,8 +23,7 @@ pub use protocol::{COMPRESSION_MIN_BYTES, READ_AFTER, read_after};
 pub const HOST: &str = "SERVER.HOST";
 /// The TCP port connections are taken at, or 0 for one the system chooses.
 pub const PORT: &str = "SERVER.PORT";
-/// The Unix socket connections are taken at, or the named pipe on Windows,
-/// if not empty.
+/// The Unix socket, or the named pipe on Windows, connections are taken at, if not empty.
 pub const SOCKET: &str = "SERVER.SOCKET";
 /// Whether TCP connections may, or must, use TLS, as OFF, ON or REQUIRED.
 pub const TLS: &str = "SERVER.TLS";
@@ -220,7 +220,7 @@ pub fn definitions() -> Vec<Definition> {
     all.extend(waits());
     all.extend(proofs());
     all.extend(kept_alive());
-    all.extend(replication());
+    all.extend(replication().into_iter().chain(seeding::definitions()));
     all.extend(protocol::definitions());
     all
 }
@@ -284,7 +284,7 @@ pub fn replication() -> [Definition; 7] {
 ///
 /// `Database::declare_setting`'s.
 pub fn declare_replication(db: &Database) -> Result<()> {
-    for definition in replication() {
+    for definition in replication().into_iter().chain(seeding::definitions()) {
         if db.setting(&definition.name).is_err() {
             db.declare_setting(definition)?;
         }

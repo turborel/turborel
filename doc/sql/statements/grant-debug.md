@@ -36,8 +36,11 @@ written beside EXECUTE or alone. It is a
 DEBUG on a procedure or a function lets its holder debug the routine's
 executions in another session. The holder may stop them at breakpoints,
 step through their statements, and read the values of their parameters,
-variables and cursors. DEBUG lets its holder neither invoke the routine
-nor read its text, which EXECUTE and ownership do.
+variables and cursors. It shows its holder the routine's whole text,
+which a breakpoint's lines count in, in ROUTINE_TEXT of
+INFORMATION_SCHEMA.ROUTINES *(extension)*. DEBUG does not let its holder
+invoke the routine, which EXECUTE does, and ROUTINE_DEFINITION stays
+the owner's alone.
 
 The owner of the routine's schema holds DEBUG on it by owning it, with
 grant option, as the owner of a domain holds USAGE. It is held by no
@@ -130,6 +133,21 @@ COMMIT;
 OK
 OK, with a warning: SQLSTATE 01006
 OK
+```
+
+The owner sees the procedure's text, as BOB would while he holds DEBUG,
+here by its length:
+
+```sql
+SELECT ROUTINE_NAME, CHAR_LENGTH(ROUTINE_TEXT) AS LENGTH FROM INFORMATION_SCHEMA.ROUTINES
+    WHERE ROUTINE_NAME = 'ADD_STAFF';
+```
+
+```
+ ROUTINE_NAME                                                 |               LENGTH
+--------------------------------------------------------------+----------------------
+ ADD_STAFF                                                    |                  193
+(1 row)
 ```
 
 ## STANDARD

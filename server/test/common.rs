@@ -1,5 +1,7 @@
 //! Fixtures and helpers shared by the server's tests.
 
+pub mod debugged;
+
 use turborel_client::connection::{self, Connection, Trust};
 use turborel_client::tls;
 

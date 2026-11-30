@@ -74,9 +74,12 @@ impl Gate {
 }
 
 impl Core {
-    /// `Output::Lease`, the reads confirmed for `ticks` from this step.
+    /// `Output::Lease`, the reads confirmed for `ticks` from this step,
+    /// told the reads at once, as a lease of none comes before the frames
+    /// of a hand-over (RULES.md D1490).
     pub(super) fn leased(&mut self, ticks: u64) {
         self.gate.lease = Some(self.gate.stepped.saturating_add(ticks));
+        self.gate_reads();
     }
 
     /// The tick reads lapse at, as the replica stands. While it serves as

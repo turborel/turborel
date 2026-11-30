@@ -144,6 +144,22 @@ once a record of the new epoch has committed (D1421, D1431). A member's
 number is never given again, so a number names one member for the
 group's whole life (D1421).
 
+The primary moves to a member the operator names by a view change it
+starts itself (D1490). Views go round the members by number, so it
+gives its view up for the first later view whose primary is that
+member, and its backup replicas join at once, as they join any view
+change their own primary starts. Before it does, it takes no record
+more and waits until the member holds every record it appended, all
+committed, so no commit is in doubt and the member's log is one the view
+change may choose. It stops confirming reads and is deposed in the step
+that sends its first message of the view change, so it serves nothing
+once a later view can (D1491). A record asked of it meanwhile is refused
+as a connection lost, as are the sessions of its service as it ends,
+and the statement that asked for the hand-over is told complete
+(D1491). A hand-over whose member is lost midway
+ends as any view change whose primary is lost does. It adds no message
+or role to the protocol.
+
 ## 12.4 A database that follows
 
 A replica's database stands as its replica stands (D57).
@@ -232,6 +248,20 @@ blocks and fetches only the blocks that differ from the replica's own,
 after the paper's suggestion of a Merkle tree. It works in blocks, not
 the database's pages, because the page size is the database's to choose
 and replication must not know it.
+
+A new member may instead be seeded from a backup and the archive before
+it first starts (D1492). The backup's files are assembled as a restore
+assembles them, and its records and the archive's are written to the
+member's journal as records given its database, with no state. A
+group's records are numbered by the group's log, so a backup of any
+member holds positions the group knows. The member then recovers as one
+whose journal holds no state, and recovery checks what it holds. The records
+its database holds are committed, so they must be the primary's at the
+same positions, and the primary of the latest view holds every record
+committed. A member holding another group's records, or records past the
+end of the primary's log, is retired,
+and one whose records the primary's log does not reach, or reaches only
+at the last, takes the state (D1493).
 
 ## 12.6 Reads
 
@@ -349,8 +379,8 @@ orders of events, and a seed reaches each of them again at will.
 ## See also
 
 - Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
-  D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429 and
-  D1431 in RULES.md, and R-ERR-4.
+  D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429, D1431,
+  D1490, D1491, D1492 and D1493 in RULES.md, and R-ERR-4.
 - The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
   `Standby` and `Log`.
 - The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,

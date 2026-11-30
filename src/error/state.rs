@@ -526,6 +526,10 @@ impl SqlState {
     /// and log, which no state transfer carries, in a replicated database
     /// (SQLCODE -900, RULES.md D57).
     pub const KEPT_ELSEWHERE: SqlState = SqlState(*b"TBR02");
+    /// \[EXTENSION\] A hand-over of a group's primacy refused, its member
+    /// no member, the primary already, or not caught up (SQLCODE -910,
+    /// RULES.md D1490).
+    pub const HAND_OVER_REFUSED: SqlState = SqlState(*b"TBR03");
     /// \[EXTENSION\] A debugger's request its target's state does not
     /// allow, such as attached already, not paused, or no such breakpoint
     /// (SQLCODE -910, RULES.md D1013).

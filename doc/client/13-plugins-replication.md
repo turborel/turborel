@@ -180,12 +180,15 @@ CONSENSUS    1 open         me u32 | configuration | held (u8 0, or 1 and held) 
              3 describe     (nothing)                           -> str
 input:  1 append record | 2 received from u32, frame | 3 tick | 4 persisted u64 | 5 applied u64
         | 6 installed holds u64, records | 7 retain u64 | 8 reconfigure record, configuration | 9 opened u64
+        | 10 hand over to u32
 output: 1 assigned u64 | 2 persist at u64, record | 3 truncate u64 | 4 retain u64 | 5 state bytes
         | 6 send to u32, frame | 7 committed u64 | 8 deliver u64 | 9 outcome at u64, kept u8 (0 no, 1 yes, 2 unknown)
         | 10 role u8 (0 backup, 1 primary) and a primary's view u64 | 11 fetch from u32 | 12 mark at u64, mark
-        | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event
+        | 13 reach configuration | 14 epoch u64, configuration | 15 retire | 16 event | 17 lease u64
+        | 18 handed u8 (0 begun, 1 not serving, 2 no member, 3 primary, 4 behind) and a begun's view u64
 event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str | 3 append refused
         | 4 recovering | 5 recovered view u64, from u32 | 6 reconfigured epoch u64, configuration | 7 removed
+        | 8 foreign at u64
 ```
 
 Each tag stands for one of the replication crate's `Input`, `Output` or

@@ -1,8 +1,10 @@
 //! The mutations of the routine debugger (RULES.md R-TEST-9, D1000 to
-//! D1015) cover the DEBUG privilege held by all and lost from the catalog's
-//! bytes; the debugger's flag, its interpreted fallback, its steps, what it
-//! sees into, its pause's timeout and cancellation, its detaching, the
-//! target's end, its conditions and the places of statements.
+//! D1015, D1475, D1477, D1478) cover the DEBUG privilege held by all and
+//! lost from the catalog's bytes; the debugger's flag, its interpreted
+//! fallback, its steps, what it sees into, its pause's timeout and
+//! cancellation, its detaching, the target's end, its conditions judged
+//! where they are hit, the pause a resume names, who is shown a
+//! definition's text and the places of statements.
 
 use super::super::{Mutation, Package};
 
@@ -10,7 +12,7 @@ use super::super::{Mutation, Package};
 const PRIVILEGES: &str = "src/db/routines/privileges.rs";
 
 /// Mechanisms whose removal must fail the debugger's requirements.
-pub const DEBUGGER: [Mutation; 16] = [
+pub const DEBUGGER: [Mutation; 20] = [
     Mutation {
         name: "debugger-debug-held-by-all",
         package: Package::Core,
@@ -135,10 +137,50 @@ pub const DEBUGGER: [Mutation; 16] = [
         name: "debugger-condition-ignored",
         package: Package::Core,
         breaks: "a conditional breakpoint pauses where its condition is false",
-        file: "src/db/debugging.rs",
-        original: "if holds(session, frame, condition)? {",
-        replacement: "if holds(session, frame, condition).is_ok() {",
-        integration: &["debugger::a_conditional_breakpoint_pauses_where_it_holds"],
+        file: "src/debugger/judged.rs",
+        original: "        Some(Ok(false)) => return None,",
+        replacement: "        Some(Ok(false)) => None,",
+        integration: &["debugger_conditions::a_false_condition_pauses_nothing"],
+        unit: &[],
+    },
+    Mutation {
+        name: "debugger-condition-error-passed",
+        package: Package::Core,
+        breaks: "a condition that cannot be judged pauses nothing, its error lost",
+        file: "src/debugger/judged.rs",
+        original: "        Some(Err(e)) => Some(e.to_string()),",
+        replacement: "        Some(Err(_)) => return None,",
+        integration: &["debugger_conditions::a_condition_that_cannot_be_judged_pauses_with_its_error"],
+        unit: &[],
+    },
+    Mutation {
+        name: "debugger-condition-debugged",
+        package: Package::Core,
+        breaks: "a function a condition invokes pauses at its breakpoint while the condition is judged",
+        file: "src/debugger/link.rs",
+        original: "if shared.detached || shared.judging || shared.owner",
+        replacement: "if shared.detached || shared.owner",
+        integration: &["debugger_conditions::a_condition_runs_what_it_invokes_undebugged"],
+        unit: &[],
+    },
+    Mutation {
+        name: "debugger-resume-any-pause",
+        package: Package::Core,
+        breaks: "a resume meant for a pause that ended lets the next one go",
+        file: "src/debugger/link.rs",
+        original: "if now != Some(pause) || shared.word.is_some() {",
+        replacement: "if now.map(|_| pause) != Some(pause) || shared.word.is_some() {",
+        integration: &["debugger_conditions::a_resume_answers_only_its_own_pause"],
+        unit: &[],
+    },
+    Mutation {
+        name: "debugger-text-shown-to-all",
+        package: Package::Core,
+        breaks: "ROUTINE_TEXT and TRIGGER_TEXT are shown to a user who may not debug the object",
+        file: "src/system/definition/routines.rs",
+        original: "if may_debug(&*seen.state.catalog, seen.auth, Some(origin)) {",
+        replacement: "if may_debug(&*seen.state.catalog, seen.auth, Some(origin)) || true {",
+        integration: &["debugger_texts::a_definitions_text_is_shown_to_who_may_debug_it"],
         unit: &[],
     },
     Mutation {

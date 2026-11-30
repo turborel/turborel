@@ -737,9 +737,10 @@ Debug 'V'
                  conditioned flag, the condition string if 1
   4 clear        number u32
   5 breakpoints
-  6 resume       action u8
+  6 resume       pause u64, action u8
   7 interrupt
   8 stack
+  9 text         kind u8, schema string, name string
 ```
 
 With `debugger`. What a debugger's connection asks of the
@@ -755,7 +756,8 @@ unless the user is the database's owner or holds the role MONITOR, as
 CONNECTIONS shows the connections a user sees. Any other ID is refused
 with 08003, whether no such connection is served or the user may not
 see it. Detach ends the debugging. The debugger's breakpoints go, and
-its target, if paused, goes on. Attach, Detach, Clear, Resume and
+its target, if paused, goes on, before Detach is answered. So another
+connection may attach as soon as it is. Attach, Detach, Clear, Resume and
 Interrupt are answered with a Complete.
 
 Break sets a breakpoint at a line, from 1, of the text of a routine or a
@@ -763,12 +765,20 @@ trigger. Its kind is 0 a procedure, 1 a function, 2 a trigger. The name
 is the routine's specific name, or its name if one routine of that kind
 has it, or the trigger's name. An empty schema is the debugger's
 session's default schema. The condition, a `<search condition>` over the
-frame's parameters and variables, pauses only where it is true. It is
+frame's parameters and variables, pauses only where it is true. The
+target judges it where the breakpoint is hit, in its frame, so where it
+is not true nothing pauses and nothing is told. One that cannot be
+judged there, as it names nothing in scope or raises an exception,
+pauses all the same, and the pause carries the error. It is
 answered with Debugged of the breakpoint set. Clear clears the
 breakpoint of that number. Breakpoints is answered with Debugged of
 every breakpoint set, in the order they were set.
 
-Resume tells the paused target how to go on. Its codes are these.
+Resume tells the paused target how to go on, from the pause numbered
+`pause`, the number its Event and its stack give. A Resume of any other
+pause, or a second Resume of one pause, is refused with TBD01 and
+changes nothing, so a word meant for a pause that timed out never lets
+the next one go. Its actions are these.
 
 - 0, into, goes to its next statement in whatever frame.
 - 1, over, goes to the next statement of this frame or one it returns
@@ -777,11 +787,16 @@ Resume tells the paused target how to go on. Its codes are these.
 - 3, continue, goes to a breakpoint.
 
 Interrupt tells the running target to pause at its next statement. Stack
-is answered with Debugged of the target's pause, if it is paused.
+is answered with Debugged of the target's pause, if it is paused. Text
+names a routine or a trigger as Break does and is answered with
+Debugged of its specific name and the whole text of its definition, as
+INFORMATION_SCHEMA.ROUTINES.ROUTINE_TEXT shows it. A breakpoint's line
+and a frame's place count in that text.
 
 The debugger sees into, and pauses in, only the routines its user owns
 or holds DEBUG on ([GRANT DEBUG](../sql/statements/grant-debug.md)). A
-breakpoint in another is refused with 42000, SQLCODE -104. A request of
+breakpoint in another, or Text of another, is refused with 42000,
+SQLCODE -104. A request of
 an action the target's state does not allow, as Resume of a target not
 paused, a second Attach, or any but Identify and Attach of a connection
 attached to none, is refused with TBD01, SQLCODE -910. The session goes on
@@ -1051,6 +1066,7 @@ Debugged 'V'
   1 breakpoint   a breakpoint
   2 breakpoints  count u32, then each a breakpoint
   3 stack        paused flag, the pause if 1
+  4 text         schema string, specific name string, text string
 
 breakpoint       number u32, schema string, name string, line u32,
                  conditioned flag, the condition string if 1
@@ -1069,7 +1085,8 @@ Event 'W'
   2 canceled
   3 ended
 
-pause            reason u8, 0 a breakpoint, its number u32; 1 a step;
+pause            number u64; reason u8, 0 a breakpoint, its number u32;
+                 1 a step; failed flag, the error string if 1;
                  then frames, count u32, then each a frame,
                  the outermost first
 frame            has origin flag, then if 1 kind u8, schema string,
@@ -1085,11 +1102,16 @@ named            name string, data type string as SQL writes it, value
 
 With `debugger`. What the debugger hears of its target,
 sent unasked. It is sent only while the debugger's connection waits for
-its next request, never among the replies of one. A client reads it
+its next request, never among the replies of one. It is sent as soon
+as it is told, whether or not the client is sending, and goes before a
+request that comes as it is told. A client reads it
 wherever it reads a reply, and an Event never ends a request's replies.
 
 Paused says the target paused at a breakpoint or at the end of a step,
-and gives its call stack. Each frame is a run of a routine's or a
+and gives its number and its call stack. A target's pauses are
+numbered from 1. Failed is set where the breakpoint's condition could
+not be judged, and is the error's text, its SQLCODE and SQLSTATE
+first. Each frame is a run of a routine's or a
 trigger's body, its routine named by its specific name and by its name.
 A frame of a statement run directly has no origin. A frame the debugger
 may not see into is not visible, and shows its origin alone. Its place
@@ -1187,11 +1209,11 @@ server 2 Complete  0, 00000, active 0
 client 2 Debug     break procedure "" "RAISE", line 4, no condition
 server 2 Debugged  breakpoint 1, ANN.RAISE, line 4
 client 1 Query     sql "CALL RAISE(10)", ends 1
-server 2 Event     paused at breakpoint 1, frames [ANN.RAISE line 4]
-client 2 Debug     resume over
+server 2 Event     pause 1, at breakpoint 1, frames [ANN.RAISE line 4]
+client 2 Debug     resume pause 1, over
 server 2 Complete  0, 00000, active 0
-server 2 Event     paused, a step, frames [ANN.RAISE line 5]
-client 2 Debug     resume continue
+server 2 Event     pause 2, a step, frames [ANN.RAISE line 5]
+client 2 Debug     resume pause 2, continue
 server 2 Complete  0, 00000, active 0
 server 1 Complete  0, 00000, active 0, time
 ```

@@ -31,7 +31,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	client/src	da4fa27e62c96c64	
 01-system	tree	plugin/src	7a78e69dcd8c7867	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	tree	protocol/src	edd3d2bbef523f35	
-01-system	tree	replication/src	f99b2613e2b56799	
+01-system	tree	replication/src	95e108dd021c8ef5	files added to replication/src, the hand-over and the seed, which the map of the crates still describes
 01-system	tree	server/src	331d5e5eb9c53651	
 01-system	tree	src/db	e67be76bb672e89b	the database gains its admission of changes and the count of its bytes, which the chapter does not describe, so it stays true
 01-system	tree	turboreld/src	f674d6c3e6fa78bb	
@@ -409,7 +409,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	item	src/storage/table.rs#TableStorage::durable_through	d4e00e3da775e2ca	
 08-log	item	src/txn/capabilities.rs#Persistence	c0441cf8bbb737a8	
 08-log	tree	src/backup	30bafbe15a54cdbb	
-08-log	tree	src/db/backup	6f361b625ea76fca	
+08-log	tree	src/db/backup	1b828e2d20a35d7f	a seed of a replica group member added beside the restore, which the log and its replay are unchanged by
 08-log	tree	src/db/checkpoint	74e1e561d363ec57	
 08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
@@ -493,7 +493,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	90c86a3dd04c6725	
-11-server	chapter	-	a1d151b12a284585	
+11-server	chapter	-	118d70a92388525f	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -501,6 +501,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	0f494bca6e84cfdb	
 11-server	decision	D1427	800c58c872318315	
+11-server	decision	D1476	8cabeeec40c59aa2	
 11-server	decision	D169	138785345f66f3ca	
 11-server	decision	D185	7b0adf629c7bf271	
 11-server	decision	D190	476fd084326d387d	
@@ -549,6 +550,10 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1429	03da62feaa00ca5c	
 12-replication	decision	D1431	e2c22ee17317f1ad	
 12-replication	decision	D1483	ab423bc8e712f5b8	
+12-replication	decision	D1490	7c11777016ef6ece	
+12-replication	decision	D1491	839dac191af39fd9	
+12-replication	decision	D1492	054f15d122eabdf2	
+12-replication	decision	D1493	17f14827c578ee51	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	

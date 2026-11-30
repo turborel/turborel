@@ -510,9 +510,11 @@ breakpoint, KIND `procedure`, `function` or `trigger`, the condition the
 rest of the line as typed. `\debug clear N` and `\debug breakpoints`
 clear and list them. `\debug wait [SECONDS]` waits for the session to
 pause, without limit if no time is given, and shows its call stack.
-`\debug step [into | over | out]` and `\debug continue` let it go on,
-`\debug interrupt` pauses it, `\debug stack` shows it again, and
-`\debug detach` ends the debugging.
+`\debug step [into | over | out]` and `\debug continue` let the pause
+it is in go on, `\debug interrupt` pauses it, and `\debug stack` shows
+it again. `\debug text KIND NAME` writes the text of a routine or a
+trigger, its lines numbered as a breakpoint's line counts them.
+`\debug detach` ends the debugging, and the session goes on at once.
 
 ## Statement help
 
