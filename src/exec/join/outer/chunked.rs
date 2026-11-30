@@ -104,7 +104,7 @@ impl Part {
 
     /// Left row `l` joined with each of its rows that matches it, each
     /// given to `out`, the rows marked, and returns whether one did.
-    pub(super) fn probed(&mut self, l: &Row, spec: &Spec, out: &mut dyn FnMut(Row) -> Result<()>) -> Result<bool> {
+    pub(super) fn probed(&mut self, l: &Row, spec: &Spec, out: &mut impl FnMut(Row) -> Result<()>) -> Result<bool> {
         let Some(b) = key(l, &spec.keys, Operand::Left)? else { return Ok(false) };
         let mut found = false;
         for &at in self.buckets.get(&b).map(Vec::as_slice).unwrap_or_default() {

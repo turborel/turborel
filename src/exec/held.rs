@@ -216,7 +216,7 @@ impl<T: Holdable> HeldRows<T> {
     /// # Errors
     ///
     /// The spill area's, or `each`'s.
-    pub fn visit(&mut self, each: &mut dyn FnMut(&T) -> Result<()>) -> Result<()> {
+    pub fn visit(&mut self, each: &mut (impl FnMut(&T) -> Result<()> + ?Sized)) -> Result<()> {
         let decode = self.decode();
         self.list.visit(&decode, each)
     }
@@ -228,7 +228,7 @@ impl<T: Holdable> HeldRows<T> {
     /// # Errors
     ///
     /// The spill area's, or `each`'s.
-    pub fn visit_slices(&mut self, each: &mut dyn FnMut(&[T]) -> Result<()>) -> Result<()> {
+    pub fn visit_slices(&mut self, each: &mut (impl FnMut(&[T]) -> Result<()> + ?Sized)) -> Result<()> {
         let decode = self.decode();
         self.list.visit_slices(&decode, each)
     }

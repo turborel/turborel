@@ -15,7 +15,7 @@ use super::{UndoEntry, entry_of};
 use crate::catalog::QualifiedName;
 use crate::error::Result;
 use crate::index::{Index, Key};
-use crate::spill::{Decode, SpillList};
+use crate::spill::SpillList;
 use crate::storage::RowId;
 use crate::txn::Txn;
 
@@ -134,7 +134,7 @@ impl Txn {
 fn held_entries<'a>(
     tail: &'a mut SpillList<UndoEntry>,
     index: &'a Arc<dyn Index>,
-    decode: Decode<'a, UndoEntry>,
+    decode: &'a (impl Fn(&[u8]) -> Result<UndoEntry> + Sync),
 ) -> impl Iterator<Item = Result<(Key, RowId)>> + 'a {
     let (segments, mut at) = (tail.segments(), 0_usize);
     let mut read = Vec::new().into_iter();

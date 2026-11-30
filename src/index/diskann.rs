@@ -187,6 +187,7 @@ impl DiskEngine {
     /// own filter does. Each row is asked of once. The engine's filter must
     /// be `Sync`, which a filter reading the table is not, so it is asked
     /// here, after each search, with no lock held.
+    // R-SAFE-3: the filter comes through `Engine::search` as dyn, so kept dyn.
     fn filtered(&self, query: &[f32], (ask, list): (&Ask, usize), filter: &mut dyn FnMut(u64) -> bool) -> Result<Vec<(f32, u64)>> {
         let mut asked: HashMap<u64, bool> = HashMap::new();
         let mut list = list;
@@ -242,6 +243,8 @@ impl Engine for DiskEngine {
     fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
         self.ann.entries()
     }
+    // R-SAFE-3: a closure kept in a value, as HNSW and IVF keep it in their
+    // `Search`, so the trait's filter is kept dyn.
     fn search(&self, query: &[f32], ask: &Ask, filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
         let own = usize::try_from(self.ann.tuning()?.search_list).unwrap_or(1);
         let list = ask.list(own);

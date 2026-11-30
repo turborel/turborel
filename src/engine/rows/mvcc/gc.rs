@@ -105,7 +105,7 @@ impl RowTable {
         &self,
         (k, newest): (&[u8], Vec<u8>),
         horizon: Timestamp,
-        read: &mut dyn FnMut(&[u8], Timestamp) -> Result<T>,
+        read: &mut impl FnMut(&[u8], Timestamp) -> Result<T>,
     ) -> Result<Option<T>> {
         let latest = || horizon.max(self.versions.collected.load(Ordering::SeqCst));
         let (mut entry, mut at) = (newest, latest());

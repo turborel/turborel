@@ -319,7 +319,7 @@ fn texts_hashed(
     (texts, places): (&Texts, impl Iterator<Item = usize>),
     how: Hashing<'_>,
     (out, misses): (&mut Vec<u64>, &mut [bool]),
-    null: &dyn Fn(&mut bool) -> u64,
+    null: &impl Fn(&mut bool) -> u64,
 ) {
     let Some(coded) = &texts.coded else {
         out.extend(places.zip(misses.iter_mut()).map(|(r, m)| texts.get(r).map_or_else(|| null(m), |t| how.text(t))));

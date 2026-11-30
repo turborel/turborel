@@ -115,7 +115,7 @@ pub fn lane_kept<S: Seal>(
     (pages, prepared): Reading<'_, '_, S>,
     column: usize,
     (from, to): (u32, u32),
-    keeps: &dyn Fn(i64) -> bool,
+    keeps: &impl Fn(i64) -> bool,
 ) -> Result<Option<Vec<u32>>> {
     let Some(lane) = group.lane(column) else { return Ok(None) };
     let key = group.lane_key(column);

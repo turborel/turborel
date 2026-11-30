@@ -306,7 +306,7 @@ impl AdjacencyIndex {
     /// # Errors
     ///
     /// As `anchored`; the tree's; `each`'s.
-    fn reaching(&self, vertex: &Key, direction: Direction, each: &mut dyn FnMut(&[u8], RowId) -> Result<()>) -> Result<()> {
+    fn reaching(&self, vertex: &Key, direction: Direction, each: &mut impl FnMut(&[u8], RowId) -> Result<()>) -> Result<()> {
         let Some((prefix, checked)) = self.anchored(vertex, direction)? else { return Ok(()) };
         let vertex_types = self.layout.ends(direction).0;
         let kept = self.layout.kept.keeps(direction);

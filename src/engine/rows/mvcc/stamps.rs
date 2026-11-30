@@ -246,7 +246,7 @@ impl RowTable {
     /// still holds (`BLinkTree::change_placed_run`, RULES.md D924), and
     /// each of the others as `stamp_placed` does; `note` is told of each
     /// whether it is a deletion, or that it could not be stamped.
-    fn stamp_run(&self, tx: TxId, at: Timestamp, run: &[Stamp], note: &mut dyn FnMut(RowId, Result<bool>)) {
+    fn stamp_run(&self, tx: TxId, at: Timestamp, run: &[Stamp], note: &mut impl FnMut(RowId, Result<bool>)) {
         let mut done = 0_usize;
         if let (Some(Stamp(_, placed)), true) = (run.first(), run.len() > 1) {
             let keys: Vec<_> = run.iter().map(|Stamp(id, _)| key(*id)).collect();

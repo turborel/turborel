@@ -107,12 +107,6 @@ pub trait ListItem {
     fn bytes(&self) -> usize;
 }
 
-/// How a list's items are written, each item to its record.
-pub type Encode<'a, T> = &'a mut dyn FnMut(&T) -> Vec<u8>;
-
-/// How a list's items are read back, each record to its item.
-pub type Decode<'a, T> = &'a (dyn Fn(&[u8]) -> Result<T> + Sync);
-
 impl<T: ListItem> SpillList<T> {
     /// An empty list, spilling in `space`.
     pub fn new(space: ListSpace) -> SpillList<T> {
@@ -177,7 +171,7 @@ impl<T: ListItem> SpillList<T> {
     ///
     /// The spill area's, and SQLCODE -918 if it cannot be reserved. The item
     /// is appended all the same, held.
-    pub fn push(&mut self, item: T, encode: Encode<'_, T>) -> Result<()> {
+    pub fn push(&mut self, item: T, encode: &mut impl FnMut(&T) -> Vec<u8>) -> Result<()> {
         let bytes = item.bytes();
         self.held = self.held.saturating_add(bytes);
         self.count = self.count.saturating_add(1);
@@ -195,7 +189,7 @@ impl<T: ListItem> SpillList<T> {
     /// a statement's, share a run and its pages. A place among them is then
     /// parted by reading the run back (`take_from`). Once a run cannot be
     /// written, the rest stay held.
-    fn spill(&mut self, encode: Encode<'_, T>) -> Result<()> {
+    fn spill(&mut self, encode: &mut impl FnMut(&T) -> Vec<u8>) -> Result<()> {
         let (mut segments, mut failed) = (Vec::with_capacity(self.segments.len()), None);
         let mut gathered: (Vec<T>, usize) = (Vec::new(), 0);
         for segment in std::mem::take(&mut self.segments) {
@@ -205,7 +199,7 @@ impl<T: ListItem> SpillList<T> {
                     gathered.1 = gathered.1.saturating_add(bytes);
                 }
                 spilled @ Segment::Spilled(..) => {
-                    segments.extend(self.gathered(std::mem::take(&mut gathered), encode, &mut failed));
+                    segments.extend(self.gathered(std::mem::take(&mut gathered), &mut *encode, &mut failed));
                     segments.push(spilled);
                 }
             }
@@ -218,7 +212,12 @@ impl<T: ListItem> SpillList<T> {
     /// The segment of `items`, of `bytes`. It is written to a run unless one
     /// has `failed`, else held, and a new error is kept in `failed`. There
     /// is none if `items` is empty.
-    fn gathered(&mut self, (items, bytes): (Vec<T>, usize), encode: Encode<'_, T>, failed: &mut Option<SqlError>) -> Option<Segment<T>> {
+    fn gathered(
+        &mut self,
+        (items, bytes): (Vec<T>, usize),
+        encode: &mut impl FnMut(&T) -> Vec<u8>,
+        failed: &mut Option<SqlError>,
+    ) -> Option<Segment<T>> {
         if items.is_empty() {
             return None;
         }
@@ -241,7 +240,7 @@ impl<T: ListItem> SpillList<T> {
     /// lives long, as a transaction's undo entries do, keeps its area. Its
     /// pages are written through the encodings in use as each is written,
     /// so they are encrypted once anything is (RULES.md D48).
-    fn written(&mut self, items: &[T], encode: Encode<'_, T>) -> Result<Box<dyn SpillRun>> {
+    fn written(&mut self, items: &[T], encode: &mut impl FnMut(&T) -> Vec<u8>) -> Result<Box<dyn SpillRun>> {
         let areas = self.space.areas.as_ref().ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a list that spills has no work areas"))?;
         if self.area.is_none() {
             self.area = Some(areas.area(Area::new(self.space.limit, self.space.batch))?);
@@ -262,7 +261,7 @@ impl<T: ListItem> SpillList<T> {
     /// # Errors
     ///
     /// The spill area's, reading that run, or `decode`'s.
-    pub fn take_from(&mut self, start: usize, decode: Decode<'_, T>) -> Result<SpillList<T>> {
+    pub fn take_from(&mut self, start: usize, decode: &(impl Fn(&[u8]) -> Result<T> + Sync)) -> Result<SpillList<T>> {
         let (mut at, mut first) = (0_usize, self.segments.len());
         for (i, segment) in self.segments.iter().enumerate() {
             if at.saturating_add(segment.len()) > start {
@@ -306,7 +305,11 @@ impl<T: ListItem> SpillList<T> {
     /// Its segments' items, each segment's in order. The newest segment
     /// comes first if `newest`, else the oldest. A run is read back whole
     /// with `decode` as its segment is reached, its error in its place.
-    pub fn into_segments<'a>(self, newest: bool, decode: Decode<'a, T>) -> impl Iterator<Item = Result<Vec<T>>> + 'a
+    pub fn into_segments<'a>(
+        self,
+        newest: bool,
+        decode: &'a (impl Fn(&[u8]) -> Result<T> + Sync),
+    ) -> impl Iterator<Item = Result<Vec<T>>> + 'a
     where
         T: 'a,
     {
@@ -321,7 +324,7 @@ impl<T: ListItem> SpillList<T> {
     /// has none. A run is read back once with `decode`, its pages given back
     /// as it is read. A run that cannot be read back is taken all the same,
     /// its error in its items' place.
-    pub fn take_oldest(&mut self, decode: Decode<'_, T>) -> Option<Result<Vec<T>>> {
+    pub fn take_oldest(&mut self, decode: &(impl Fn(&[u8]) -> Result<T> + Sync)) -> Option<Result<Vec<T>>> {
         if self.segments.is_empty() {
             return None;
         }
@@ -353,7 +356,11 @@ impl<T: ListItem> SpillList<T> {
     /// # Errors
     ///
     /// A run's, `decode`'s, or `each`'s.
-    pub fn visit(&mut self, decode: Decode<'_, T>, each: &mut dyn FnMut(&T) -> Result<()>) -> Result<()> {
+    pub fn visit(
+        &mut self,
+        decode: &(impl Fn(&[u8]) -> Result<T> + Sync),
+        each: &mut (impl FnMut(&T) -> Result<()> + ?Sized),
+    ) -> Result<()> {
         for segment in &mut self.segments {
             match segment {
                 Segment::Held(items, _) => items.iter().try_for_each(&mut *each)?,
@@ -370,7 +377,11 @@ impl<T: ListItem> SpillList<T> {
     /// # Errors
     ///
     /// The run's, `decode`'s, or `each`'s.
-    pub fn visit_slices(&mut self, decode: Decode<'_, T>, each: &mut dyn FnMut(&[T]) -> Result<()>) -> Result<()> {
+    pub fn visit_slices(
+        &mut self,
+        decode: &(impl Fn(&[u8]) -> Result<T> + Sync),
+        each: &mut (impl FnMut(&[T]) -> Result<()> + ?Sized),
+    ) -> Result<()> {
         for segment in &mut self.segments {
             match segment {
                 Segment::Held(items, _) => each(items)?,
@@ -392,7 +403,7 @@ impl<T: ListItem> SpillList<T> {
     /// # Errors
     ///
     /// The run's, or `decode`'s.
-    pub fn segment(&mut self, at: usize, decode: Decode<'_, T>) -> Result<Vec<T>>
+    pub fn segment(&mut self, at: usize, decode: &(impl Fn(&[u8]) -> Result<T> + Sync)) -> Result<Vec<T>>
     where
         T: Clone,
     {
@@ -409,7 +420,11 @@ impl<T: ListItem> SpillList<T> {
     /// # Errors
     ///
     /// A run's, `decode`'s, or `each`'s.
-    pub fn visit_newest(&mut self, decode: Decode<'_, T>, each: &mut dyn FnMut(&T) -> Result<()>) -> Result<()> {
+    pub fn visit_newest(
+        &mut self,
+        decode: &(impl Fn(&[u8]) -> Result<T> + Sync),
+        each: &mut (impl FnMut(&T) -> Result<()> + ?Sized),
+    ) -> Result<()> {
         for segment in self.segments.iter_mut().rev() {
             match segment {
                 Segment::Held(items, _) => items.iter().rev().try_for_each(&mut *each)?,
@@ -447,7 +462,7 @@ pub enum Located<'a, T> {
 }
 
 /// The items of `segment`, a run's read back once with `decode`.
-fn read_once<T>(segment: Segment<T>, decode: Decode<'_, T>) -> Result<Vec<T>> {
+fn read_once<T>(segment: Segment<T>, decode: &(impl Fn(&[u8]) -> Result<T> + Sync)) -> Result<Vec<T>> {
     match segment {
         Segment::Held(items, _) => Ok(items),
         Segment::Spilled(run, _) => run.into_records().and_then(|records| records.map(|r| r.and_then(|record| decode(&record))).collect()),
@@ -455,7 +470,7 @@ fn read_once<T>(segment: Segment<T>, decode: Decode<'_, T>) -> Result<Vec<T>> {
 }
 
 /// The items of `run`, read back with `decode`, the run kept.
-fn read_back<T>(run: &mut Box<dyn SpillRun>, decode: Decode<'_, T>) -> Result<Vec<T>> {
+fn read_back<T>(run: &mut Box<dyn SpillRun>, decode: &(impl Fn(&[u8]) -> Result<T> + Sync)) -> Result<Vec<T>> {
     run.records()?.map(|record| record.and_then(|r| decode(&r))).collect()
 }
 

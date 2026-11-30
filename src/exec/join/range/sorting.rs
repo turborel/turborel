@@ -9,7 +9,7 @@ use std::cmp::Ordering;
 
 /// `0..n` in the order `compare` gives, equal places in their own order,
 /// or none if `compare` found two values not comparable.
-pub(super) fn sorted(n: usize, compare: &mut dyn FnMut(usize, usize) -> Option<Ordering>) -> Option<Vec<usize>> {
+pub(super) fn sorted(n: usize, compare: &mut impl FnMut(usize, usize) -> Option<Ordering>) -> Option<Vec<usize>> {
     let mut places: Vec<usize> = (0..n).collect();
     let mut spare: Vec<usize> = Vec::with_capacity(n);
     let mut run = 1_usize;
@@ -19,7 +19,7 @@ pub(super) fn sorted(n: usize, compare: &mut dyn FnMut(usize, usize) -> Option<O
         while start < n {
             let middle = start.saturating_add(run).min(n);
             let end = middle.saturating_add(run).min(n);
-            merge((places.get(start..middle)?, places.get(middle..end)?), &mut spare, compare)?;
+            merge((places.get(start..middle)?, places.get(middle..end)?), &mut spare, &mut *compare)?;
             start = end;
         }
         std::mem::swap(&mut places, &mut spare);
@@ -33,7 +33,7 @@ pub(super) fn sorted(n: usize, compare: &mut dyn FnMut(usize, usize) -> Option<O
 fn merge(
     (first, second): (&[usize], &[usize]),
     out: &mut Vec<usize>,
-    compare: &mut dyn FnMut(usize, usize) -> Option<Ordering>,
+    compare: &mut impl FnMut(usize, usize) -> Option<Ordering>,
 ) -> Option<()> {
     let (mut a, mut b) = (first.iter().peekable(), second.iter().peekable());
     while let (Some(&&x), Some(&&y)) = (a.peek(), b.peek()) {
@@ -52,7 +52,7 @@ fn merge(
 
 /// The first place of `places` past those `below` is true of, which must
 /// be a prefix of them, or none if it is not known of one.
-pub(super) fn first(places: std::ops::Range<usize>, below: &mut dyn FnMut(usize) -> Option<bool>) -> Option<usize> {
+pub(super) fn first(places: std::ops::Range<usize>, below: &mut impl FnMut(usize) -> Option<bool>) -> Option<usize> {
     let (mut low, mut high) = (places.start, places.end);
     while low < high {
         let middle = low.saturating_add(high.saturating_sub(low) >> 1);

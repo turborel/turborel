@@ -64,7 +64,7 @@ pub(super) fn judged(chunk: &Chunk<'_>, pred: &Pred, (first, from): (u32, u32), 
 /// order of `count` entries, each as `entry` gives it, adjacent spans
 /// joined. None if an entry is malformed, or the conjunct is not judged
 /// of text (`text_keeps`) or by constants.
-fn kept_codes<'e>(pred: &Pred, count: usize, entry: &dyn Fn(usize) -> Option<&'e str>) -> Option<Vec<std::ops::Range<usize>>> {
+fn kept_codes<'e>(pred: &Pred, count: usize, entry: &impl Fn(usize) -> Option<&'e str>) -> Option<Vec<std::ops::Range<usize>>> {
     let mut constants = Vec::new();
     constants_of(&pred.conjunct, &mut constants)?;
     let mut cuts = vec![0, count];
@@ -93,7 +93,7 @@ fn kept_codes<'e>(pred: &Pred, count: usize, entry: &dyn Fn(usize) -> Option<&'e
 /// The first of `0..count` that `holds` is true of, it being false of
 /// those before and true of those after, or `count`. None if `holds` gives
 /// none of one it is asked of.
-fn first_where(count: usize, holds: &dyn Fn(usize) -> Option<bool>) -> Option<usize> {
+fn first_where(count: usize, holds: &impl Fn(usize) -> Option<bool>) -> Option<usize> {
     let (mut low, mut high) = (0_usize, count);
     while low < high {
         let mid = low.saturating_add(high.saturating_sub(low).checked_div(2).unwrap_or(0));
