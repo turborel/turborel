@@ -52,6 +52,28 @@ fn literals_no_exact_number_holds() {
     assert_eq!(state("1E"), "22018");
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii] RULES.md D1470.
+/// Text cast to an exact type reads an exact literal exactly. One of more
+/// whole digits than the maximum precision is 22003, whatever its sign,
+/// leading zeros or fraction, never the approximate number nearest. One
+/// of the maximum precision is exact, and an approximate literal is the
+/// approximate number of its value, as for any target.
+///
+/// Regression test (R-TEST-7). Without the fix 39 digits were read as the
+/// double nearest them, which an exact type of 38 digits may hold.
+#[test]
+fn text_for_an_exact_target_is_read_exactly() {
+    let state = |s: &str| exact_numeric_literal(s).unwrap_err().sqlstate().to_string();
+    let most = "9".repeat(38);
+    let Ok(Value::Exact(d)) = exact_numeric_literal(&format!("-{}{most}.5", "0".repeat(9))) else { panic!("38 digits are exact") };
+    assert_eq!((d.units, d.scale), (-most.parse::<i128>().unwrap(), 0));
+    for beyond in [format!("1{}", "0".repeat(38)), format!("-{most}9"), format!("+{most}9.0"), format!("{most}_9")] {
+        assert_eq!(state(&beyond), "22003", "{beyond}");
+    }
+    assert!(matches!(exact_numeric_literal("1E38"), Ok(Value::Approx(_))));
+    assert_eq!(state("1 E38"), "22018");
+}
+
 /// The digits of `t` without underscores, as the reading that made text
 /// of them read them.
 fn reference_digits(t: &str) -> Option<String> {

@@ -22,7 +22,7 @@ use crate::cancel::Canceller;
 use crate::frames::Answer;
 pub use crate::mechanism::{Certificate, Mechanism, Password, TlsChannel, Trust};
 use crate::target::Target;
-use crate::timeouts::{Bound, Limit, TERMINATE_WITHIN, Timeouts, io_failed, limit, tcp_to, uninterrupted};
+use crate::timeouts::{Bound, Patient, TERMINATE_WITHIN, Timeouts, io_failed, limit, tcp_to};
 use crate::told::{Offer, Told};
 
 /// A client's result. Its error is what the server reports, as it reports it.
@@ -83,16 +83,15 @@ pub(crate) fn in_the_clear(mechanism: &dyn Mechanism) -> Result<()> {
 
 /// A connection over `S`.
 pub struct Connection<S: Read + Write> {
-    pub(crate) stream: BufReader<S>,
+    /// Its stream, each wait a signal interrupts made again with the time
+    /// left of its limit (`timeouts::Patient`, RULES.md D1471).
+    pub(crate) stream: BufReader<Patient<S>>,
     /// The session's authorization identifier.
     pub(crate) authorization: String,
     /// The server's product and version, as Ready gave them.
     pub(crate) server: String,
     /// The longest body read, `MAX_BODY` unless `set_max_body` says.
     pub(crate) max_body: u32,
-    /// How its stream's waits are bounded, if it was made here. A stream
-    /// given to `open` has none, as its maker bounds it.
-    bounded: Option<Limit<S>>,
     /// How long it waits on its server, as it was made.
     timeouts: Timeouts,
     /// Set once the connection is lost, so it takes no more.
@@ -157,7 +156,8 @@ pub fn connect_local(
     user: &str,
     mechanism: &mut dyn Mechanism,
 ) -> Result<Connection<std::os::unix::net::UnixStream>> {
-    let stream = uninterrupted(|| std::os::unix::net::UnixStream::connect(path)).map_err(|e| io_failed("connect", &e))?;
+    let made = crate::timeouts::uninterrupted(|| std::os::unix::net::UnixStream::connect(path));
+    let stream = made.map_err(|e| io_failed("connect", &e))?;
     let opened = Connection::open_within(stream, (user, mechanism), Timeouts::default())?;
     Ok(opened.reached_by(Target::Local(path.to_path_buf())))
 }
@@ -203,7 +203,12 @@ impl<S: Read + Write> Connection<S> {
     /// # Errors
     ///
     /// As `open`'s.
-    pub fn open_offering(stream: S, (user, mechanism): (&str, &mut dyn Mechanism), offer: Offer) -> Result<Connection<S>> {
+    pub fn open_offering(stream: S, login: (&str, &mut dyn Mechanism), offer: Offer) -> Result<Connection<S>> {
+        Connection::opened_over(Patient::new(stream), login, offer)
+    }
+
+    /// A connection over `stream`, logged in as `open_offering` logs in.
+    fn opened_over(stream: Patient<S>, (user, mechanism): (&str, &mut dyn Mechanism), offer: Offer) -> Result<Connection<S>> {
         let mut connection = Connection::unopened(BufReader::new(stream));
         let hello = Request::Hello {
             version: VERSION,
@@ -221,19 +226,18 @@ impl<S: Read + Write> Connection<S> {
     /// It stands in a `Pooled` for the connection it gives back
     /// (`pool.rs`).
     pub(crate) fn stand_in(stream: S) -> Connection<S> {
-        let mut connection = Connection::unopened(BufReader::with_capacity(0, stream));
+        let mut connection = Connection::unopened(BufReader::with_capacity(0, Patient::new(stream)));
         connection.lost = Some(failed("[DESIGN] the connection went back to its pool"));
         connection
     }
 
     /// A connection over `stream`, not yet logged in.
-    fn unopened(stream: BufReader<S>) -> Connection<S> {
+    fn unopened(stream: BufReader<Patient<S>>) -> Connection<S> {
         Connection {
             stream,
             authorization: String::new(),
             server: String::new(),
             max_body: MAX_BODY,
-            bounded: None,
             timeouts: Timeouts { connect: None, read: None },
             lost: None,
             key: None,
@@ -322,10 +326,8 @@ impl<S: Read + Write> Connection<S> {
     where
         S: Bound,
     {
-        limit(&stream, timeouts.connect)?;
-        let mut connection = Connection::open_offering(stream, login, offer)?;
-        limit(connection.stream.get_ref(), timeouts.read)?;
-        connection.bounded = Some(limit::<S>);
+        let mut connection = Connection::opened_over(Patient::bounded(stream, limit::<S>, timeouts.connect)?, login, offer)?;
+        connection.stream.get_mut().bound(limit::<S>, timeouts.read)?;
         connection.timeouts = timeouts;
         Ok(connection)
     }
@@ -338,8 +340,9 @@ impl<S: Read + Write> Connection<S> {
     /// A connection failure if the system cannot set it, or the connection
     /// was made over a stream given to `open`, whose maker bounds it.
     pub fn set_read_timeout(&mut self, within: Option<Duration>) -> Result<()> {
-        let Some(bounded) = self.bounded else { return Err(failed("[DESIGN] a stream given to open is bounded by its maker")) };
-        bounded(self.stream.get_ref(), within)?;
+        let patient = self.stream.get_mut();
+        let Some(bounded) = patient.limit() else { return Err(failed("[DESIGN] a stream given to open is bounded by its maker")) };
+        patient.bound(bounded, within)?;
         self.timeouts.read = within;
         Ok(())
     }
@@ -556,10 +559,11 @@ impl<S: Read + Write> Connection<S> {
     /// (SQLSTATE 40002 for a deferred constraint not satisfied).
     pub fn terminate(mut self) -> Result<()> {
         self.send(&Request::Terminate)?;
-        if let Some(bounded) = self.bounded {
-            bounded(self.stream.get_ref(), Some(self.timeouts.read.unwrap_or(TERMINATE_WITHIN)))?;
+        let patient = self.stream.get_mut();
+        if let Some(bounded) = patient.limit() {
+            patient.bound(bounded, Some(self.timeouts.read.unwrap_or(TERMINATE_WITHIN)))?;
         }
-        while !uninterrupted(|| self.stream.fill_buf().map(<[u8]>::is_empty)).map_err(|e| io_failed("receive", &e))? {
+        while !self.stream.fill_buf().map(<[u8]>::is_empty).map_err(|e| io_failed("receive", &e))? {
             match self.next_reply(Answer::One)? {
                 Reply::Error(failure) => return Err(failure),
                 // A notice or a status comes before the session's end is told.

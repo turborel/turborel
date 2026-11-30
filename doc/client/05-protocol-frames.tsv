@@ -1,4 +1,4 @@
-# Sample frames of the Turborel native protocol, version 1 (doc/client/05-protocol.md).
+# Sample frames of the Turborel native protocol, version 1, the only version, which Turborel 0.1.0 speaks (doc/client/05-protocol.md).
 # Made by the protocol crate's tests from its own encoders; do not edit by hand.
 # One frame a line, five fields apart by one tab each:
 #   direction  client or server, who sends it

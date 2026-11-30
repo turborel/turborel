@@ -166,6 +166,7 @@ mod equated_joins;
 mod escrow;
 mod escrow_delta;
 mod escrow_point;
+mod exact_text;
 mod explain_analyze;
 mod explain_changes;
 mod expression_indexes;

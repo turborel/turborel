@@ -948,6 +948,8 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1470 | Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double |
+| D1471 | A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began |
 
 ### The project
 
@@ -20881,13 +20883,12 @@ receive: Interrupted system call" (SQLSTATE 08006) of a server that
 answered nothing wrong.
 
 So every such call is made again while it is interrupted. In the client
-that is `timeouts::uninterrupted`, around the following:
-
-- Terminate's wait for the close;
-- the debugger's wait for an event;
-- the flush after a request's bytes and after a Cancel's;
-- the TLS handshake's steps;
-- a connect by TCP or by a local socket, which makes its socket anew.
+a connection's stream, a Cancel's and the TLS handshake's are read and
+written through `timeouts::Patient`, which makes each read, write and
+flush again, Terminate's wait for the close and the debugger's wait for
+an event among them. A connect by TCP is made again by
+`timeouts::connect`, and one by a local socket by
+`timeouts::uninterrupted`, each making its socket anew.
 
 In the server, the thread that reads and writes a connection itself
 makes an interrupted read, write or flush again (`native/wire.rs`).
@@ -20898,9 +20899,8 @@ backoff, for clients (`server.rs`) and for the members of a cluster
 
 The reads and writes through the runtime are of sockets that do not
 block, which wait nowhere a signal could interrupt. The replication
-crate reads and writes no socket itself. A wait made again begins its
-timeout again, so a call interrupted waits at most its timeout after
-the last signal.
+crate reads and writes no socket itself. A wait made again is given
+what is left of its limit, never the whole of it again (D1471).
 
 ### Parallel joins
 
@@ -30883,6 +30883,78 @@ temporary table's instance tells its rows, and a partitioned table
 tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
+
+#### D1470. Text cast to an exact type is read exactly, and one of more whole digits than 38 is out of range, never read through the nearest double
+
+D970 holds that text of more whole digits than the maximum precision is
+a value no exact type fits, out of range, 22003 [ISO/IEC 9075-2:2023
+§6.13 GR8b ii, GR8a ii]. The cast did not do so. It read such text as the
+approximate number nearest, as a cast to DOUBLE PRECISION reads it, and
+then cast that number to the exact type. The double nearest 10^38 is less
+than 10^38, so `CAST('1' || REPEAT('0', 38) AS NUMERIC(38,0))` gave
+99999999999999997748809823456034029568. Forty digits were out of range
+only because their double was too.
+
+Now a cast to an exact type reads its text by `cast::exact_numeric_literal`.
+An exact literal is read exactly, and one of more whole digits than 38,
+its leading zeros and underscores not counted, is 22003 whatever its
+fraction (`value/types/exact.rs`). Every way text reaches an exact type
+goes through that cast. That is CAST, a dynamic parameter's value cast
+to its type [§17.9 GR5g] and then assigned, a load's cells given as rows
+of text or by column (D1148), a descriptor's value and the SQL/JSON item
+methods that cast a string. A cast to DOUBLE PRECISION or REAL still
+reads such text as the nearest number, as D970 says.
+
+An approximate literal's text, as '1E38', is cast as the standard says.
+The value of an `<approximate numeric literal>` is a value of its
+approximate type [§5.3 GR8], and the cast is that of the literal
+[§6.13 GR8b ii], so of an approximate number to an exact type [GR8a].
+Its value is the double nearest, and an exact type holds that double's
+own value if it fits. So '1E38' cast to NUMERIC(38,0) gives the double's
+value and '1E39' is 22003. Formats stay 1.
+
+Unit tests of the reading and an integration test cast text at the
+precisions 1, 18, 19 and 38, of both signs, with leading zeros, a scale,
+underscores and exponents, and give the same edges as dynamic parameters
+and as loads by row and by column.
+
+#### D1471. A wait a signal interrupts is made again with the time left of its limit, measured from a monotonic clock as it began
+
+A call that waits under a limit of time returns `ErrorKind::Interrupted`
+when a signal reaches its thread, with nothing lost, and D1047 makes it
+again. It was made again with its whole limit. So under signals that
+came more often than its limit, a timed wait never timed out. The
+client's `timeouts::uninterrupted` gave `TcpStream::connect_timeout`
+the whole limit each time, and the standard library's `read_exact`,
+`write_all` and `read_to_end` make an interrupted call again with the
+limit the socket keeps.
+
+Now every wait under a limit notes the monotonic clock as it begins
+(`Instant`). Each time a signal interrupts it, it is made again with what
+is left of its limit, and once nothing is left it fails as timed out,
+which a connection reports as the server not answering in time. In the
+client a connect is made so (`timeouts::connect`). A connection's stream
+is read and written through `timeouts::Patient`, which bounds the socket
+by the time left before a call made again and puts the whole limit back
+after it, so no interruption reaches the standard library's loops. The
+TLS handshake and a cancel's connection are read and written through it
+too. A stream given to `Connection::open` is bounded by its maker, so its
+calls are made again as they were. A connect to a local socket has no
+limit and is made again as before.
+
+In the server, a thread that reads or writes its connection apart from
+the runtime sets its socket's wait to the time left before a call made
+again, and once nothing is left takes it as a wait run out
+(`native/wire/waits.rs`). A connection's home waits for a job for what is
+left of its time kept after a wakeup with none (`native/home.rs`). The
+runtime's own reads, writes, accepts and timers wait nowhere a signal
+interrupts, and the replication crate reads no socket itself. The pool's
+wait for a connection, a named pipe's wait while busy and the CLI's
+waits already count from a deadline or wait without a limit.
+
+The unit tests make each interruption with a stream or a call of their
+own and each wait's time with a clock of their own. No signal is sent
+and no clock read.
 
 ## 2. Project layout
 
