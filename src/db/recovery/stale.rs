@@ -53,7 +53,7 @@ impl Database {
             | Change::Update { .. }
             | Change::Delete { .. }
             | Change::Commit { .. }
-            | Change::Abort
+            | Change::Abort { .. }
             | Change::Checkpoint
             | Change::RestorePoint { .. }
             | Change::StatementUndone { .. }

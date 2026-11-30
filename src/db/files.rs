@@ -378,7 +378,7 @@ impl Database {
         self.set_log(log)?;
         self.attach_files(place.files(catalog))?;
         self.opened(&started, mode)?;
-        self.follow_if(mode, (image.through, image.start))?;
+        self.follow_if(mode, (image.through, image.start), &image.covered)?;
         Ok(opened)
     }
 
@@ -501,7 +501,7 @@ impl Database {
         self.set_log(log)?;
         self.attach_files(place.files(catalog))?;
         self.opened(given, mode)?;
-        self.follow_if(mode, (first, first))?;
+        self.follow_if(mode, (first, first), &crate::txn::Covered::default())?;
         Ok(Opened::Created)
     }
 

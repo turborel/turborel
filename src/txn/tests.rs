@@ -182,14 +182,14 @@ fn the_log_appends_with_no_lock_held() {
     let watched: Arc<dyn Log> = log.clone();
     let tx = Arc::new(shared.begin(Some(&watched), (LockWait::NoWait, Reading::Serializable, Arc::default()), UndoSpace::default()));
     log.tx.set(Arc::downgrade(&tx)).unwrap();
-    tx.log_change(crate::log::record::Change::Abort).unwrap();
+    tx.log_change(crate::log::record::Change::Abort { at: 0 }).unwrap();
     assert!(lock_builtin(&log.locked).is_empty(), "held, not written");
     shared.write_held().unwrap();
     tx.statement_undone();
     shared.write_held().unwrap();
     assert_eq!(*lock_builtin(&log.locked), [false, false]);
     tx.begin_statement(|| false).unwrap();
-    tx.log_change(crate::log::record::Change::Abort).unwrap();
+    tx.log_change(crate::log::record::Change::Abort { at: 0 }).unwrap();
     tx.statement_undone();
     shared.write_held().unwrap();
     assert_eq!(lock_builtin(&log.locked).len(), 2, "held and undone: nothing written");
@@ -208,7 +208,7 @@ fn a_transactions_first_record_and_stop_last_until_it_ends() {
     let origin = Arc::new(Origin::new(&shared, Some(&log), UndoSpace::default()));
     let begin = || origin.begin((LockWait::NoWait, Reading::Serializable, Arc::default()));
     let (writer, reader) = (begin(), begin());
-    writer.log_change(crate::log::record::Change::Abort).unwrap();
+    writer.log_change(crate::log::record::Change::Abort { at: 0 }).unwrap();
     assert!(shared.oldest_logged().is_none(), "held, not written");
     shared.write_held().unwrap();
     assert!(shared.oldest_logged().is_some(), "the writer's first");
@@ -244,7 +244,7 @@ fn logged(log: &dyn Log) -> Vec<(TxId, bool)> {
     let types = crate::value::types::TypeRegistry::default();
     let read = |bytes: Vec<u8>| crate::log::record::Record::decode(&bytes, &types).unwrap();
     let records = log.read_from(Lsn(0)).map(|at| read(at.unwrap().1));
-    records.map(|record| (record.tx, matches!(record.change, crate::log::record::Change::Abort))).collect()
+    records.map(|record| (record.tx, matches!(record.change, crate::log::record::Change::Abort { .. }))).collect()
 }
 
 /// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D470, D1250, a

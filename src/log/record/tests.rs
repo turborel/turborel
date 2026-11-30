@@ -33,9 +33,10 @@ fn every_kind() -> Vec<Record> {
         Change::Update { table: table(), generation: u32::MAX, row: u64::MAX, before: vec![], after: edge_row() },
         Change::Delete { table: table(), generation: 7, row: 0, before: edge_row() },
         Change::GroupLoaded(GroupLoaded { table: table(), generation: 4, first: 1, last: u64::MAX, extent: vec![0, 0xFF, 9] }),
-        Change::Commit { at: 42, wall: 7 },
+        Change::Commit { at: 42, wall: 7, floor: u64::MAX },
         Change::RestorePoint { name: "BEFORE".into(), wall: -3 },
-        Change::Abort,
+        Change::Abort { at: u64::MAX },
+        Change::Abort { at: 0 },
         Change::Checkpoint,
         Change::StatementUndone { from: Lsn(u64::MAX) },
         Change::Stale { through: Lsn(9), index: "I".into(), row: u64::MAX, key: edge_row() },
@@ -183,7 +184,7 @@ fn every_kind_of_record_reads_back_as_written() {
 /// time (RULES.md D164), little-endian.
 #[test]
 fn the_format_is_fixed() {
-    let bytes = Record { tx: 0x0102, change: Change::Commit { at: 0x0A0B, wall: 0 } }.encode();
+    let bytes = Record { tx: 0x0102, change: Change::Commit { at: 0x0A0B, wall: 0, floor: 0x0A0A } }.encode();
     assert_eq!(
         bytes,
         [&[RECORD_VERSION, COMMIT][..], &0x0102_u64.to_le_bytes(), &0x0A0B_u64.to_le_bytes(), &0_i128.to_le_bytes()].concat()
@@ -206,7 +207,7 @@ fn what_is_not_a_record_is_refused() {
         }
         assert_eq!(corrupt(&[&bytes[..], &[0]].concat()), Some(Code::Corrupt), "a byte after the end");
     }
-    let abort = Record { tx: 1, change: Change::Abort }.encode();
+    let abort = Record { tx: 1, change: Change::Abort { at: 0 } }.encode();
     let mut version = abort.clone();
     version[0] = 9;
     assert!(Record::decode(&version, &TypeRegistry::default()).unwrap_err().msg.contains("version 9"));

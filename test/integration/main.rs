@@ -69,6 +69,7 @@ mod kernel_contract;
 #[path = "../../support/src/logs.rs"]
 mod logs;
 
+mod applied_position;
 mod array_targets;
 mod arrays;
 mod assertion_changes;
@@ -182,6 +183,7 @@ mod file_manager;
 mod filter;
 mod first_groups;
 mod fixed_length_limits;
+mod followed_history;
 mod following;
 mod following_disk_full;
 mod formatted_casts;

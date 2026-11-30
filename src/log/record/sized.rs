@@ -27,7 +27,7 @@ impl Record {
             Change::GroupLoaded(_)
             | Change::Commit { .. }
             | Change::RestorePoint { .. }
-            | Change::Abort
+            | Change::Abort { .. }
             | Change::Checkpoint
             | Change::StatementUndone { .. }
             | Change::LobPut { .. }

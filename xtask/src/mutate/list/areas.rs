@@ -49,6 +49,7 @@ mod fetch_path;
 #[path = "estimates.rs"]
 mod estimates;
 mod first_groups;
+mod followed_history;
 mod found_tail;
 mod group_table;
 mod group_tables;
@@ -426,7 +427,7 @@ fn plugins() -> [&'static [Mutation]; 10] {
 
 /// The last areas, in order, from graph compatibility's to those of
 /// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 48] {
+fn last() -> [&'static [Mutation]; 49] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -476,5 +477,6 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
+        &followed_history::FOLLOWED_HISTORY,
     ]
 }

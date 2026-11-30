@@ -249,7 +249,7 @@ impl Database {
         if current.tx.active() > 0 {
             return Err(api("[DESIGN] a database is closed with no transaction open"));
         }
-        let following = *lock_builtin(&current.tx.following);
+        let following = lock_builtin(&current.tx.following).clone();
         let replayed_since = Lsn(following.replayed.0.saturating_add(1)) >= following.image;
         if current.tx.held() == Some(crate::txn::Held::Following) && replayed_since {
             self.take_following_checkpoint(files)?;
@@ -364,9 +364,8 @@ impl State {
         Ok((image, counted))
     }
 
-    /// The image of a checkpoint holding every change before `through`,
-    /// recovery reading the log from `start`, closed if `clean`, but for
-    /// the tables' locators.
+    /// The image of a checkpoint holding every change before `through`, recovery reading the log from `start`, closed if
+    /// `clean`, but for the tables' locators.
     ///
     /// # Errors
     ///
@@ -378,6 +377,7 @@ impl State {
             start,
             highest: self.tx.highest(),
             wall: self.tx.last_wall(),
+            covered: self.tx.covered_image(),
             snapshot: Snapshot::of(self)?,
             tables: Vec::new(),
             // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
