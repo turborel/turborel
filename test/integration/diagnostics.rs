@@ -6,9 +6,37 @@ use turborel::db::{Database, OpenOptions, Opened};
 use turborel::diagnostics::{Event, Extension, Level};
 use turborel::error::Code;
 use turborel::index::BTreeMethod;
+use turborel::settings::{Definition, Effect, Kind};
 use turborel::value::{Decimal, Value};
 
 use crate::common::{Kept, RunLength, Scramble, Scratch, arm, gated, locked, os};
+
+/// Verifies: [DESIGN] RULES.md D40, D57. A setting read as what reads it
+/// starts, given before the database opens, is set again over its
+/// definitions' as it opens, but its change is told once, as it was given.
+#[test]
+fn a_setting_given_before_opening_is_told_once() {
+    let scratch = Scratch::new("diagnostics-once");
+    let kept = Kept::default();
+    let db = Database::new();
+    db.set_diagnostics(Box::new(kept.clone())).unwrap();
+    let host = Definition {
+        name: "LISTENER.HOST".into(),
+        kind: Kind::Text { max: 64 },
+        default: Value::Char("localhost".into()),
+        per_session: false,
+        node: true,
+        effect: Effect::Start,
+        doc: "Where a listener listens.".into(),
+    };
+    db.declare_setting(host).unwrap();
+    db.set_setting("LISTENER.HOST", &Value::Char("0.0.0.0".into())).unwrap();
+    db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
+    let told = kept.taken().into_iter().filter(|(_, e)| e.starts_with("SettingChanged")).count();
+    assert_eq!(told, 1);
+    assert_eq!(db.setting("LISTENER.HOST").unwrap(), Value::Char("0.0.0.0".into()));
+    db.close().unwrap();
+}
 
 /// Verifies: [DESIGN] RULES.md D40, `Diagnostics`. A database kept in a
 /// directory tells its sink it was created, of each checkpoint taken, of a

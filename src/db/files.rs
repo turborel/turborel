@@ -420,8 +420,9 @@ impl Database {
 
     /// Once it is opened, its settings fixed at creation are fixed. Those
     /// given before it opened, of those it reads as it does, are set again
-    /// over its definitions', unlogged to follow, as its log is the group's
-    /// (RULES.md D57). STORAGE.POOL_BYTES is marked started and the budget
+    /// over its definitions', untold, as their change was told as they were
+    /// given, and unlogged to follow, as its log is the group's (RULES.md
+    /// D57). STORAGE.POOL_BYTES is marked started and the budget
     /// set as the settings say. Checkpoints come due (`db/background.rs`).
     fn opened(&self, given: &[(String, Value)], mode: Mode) -> Result<()> {
         self.change(|st| {
@@ -433,7 +434,7 @@ impl Database {
         })?;
         for (name, value) in given {
             match mode {
-                Mode::Serve => self.set_setting(name, value)?,
+                Mode::Serve => self.set_again(name, value)?,
                 Mode::Follow => self.change(|st| st.define_unlogged(name, Some(value)))?,
             }
         }
