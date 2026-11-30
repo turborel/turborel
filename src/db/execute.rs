@@ -15,7 +15,7 @@ use crate::ast::{
     AlterAction, DropObject, IndexStatement, PrivilegeDefinition, PrivilegeObject, RevokeStatement, SchemaStatement, SearchCondition,
     SetClause, SqlStatement, TableName, TableStorage,
 };
-use crate::binder::{Context, SearchedTarget, WriteKind, bind_member_write, bind_searched_write, bind_write, qualify};
+use crate::binder::{Context, SearchedTarget, WriteKind, bind_member_write, bind_searched_write, bind_write};
 use crate::catalog::proper_subtables;
 use crate::error::{At, Code, Result, SqlError, SqlState, fail};
 use crate::lexer::{Lexed, lexed};
@@ -23,6 +23,7 @@ use crate::params::{Load, Params};
 use crate::settings::FUNCTION_CALLS;
 use crate::system::Text;
 
+mod admitted;
 mod command;
 
 pub(in crate::db) use command::command_of;
@@ -110,13 +111,7 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        let outcome = parsed.and_then(|stmt| {
-            let target = target_of(&stmt).map(|t| qualify(t, &self.default_schema()));
-            self.execute_parsed(&call, &stmt, params, keeping.as_ref()).map_err(|e| match target {
-                Some(t) => e.or_about_table(t.parts()),
-                None => e,
-            })
-        });
+        let outcome = parsed.and_then(|stmt| self.execute_admitted(&call, &stmt, params, keeping.as_ref()));
         // [ISO/IEC 9075:1992 §11.8 GR8] A referential action on a row a
         // cursor changed gives a warning about the cursor [§18.1 GR3e].
         let conflict = self.conflict.borrow_mut().take();
@@ -200,8 +195,7 @@ impl Session {
         self.db.noted(ended).map(|()| Completion::Success)
     }
 
-    /// `stmt`, parsed, run in the call `call`, counted under its user's
-    /// STATEMENT LIMIT while it runs (RULES.md D1486).
+    /// `stmt`, parsed, run in the call `call`.
     fn execute_parsed(
         &self,
         call: &Call<'_>,
@@ -209,7 +203,6 @@ impl Session {
         params: &mut Params,
         keeping: Option<&Keeping<'_>>,
     ) -> Result<Completion> {
-        let _running = self.admit_counted(call, stmt)?;
         let st = call.state();
         let done = |r: Result<()>| r.map(|()| Completion::Success);
         let tx = match stmt {

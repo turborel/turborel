@@ -81,8 +81,7 @@ fn connections_show_their_users_limits() {
     let server = start(&db, &[]);
     let mut owner = server.connect("OWNER");
     let _bob = server.connect("BOB");
-    let shown =
-        "SELECT USER_NAME, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT FROM INFORMATION_SCHEMA.CONNECTIONS ORDER BY ID";
+    let shown = "SELECT USER_NAME, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT FROM INFORMATION_SCHEMA.CONNECTIONS ORDER BY ID";
     assert_eq!(rows(&owner.query(shown).unwrap()), ["OWNER,NULL,NULL,NULL", "BOB,3,2,0"]);
     owner.query("ALTER USER BOB NO STATEMENT LIMIT").unwrap();
     assert_eq!(rows(&owner.query(shown).unwrap()), ["OWNER,NULL,NULL,NULL", "BOB,3,NULL,0"]);
