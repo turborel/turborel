@@ -83,7 +83,8 @@ read on the query's own instead
 ([EXPLAIN](../sql/statements/explain.md)).
 
 A part spread over the two other members of a group of three, its
-morsels of 256 rows read on two threads:
+morsels of 256 rows read on two threads, over a table ORDERS of 2,000
+rows:
 
 ```sql
 SET EXECUTOR.DEGREE = 2;
@@ -94,6 +95,30 @@ EXPLAIN SELECT REGION, SUM(AMOUNT) FROM ORDERS WHERE AMOUNT < 50 GROUP BY REGION
 ```
 
 ```
+OK
+OK
+OK
+OK
+ PLAN
+--------------------------------------------------------------
+ -- bound:
+ Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
+   Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
+     Filter ORDERS.AMOUNT < 50
+       Scan OWNER.ORDERS
+ -- rules: none
+ -- optimized:
+ Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
+   Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
+     Filter ORDERS.AMOUNT < 50
+       Scan OWNER.ORDERS
+ -- physical:
+ Project ORDERS.REGION, SUM(ORDERS.AMOUNT)
+   Parallel  (degree=2, spread over up to 2 members)
+     Aggregate group by [ORDERS.REGION] computing [SUM(ORDERS.AMOUNT)]
+       Filter ORDERS.AMOUNT < 50  (est. rows=667)
+         SeqScan OWNER.ORDERS  (rows=2000, cost=1866.7)
+(17 rows)
 ```
 
 ## See also

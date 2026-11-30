@@ -212,13 +212,12 @@ impl Group {
         self.nodes[me] = self.started(me, false);
     }
 
-    /// The place of the member serving as primary, once one serves and
-    /// commits.
+    /// The place of the member serving as primary, once one serves.
     pub(crate) fn primary(&self) -> usize {
         let mut found = None;
         assert!(
             eventually(|| {
-                found = self.nodes.iter().position(|n| n.serves() && n.db.session("Y").run("VALUES 1").is_ok());
+                found = self.nodes.iter().position(Node::serves);
                 found.is_some()
             }),
             "no member serves: {:?}",

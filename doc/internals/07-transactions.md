@@ -382,8 +382,8 @@ its table's collection back.
 
 A transaction may also begin at a snapshot another member gave, to read
 a part of that member's query (D1505). It counts its snapshot open, then
-begins only if no horizon the clock gave was past it, since a collection
-using such a horizon may have freed what it would read. The clock notes
+begins only if no horizon the clock has given is past it, since a
+collection using such a horizon may have freed what it would read. The clock notes
 each horizon it gives, so the check takes no lock a writer waits on.
 
 ## See also

@@ -177,6 +177,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D1294	20cac2c551870741	
 04-execution	decision	D145	8b3e4201184352b3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D15	523b7f4100a7ad72	
+04-execution	decision	D1511	0000000000000000	
+04-execution	decision	D1514	0000000000000000	
+04-execution	decision	D1519	0000000000000000	
 04-execution	decision	D152	7e02c256688be81a	
 04-execution	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 04-execution	decision	D291	5b4375b9e4b1c335	
@@ -324,6 +327,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 07-transactions	chapter	-	9d16802731efc3d3	
 07-transactions	decision	D1236	7604e29620c090f5	
 07-transactions	decision	D1259	e3568c0d929a50d5	
+07-transactions	decision	D1505	0000000000000000	
 07-transactions	decision	D19	e3562c4d5bfc3b70	
 07-transactions	decision	D224	1b05ab23ea317894	
 07-transactions	decision	D25	fb05accf539590b7	
@@ -382,6 +386,9 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
+08-log	decision	D1500	0000000000000000	
+08-log	decision	D1501	0000000000000000	
+08-log	decision	D1503	0000000000000000	
 08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -545,6 +552,26 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1425	ed320be850940ed7	
 12-replication	decision	D1429	03da62feaa00ca5c	
 12-replication	decision	D1431	e2c22ee17317f1ad	
+12-replication	decision	D1500	0000000000000000	
+12-replication	decision	D1501	0000000000000000	
+12-replication	decision	D1502	0000000000000000	
+12-replication	decision	D1503	0000000000000000	
+12-replication	decision	D1504	0000000000000000	
+12-replication	decision	D1505	0000000000000000	
+12-replication	decision	D1506	0000000000000000	
+12-replication	decision	D1507	0000000000000000	
+12-replication	decision	D1508	0000000000000000	
+12-replication	decision	D1509	0000000000000000	
+12-replication	decision	D1510	0000000000000000	
+12-replication	decision	D1511	0000000000000000	
+12-replication	decision	D1512	0000000000000000	
+12-replication	decision	D1513	0000000000000000	
+12-replication	decision	D1514	0000000000000000	
+12-replication	decision	D1515	0000000000000000	
+12-replication	decision	D1516	0000000000000000	
+12-replication	decision	D1517	0000000000000000	
+12-replication	decision	D1518	0000000000000000	
+12-replication	decision	D1519	0000000000000000	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
@@ -568,6 +595,8 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	tree	replication/src/driver	36e393997b70ef75	
 12-replication	tree	replication/src/vr	1b75eefde9780f7a	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
+12-replication	tree	src/parts	0000000000000000	
+12-replication	tree	src/spread	0000000000000000	
 13-plugins	chapter	-	3044ba8b2ee0f32e	
 13-plugins	decision	D101	0aebf6c26c89d427	
 13-plugins	decision	D15	523b7f4100a7ad72	

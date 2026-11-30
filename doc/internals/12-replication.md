@@ -231,8 +231,8 @@ write names its commit's log position and waits until the backup replica
 has applied that far (D194, 11.6).
 
 A backup reads at the primary's own commit timestamps. Each commit
-record carries its floor, the primary's stable timestamp as it was
-appended, and each abort record the timestamp its transaction took and
+record carries its floor, the primary's stable timestamp as the record
+is appended, and each abort record the timestamp its transaction took and
 committed nothing at (D1500, D1501). The backup's covered timestamp is
 the highest floor applied, moved on over each later timestamp a record
 names, one after another, and its readers read there (D1503). Its replay
@@ -356,7 +356,7 @@ asking node sends its statement's snapshot as a value, its timestamp and
 the log position through which every commit at or before it has its
 record (D1506). A member reads it only once its position applied reaches
 that position, waiting a heartbeat and a tick, and only if no horizon it
-gave was past the snapshot, else it declines (D1505, D1512).
+has given is past the snapshot, else it declines (D1505, D1512).
 
 The part travels as a fragment, the pipeline below the operator that
 ends it (D1507). The member cuts its copy where the asking node cut its
