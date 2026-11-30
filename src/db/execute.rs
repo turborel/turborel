@@ -110,7 +110,6 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        let (parsed, _running) = self.admit_statement(&call, parsed);
         let outcome = parsed.and_then(|stmt| {
             let target = target_of(&stmt).map(|t| qualify(t, &self.default_schema()));
             self.execute_parsed(&call, &stmt, params, keeping.as_ref()).map_err(|e| match target {
@@ -201,7 +200,8 @@ impl Session {
         self.db.noted(ended).map(|()| Completion::Success)
     }
 
-    /// `stmt`, parsed, run in the call `call`.
+    /// `stmt`, parsed, run in the call `call`, counted under its user's
+    /// STATEMENT LIMIT while it runs (RULES.md D1486).
     fn execute_parsed(
         &self,
         call: &Call<'_>,
@@ -209,6 +209,7 @@ impl Session {
         params: &mut Params,
         keeping: Option<&Keeping<'_>>,
     ) -> Result<Completion> {
+        let _running = self.admit_counted(call, stmt)?;
         let st = call.state();
         let done = |r: Result<()>| r.map(|()| Completion::Success);
         let tx = match stmt {

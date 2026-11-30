@@ -234,28 +234,29 @@ fn too_many(user: &str, most: u32) -> SqlError {
 }
 
 /// Whether `stmt` runs uncounted by a STATEMENT LIMIT, as one that ends
-/// a transaction, closes a cursor or reads the diagnostics area does.
+/// a transaction, fetches from or closes a cursor opened, or reads the
+/// diagnostics area does.
 fn uncounted(stmt: &SqlStatement) -> bool {
-    matches!(stmt, SqlStatement::Commit | SqlStatement::Rollback | SqlStatement::Close(_) | SqlStatement::GetDiagnostics(_))
+    matches!(
+        stmt,
+        SqlStatement::Commit
+            | SqlStatement::Rollback
+            | SqlStatement::Fetch { .. }
+            | SqlStatement::Close(_)
+            | SqlStatement::GetDiagnostics(_)
+    )
 }
 
 impl Session {
-    /// \[EXTENSION\] (RULES.md D1486) `parsed`, admitted in `call` under its
-    /// session user's STATEMENT LIMIT unless it runs uncounted, or else
-    /// refused, with the place it took, which it holds while it runs.
-    pub(in crate::db) fn admit_statement<S: std::ops::Deref<Target = SqlStatement>>(
-        &self,
-        call: &Call<'_>,
-        parsed: Result<S>,
-    ) -> (Result<S>, Option<Running>) {
-        let counted = matches!(parsed.as_deref().map(uncounted), Ok(false));
-        if !counted {
-            return (parsed, None);
-        }
-        match self.admit(call) {
-            Ok(running) => (parsed, running),
-            Err(e) => (Err(e), None),
-        }
+    /// \[EXTENSION\] (RULES.md D1486) Admits `stmt`, run in `call`, under
+    /// its session user's STATEMENT LIMIT unless it runs uncounted, with
+    /// the place it took, which it holds while it runs.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 past the user's STATEMENT LIMIT.
+    pub(in crate::db) fn admit_counted(&self, call: &Call<'_>, stmt: &SqlStatement) -> Result<Option<Running>> {
+        if uncounted(stmt) { Ok(None) } else { self.admit(call) }
     }
 
     /// \[EXTENSION\] (RULES.md D1486) Admits the call `call` under its
