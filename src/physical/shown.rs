@@ -72,7 +72,8 @@ impl Plan {
         match spatial.as_deref() {
             Some(super::Spatial::Adaptive) => writeln!(
                 out,
-                "{pad}AdaptiveSpatialJoin {table} using {index} [{method}]: {detail}  (IndexNestedLoop, bounded boundary-mask scan or envelope partitions)"
+                "{pad}AdaptiveSpatialJoin {table} using {index} [{method}]: {detail}  (IndexNestedLoop, bounded boundary-mask scan \
+                 or envelope partitions, est. rows each={est:.0}, cost={cost:.1})"
             ),
             Some(super::Spatial::Paired(paired)) => writeln!(
                 out,
