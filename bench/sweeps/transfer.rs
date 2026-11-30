@@ -1,6 +1,6 @@
 //! The measurement behind `BLOOM_ROW` and `PHASE_ROWS` (RULES.md D667). A
 //! chain of two joins, A to B by K and B to C by J, a filter on C keeping
-//! 1%, 10% or 50% of its rows, runs over tables of three sizes, from a
+//! 1%, 10% or 50% of its rows, runs over tables of four sizes, from a
 //! chain of few rows to one of many. Run with each pair of the values
 //! swept, the pair whose plans run the cases fastest together is the
 //! measured best, as both decide only whether a phase is planned.
@@ -10,7 +10,7 @@ use super::harness::{Bench, Case};
 use turborel::db::Database;
 
 /// Rows of A, B and C, of each size.
-const SIZES: [(u64, u64, u64); 3] = [(200, 100, 50), (10_000, 2_000, 500), (200_000, 20_000, 2_000)];
+const SIZES: [(u64, u64, u64); 4] = [(200, 100, 50), (10_000, 2_000, 500), (200_000, 20_000, 2_000), (1_000_000, 200_000, 20_000)];
 /// The shares of C's rows its filter keeps, in percent.
 const KEPT: [u64; 3] = [1, 10, 50];
 /// Rows inserted by one statement as a table is filled.

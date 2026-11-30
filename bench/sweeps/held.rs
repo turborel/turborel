@@ -1,8 +1,9 @@
 //! The measurement behind `MOST_HELD` (RULES.md D930). A kept query reads
-//! one range of an index of T and sorts its rows, or groups them by a
-//! column, over ranges of 1 to 16,384 rows. Run once with every range
-//! read direct and once with none, the longest range whose direct read
-//! is still faster bounds the rows a direct read holds.
+//! one range of an index of T and keeps its first ten rows sorted, or
+//! groups them by a column, the two reads that hold the range's rows, over
+//! ranges of 1 to 4,096 rows. Run once with every range read direct and
+//! once with none, the longest range whose direct read is still faster
+//! bounds the rows a direct read holds.
 
 use super::harness::{Bench, Case};
 use turborel::db::{Database, Session};
@@ -13,7 +14,7 @@ const ROWS: u64 = 100_000;
 /// Rows inserted by one statement as T is filled.
 const BATCH: u64 = 1_000;
 /// The ranges' lengths swept.
-const LENGTHS: [u64; 8] = [1, 4, 16, 64, 256, 1_024, 4_096, 16_384];
+const LENGTHS: [u64; 10] = [1, 2, 4, 8, 16, 32, 64, 256, 1_024, 4_096];
 /// Ranges read in one measured run.
 const READS: u64 = 64;
 
@@ -22,7 +23,7 @@ pub fn sweep(bench: &Bench) {
     let db = database();
     let s = db.session("H");
     for (shape, sql) in [
-        ("sorted", "SELECT K, V FROM T WHERE K BETWEEN ? AND ? ORDER BY V"),
+        ("sorted", "SELECT K, V FROM T WHERE K BETWEEN ? AND ? ORDER BY V FETCH FIRST 10 ROWS ONLY"),
         ("grouped", "SELECT G, SUM(V) FROM T WHERE K BETWEEN ? AND ? GROUP BY G"),
     ] {
         let kept = s.prepare(sql).unwrap();
