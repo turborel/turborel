@@ -21,6 +21,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::index::IndexMethod;
 use crate::kernels::Kernels;
 use crate::lexer::authorization_identifier;
+use crate::plugin::retired::Retired;
 use crate::value::CompOp;
 use crate::vector::metric::{Metrics, VectorMetric, metric_named};
 use crate::vector::quantizer::{Quantizer, Quantizers, built_in_quantizers, quantizer_named};
@@ -33,7 +34,8 @@ pub(crate) struct SharedVectors {
     /// The quantizers registered by the host program.
     quantizers: Arc<RwLock<Vec<Arc<dyn Quantizer>>>>,
     /// \[EXTENSION\] The metrics of extensions, held by the states that
-    /// hold their extensions, newest last (RULES.md D169).
+    /// hold their extensions, newest last, and retired as a drop is
+    /// published (RULES.md D169).
     extension: Arc<RwLock<Vec<Weak<dyn VectorMetric>>>>,
     /// \[EXTENSION\] The quantizers of extensions, held the same way
     /// (RULES.md D169).
@@ -66,7 +68,8 @@ impl SharedVectors {
     }
 
     /// \[EXTENSION\] Adds `metric`, an extension's, held weakly. It is found
-    /// by name while a state holds its extension (RULES.md D169).
+    /// by name while a state holds its extension, until its drop is
+    /// published (RULES.md D169).
     pub(crate) fn add_extension_metric(&self, metric: &Arc<dyn VectorMetric>) {
         let mut all = self.extension.write().unwrap_or_else(PoisonError::into_inner);
         all.retain(|m| m.strong_count() > 0);
@@ -99,6 +102,13 @@ impl SharedVectors {
         let mut all = self.extension_quantizers.write().unwrap_or_else(PoisonError::into_inner);
         all.retain(|q| q.strong_count() > 0);
         all.push(Arc::downgrade(quantizer));
+    }
+
+    /// \[EXTENSION\] Drops the metrics and quantizers of extensions whose
+    /// drop is published (`plugin/retired.rs`).
+    pub(crate) fn retire(&self, retired: &Retired) {
+        retired.sweep(&mut self.extension.write().unwrap_or_else(PoisonError::into_inner));
+        retired.sweep(&mut self.extension_quantizers.write().unwrap_or_else(PoisonError::into_inner));
     }
 
     /// Whether a quantizer of `name` is built in or registered, not of an

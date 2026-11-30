@@ -21,6 +21,7 @@ use super::segment::Segmenter;
 use super::{Language, MAX_WORD_CHARS, StopWords, Token, normalize_in};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::fulltext::types::FT_MAX_LANGUAGE_LENGTH;
+use crate::plugin::retired::Retired;
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The served languages a process knows at most. They are the
@@ -122,13 +123,13 @@ pub fn register(name: &str, owner: &str, served: &Arc<dyn ServedLanguage>) -> Re
     Ok(at)
 }
 
-/// Retires `served`, a registration of a language whose extension's drop
-/// is published. It no longer serves its name, though a state that holds
-/// it lives on.
-pub fn retire(served: &Arc<dyn ServedLanguage>) {
+/// Retires the registrations of languages whose extension's drop is
+/// published. They no longer serve their names, though a state that holds
+/// them lives on.
+pub fn retire(retired: &Retired) {
     let mut slots = lock_builtin(&SLOTS);
     for slot in slots.iter_mut() {
-        slot.served.retain(|w| !std::ptr::addr_eq(w.as_ptr(), Arc::as_ptr(served)));
+        retired.sweep(&mut slot.served);
     }
 }
 

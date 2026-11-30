@@ -61,9 +61,10 @@ impl Database {
         self.0.publications.load(Ordering::Acquire)
     }
 
-    /// Publishes `state` as the current snapshot, and counts it. A
-    /// language of an extension it drops is retired then, whatever older
-    /// snapshot a session keeps.
+    /// Publishes `state` as the current snapshot, and counts it. The
+    /// objects of an extension it drops are retired then from the
+    /// registries that hold them weakly, whatever older snapshot a session
+    /// keeps.
     pub(in crate::db) fn publish(&self, state: State) -> Result<()> {
         let state = Arc::new(state);
         let before = {
@@ -72,7 +73,7 @@ impl Database {
             self.0.publications.fetch_add(1, Ordering::AcqRel);
             before
         };
-        before.retire_dropped_languages(&state);
+        before.retire_dropped(&state);
         Ok(())
     }
 

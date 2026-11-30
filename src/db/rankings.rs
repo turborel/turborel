@@ -13,11 +13,13 @@ use crate::diagnostics::Extension;
 use crate::error::{Code, Result, SqlError};
 use crate::fulltext::rank::{Ranking, Rankings, built_in, named};
 use crate::lexer::authorization_identifier;
-use crate::sync::{read, read_builtin, write};
+use crate::plugin::retired::Retired;
+use crate::sync::{read, read_builtin, write, write_builtin};
 
 /// The rankings registered, beside the built-in one. \[EXTENSION\] It also
 /// holds those of extensions, held weakly because the states that hold the
-/// extensions hold them (RULES.md D169, D221).
+/// extensions hold them, and retired as a drop is published (RULES.md
+/// D169, D221).
 #[derive(Clone, Default)]
 pub(crate) struct SharedRankings(Arc<RwLock<Vec<Arc<dyn Ranking>>>>, Arc<RwLock<Vec<Weak<dyn Ranking>>>>);
 
@@ -48,6 +50,12 @@ impl SharedRankings {
         all.retain(|r| r.strong_count() > 0);
         all.push(Arc::downgrade(ranking));
         Ok(())
+    }
+
+    /// \[EXTENSION\] Drops the rankings of extensions whose drop is
+    /// published (`plugin/retired.rs`).
+    pub(crate) fn retire(&self, retired: &Retired) {
+        retired.sweep(&mut write_builtin(&self.1));
     }
 
     /// Whether a ranking of `name` is built in or registered, not of an
