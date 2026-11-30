@@ -174,30 +174,52 @@ impl Scalar for Entries {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D279. `Cx::index_statistics` asks
-/// STATISTICS of the index by name, and reads the STATISTICSDONE that
-/// answers it.
-#[test]
-fn a_call_reads_an_index_statistics() {
+/// The database's side of `a_call_reads_an_index_statistics`. It writes
+/// HELLO and the call, answers STATISTICS with STATISTICSDONE only once
+/// the plug-in asked it, as the database does, then shuts the plug-in
+/// down after the call's answer. It gives every message the plug-in wrote.
+fn database(mut to: std::io::PipeWriter, mut from: std::io::PipeReader) -> Vec<Message> {
     let hello =
         Hello { protocol: 1, extension: "T".into(), capabilities: vec![], max_message_bytes: 0, max_call_bytes: 0, memory_bytes: 0 };
     let mut row = Vec::new();
     turborel::plugin::wire::put_rows(&mut row, &[vec![]]).unwrap();
     let call = Message::Call(Call { call: 1, kind: ObjectKind::Scalar.code(), op: p::SCALAR_CALL, object: "E".into(), payload: row });
-    let answer = IndexAnswer { entries: 40.0, distinct: 10.0, pages: 2.0, refresh: 0 };
-    let mut kept = Vec::new();
-    put_index(&mut kept, Some(&answer));
-    let mut input = Vec::new();
-    for m in [Message::Hello(hello), call, Message::StatisticsDone { call: 1, payload: kept }, Message::Shutdown] {
-        write_message(&mut input, &m).unwrap();
-    }
-    let mut output = Vec::new();
-    serve_on(Plugin::new("1.0.0").scalar("E", Entries), std::io::Cursor::new(input), &mut output).unwrap();
-    let mut from = output.as_slice();
+    write_message(&mut to, &Message::Hello(hello)).unwrap();
+    write_message(&mut to, &call).unwrap();
     let mut all = Vec::new();
     while let Some(body) = read_frame(&mut from, u64::from(u32::MAX)).unwrap() {
-        all.push(Message::decode(&body).unwrap());
+        let m = Message::decode(&body).unwrap();
+        let answer = if let Message::Statistics { call, .. } = &m {
+            let mut kept = Vec::new();
+            put_index(&mut kept, Some(&IndexAnswer { entries: 40.0, distinct: 10.0, pages: 2.0, refresh: 0 }));
+            Some(Message::StatisticsDone { call: *call, payload: kept })
+        } else if matches!(m, Message::Result { .. } | Message::Error { .. }) {
+            Some(Message::Shutdown)
+        } else {
+            None
+        };
+        all.push(m);
+        if let Some(answer) = answer {
+            write_message(&mut to, &answer).unwrap();
+        }
     }
+    all
+}
+
+/// Verifies: [EXTENSION] RULES.md D279. `Cx::index_statistics` asks
+/// STATISTICS of the index by name, and reads the STATISTICSDONE that
+/// answers it. The database side answers only what was asked. The test once
+/// wrote STATISTICSDONE ahead, which no database does. The call's check
+/// for a CANCEL could then take it off the pipe before the plug-in asked,
+/// and the plug-in, waiting on a pipe at its end, answered "the database
+/// closed the pipe".
+#[test]
+fn a_call_reads_an_index_statistics() {
+    let (to_plugin, input) = std::io::pipe().unwrap();
+    let (output, from_plugin) = std::io::pipe().unwrap();
+    let db = std::thread::spawn(move || database(to_plugin, from_plugin));
+    serve_on(Plugin::new("1.0.0").scalar("E", Entries), input, output).unwrap();
+    let all = db.join().unwrap();
     let Message::Statistics { call: 1, asked: Asked::Index(name) } = &all[1] else { panic!("{all:?}") };
     assert_eq!(name, "S.I");
     let Message::Result { payload, .. } = &all[2] else { panic!("{all:?}") };
