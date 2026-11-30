@@ -7,6 +7,15 @@
 //! its reader, the directory of groups as it was when split, and the zones
 //! a condition may match. Each morsel so reads what the whole scan would
 //! (`rows/scan.rs`), on any thread.
+//!
+//! A split may instead be cut where another member of a replica group cut
+//! its own (`split/at.rs`, RULES.md D1508). Its groups are its own, so one
+//! may straddle a cut, and a morsel then reads each group its ids touch,
+//! its rows clipped to them.
+
+mod at;
+
+pub(super) use at::inside;
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -15,7 +24,7 @@ use super::frozen::{Batched, Directory, Merged, Merging, Vetting};
 use super::mvcc::{Read, Reader};
 use super::{RowTable, row_id};
 use crate::error::Result;
-use crate::storage::{Batches, Conjunct, Conjunction, Ramp, RowId, Rows, Split, VettedBatches, unvetted};
+use crate::storage::{Batches, Conjunct, Conjunction, Cuts, Ramp, RowId, Rows, Split, VettedBatches, unvetted};
 use crate::txn::TxId;
 
 /// A row table's scan split at row ids.
@@ -34,6 +43,9 @@ pub(super) struct RowSplit {
     zones: Vec<(RowId, Option<RowId>)>,
     /// The first row id of each morsel after the first, which begins at 0.
     cuts: Vec<RowId>,
+    /// Whether its cuts were given, not made at its groups' starts, so a
+    /// group may straddle one and its rows are clipped to a morsel's ids.
+    clipped: bool,
 }
 
 impl RowTable {
@@ -45,6 +57,17 @@ impl RowTable {
     ///
     /// As the reader, the read's note or the directory fail.
     pub(super) fn split_of(self: Arc<Self>, tx: TxId, columns: &[usize], condition: Option<Conjunction>, rows: usize) -> Result<RowSplit> {
+        self.split_by(tx, (columns, condition), |table, directory| (table.cuts(directory, rows.max(1)), false))
+    }
+
+    /// As `split_of`, its morsels cut where `cut` says of the table and its
+    /// directory, and whether its groups' rows are clipped to them.
+    fn split_by(
+        self: Arc<Self>,
+        tx: TxId,
+        (columns, condition): (&[usize], Option<Conjunction>),
+        cut: impl FnOnce(&RowTable, &Directory) -> (Vec<RowId>, bool),
+    ) -> Result<RowSplit> {
         let reader = self.reader(tx)?;
         self.note_read(tx, || Read::scan(condition.as_ref(), columns))?;
         let asked = columns.len();
@@ -52,12 +75,12 @@ impl RowTable {
         columns.extend(condition.iter().flat_map(Conjunction::columns));
         let directory = self.directory_for(reader)?;
         let reads_groups = self.frozen.columns().is_some() || !directory.groups.is_empty();
-        let cuts = self.cuts(&directory, rows.max(1));
+        let (cuts, clipped) = cut(self.as_ref(), &directory);
         // Judged once for every morsel, of a table read through its groups
         // too, whose tree's rows each morsel reads by them (RULES.md D1052).
         let zones = self.zones.ranges(condition.as_ref());
         let directory = reads_groups.then_some(directory);
-        Ok(RowSplit { table: self, reader, columns, asked, condition, directory, zones, cuts })
+        Ok(RowSplit { table: self, reader, columns, asked, condition, directory, zones, cuts, clipped })
     }
 
     /// Where morsels of about `rows` rows each begin, after the first. One
@@ -99,9 +122,10 @@ impl RowSplit {
         (range, asked): ((RowId, Option<RowId>), Vec<usize>),
         given: (&[usize], &[usize]),
     ) -> Batched {
-        let part = part_within(directory, range);
+        let part = self.part(directory, range);
         let what = (asked, self.condition.clone());
-        Batched::within(Arc::clone(&self.table), (self.reader, part), what, self.zones_within(range)).asked(given)
+        let batched = Batched::within(Arc::clone(&self.table), (self.reader, part), what, self.zones_within(range)).asked(given);
+        if self.clipped { batched.clipped(range) } else { batched }
     }
 
     /// The row ids of morsel `n`, from its first up to, not including, its
@@ -109,6 +133,13 @@ impl RowSplit {
     fn range(&self, n: usize) -> Option<(RowId, Option<RowId>)> {
         let first = if n == 0 { 0 } else { *self.cuts.get(n.checked_sub(1)?)? };
         Some((first, self.cuts.get(n).copied()))
+    }
+
+    /// The part of `directory` a morsel of `range` reads, its groups
+    /// wholly within it, or of a split cut where given, every group it
+    /// touches.
+    fn part(&self, directory: &Arc<Directory>, range: (RowId, Option<RowId>)) -> Arc<Directory> {
+        if self.clipped { at::part_touching(directory, range) } else { part_within(directory, range) }
     }
 
     /// The ranges of the zones the condition may match within `range`.
@@ -155,9 +186,10 @@ impl Split for RowSplit {
     fn morsel(&self, n: usize) -> Rows {
         let Some(range) = self.range(n) else { return Box::new(std::iter::empty()) };
         let Some(directory) = &self.directory else { return self.tree_rows(range) };
-        let part = part_within(directory, range);
+        let part = self.part(directory, range);
         let what = (self.columns.clone(), self.condition.clone());
-        Box::new(Merged::within(Arc::clone(&self.table), (Merging::Seen(self.reader), part), what, range))
+        let merged = Merged::within(Arc::clone(&self.table), (Merging::Seen(self.reader), part), what, range);
+        if self.clipped { at::clipped(Box::new(merged), range) } else { Box::new(merged) }
     }
 
     /// Of a table of the row store, its tree's records in the morsel's
@@ -209,6 +241,13 @@ impl Split for RowSplit {
             directory: self.directory.clone(),
             zones: self.zones.clone(),
             cuts: self.cuts.clone(),
+            clipped: self.clipped,
         }))
+    }
+
+    /// \[DESIGN\] (RULES.md D1508) Its row ids, which mean the same rows
+    /// on every member of its replica group.
+    fn cuts(&self) -> Option<Cuts> {
+        Some(Cuts::Rows(self.cuts.clone()))
     }
 }

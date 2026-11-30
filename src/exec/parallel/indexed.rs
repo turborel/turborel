@@ -5,6 +5,10 @@
 //! parts are in key order, and each morsel's rows in its part's, so the
 //! morsels in order give the rows in the order the scan gives them. The
 //! read is recorded once for the whole scan, as the scan records it.
+//!
+//! The keys it is cut at are said (`Split::cuts`), so another member of a
+//! replica group cuts its own copy of the index at them, its morsels the
+//! same entries (RULES.md D1508).
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -15,7 +19,7 @@ use crate::exec::broken;
 use crate::exec::entries::{Reading, entry_row};
 use crate::exec::read::Asked;
 use crate::index::{Entries, KeyProjection, Probe, Uses, Using, part_of};
-use crate::storage::{Rows, Split, TableStorage};
+use crate::storage::{Cuts, Rows, Split, TableStorage};
 use crate::txn::TxId;
 
 /// An index scan's parts, each a morsel.
@@ -32,6 +36,8 @@ struct IndexSplit {
     mark: u64,
     /// Each part's entries, taken by the morsel that reads it.
     parts: Vec<Mutex<Option<Entries>>>,
+    /// The keys its range was cut at, the last of each part but the last.
+    cuts: Vec<Vec<u8>>,
     /// The index's counts (RULES.md D522). The scan's search is counted as
     /// the scan is dropped, and each part's entries, as the part is.
     uses: Option<Arc<Uses>>,
@@ -56,6 +62,19 @@ pub(super) struct Scanned<'a> {
 ///
 /// As finding the index, or recording the read, fails.
 pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
+    let most = est.div_ceil(rows.max(1)).max(1);
+    let Some(cuts) = db.index_of(scanned.index)?.cuts(scanned.probe, most) else { return Ok(None) };
+    split_at(db, tx, scanned, cuts)
+}
+
+/// \[DESIGN\] (RULES.md D1508) As `split`, its range cut at `cuts`, keys
+/// of its index as it or its copy on another member holds them. It is none
+/// if its index cannot cut its range so.
+///
+/// # Errors
+///
+/// As `split`.
+pub(super) fn split_at(db: &State, tx: TxId, scanned: &Scanned<'_>, cuts: Vec<Vec<u8>>) -> Result<Option<Arc<dyn Split>>> {
     let Scanned { table, index, probe, columns, covering } = *scanned;
     let storage: Arc<dyn TableStorage> = if crate::catalog::is_global_index(index) {
         Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)?)
@@ -66,7 +85,7 @@ pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (u
     let (found, uses) = (db.index_of(index)?, db.uses_of(index));
     // Before the index is read, as the scan takes it (`exec/scan.rs`).
     let mark = storage.visible_mark();
-    let Some(parts) = Arc::clone(found).ranges(probe, est.div_ceil(rows.max(1)).max(1)) else { return Ok(None) };
+    let Some(parts) = Arc::clone(found).ranges_at(probe, &cuts) else { return Ok(None) };
     Asked::of(&**found, &ix, probe).record(&*storage, tx)?;
     let width = covering.then(|| db.catalog.table(table).map(|t| t.columns.len())).flatten();
     let projection = found.key_projection();
@@ -74,7 +93,7 @@ pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (u
     let mut search = Using::of(uses.clone());
     search.searched();
     let (ix, columns) = (Arc::new(ix), columns.to_vec());
-    Ok(Some(Arc::new(IndexSplit { storage, ix, width, columns, projection, tx, mark, parts, uses, _search: search })))
+    Ok(Some(Arc::new(IndexSplit { storage, ix, width, columns, projection, tx, mark, parts, cuts, uses, _search: search })))
 }
 
 impl Split for IndexSplit {
@@ -91,5 +110,11 @@ impl Split for IndexSplit {
             let read = |(key, id)| Ok(entry_row(&*storage, (&ix, width), &mut reading, (tx, id), key)?.map(|row| (id, row)));
             entry.and_then(read).transpose()
         }))
+    }
+
+    /// \[DESIGN\] (RULES.md D1508) The keys its range was cut at, which
+    /// mean the same entries in its index on any member.
+    fn cuts(&self) -> Option<Cuts> {
+        Some(Cuts::Keys(self.cuts.clone()))
     }
 }

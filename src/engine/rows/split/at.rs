@@ -1,0 +1,72 @@
+//! \[DESIGN\] (RULES.md D1508) A row table's scan split where another
+//! member of its replica group split its own. Row ids are logged, so they
+//! name the same rows on every member, and morsel n reads the ids from cut
+//! n - 1, or 0, up to cut n, as on the member that cut them. The groups of
+//! frozen rows are each member's own, so a group may straddle a cut here.
+//! A morsel then reads each group its ids touch and keeps of it only the
+//! rows of its ids, by rows and batches alike (`frozen/batches.rs`). Its
+//! tree's rows are read by the morsel's ids, and its zones judged as a
+//! split judges them, once for all its morsels.
+
+use std::sync::Arc;
+
+use super::{RowSplit, RowTable};
+use crate::engine::rows::frozen::Directory;
+use crate::error::Result;
+use crate::storage::{Conjunction, RowId, Rows};
+use crate::txn::TxId;
+
+impl RowTable {
+    /// The rows `tx` sees, `columns` decoded, of only those `condition`
+    /// matches if given, split at `cuts`. It is none if the cuts do not
+    /// ascend from past 0, as no split cuts them so.
+    ///
+    /// # Errors
+    ///
+    /// As the reader, the read's note or the directory fail.
+    pub(in crate::engine::rows) fn split_at_of(
+        self: Arc<Self>,
+        tx: TxId,
+        (columns, condition): (&[usize], Option<Conjunction>),
+        cuts: &[RowId],
+    ) -> Result<Option<RowSplit>> {
+        if !ascending(cuts) {
+            return Ok(None);
+        }
+        self.split_by(tx, (columns, condition), |_, _| (cuts.to_vec(), true)).map(Some)
+    }
+}
+
+/// Whether `cuts` ascend, each past the one before, the first past 0.
+fn ascending(cuts: &[RowId]) -> bool {
+    let mut last = 0;
+    cuts.iter().all(|&cut| {
+        let past = cut > last;
+        last = cut;
+        past
+    })
+}
+
+/// Whether `id` is of `range`, a morsel's ids from its first up to, not
+/// including, its end, if it has one.
+pub(super) fn inside(id: RowId, (first, end): (RowId, Option<RowId>)) -> bool {
+    id >= first && end.is_none_or(|end| id < end)
+}
+
+/// The part of `directory` that holds each group whose ids `range`
+/// touches, those that straddle its bounds too.
+pub(super) fn part_touching(directory: &Arc<Directory>, (first, end): (RowId, Option<RowId>)) -> Arc<Directory> {
+    let touches = |e: &&Arc<crate::engine::rows::frozen::Entry>| e.summary.last >= first && end.is_none_or(|end| e.summary.first < end);
+    Arc::new(Directory::part(directory, directory.groups.iter().filter(touches).cloned().collect()))
+}
+
+/// `rows`, those of ids outside `range` left out. An error passes.
+pub(super) fn clipped(rows: Rows, range: (RowId, Option<RowId>)) -> Rows {
+    Box::new(rows.filter(move |row| match row {
+        Ok((id, _)) => inside(*id, range),
+        Err(_) => true,
+    }))
+}
+
+// Its unit tests are the frozen rows' (`frozen/tests/cut.rs`), whose
+// tables they read.

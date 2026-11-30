@@ -179,6 +179,13 @@ pub trait ScalarFunction: Send + Sync {
     fn typed(&self, _args: &[DataType]) -> Option<ScalarRef> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1509) Of a function `typed` gave, the
+    /// argument types it was given, so another member of a replica group
+    /// asks the function of its name in its own registry for the same one.
+    /// None by default, as of a function `typed` did not give.
+    fn typed_by(&self) -> Option<Vec<DataType>> {
+        None
+    }
     /// Called once per row. Arguments may be null.
     ///
     /// # Errors

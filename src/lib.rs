@@ -69,6 +69,7 @@ pub mod regex;
 pub mod settings;
 pub mod spatial;
 pub mod spill;
+pub mod spread;
 pub mod stats;
 pub mod storage;
 mod sync;

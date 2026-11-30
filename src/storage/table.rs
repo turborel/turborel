@@ -168,6 +168,18 @@ pub trait TableStorage: Send + Sync {
     fn split(self: Arc<Self>, _tx: TxId, _columns: &[usize], _conditions: Option<&Conjunction>, _rows: usize) -> Option<Arc<dyn Split>> {
         None
     }
+    /// \[DESIGN\] (RULES.md D1508) As `split`, its morsels cut at `cuts`, the row ids another member's split was cut at
+    /// (`Split::cuts`), so morsel n reads the rows of ids from cut n - 1, or 0, up to cut n. None if it cannot cut them so. The
+    /// default cuts nothing.
+    fn split_at(
+        self: Arc<Self>,
+        _tx: TxId,
+        _columns: &[usize],
+        _conditions: Option<&Conjunction>,
+        _cuts: &[RowId],
+    ) -> Option<Arc<dyn Split>> {
+        None
+    }
     /// \[DESIGN\] The columns, by their places, in whose order `scan_ordered` gives its rows, any first of them (RULES.md D31).
     /// The default names none.
     fn ordered_by(&self) -> Vec<usize> {
