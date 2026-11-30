@@ -176,7 +176,7 @@ fn a_statement_past_its_users_statement_limit_is_refused() {
     };
     until_waiting(&db, 1);
     let bob = db.session("BOB");
-    let refused = bob.run("SELECT K FROM OWNER.T").unwrap_err();
+    let refused = bob.run("INSERT INTO OWNER.T VALUES (2)").unwrap_err();
     assert_eq!(refused.code, Code::Resources);
     assert!(refused.msg.contains("STATEMENT LIMIT"), "{}", refused.msg);
     assert_eq!(bob.open_cursor("SELECT K FROM OWNER.T").err().map(|e| e.code), Some(Code::Resources), "a cursor opened");
@@ -191,7 +191,7 @@ fn a_statement_past_its_users_statement_limit_is_refused() {
     assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_owned()]), "under the limit once it ended");
     bob.commit().unwrap();
     exec(&owner, "ALTER USER BOB STATEMENT LIMIT 0").unwrap();
-    assert_eq!(exec(&bob, "SELECT K FROM OWNER.T"), Err(Code::Resources), "lowered to 0");
+    assert_eq!(exec(&bob, "INSERT INTO OWNER.T VALUES (2)"), Err(Code::Resources), "lowered to 0");
     exec(&owner, "ALTER USER BOB NO STATEMENT LIMIT").unwrap();
     assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_owned()]), "taken away");
 }
@@ -214,5 +214,5 @@ fn a_limit_lowered_leaves_what_runs_running() {
     db.set_user_limits("BOB", UserLimits { statements: Some(0), ..UserLimits::default() }).unwrap();
     holder.rollback().unwrap();
     assert_eq!(waiting.join().unwrap().map(|_| ()), Err(Code::Constraint), "it ran on, to its own end");
-    assert_eq!(exec(&db.session("BOB"), "SELECT K FROM OWNER.T"), Err(Code::Resources));
+    assert_eq!(exec(&db.session("BOB"), "INSERT INTO OWNER.T VALUES (2)"), Err(Code::Resources));
 }
