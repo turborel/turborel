@@ -12819,9 +12819,14 @@ only its keys' columns are read before it keeps its rows
 (`Deferred::topped`). The scan gives the other columns late (D361), and
 the top-N decodes them of the rows it gives alone, batch by batch, or of
 the rows it holds once it sorts them whole (`exec/sort/top/batched.rs`).
-It does so when it asks for less than a quarter of the input's estimated
+It does so when it asks for less than a third of the input's estimated
 rows (`LATE_SHARE`, `exec/sort.rs`), or when there is no estimate, as
 decoding a column at most of its rows costs more than decoding it whole.
+A third is the crossover the late sweep measures (`bench/sweeps/late.rs`).
+Of a column store table sorted on one thread, a sort that keeps more than
+half of its input is faster with its columns read whole, one that keeps
+a half to a third is level, and one that keeps fewer is faster with them
+read late.
 
 When the first key's nulls sort last, the top-N also tells the scan a
 bound of that key (`storage::Threshold`), a conjunct of its own kind
