@@ -9,7 +9,8 @@
 //! The primary's database takes SQL at random, and its transactions span
 //! moments. So a backup is given records that end inside transactions, a
 //! view change leaves some open, and a commit waits on the group. The
-//! databases take checkpoints at random. The primary's database is asked
+//! databases take checkpoints at random, and APP's limits are set at
+//! random. The primary's database is asked
 //! reconfigurations (`Database::reconfigure`). At the end every backup must
 //! hold the primary's rows and catalog, and every database whose replica
 //! left the group must be retired.
@@ -17,7 +18,7 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use turborel::db::{Database, OpenOptions, Session, Standby};
+use turborel::db::{Database, OpenOptions, Session, Standby, UserLimits};
 use turborel::disk::io::FileSystem;
 use turborel::error::Code;
 use turborel::log::Lsn;
@@ -386,6 +387,9 @@ impl Replicas {
         let Some((index, _)) = serving_primary(&self.runner) else { return Ok(()) };
         let Some(db) = self.database(index) else { return Ok(()) };
         if rows(&db.session("APP"), "SELECT COUNT(*) FROM T").is_err() {
+            // APP is a user, so its limits are a definition each replica
+            // keeps, and USERS shows them to it as it reads (RULES.md D1485).
+            let _ = db.create_user("APP", b"app");
             let _ = db.schema(SCHEMA);
             return self.runner.world().check();
         }
@@ -399,6 +403,13 @@ impl Replicas {
             }
             Action::Setting => {
                 let _ = db.set_setting("OPTIMIZER.MAX_PASSES", &number(key % 5 + 1));
+            }
+            Action::Limits => {
+                // APP runs one statement at a time, so a STATEMENT LIMIT of
+                // 1 or more never refuses it, while each limit still changes.
+                let most = u32::try_from(key % 3).unwrap() + 1;
+                let limits = UserLimits { connections: Some(most), statements: Some(most), workers: (key % 2 == 0).then_some(most) };
+                let _ = db.set_user_limits("APP", limits);
             }
             Action::Insert | Action::Update | Action::Delete | Action::Undone | Action::Table => {
                 let sql = self.statement(action, key);
@@ -422,7 +433,7 @@ impl Replicas {
             Action::Delete => vec![format!("DELETE FROM T WHERE K = {some}")],
             Action::Undone => vec![format!("INSERT INTO T VALUES ({some}, 0)")],
             Action::Table => vec![format!("CREATE TABLE U{key} (K INTEGER)"), format!("INSERT INTO U{key} VALUES ({key})")],
-            Action::Commit | Action::Rollback | Action::Index | Action::Setting => Vec::new(),
+            Action::Commit | Action::Rollback | Action::Index | Action::Setting | Action::Limits => Vec::new(),
         }
     }
 

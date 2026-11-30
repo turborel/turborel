@@ -2,27 +2,11 @@
 //! LIMIT (RULES.md D1486). Past the limit each is refused. A statement run
 //! within one counted, as EXECUTE runs what it names, takes no place more.
 
-use std::sync::Arc;
-use std::thread::{self, JoinHandle};
-
-use turborel::db::{Database, Session};
+use turborel::db::Session;
 use turborel::error::{Code, Result};
 use turborel::params::Params;
 
-use crate::common::{dynamic_host, exec, rows, set_text, until_waiting};
-use crate::user_limits::waited_for;
-
-/// BOB's statement, run on a thread of its own, which waits for the lock
-/// on `T` its owner holds and then commits.
-fn bob_waits(db: &Arc<Database>) -> JoinHandle<std::result::Result<(), Code>> {
-    let db = Arc::clone(db);
-    thread::spawn(move || {
-        let s = db.session("BOB");
-        let done = exec(&s, "INSERT INTO OWNER.T VALUES (1)").map(|_| ());
-        s.commit().unwrap();
-        done
-    })
-}
+use crate::common::{bob_waits, dynamic_host, rows, set_text, until_waiting, waited_for};
 
 /// The code `r` failed with, if it did.
 fn code<T>(r: Result<T>) -> Option<Code> {
