@@ -4,10 +4,7 @@
 
 How a name is written and what it names, in a schema, a catalog and a
 query. [Concepts](../user/03-concepts.md) introduces schemas and users
-for a new reader. The examples are of the tables STAFF of [Value
-Expressions](04-expressions.md) and DEPT of [Query
-Expressions](06-queries.md), made in the schema ANN by its owner, ANN,
-and of a schema SHOP the examples make.
+for a new reader.
 
 ## Schema-qualified names
 
@@ -22,7 +19,7 @@ A name written without a schema is of the session's default schema.
 That is the session's authorization identifier as it begins, and then
 the one [SET SCHEMA](statements/set-schema.md) sets.
 
-The examples of this chapter are run by ANN, of these tables:
+The examples of this chapter are run by ANN, of these tables.
 
 ```sql
 CREATE SCHEMA SHOP CREATE TABLE ITEMS (ID INTEGER);
@@ -43,11 +40,9 @@ OK
 ```
 
 SHOP is the default schema once SET SCHEMA sets it, and ANN's again
-once SET SCHEMA USER does:
+once SET SCHEMA USER does.
 
 ```sql
-CREATE SCHEMA SHOP;
-CREATE TABLE SHOP.ITEMS (ID INTEGER);
 SET SCHEMA 'SHOP';
 SELECT COUNT(*) FROM ITEMS;
 SELECT COUNT(*) FROM STAFF;
@@ -57,8 +52,6 @@ SET SCHEMA USER;
 
 ```
 OK
-OK
-OK
 
 ----------------------
                     0
@@ -66,7 +59,7 @@ OK
 turborel: SQLCODE -103 (SQLSTATE 42000): table SHOP.STAFF is not defined [X3.135-1986 §5.4 SR5] (at character 21)
 
 ----------------------
-                    4
+                    1
 (1 row)
 OK
 ```
@@ -94,7 +87,7 @@ SELECT COUNT(*) FROM OTHER.ANN.STAFF;
 ```
 
 ----------------------
-                    4
+                    1
 (1 row)
 turborel: SQLCODE -103 (SQLSTATE 3D000): the one catalog is TURBOREL, not OTHER [ISO/IEC 9075:1992 §5.4 SR20] (at character 21)
 ```
@@ -145,28 +138,27 @@ column of an outer query is an outer reference, its value the one of
 the row the outer query is on.
 
 ```sql
-SELECT DEPT FROM STAFF, DEPT;
-SELECT S.NAME, D.TITLE FROM STAFF S, DEPT D WHERE S.DEPT = D.DEPT AND S.ID = 1;
-SELECT TITLE FROM DEPT D WHERE EXISTS (SELECT * FROM STAFF WHERE DEPT = D.DEPT AND SALARY > 8000);
+SELECT NAME FROM STAFF, DEPT;
+SELECT S.NAME, D.NAME FROM STAFF S, DEPT D WHERE S.DEPT = D.CODE;
+SELECT NAME FROM DEPT WHERE EXISTS (SELECT * FROM STAFF WHERE DEPT = CODE);
 SELECT STAFF.NAME FROM STAFF S;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): column DEPT is ambiguous; qualify it [X3.135-1986 §5.7 SR3b] (at character 7)
- NAME                           | TITLE
---------------------------------+----------------------
+turborel: SQLCODE -103 (SQLSTATE 42000): column NAME is ambiguous; qualify it [X3.135-1986 §5.7 SR3b] (at character 7)
+ NAME                           | NAME
+--------------------------------+--------------------------------
  Ada                            | Engineering
 (1 row)
- TITLE
-----------------------
+ NAME
+--------------------------------
  Engineering
 (1 row)
 turborel: SQLCODE -103 (SQLSTATE 42000): no table or correlation name STAFF is in scope [X3.135-1986 §5.7 SR3a] (at character 7)
 ```
 
-In the third, the DEPT written alone is the column of STAFF, the
-subquery's own table, though the outer query's table DEPT has a column
-of the name too. `D.DEPT` names the outer one.
+In the third, DEPT is the column of STAFF, the subquery's own table, and
+CODE of DEPT, the outer query's.
 
 In a program, a name in a statement that is a parameter's is the
 parameter ([DECLARE CURSOR](statements/declare-cursor.md)).

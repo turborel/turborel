@@ -58,7 +58,7 @@ The database's owner creates roles, and so does each user it allows by
 
 ## EXAMPLES
 
-Run by ANN, the database's owner, of whose users BOB and CAROL are two:
+Run by ANN, the database's owner, of whose users BOB and CAROL are two.
 
 ```sql
 CREATE ROLE CLERK;
@@ -72,7 +72,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): BOB is a user's authorization identifie
 OK
 ```
 
-BOB may not create a role until ANN allows it:
+BOB may not create a role until ANN allows it.
 
 ```sql
 CREATE ROLE AUDITOR;
@@ -82,27 +82,8 @@ CREATE ROLE AUDITOR;
 turborel: SQLCODE -104 (SQLSTATE 42000): BOB may not create a role, which the database's owner and each user it allows by ALTER USER ... CREATE ROLE may [ISO/IEC 9075-2:2023 §12.4 AR1] (at character 12)
 ```
 
-ANN allows it.
-
-```sql
-ALTER USER BOB CREATE ROLE;
-```
-
-```
-OK
-```
-
-Then BOB's CREATE ROLE AUDITOR succeeds.
-
-```sql
-CREATE ROLE AUDITOR;
-```
-
-```
-OK
-```
-
-Who may create a role, as ANN sees it:
+Then ANN runs `ALTER USER BOB CREATE ROLE`, and BOB's CREATE ROLE AUDITOR
+succeeds. Who may create a role, as ANN sees it.
 
 ```sql
 SELECT USER_NAME, CREATE_ROLE FROM INFORMATION_SCHEMA.USERS ORDER BY 1;

@@ -31,7 +31,7 @@ VALUES 1 @;
 ```
 turborel: SQLCODE -101 (SQLSTATE 42000): "VALUES" must be followed by a <delimiter token> or a <separator>, not '\t' [X3.135-1986 §5.3 SR2] (at character 6)
 turborel: SQLCODE -101 (SQLSTATE 42000): "1" must be followed by a <delimiter token> or a <separator>, not 'a' [X3.135-1986 §5.3 SR2] (at character 8)
-turborel: SQLCODE -101 (SQLSTATE 42000): character '@' cannot start a <token> [X3.135-1986 §5.3 Format] (at character 9)
+turborel: SQLCODE -101 (SQLSTATE 42000): character '@' cannot start a <token> [X3.135-1986 §5.3 F] (at character 9)
 ```
 
 The operators and delimiters are `( ) , . ; ' " + - * / = < > <= >= <>

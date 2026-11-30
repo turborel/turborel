@@ -15,7 +15,7 @@ privilege on. Once the session
 sets a role ([SET ROLE](statements/set-role.md)), each view shows too
 what that role, and every role applicable for it, owns or holds a
 privilege on, as the session's statements may use it. Run by BOB, who
-holds no privilege on ANN's tables, this gives no row:
+holds no privilege on ANN's tables, this gives no row.
 
 ```sql
 SELECT TABLE_SCHEMA, TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ANN';
@@ -120,27 +120,7 @@ ROLE](statements/create-role.md)) and the privileges granted to them.
 A role's creator holds it WITH ADMIN OPTION by a grant from `_SYSTEM`,
 which APPLICABLE_ROLES shows. ANN, the owner of table STAFF, has granted
 SELECT on it to the role CLERK, CLERK to the role SENIOR, and SENIOR to
-BOB WITH ADMIN OPTION, as these statements of ANN's do.
-
-```sql
-CREATE ROLE CLERK;
-CREATE ROLE SENIOR;
-GRANT SELECT ON STAFF TO CLERK;
-GRANT CLERK TO SENIOR;
-GRANT SENIOR TO BOB WITH ADMIN OPTION;
-COMMIT;
-```
-
-```
-OK
-OK
-OK
-OK
-OK
-OK
-```
-
-Run by BOB.
+BOB WITH ADMIN OPTION. Run by BOB.
 
 ```sql
 SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ANN';
@@ -876,7 +856,7 @@ The owner and a holder of MONITOR see every column. Any other user sees
 the columns on which it holds a privilege, as COLUMN_STATISTICS shows
 them.
 
-A table of 4,096 rows:
+A table of 4,096 rows.
 
 ```sql
 CREATE TABLE PAGE (ID INTEGER, ADDRESS VARCHAR(40), KIND VARCHAR(10))
@@ -897,7 +877,7 @@ OK
 OK
 ```
 
-Once the maintenance has frozen them:
+Once the maintenance has frozen them.
 
 ```sql
 SELECT COLUMN_NAME, ENCODING, CHUNKS, ROW_COUNT, BYTES, PAGE_BYTES
