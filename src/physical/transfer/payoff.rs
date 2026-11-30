@@ -31,7 +31,10 @@ use crate::physical::cost::HASH_ROW;
 const TRANSFER_SHARE: f64 = 0.5;
 
 /// \[DESIGN\] The cost of a row inserted into or probing a Bloom filter,
-/// its key hashed, in the cost model's units of a row read.
+/// its key hashed, in the cost model's units of a row read. The sweep of
+/// `bench/sweeps/transfer.rs` measures no pair of it and `PHASE_ROWS` that
+/// runs its chains faster than this one, and a phase forced on in each
+/// of them is level with none or slower. So it stays a tenth.
 const BLOOM_ROW: f64 = 0.1;
 
 /// \[DESIGN\] What a row dropped before the joins saves, in rows read. It
@@ -41,7 +44,10 @@ const BLOOM_ROW: f64 = 0.1;
 const DROPPED_ROW: f64 = HASH_ROW;
 
 /// \[DESIGN\] The phase's own cost, in rows read, of holding its leaves
-/// and making its filters. So a chain of few rows keeps its plan.
+/// and making its filters. So a chain of few rows keeps its plan. The
+/// transfer sweep measures a phase slower than none in its chain of a few
+/// hundred rows, which this keeps from planning one, and no other value
+/// swept with `BLOOM_ROW` runs its chains faster.
 const PHASE_ROWS: f64 = 200.0;
 
 /// \[DESIGN\] The most leaves a chain's phase is planned of, as the tree's

@@ -49,8 +49,11 @@ const MOST_DEPTH: usize = 12;
 /// work area, before it groups them or keeps the first of them sorted. A
 /// range of more is left to the executor, whose operators hold their rows
 /// in work areas that spill (RULES.md D38), and its plan is read direct
-/// no more.
-const MOST_HELD: usize = 1024;
+/// no more. Eight is the crossover the sweep of `bench/sweeps/held.rs`
+/// measures. A range of eight rows or fewer is faster read direct, grouped
+/// or its first rows sorted, and one of sixteen or more is faster run by
+/// the executor, grouped more so the longer it is.
+const MOST_HELD: usize = 8;
 
 /// Where a direct read runs, the state and transaction it reads in, its
 /// statement's slot values, and what evaluates its expressions.

@@ -17480,6 +17480,16 @@ first leaf, only the rows dropped past those a filter of the other leaf
 as planned would drop are counted, as its scan is told the runtime
 filters of the builds joined with it already (D369).
 
+The transfer sweep measures both costs (`bench/sweeps/transfer.rs`). It
+runs chains of three tables of four sizes, from a few hundred rows to
+over a million, with a filter that keeps one, ten or fifty percent of
+the last, under each pair of values swept and with a phase forced on
+and forced off. No pair runs the chains faster than a tenth and 200
+rows. A phase forced on is level with none in the larger chains, whose
+scans the runtime filters of the joins already narrow (D369), and
+slower in the chain of a few hundred rows, which 200 rows keeps from
+planning one.
+
 #### D668. A phase holds its leaves within its work area, reads a leaf past it again with its filters, and stops a filter that keeps most rows
 
 The executor takes the chain's leaves out of it and takes the steps in
@@ -19656,10 +19666,12 @@ are written as sorted runs (D38).
 A grouping by a column, and a sort that keeps its first rows alone,
 take the rows read and then group or sort them by the executor's own
 functions. So their order and their groups are the executor's. They
-hold 1024 rows at most (`MOST_HELD`), about 100 KiB of rows of a
-hundred bytes. A range of more reads nothing direct and is run by
-the executor, whose operators hold their rows in work areas. So is
-every later run of that plan.
+hold eight rows at most (`MOST_HELD`), the crossover the held sweep
+measures (`bench/sweeps/held.rs`). A range of eight rows or fewer is
+faster read direct, and one of sixteen or more is faster run by the
+executor, a grouping more so the longer its range. A range of more
+reads nothing direct and is run by the executor, whose operators hold
+their rows in work areas. So is every later run of that plan.
 
 A leaf of a kept program whose plan is kept and is such a read runs it
 (`kept/leaves.rs`), compiled or interpreted. A compiled SELECT INTO

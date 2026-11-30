@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use super::{At, RangeRead};
+use super::{At, MOST_HELD, RangeRead};
 use crate::db::{Database, Session, State};
 use crate::error::Result;
 use crate::exec::{Runner, execute};
@@ -102,7 +102,7 @@ fn a_range_of_an_index_is_read_as_its_plan_reads() {
         "SELECT K, V FROM T WHERE W = 1 AND D = 5 ORDER BY K OFFSET 3 ROWS FETCH FIRST 4 ROWS ONLY",
         "SELECT K FROM T WHERE W = 1 AND D = 5 AND N = 1 ORDER BY K DESC FETCH FIRST 1 ROW ONLY",
         "SELECT K, N, V FROM T WHERE W = 1 AND D = 2 AND K < 40 ORDER BY N DESC, V",
-        "SELECT K, N FROM T WHERE W = 1 AND D = 2 AND K < 40 ORDER BY N, K DESC FETCH FIRST 5 ROWS ONLY",
+        "SELECT K, N FROM T WHERE W = 1 AND D = 2 AND K < 9 ORDER BY N, K DESC FETCH FIRST 5 ROWS ONLY",
         "SELECT K FROM T WHERE W = 1 AND D = 2 AND S = 'S4' ORDER BY K",
         "SELECT COUNT(*), COUNT(N), SUM(V), MIN(K), MAX(S), AVG(N) FROM T WHERE W = 1 AND D = 7",
         "SELECT COUNT(DISTINCT N) FROM T WHERE W = 2 AND D = 7 AND K > 60",
@@ -112,8 +112,8 @@ fn a_range_of_an_index_is_read_as_its_plan_reads() {
         "SELECT COUNT(*), SUM(V), MIN(K) FROM T WHERE W = 1 AND D = 9 AND K > 120",
         "SELECT COUNT(*) FROM T WHERE W = 3 AND D = 1",
         "SELECT K FROM T WHERE W = 3 AND D = 1",
-        "SELECT N, COUNT(*), MAX(K) FROM T WHERE W = 1 AND D = 3 GROUP BY N",
-        "SELECT S, SUM(V) FROM T WHERE W = 1 AND D = 3 AND S < 'S3' GROUP BY S",
+        "SELECT N, COUNT(*), MAX(K) FROM T WHERE W = 1 AND D = 3 AND K <= 8 GROUP BY N",
+        "SELECT S, SUM(V) FROM T WHERE W = 1 AND D = 3 AND K <= 8 AND S < 'S3' GROUP BY S",
         "SELECT 600 / K FROM T WHERE W = 1 AND D = 5 FETCH FIRST 3 ROWS ONLY",
     ];
     for sql in queries {
@@ -337,8 +337,9 @@ fn a_range_longer_than_a_direct_read_holds_is_left_to_the_executor() {
         let first = range.rows(&at, None).unwrap().map(|rows| rows.len());
         (first, range.rows(&at, None).unwrap().map(|rows| rows.len()))
     };
-    assert_eq!(read("SELECT G, COUNT(*) FROM B WHERE W = 1 AND K < 1100 GROUP BY G"), (None, None), "1100 rows grouped");
-    assert_eq!(read("SELECT G, COUNT(*) FROM B WHERE W = 1 AND K < 1000 GROUP BY G"), (Some(7), Some(7)), "1000 rows grouped");
+    let grouped = |rows: usize| read(&format!("SELECT G, COUNT(*) FROM B WHERE W = 1 AND K < {rows} GROUP BY G"));
+    assert_eq!(grouped(MOST_HELD.saturating_add(1)), (None, None), "a row more than a direct read holds, grouped");
+    assert_eq!(grouped(MOST_HELD), (Some(7), Some(7)), "as many rows as a direct read holds, grouped");
     assert_eq!(read("SELECT K, G FROM B WHERE W = 1 AND K < 1100 ORDER BY G DESC, K"), (Some(1100), Some(1100)), "a whole sort");
 }
 
