@@ -25,14 +25,14 @@ pub fn sweep(bench: &Bench) {
         let keys: Vec<u64> = (0..length).map(|n| n * (ROWS / LENGTHS.end())).collect();
         let integers = keys.iter().map(u64::to_string).collect::<Vec<_>>().join(", ");
         let texts = keys.iter().map(|k| format!("'k{k}'")).collect::<Vec<_>>().join(", ");
-        let query = format!("SELECT COUNT(*) FROM X WHERE K IN ({integers})");
+        let numbered = format!("SELECT COUNT(*) FROM X WHERE K IN ({integers})");
         bench.measure(Case::new(format!("IN a list of {length} integers"), "rows"), || {
-            joined(&s, &query);
+            joined(&s, &numbered);
             ROWS
         });
-        let query = format!("SELECT COUNT(*) FROM X WHERE S IN ({texts})");
+        let named = format!("SELECT COUNT(*) FROM X WHERE S IN ({texts})");
         bench.measure(Case::new(format!("IN a list of {length} texts"), "rows"), || {
-            joined(&s, &query);
+            joined(&s, &named);
             ROWS
         });
     }

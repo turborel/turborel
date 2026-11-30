@@ -21055,12 +21055,14 @@ comes in order, compared row by row (D550), is read row by row.
 An `<in predicate>` of constants is bound as an OR of equalities
 (`binder/predicates.rs`). The planner reads it as such, as a probe of
 each value of an index or a scan told the list. A filter that judges it
-row by row judges an OR of eight or more equalities of one column
+row by row judges an OR of seven or more equalities of one column
 (`IN_SET_LEAST`) by a set of its values' buckets (`logical/sets.rs`,
 `value::bucket`), made once as the plan is made. A row's value is
 looked for in its bucket, not compared with every value. Of fewer the
-OR stays, as comparing a column with each constant costs no more than
-finding its bucket.
+OR stays, as comparing a column with each constant is then faster than
+finding its bucket. Seven is the crossover the IN list sweep of the
+joins bench measures (`bench/joins/listed.rs`), of integer and of text
+constants alike.
 
 A row's judgment is that of the OR [X3.135-1986 §5.13 GR2, §5.18 GR2].
 It is true if the value equals one of the constants, as SQL compares

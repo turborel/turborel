@@ -18,11 +18,15 @@ use super::{Cond, Expr, Truth, in_list};
 use crate::error::Result;
 use crate::value::{Bucket, CompOp, Value, any_lob, bucket, compare, compare_checked};
 
-/// \[DESIGN\] The fewest constants of an IN list judged by a set. Of a
-/// shorter one, comparing the value with each costs no more than finding
-/// its bucket (`bench/joins.rs` runs lists of 4 to 64). The planner and
+/// \[DESIGN\] The fewest constants of an IN list judged by a set. It is
+/// the measured crossover (RULES.md D1067). The sweep (`bench/joins/listed.rs`)
+/// filters a table by lists of 2 to 32 integer and of text constants, once
+/// with every list a set and once with every list an OR, three times in
+/// alternating order, and compares the geometric means of the rows each
+/// filters a second. Below seven the OR is faster of both types, from seven
+/// the set is as fast or faster, so one value serves both. The planner and
 /// EXPLAIN keep the OR the binder wrote.
-pub const IN_SET_LEAST: usize = 8;
+pub const IN_SET_LEAST: usize = 7;
 
 /// \[DESIGN\] The constants of an IN list, as a set if there are
 /// `IN_SET_LEAST` of them or more.
