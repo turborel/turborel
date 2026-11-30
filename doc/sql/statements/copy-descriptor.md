@@ -18,7 +18,7 @@ COPY DESCRIPTOR: copy a descriptor area, or an item's fields, to a PTF descripto
 <PTF descriptor name> ::= PTF <simple value specification>
 ```
 
-COPY is read as a word, not a key word.
+COPY is a non-reserved word ([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 

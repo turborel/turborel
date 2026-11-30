@@ -6,7 +6,9 @@ The functions of the schema GRAPH_ALGO run graph algorithms over a table
 of edges. Each is a table reference of the FROM clause, a
 row for each vertex and its value, so its result joins to the table the
 vertices' keys are of. INTO PROPERTY writes a result to a column of that
-table instead. The examples here make the tables of a small graph, the
+table instead. The examples on this page
+are run in order, by the user ANN, in its schema, and make the tables
+([CREATE TABLE](statements/create-table.md)) of a small graph, the
 people P and who follows whom, F:
 
 ```sql
@@ -41,8 +43,9 @@ keys of its vertices. A row of a null key is no edge. The keys of every
 table argument are of types that compare, and the result's vertex
 columns are of the type of the edges' source.
 
-The edges may be a property graph's name instead, of CREATE PROPERTY
-GRAPH or a schema's SYS_GRAPH of its node and edge tables. Its vertex
+The edges may be a property graph's name instead, of
+[CREATE PROPERTY GRAPH](statements/create-property-graph.md)
+([Property Graphs](20-property-graphs.md)) or a schema's SYS_GRAPH of its node and edge tables. Its vertex
 tables' rows are then the vertices, and VERTICES is not written. Each
 edge table's rows are the edges, each joining the vertices whose
 columns its endpoints reference, so an edge of no such vertex is none,
@@ -322,13 +325,14 @@ OK
 
 A run reads its edges in the statement's snapshot, through the
 privileges the statement has on them. It runs on as many threads as
-EXECUTOR.GRAPH_THREADS says, 1 unless set, and gives the same rows on
+[EXECUTOR.GRAPH_THREADS](../appendix/c-settings.md) says, 1 unless set, and gives the same rows on
 any number. Its arrays are held within the lesser of MEMORY.WORK_BYTES and
 4 MiB, and one that
 needs more is refused with SQLCODE -918. Canceled, or past the
 statement's timeout, it stops with SQLCODE -920.
 
-INFORMATION_SCHEMA.GRAPH_ALGO_RUNS shows the latest 1000 runs, each with
+INFORMATION_SCHEMA.GRAPH_ALGO_RUNS
+([The Information Schema](07-information-schema.md)) shows the latest 1000 runs, each with
 its number, algorithm, arguments, user, start and time taken, its
 graph's vertices and edges, its rows, its threads, and DONE or FAILED
 with the message. The database's owner sees every run, another user
@@ -356,7 +360,7 @@ SELECT RUN_ID, ALGORITHM, ARGUMENTS, VERTICES, EDGES, ROWS_RETURNED, STATUS
 
 ## Errors
 
-| SQLSTATE | SQLCODE | Cause |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 42000 | -103 | GRAPH_ALGO has no algorithm of the name, an argument names no parameter, two are of one, one without a name follows a named one, START is missing, the edges are a value that names no property graph, VERTICES is written with a graph, or a key is not of a type that compares with the source's |
 | 22000 | -301 | An argument is out of its range, as a DAMPING past 1 |
@@ -366,8 +370,17 @@ SELECT RUN_ID, ALGORITHM, ARGUMENTS, VERTICES, EDGES, ROWS_RETURNED, STATUS
 
 ## Standard
 
-The functions of GRAPH_ALGO and INTO PROPERTY are the graph
-implementation standard's §18, its run log GRAPH_ALGO_RUNS of §20, and
-GRF-0034 of §22. Named arguments, `name => value`, are those of
+The functions of GRAPH_ALGO, INTO PROPERTY and the run log
+GRAPH_ALGO_RUNS are Turborel's own, in no SQL standard. GRF-0034 is a
+condition of Turborel's own
+([Property graph conditions](../appendix/a-sqlstate.md#property-graph-conditions)).
+Named arguments, `name => value`, are those of
 ISO/IEC 9075-2:2023 §10.4, here mixed with positional ones as the graph
 standard writes them.
+
+## See also
+
+[Property Graphs](20-property-graphs.md),
+[Graph Compatibility Syntax](22-graph-compatibility.md),
+[The Information Schema](07-information-schema.md),
+[Graph Guide](../data/06-graphs.md)

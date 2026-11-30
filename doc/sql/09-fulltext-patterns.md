@@ -32,7 +32,7 @@ OK
 OK
 ```
 
-## Grammar
+## Syntax
 
 ```
 <search expression> ::= <search term> [ { | <search term> }... ]
@@ -62,8 +62,10 @@ only BROADER and NARROWER. A pattern nests at most 100 deep.
 A word or phrase is written in double quotes, a `""` inside standing for
 one quote. Words are separated by white space, so `"international
 standard"` is a phrase of two words, which matches where the document
-has them in a row. Each word is normalized as a document's words are,
-case folded and accents taken off, so `"STANDARD"` finds `Standard`.
+has them in a row. Each word is normalized as a document's words are
+([How text is read](08-fulltext.md#how-text-is-read)). In ENGLISH and
+NONE that folds case and takes accents off, so `"STANDARD"` finds
+`Standard`.
 A word the tokenizer reads as several, as `"e-mail"`, is a phrase of
 them:
 
@@ -304,8 +306,9 @@ wholly inside it. `IN SAME PARAGRAPH` is alike for paragraphs. An
 argument is a word or phrase, a list of them in parentheses, or an
 expansion. CHARACTERS and WORDS make no context, and are 2FF01.
 
-A paragraph ends at a blank line. An SQL literal cannot hold a line end,
-so the minutes below, two paragraphs, are imported from a file and then
+A paragraph ends at two line ends in a row, as at a blank line, or at
+U+2029 ([How text is read](08-fulltext.md#how-text-is-read)). An SQL
+literal cannot hold a line end, so the minutes below, two paragraphs, are imported from a file and then
 made a FULLTEXT value:
 
 ```

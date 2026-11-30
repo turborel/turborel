@@ -140,11 +140,11 @@ OK
 ## STANDARD
 
 ISO/IEC 9075-16:2023 (SQL/PGQ) defines the ADD and DROP of element
-tables, labels and properties. Turborel follows its implementation
-standard's Mode A (§4.1, R4.7 of INVALID graphs and COMPILE), an
-extension (RULES.md D140).
+tables, labels and properties. A graph left INVALID by a change, and
+COMPILE, are extensions. See [CONFORMANCE.md](../../../CONFORMANCE.md#property-graphs).
 
 ## SEE ALSO
 
 [CREATE PROPERTY GRAPH](create-property-graph.md),
-[DROP PROPERTY GRAPH](drop-property-graph.md), [ALTER TABLE](alter-table.md)
+[DROP PROPERTY GRAPH](drop-property-graph.md), [ALTER TABLE](alter-table.md),
+[Property Graphs](../20-property-graphs.md)

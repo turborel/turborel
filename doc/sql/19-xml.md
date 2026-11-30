@@ -3,14 +3,19 @@
 [Contents](README.md)
 
 The XML type holds XML documents and fragments of them, as SQL/XML
-(ISO/IEC 9075-14) defines it. XMLPARSE makes an XML value from text, and
+(ISO/IEC 9075-14:2006 draft) defines it. XMLPARSE makes an XML value from text, and
 XMLSERIALIZE writes one back as text. XMLDOCUMENT makes a document node
 of a value, XMLCAST casts SQL values to XML and back, and IS DOCUMENT and
 IS CONTENT test what a value is. XMLQUERY, XMLEXISTS and XMLTABLE query
 XML values with XQuery. XMLMAP maps a table, a schema or the catalog to
 XML and to an XML Schema document. XMLVALIDATE validates a value by a
 registered XML Schema, IS VALID tests whether it is valid by one, and
-XQuery's validate expression validates nodes by them in a query.
+XQuery's validate expression validates nodes by them in a query. For an
+introduction with complete examples, read the
+[XML Guide](../data/05-xml.md).
+
+The examples on this page are run in order, by the user ANN, in its
+schema.
 
 ## The type
 
@@ -475,6 +480,7 @@ SELECT XMLSERIALIZE(XMLELEMENT(NAME "pays", ARRAY[PAY, PAY * 2]) AS VARCHAR(200)
 SELECT XMLSERIALIZE(XMLFOREST(MULTISET[NAME] AS "names", ARRAY[CAST(ROW(ID, NAME) AS ROW("id" INTEGER, "full name" VARCHAR(20)))] AS "rows") AS VARCHAR(200)) FROM STAFF WHERE ID = 1;
 SELECT XMLELEMENT(NAME "r", ROW(ID, NAME)) FROM STAFF;
 ```
+
 ```
 
 --------------------------------------------------------------
@@ -540,6 +546,7 @@ SELECT XMLSERIALIZE(XML(COVER) AS VARCHAR(20)) FROM BOOKS;
 INSERT INTO BOOKS (ID, COVER) VALUES (2, CAST(XMLPARSE(CONTENT 'no root' PRESERVE WHITESPACE) AS LEAF));
 SELECT ID FROM BOOKS WHERE PAGES = PAGES;
 ```
+
 ```
 OK
 OK
@@ -617,6 +624,7 @@ SELECT ID, XMLSERIALIZE(XMLQUERY('<total items="{count(//item)}">{//item[last()]
 SELECT ID, XMLCAST(XMLQUERY('(for $i in //item where $i/@price > $min return string($i))[last()]' PASSING BY VALUE DOC, 8 AS "min" RETURNING SEQUENCE NULL ON EMPTY) AS VARCHAR(20)) FROM ORDERS2 ORDER BY ID;
 SELECT XMLQUERY('$x div 0' PASSING BY REF 1 AS "x" EMPTY ON EMPTY) FROM ORDERS2;
 ```
+
 ```
 OK
 OK
@@ -643,6 +651,7 @@ predicate, and a boolean value.
 SELECT ID FROM ORDERS2 WHERE XMLEXISTS('//item[. = $name]' PASSING BY REF DOC, 'ink' AS "name");
 SELECT ID, XMLEXISTS('/order[count(item) > 1]' PASSING BY REF DOC) FROM ORDERS2 ORDER BY ID;
 ```
+
 ```
            ID
 --------------
@@ -677,6 +686,7 @@ attribute's value writes `data(@name)`, not `@name`.
 SELECT O.ID, I.N, I.NAME, I.PRICE FROM ORDERS2 O, XMLTABLE('/order/item' PASSING BY REF O.DOC COLUMNS N FOR ORDINALITY, NAME VARCHAR(10) PATH '.', PRICE DECIMAL(5,2) DEFAULT 0 PATH 'data(@price)') AS I ORDER BY O.ID, I.N;
 SELECT * FROM XMLTABLE(XMLNAMESPACES('urn:t' AS "t"), '<t:r xmlns:t="urn:t"><t:v>1</t:v><t:v>2</t:v></t:r>/t:v' COLUMNS V INTEGER PATH '.') AS X;
 ```
+
 ```
            ID |            N | NAME       |   PRICE
 --------------+--------------+------------+---------
@@ -722,6 +732,7 @@ element `xdt:untyped`.
 SELECT XMLCAST(XMLQUERY('<a/> instance of element(*, xdt:untyped)' NULL ON EMPTY) AS BOOLEAN), XMLCAST(XMLQUERY('declare construction strip; <a/> instance of element(*, xdt:untyped)' NULL ON EMPTY) AS BOOLEAN) FROM ORDERS2 WHERE ID = 1;
 SELECT XMLCAST(XMLQUERY('./* instance of element(*, xdt:untyped)' PASSING BY REF XMLELEMENT(NAME "e") NULL ON EMPTY) AS BOOLEAN) FROM ORDERS2 WHERE ID = 1;
 ```
+
 ```
        |
 -------+-------
@@ -745,6 +756,7 @@ default element namespace. A prefix bound to none fails with
 WITH XMLNAMESPACES ('urn:shop' AS "s") SELECT XMLCAST(XMLQUERY('namespace-uri-from-QName(xs:QName("s:item"))' NULL ON EMPTY) AS VARCHAR(20)) FROM ORDERS2 WHERE ID = 1;
 SELECT XMLQUERY('xs:QName(concat("s", ":item"))' NULL ON EMPTY) FROM ORDERS2 WHERE ID = 1;
 ```
+
 ```
 
 ----------------------
@@ -758,8 +770,9 @@ turborel: SQLCODE -301 (SQLSTATE 10000): XQuery error err:XPST0083: a value cast
 XQuery's static typing gives each expression of a query a type before
 it is evaluated, and refuses a query whose types do not fit, as XQuery
 1.0 and XPath 2.0 Formal Semantics types it. It is off by default. The
-setting XQUERY.STATIC_TYPING ON puts it in effect for the statements a
-session, or with SET DATABASE every session, prepares. A query puts it
+setting [XQUERY.STATIC_TYPING](../appendix/c-settings.md) ON puts it in
+effect for the statements a session, or with
+[SET DATABASE](statements/set-database.md) every session, prepares. A query puts it
 in effect for itself with the option `static-typing` of Turborel's
 namespace of options, `urn:turborel:option`. Its value `off` takes
 nothing out of effect.
@@ -875,6 +888,7 @@ SELECT XMLQUERY('exactly-one(())' EMPTY ON EMPTY) FROM ORDERS2 WHERE ID = 1;
 SELECT XMLCAST(XMLQUERY('string-join(for $c in string-to-codepoints(normalize-unicode("e&#x301;t", "FULLY-NORMALIZED")) return string($c), " ")' NULL ON EMPTY) AS VARCHAR(20)) FROM ORDERS2 WHERE ID = 1;
 SELECT XMLQUERY('normalize-unicode("&#x301;e", "FULLY-NORMALIZED")' NULL ON EMPTY) FROM ORDERS2 WHERE ID = 1;
 ```
+
 ```
 
 ------------------------------------------
@@ -926,6 +940,7 @@ character is, is left outside it.
 SELECT XMLCAST(XMLQUERY('compare("pen", "PEN", "urn:turborel:collation:CASE_INSENSITIVE")' NULL ON EMPTY) AS INTEGER), XMLCAST(XMLQUERY('contains("Pen and Ink", "INK", "urn:turborel:collation:CASE_INSENSITIVE")' NULL ON EMPTY) AS BOOLEAN) FROM ORDERS2 WHERE ID = 1;
 SELECT XMLCAST(XMLQUERY('contains("re&#x301;sume&#x301;", "&#xE9;s", "urn:turborel:collation:UNICODE")' NULL ON EMPTY) AS BOOLEAN), XMLCAST(XMLQUERY('declare default collation "urn:turborel:collation:UNICODE_CS"; concat(contains("chata", "c"), " ", substring-after("ochota", "ch"))' NULL ON EMPTY) AS VARCHAR(20)) FROM ORDERS2 WHERE ID = 1;
 ```
+
 ```
               |
 --------------+-------
@@ -979,7 +994,9 @@ kept with each change, and changes no result. A value with more than
 262,144 elements and attributes, or one of a name or path too long for
 the database's page size, cannot be indexed, and its INSERT or UPDATE
 fails (SQLCODE -900). Its lookups are also reached from Rust
-(`Database::xml_candidates`).
+(`Database::xml_candidates`, [The Embedded Library](../client/06-embedding.md)).
+An index is made outside a transaction, so the examples COMMIT before
+each CREATE INDEX ([CREATE INDEX](statements/create-index.md)).
 
 ```sql
 COMMIT;
@@ -1066,7 +1083,8 @@ compared with a number or by a value comparison, and of a column of
 XML(SEQUENCE), each row given is checked.
 
 The planner weighs reading an index against reading every row and
-checking its value, by the values' average length. EXPLAIN shows the index read
+checking its value, by the values' average length.
+[EXPLAIN](statements/explain.md) shows the index read
 by its method, the path, predicate and comparison it looks up, and
 whether it answers the query.
 
@@ -1303,6 +1321,7 @@ gives null. The words are no key words.
 VALUES (IDENTIFIER_TO_XMLNAME('order line'), IDENTIFIER_TO_XMLNAME('ns:a', FULLY ESCAPED), IDENTIFIER_TO_XMLNAME('xml1', FULLY ESCAPED));
 VALUES (XMLNAME_TO_IDENTIFIER('order_x0020_line'), XMLNAME_TO_IDENTIFIER('say_x0020__x0022_hi_x0022_'));
 ```
+
 ```
                                                               |                                      |
 --------------------------------------------------------------+--------------------------------------+--------------------------------------
@@ -1338,7 +1357,7 @@ writes it. A string's characters are escaped, a number, a datetime, an
 interval or a truth value is written as XML Schema writes it, and an
 XML value as its serialization. A schema is an element named after it, holding the
 element of each of its tables, and the catalog an element named after
-it (the setting CATALOG.NAME), holding the element of each schema.
+it (the setting [CATALOG.NAME](../appendix/c-settings.md)), holding the element of each schema.
 Names are escaped as XMLELEMENT's are, a character a name cannot hold
 written `_xHHHH_`. The rows are in the order the table is read, the
 tables and schemas in order of name.
@@ -1684,12 +1703,12 @@ turborel: SQLCODE -301 (SQLSTATE 2201L): no registered XML Schema of namespace '
       [ <XML valid element clause> ] ]
 ```
 
-IS VALID is True if XMLVALIDATE of the value would succeed, and raises
-nothing. It is False of a value not of the shape DOCUMENT, CONTENT or
+IS VALID is true if XMLVALIDATE of the value would succeed, and raises
+nothing. It is false of a value not of the shape DOCUMENT, CONTENT or
 SEQUENCE asks, or of an element not valid, or not of the element
 clause's name or namespace. Without ACCORDING TO, an element of a
-namespace of no registered XML Schema the user may use makes it Unknown,
-unless another makes it False. It is Unknown of the null value. A CHECK
+namespace of no registered XML Schema the user may use makes it unknown,
+unless another makes it false. It is unknown of the null value. A CHECK
 of IS VALID keeps a column of an UNTYPED type valid by a schema.
 
 ```sql
@@ -1921,4 +1940,43 @@ standing alone, is refused with SQLSTATE 2200W when it is fetched.
 | Text of one string a query makes | 16 MiB |
 | What the nodes one evaluation of a query constructs hold | 64 MiB |
 
-A value or query past a limit fails with SQLCODE -900.
+A value or query past a limit fails with SQLCODE -900
+([Appendix D: Limits](../appendix/d-limits.md)).
+
+## Errors
+
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 01007 | warning | A GRANT gives nothing, as its grantor may not grant the privilege |
+| 0N002 | -301 | A string cast or mapped to XML holds a character that is no XML 1.1 character |
+| 10000 | -301 | An XQuery error, its code named in the message, as XMLQUERY, XMLEXISTS, XMLTABLE and XMLCAST raise them |
+| 22001 | -301 | A serialization, or a result of XMLMAP, is longer than its type |
+| 2200L | -301 | A value is not an XML document where a document is asked |
+| 2200M | -301 | XMLPARSE or XMLVALIDATE of DOCUMENT is given text that is no well-formed document |
+| 2200R | -301 | XMLAGG of values holding more than 64 MiB together |
+| 2200S, 2200T | -301 | XMLCOMMENT or XMLPI of text it cannot hold |
+| 2200V | -301 | A context item of more than one item |
+| 2200W | -301 | A value cannot be serialized |
+| 2201L, 2201M, 2201N, 2201R | -301 | Validation finds no schema, a namespace or element the schema has not, or an element not valid |
+| 23000 | -201 | A CHECK, such as one of IS VALID, is false for a row |
+| 3F000 | -103 | XMLMAP names a schema that is not there |
+| 42000 | -103 | A Syntax Rule broken, as a comparison, key or ordering of XML values, or an XML index of another column |
+| 42000 | -104 | A user maps a table it holds no SELECT on |
+| 0A000 | -900 | A value or query past a limit, or a distinct type of an array or a multiset cast to XML(SEQUENCE) |
+
+## Standard
+
+The XML type, its functions and predicates are those of ISO/IEC
+9075-14:2006 draft, SQL/XML, and its queries those of XQuery 1.0, as
+[CONFORMANCE.md](../../CONFORMANCE.md) lists clause by clause. XML
+indexes, XMLMAP, IDENTIFIER_TO_XMLNAME and XMLNAME_TO_IDENTIFIER are
+extensions.
+
+## See also
+
+[XML Guide](../data/05-xml.md),
+[CREATE XML SCHEMA](statements/create-xml-schema.md),
+[CREATE XQUERY MODULE](statements/create-xquery-module.md),
+[CREATE INDEX](statements/create-index.md),
+[Predicates and Search Conditions](05-predicates.md),
+[Appendix D: Limits](../appendix/d-limits.md)

@@ -1,8 +1,8 @@
-# Debugging Routines
+# Debugging Routines *(extension)*
 
 [Contents](README.md)
 
-*(extension)* A procedure, a function or a trigger written in SQL can be
+A procedure, a function or a trigger written in SQL can be
 run under a debugger. The debugger is another connection to the same
 server. It attaches to the session that runs the routine and sets
 breakpoints at lines of the routine's text. Each time that session
@@ -14,7 +14,8 @@ library.
 ## Who may debug what
 
 A connection attaches to the session of another connection of its own
-user. The database's owner, and a user granted the role MONITOR, attach
+user. The database's owner, and a user granted the role MONITOR
+([Monitoring](../operator/11-monitoring.md#who-sees-what)), attach
 to any connection's session, as they see every connection in
 INFORMATION_SCHEMA.CONNECTIONS.
 
@@ -137,23 +138,31 @@ the condition is true.
 ```
 
 `\debug breakpoints` lists the breakpoints, `\debug clear N` clears one,
-and `\debug stack` shows the paused session's frames again.
+and `\debug stack` shows the paused session's frames again. Each command
+is in [Working in the turborel
+Command](../client/02-turborel-commands.md#debugging-routines).
 
 ## When a pause ends by itself
 
-A paused session holds what it holds, its locks among them. It waits
-for its debugger at most DEBUGGER.PAUSE_TIMEOUT_MS, five minutes unless
-set ([Settings](../appendix/c-settings.md)). It then goes on by itself,
-and its debugger is told it timed out. A cancel of its statement ends a pause
-too. A debugger that detaches, or whose connection ends, lets its
+A paused session holds what it holds, its locks among them. It waits for
+its debugger at most DEBUGGER.PAUSE_TIMEOUT_MS, five minutes unless set
+([Appendix C](../appendix/c-settings.md)). It then goes on by itself,
+and its debugger is told it timed out. A cancel of its statement ends a
+pause too. A debugger that detaches, or whose connection ends, lets its
 session go on as if never debugged. A session that ends detaches its
 debugger, which is told so.
 
 ## In a program
 
-The client library's connection has a call for each command. These are
-`debug_id`, `debug_attach`, `debug_break`, `debug_clear`,
-`debug_breakpoints`, `debug_resume`, `debug_interrupt`, `debug_stack`,
-`debug_wait` and `debug_detach`
-([The Client Library](../client/03-library.md)). The messages they send
-are in [The Native Protocol](../client/05-protocol.md).
+The client library's connection has a call for each command
+([The Client Library](../client/03-library.md#debugging-routines)). The
+messages they send are in [The Native Protocol](../client/05-protocol.md).
+
+## See also
+
+[GRANT DEBUG](../sql/statements/grant-debug.md), [Working in the
+turborel Command](../client/02-turborel-commands.md#debugging-routines),
+[The Client Library](../client/03-library.md#debugging-routines) and
+[Routines](14-routines.md).
+
+Next, [Indexes and Storage Engines](12-indexes-and-engines.md).

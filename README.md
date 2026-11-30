@@ -88,8 +88,9 @@ cargo xtask verify       # every check a change must pass
 
 ## Documents
 
-- [doc/](doc/README.md) holds the manuals, a User's Guide, the SQL
-  Reference, an Operator's Guide, the Client Reference and Specialized Data.
+- [doc/](doc/README.md) holds the manuals, the User's Guide, the SQL
+  Reference Manual, the Operator's Guide, the Client Reference and
+  Specialized Data, with their appendices.
 - [VERSIONING.md](VERSIONING.md) covers releases, alpha, and the versions
   of the file formats and the protocol.
 - [CONFORMANCE.md](CONFORMANCE.md) says what is implemented of the

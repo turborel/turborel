@@ -115,9 +115,8 @@ so the row of eve keeps the null value of the column just added.
 
 ## STANDARD
 
-The `<into property statement>` is the graph implementation standard's
-§18, as [Graph Algorithms](../21-graph-algorithms.md#standard) says.
-It is Turborel's *(extension)*, and no part of ISO/IEC 9075.
+An extension, Turborel's own and in no SQL standard, as
+[Graph Algorithms](../21-graph-algorithms.md#standard) says.
 
 ## SEE ALSO
 

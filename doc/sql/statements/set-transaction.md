@@ -67,8 +67,9 @@ forbidden (write skew).
 
 At every level, a transaction reads no change another has not committed,
 and loses no update. A statement that writes a row another transaction
-wrote and has not committed waits for it to end under LOCKS.WAIT ON, as on
-a server, and is refused at once under OFF (SQLSTATE TB911). Once that
+wrote and has not committed waits for it to end under
+[LOCKS.WAIT](../../appendix/c-settings.md) ON, as on a server, and is
+refused at once under OFF (SQLSTATE TB911). Once that
 transaction commits, or if it committed after this one's snapshot, a
 searched UPDATE or DELETE at READ COMMITTED writes the row it left if its
 search condition still holds of it, and leaves it if not. At the other
@@ -105,11 +106,13 @@ None.
 | 25000 | -917 | A transaction is active |
 
 In a READ ONLY transaction, a statement that would change data or a
-definition fails with SQLSTATE 25000, SQLCODE -917.
+definition fails with SQLSTATE 25000, SQLCODE -917, or of TRUNCATE
+TABLE and MERGE SQLSTATE 25006.
 
 ## EXAMPLES
 
-A transaction that reads, at one snapshot, and may not write:
+Of a table ACCOUNTS (ID INTEGER, BALANCE DECIMAL(9,2)) of one row, a
+transaction that reads, at one snapshot, and may not write:
 
 ```sql
 SET TRANSACTION READ ONLY, ISOLATION LEVEL REPEATABLE READ;

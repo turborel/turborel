@@ -23,8 +23,8 @@ locator of a value a table keeps holds a copy of it in the database's
 temporary store, so a later change to the row or its collection leaves
 the value as it was. Each parameter is an INTEGER.
 
-The client library holds a locator by `hold_lob`, and an embedded
-program by `Session::hold_locator`.
+The client library holds a locator by `hold_lob`, and the embedded
+library by `Session::hold_locator`.
 
 ## RULES
 
@@ -62,4 +62,7 @@ is a dynamic parameter.
 
 ## SEE ALSO
 
-[FREE LOCATOR](free-locator.md), [COMMIT](commit.md), [Large objects](../02-data-types.md#large-objects)
+[FREE LOCATOR](free-locator.md), [COMMIT](commit.md),
+[Large objects](../02-data-types.md#large-objects),
+[The Client Library](../../client/03-library.md),
+[The Embedded Library](../../client/06-embedding.md)

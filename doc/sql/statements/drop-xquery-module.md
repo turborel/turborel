@@ -17,8 +17,9 @@ DROP XQUERY MODULE: drop a registered XQuery module *(extension)*
 
 ## DESCRIPTION
 
-DROP XQUERY MODULE drops an XQuery module CREATE XQUERY MODULE
-registered, and the privileges on it.
+DROP XQUERY MODULE drops an XQuery module
+[CREATE XQUERY MODULE](create-xquery-module.md) registered, and the
+privileges on it.
 
 A registered XQuery module that imported it as it was registered
 depends on it, and so on through each that depends on that. So does a
@@ -30,11 +31,11 @@ does is dropped too. Of modules of one namespace that import one another
 
 A generated column whose query imports one of them keeps it from being
 dropped, even with CASCADE, as dropping it would change no value of the
-column. Drop or alter that first.
+column. That is dropped or altered first.
 
-DROP SCHEMA with CASCADE drops the registered XQuery modules of the
-schema, as this statement with CASCADE does. Dropping a registered XML
-Schema with CASCADE drops the modules that import it.
+A schema's registered XQuery modules go with it
+([DROP SCHEMA](drop-schema.md)). Dropping a registered XML Schema with
+CASCADE drops the modules that import it.
 
 DROP XQUERY MODULE runs within the session's transaction, so ROLLBACK
 undoes it.
@@ -43,10 +44,11 @@ undoes it.
 
 1. A registered XQuery module of its name exists.
 2. With RESTRICT, nothing depends on it.
+3. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner.
+The registered XQuery module's schema is its user's.
 
 ## ERRORS
 
@@ -54,6 +56,7 @@ Its schema's owner.
 |---|---|---|
 | 42000 | -103 | There is none of its name, or, with RESTRICT, something depends on it |
 | 42000 | -104 | Its user does not own its schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -77,12 +80,13 @@ LOUD_LIB went with NOTES_LIB, as it imports it.
 
 ## STANDARD
 
-An extension. ISO/IEC 9075-14:2006 draft has no statement of XQuery
+An extension: [ISO/IEC 9075-14:2006 draft] has no statement of XQuery
 modules. XQuery 1.0 §5.2.5 leaves where a module import finds its
 modules to the implementation, and this statement is Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO
 
-[CREATE XQUERY MODULE](create-xquery-module.md), [XML Values](../19-xml.md#xquery-modules),
-[DROP SCHEMA](drop-schema.md)
+[CREATE XQUERY MODULE](create-xquery-module.md),
+[ALTER XQUERY MODULE](alter-xquery-module.md),
+[XML Values](../19-xml.md#xquery-modules), [DROP SCHEMA](drop-schema.md)

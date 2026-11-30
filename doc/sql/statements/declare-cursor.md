@@ -33,23 +33,30 @@ parameters. [OPEN](open.md) runs its query, [FETCH](fetch.md) moves it
 to a row and reads the row, and [CLOSE](close.md) ends it. Through a cursor
 on a row, an UPDATE or DELETE ... WHERE CURRENT OF changes that row.
 
-Cursors run only in a program that embeds Turborel. A cursor belongs to
-the program's module, not to a statement it runs, so it is declared
-through the Rust API, `Session::declare_cursor`, not by
-`Session::execute`. The statements that use it run by
+Out of a compound statement, a cursor runs only in a program that
+embeds Turborel. A cursor belongs to the program's module, not to a
+statement it runs, so it is declared through the Rust API,
+`Session::declare_cursor` ([Cursors](../../client/06-embedding.md#cursors)),
+not by `Session::execute`. The statements that use it run by
 `Session::execute`, with the program's parameters. Direct SQL, and so
-the client, declares no cursor. DECLARE CURSOR given there is refused
-(SQLCODE -102), and OPEN, FETCH, CLOSE and a positioned UPDATE or
-DELETE find no cursor of the name (SQLCODE -103). A query given there
+the client, declares no cursor of a module. DECLARE CURSOR given there
+is refused (SQLCODE -102), and OPEN, FETCH, CLOSE and a positioned
+UPDATE or DELETE find no cursor of the name (SQLCODE -103). A query given there
 is read by a cursor of its own all the same, unnamed. Its rows are sent
 a batch at a time as they are fetched, never held whole first
 ([The Embedded Library](../../client/06-embedding.md),
 [The Client Library](../../client/03-library.md)).
 
+A compound statement declares cursors of its own, local cursors, in a
+routine's body, a trigger's action or a statement run directly. They
+are opened, fetched from and closed within it, and are destroyed as it
+ends ([BEGIN](begin.md)). Their declaration may also say SENSITIVE or
+ASENSITIVE.
+
 The cursor specification is kept as written, and bound when the cursor
 is opened. A name in it that is a parameter's is the parameter, as of
-any statement the program runs, so parameters are best named apart from
-columns.
+any statement the program runs, so a parameter of a column's name hides
+that column.
 
 A cursor declared FOR a statement name is a dynamic cursor. Its
 specification is the query [PREPARE](prepare.md) prepares by that name,
@@ -73,7 +80,7 @@ its table, as an SQL parameter's. Otherwise it is updatable on every
 column. A query of OFFSET or FETCH FIRST is not updatable, so FOR
 UPDATE of one is refused. One of ORDER BY alone is updatable.
 
-**Positioned UPDATE and DELETE.**
+### Positioned UPDATE and DELETE
 
 ```
 <update statement: positioned> ::=
@@ -142,9 +149,12 @@ s.execute("COMMIT", &mut p)?;
 The refusals, and declaring a name twice:
 
 ```
-UPDATE STAFF SET NAME = 'x' WHERE CURRENT OF U   -103 (42000): cursor U is not FOR UPDATE of NAME [ISO/IEC 9075:1992 §13.9 SR8]
-DELETE FROM STAFF WHERE CURRENT OF U             -501 (24000): cursor U is not positioned on a row [X3.135-1986 §8.4 GR1]
-DECLARE U CURSOR FOR SELECT ID FROM STAFF        -103 (42000): cursor U is already declared [X3.135-1986 §8.3 SR1]
+UPDATE STAFF SET NAME = 'x' WHERE CURRENT OF U
+turborel: SQLCODE -103 (SQLSTATE 42000): cursor U is not FOR UPDATE of NAME [ISO/IEC 9075:1992 §13.9 SR8]
+DELETE FROM STAFF WHERE CURRENT OF U
+turborel: SQLCODE -501 (SQLSTATE 24000): cursor U is not positioned on a row [X3.135-1986 §8.4 GR1]
+DECLARE U CURSOR FOR SELECT ID FROM STAFF
+turborel: SQLCODE -103 (SQLSTATE 42000): cursor U is already declared [X3.135-1986 §8.3 SR1]
 ```
 
 STAFF is left of 1, 7300.00 and 3, 6900.00.
@@ -190,5 +200,5 @@ standard makes a cursor's statements `<directly executable statement>`s
 
 [OPEN](open.md), [FETCH](fetch.md), [CLOSE](close.md),
 [SELECT](select.md), [UPDATE](update.md), [DELETE](delete.md),
-[PREPARE](prepare.md), [ALLOCATE CURSOR](allocate-cursor.md),
+[PREPARE](prepare.md), [ALLOCATE CURSOR](allocate-cursor.md), [BEGIN](begin.md),
 [Data Change Delta Tables](../24-delta-tables.md)

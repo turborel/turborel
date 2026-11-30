@@ -38,8 +38,9 @@ BEGIN: group statements with their own variables, conditions, cursors and handle
 ```
 
 BEGIN, END, DECLARE, DEFAULT, CURSOR, INSENSITIVE and SCROLL are key
-words. ATOMIC, CONDITION, SENSITIVE and ASENSITIVE are read as words,
-not key words. A label is an identifier.
+words. ATOMIC, CONDITION, SENSITIVE and ASENSITIVE are non-reserved
+words ([Appendix B](../../appendix/b-key-words.md)). A label is an
+identifier.
 
 ## DESCRIPTION
 
@@ -108,10 +109,30 @@ statement is evaluated where the query that invokes it evaluates it.
 
 The client ends a statement at a semicolon, but not at one between BEGIN
 and its END, nor at one within an IF, CASE, LOOP, REPEAT, WHILE or FOR
-statement run directly.
+statement run directly
+([The turborel Command](../../client/01-turborel.md#typed-sessions)).
 
 A statement that runs without end, such as a WHILE whose condition stays
 true, is canceled as any statement is, with SQLCODE -920.
+
+### SQL control statements
+
+The SQL control statements are the compound statement and
+[CASE](case-statement.md), [IF](if.md), [LOOP](loop.md),
+[WHILE](while.md), [REPEAT](repeat.md), [FOR](for.md),
+[ITERATE](iterate.md), [LEAVE](leave.md), [SIGNAL](signal.md),
+[RESIGNAL](resignal.md), [SET](set-variable.md) of a variable and
+[RETURN](return.md). Each stands in a compound statement, a routine's
+body or a trigger's action, and its own page says where else it may
+stand. A `<statement list>` is one SQL
+procedure statement or more, each ended by a semicolon.
+
+A compound statement, LOOP, WHILE, REPEAT and FOR may be labeled. A
+label is an identifier. An ending label is the statement's beginning
+label, and a beginning label is not the label of a statement it is in.
+LEAVE ends a labeled statement, and ITERATE begins the next iteration of
+a labeled loop. Of these statements SIGNAL and RESIGNAL alone may be
+prepared.
 
 ## RULES
 

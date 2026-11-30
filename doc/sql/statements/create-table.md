@@ -178,11 +178,12 @@ DEFAULT. Constraints and indexes take its values as any column's.
 
 A generated column is STORED, whether or not that is written. SYNC, the
 default, computes it as the row is written. ASYNC, of a column whose
-expression embeds a text (see [CREATE EMBEDDING
-MODEL](create-embedding-model.md)), leaves it null as the row is
-inserted, or updated in a column the expression reads, by INSERT,
-UPDATE or MERGE, and the queue after commit fills it later. An update
-that sets it to DEFAULT computes it then.
+expression embeds a text (see
+[CREATE EMBEDDING MODEL](create-embedding-model.md)), leaves it null as
+the row is inserted, or updated in a column the expression reads, by
+INSERT, UPDATE or MERGE, and the queue after commit
+([CREATE VECTOR PIPELINE](create-vector-pipeline.md)) fills it later. An
+update that sets it to DEFAULT computes it then.
 
 ### Constraints
 
@@ -268,7 +269,7 @@ gets the period constraint CHECK (start < end), named for the table and
 the period with `_PERIOD` after, as `ROOMS_STAY_PERIOD`, and numbered if
 its schema has that name. While the period is, its columns are not
 dropped, nor made nullable. [ALTER TABLE](alter-table.md) adds or drops
-one. The view PERIODS of the [Information Schema](../07-information-schema.md)
+one. The view PERIODS of [The Information Schema](../07-information-schema.md)
 shows each.
 
 ### Temporary tables
@@ -281,8 +282,9 @@ each transaction ends, and PRESERVE ROWS keeps them. See [Temporary Tables](../.
 ### Storage *(extension)*
 
 USING names the engine that keeps the table's rows, or else the
-database's setting TABLES.ENGINE does. WITH sets the engine's options
-for the table. INFORMATION_SCHEMA.TABLE_OPTIONS shows them, and
+database's setting [TABLES.ENGINE](../../appendix/c-settings.md) does.
+WITH sets the engine's options for the table.
+INFORMATION_SCHEMA.TABLE_OPTIONS shows them, and
 [Appendix G](../../appendix/g-table-options.md) lists the built-in
 engines'. A temporary table names neither.
 
@@ -336,8 +338,8 @@ constraints. ALTER TABLE adds or drops no column of a typed table.
 
 ### Node and edge tables *(extension)*
 
-AS NODE or AS EDGE makes a node table or an edge table,
-the native graph tables of the property graph standard's Mode B. A node
+AS NODE or AS EDGE makes a node table or an edge table, the graph's
+own tables of a schema. A node
 table is given a hidden column `$NODE_ID`, and an edge table `$EDGE_ID`,
 `$FROM_ID` and `$TO_ID`, after its own columns. These pseudo-columns are
 VARCHAR(2048) and NOT NULL. `*` does not show them, nor does an INSERT
@@ -533,7 +535,7 @@ at the soonest, each group of them sorted by region *(extension)*:
 
 ```sql
 CREATE TABLE SALES (ID INTEGER PRIMARY KEY, REGION CHAR(8), AMOUNT DECIMAL(9,2))
-    USING columnstore WITH (COLUMNSTORE.FREEZE_DELAY = 60, COLUMNSTORE.ORDER = 'region');
+    USING COLUMNSTORE WITH (COLUMNSTORE.FREEZE_DELAY = 60, COLUMNSTORE.ORDER = 'region');
 COMMIT;
 SELECT ENGINE_NAME, OPTION_NAME, OPTION_VALUE FROM INFORMATION_SCHEMA.TABLE_OPTIONS
     WHERE TABLE_NAME = 'SALES' AND VALUE_SOURCE = 'TABLE' ORDER BY 2;
@@ -689,7 +691,7 @@ turborel: SQLCODE -201 (SQLSTATE 23000): PRIMARY KEY ANN.BOOKINGS_PRIMARY1 (ROOM
 OK
 ```
 
-Orders whose days the room's bookings cover. A stay across two bookings
+Stays whose days the room's bookings cover. A stay across two bookings
 is kept, one past them refused, and so is a booking cut short under one:
 
 ```sql
@@ -757,7 +759,7 @@ CREATE TABLE T3 (A INTEGER PRIMARY KEY, B INTEGER PRIMARY KEY);
 CREATE TABLE T5 (A INTEGER REFERENCES EMPLOYEES (NAME));
 CREATE TABLE T9 (A INTEGER DEFAULT 'x');
 CREATE TABLE T7 (A INTEGER) WITH (COLUMNSTORE.GROUP_ROWS = 4096);
-CREATE TABLE T8 (A INTEGER) USING columnstore WITH (COLUMNSTORE.ORDER = 'B');
+CREATE TABLE T8 (A INTEGER) USING COLUMNSTORE WITH (COLUMNSTORE.ORDER = 'B');
 CREATE TABLE T10 (A REAL GENERATED ALWAYS AS IDENTITY);
 CREATE TABLE T11 (A INTEGER, B GENERATED ALWAYS AS (A + (SELECT COUNT(*) FROM ORDERS)));
 CREATE TABLE T12 (LIKE ORDERS INCLUDING DEFAULTS EXCLUDING DEFAULTS);
@@ -844,7 +846,7 @@ The parts SQL-92 lacks are of ISO/IEC 9075-2:2023:
   period constraint is left to the implementation.
 - RESTRICT is §15.18, Feature T191.
 - System-versioned tables are §4.17.2.3 and §11.3, Feature T180. The
-  transaction timestamp's type is TIMESTAMP(6) WITH TIME ZONE (IV072).
+  transaction timestamp's type is TIMESTAMP(6) WITH TIME ZONE [Annex B, IV072].
 - The null treatment of UNIQUE is §11.7, Feature F292. With none
   written it is NULLS DISTINCT, and NULLS NOT DISTINCT takes two rows
   all null as the same. Both are choices the standard leaves to the
@@ -853,12 +855,9 @@ The parts SQL-92 lacks are of ISO/IEC 9075-2:2023:
 The XML options of a CHECK and of a generation expression are ISO/IEC
 9075-14:2006 draft §12.1 and §12.2, Features X083 and X133.
 
-AS NODE, AS EDGE, the pseudo-columns and CONNECTION constraints are the
-property graph implementation standard's Mode B, §4.2, with R5.1 for
-the identities and R12.1 and R12.2 for a node's edges and CONNECTION.
-
 These are this implementation's own:
 
+- AS NODE, AS EDGE, the pseudo-columns and CONNECTION constraints
 - the view PERIODS, the views GRAPH_TABLES and CONNECTION_CONSTRAINTS,
   and the column IS_HIDDEN
 - TABLE_TYPE SYSTEM VERSIONED
@@ -873,4 +872,9 @@ These are this implementation's own:
 [CREATE SEQUENCE](create-sequence.md), [INSERT](insert.md),
 [CREATE PROPERTY GRAPH](create-property-graph.md),
 [Partitioned Tables](../23-partitioning.md),
-[Constraints](../../user/07-constraints.md)
+[Constraints](../../user/07-constraints.md),
+[CREATE VIEW](create-view.md),
+[DECLARE LOCAL TEMPORARY TABLE](declare-local-temporary-table.md),
+[Data Types](../02-data-types.md),
+[Temporary Tables](../../user/09-temporary-tables.md),
+[Appendix G](../../appendix/g-table-options.md)

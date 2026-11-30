@@ -22,6 +22,9 @@ drop if a GQL graph is typed by it, and CASCADE drops those graphs too.
 IF EXISTS drops nothing, and raises nothing, if there is no graph type
 of the name.
 
+DROP GRAPH TYPE runs within the session's transaction, and ROLLBACK
+undoes it.
+
 ## RULES
 
 1. The graph type exists, but with IF EXISTS.
@@ -61,8 +64,9 @@ OK
 
 ## STANDARD
 
-ISO/IEC 39075:2024 (GQL) defines DROP GRAPH TYPE (RULES.md D144).
+[ISO/IEC 39075:2024] defines DROP GRAPH TYPE.
 
 ## SEE ALSO
 
-[CREATE GRAPH TYPE](create-graph-type.md), [DROP GRAPH](drop-graph.md)
+[CREATE GRAPH TYPE](create-graph-type.md), [CREATE GRAPH](create-graph.md),
+[DROP GRAPH](drop-graph.md), [Property Graphs](../20-property-graphs.md)

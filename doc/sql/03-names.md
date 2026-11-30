@@ -2,6 +2,13 @@
 
 [Contents](README.md)
 
+How a name is written and what it names, in a schema, a catalog and a
+query. [Concepts](../user/03-concepts.md) introduces schemas and users
+for a new reader. The examples are of the tables STAFF of [Value
+Expressions](04-expressions.md) and DEPT of [Query
+Expressions](06-queries.md), made in the schema ANN by its owner, ANN,
+and of a schema SHOP the examples make.
+
 ## Schema-qualified names
 
 A table, a view, a domain and a constraint are each of a schema, and
@@ -16,13 +23,18 @@ That is the session's authorization identifier as it begins, and then
 the one [SET SCHEMA](statements/set-schema.md) sets.
 
 ```sql
+CREATE SCHEMA SHOP;
+CREATE TABLE SHOP.ITEMS (ID INTEGER);
 SET SCHEMA 'SHOP';
 SELECT COUNT(*) FROM ITEMS;
 SELECT COUNT(*) FROM STAFF;
 SELECT COUNT(*) FROM ANN.STAFF;
+SET SCHEMA 'ANN';
 ```
 
 ```
+OK
+OK
 OK
 
 ----------------------
@@ -31,19 +43,25 @@ OK
 turborel: SQLCODE -103 (SQLSTATE 42000): table SHOP.STAFF is not defined [X3.135-1986 §5.4 SR5] (at character 21)
 
 ----------------------
-                    1
+                    4
 (1 row)
+OK
 ```
 
 An index's name is of no schema, and no two indexes of the database have
-one name. A user's name is an authorization identifier.
+one name. The index that enforces a table's first unique constraint is named
+for the table and the constraint's place, as `ANN.STAFF.UNIQUE1`, one
+name that holds periods
+([CREATE INDEX](statements/create-index.md)). A user's name is an
+authorization identifier.
 
 ## Catalog-qualified names
 
-A database is one catalog, named by its setting CATALOG.NAME, TURBOREL
+A database is one catalog, named by its setting
+[CATALOG.NAME](../appendix/c-settings.md), TURBOREL
 unless set. A schema's name may be qualified by it, and so may an
 object's, as `TURBOREL.ANN.STAFF`. A catalog named that is not it is
-refused:
+refused.
 
 ```sql
 SELECT COUNT(*) FROM TURBOREL.ANN.STAFF;
@@ -53,7 +71,7 @@ SELECT COUNT(*) FROM OTHER.ANN.STAFF;
 ```
 
 ----------------------
-                    1
+                    4
 (1 row)
 turborel: SQLCODE -103 (SQLSTATE 3D000): the one catalog is TURBOREL, not OTHER [ISO/IEC 9075:1992 §5.4 SR20] (at character 21)
 ```
@@ -67,7 +85,7 @@ changes, it reads the same objects it read when it was defined.
 MODULE qualifies the name of a table a session declares
 ([DECLARE LOCAL TEMPORARY TABLE](statements/declare-local-temporary-table.md)),
 so `MODULE.SCRATCH` is the session's own, in no schema. MODULE is a key
-word, and no schema is named MODULE.
+word, and no schema is named MODULE, even delimited.
 
 ## How an unqualified name is resolved
 
@@ -104,31 +122,41 @@ column of an outer query is an outer reference, its value the one of
 the row the outer query is on.
 
 ```sql
-SELECT NAME FROM STAFF, DEPT;
-SELECT S.NAME, D.NAME FROM STAFF S, DEPT D WHERE S.DEPT = D.CODE;
-SELECT NAME FROM DEPT WHERE EXISTS (SELECT * FROM STAFF WHERE DEPT = CODE);
+SELECT DEPT FROM STAFF, DEPT;
+SELECT S.NAME, D.TITLE FROM STAFF S, DEPT D WHERE S.DEPT = D.DEPT AND S.ID = 1;
+SELECT TITLE FROM DEPT D WHERE EXISTS (SELECT * FROM STAFF WHERE DEPT = D.DEPT AND SALARY > 8000);
 SELECT STAFF.NAME FROM STAFF S;
 ```
 
 ```
-turborel: SQLCODE -103 (SQLSTATE 42000): column NAME is ambiguous; qualify it [X3.135-1986 §5.7 SR3b] (at character 7)
- NAME                           | NAME
---------------------------------+--------------------------------
+turborel: SQLCODE -103 (SQLSTATE 42000): column DEPT is ambiguous; qualify it [X3.135-1986 §5.7 SR3b] (at character 7)
+ NAME                           | TITLE
+--------------------------------+----------------------
  Ada                            | Engineering
 (1 row)
- NAME
---------------------------------
+ TITLE
+----------------------
  Engineering
 (1 row)
 turborel: SQLCODE -103 (SQLSTATE 42000): no table or correlation name STAFF is in scope [X3.135-1986 §5.7 SR3a] (at character 7)
 ```
 
-In the third, DEPT is the column of STAFF, the subquery's own table, and
-CODE of DEPT, the outer query's.
+In the third, the DEPT written alone is the column of STAFF, the
+subquery's own table, though the outer query's table DEPT has a column
+of the name too. `D.DEPT` names the outer one.
 
 In a program, a name in a statement that is a parameter's is the
 parameter ([DECLARE CURSOR](statements/declare-cursor.md)).
 
-The standard is ISO/IEC 9075:1992 §5.4 and §6.4, and X3.135-1986 §5.4
-and §5.7. That only a schema's owner names a constraint in it is stricter
-than SQL-92.
+## Standard
+
+ISO/IEC 9075:1992 §5.4 and §6.4, and X3.135-1986 §5.4 and §5.7. That
+only a schema's owner names a constraint in it is stricter than SQL-92.
+
+## See also
+
+- [Lexical Elements](01-lexical.md#identifiers)
+- [CREATE SCHEMA](statements/create-schema.md)
+- [SET SCHEMA](statements/set-schema.md)
+- [SET CATALOG](statements/set-catalog.md)
+- [DECLARE LOCAL TEMPORARY TABLE](statements/declare-local-temporary-table.md)

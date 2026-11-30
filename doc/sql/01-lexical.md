@@ -73,7 +73,7 @@ turborel: SQLCODE -102 (SQLSTATE 42000): expected an <identifier>, found VALUE (
 A name of an object in a schema may be qualified by the schema's,
 `ANN.STAFF`, and a schema's by the catalog's. A column's may be
 qualified by its table's, or a correlation name's, `S.NAME`
-([Names](03-names.md)).
+([Names and Qualification](03-names.md)).
 
 ## Literals
 
@@ -108,7 +108,7 @@ prepared [ISO/IEC 9075-2:2023 §5.3 SR29, SR30]. One too near zero for
 DOUBLE PRECISION is zero. Text of such a number cast, or given as a
 parameter, is a value, so it is out of range of an exact type (SQLSTATE
 22003), and cast to DOUBLE PRECISION is the number, if within its range. A
-datetime literal is a valid date or time:
+datetime literal is a valid date or time.
 
 ```sql
 VALUES ('ab'
@@ -162,47 +162,80 @@ turborel: SQLCODE -101 (SQLSTATE 42000): "1" must be followed by a <delimiter to
 
 ## Comments
 
-A comment begins with two minus signs and runs to the end of the line:
+A comment begins with two minus signs and runs to the end of the line.
 
 ```sql
 SELECT NAME   -- the name alone
-  FROM STAFF;
+  FROM (VALUES ('Ada')) AS T (NAME);
 ```
 
-A comment is a separator. It needs the newline that ends it, and the client
-ends one that the end of its input cuts short.
+```
+ NAME
+------
+ Ada
+(1 row)
+```
+
+A comment is a separator. It needs the newline that ends it, and the
+command-line client ends one that the end of its input cuts short.
 
 A bracketed comment, of SQL:2023's Feature T351, begins with `/*` and
 ends with `*/`, across lines if need be. One begun within it is nested
 and ends first, so a comment may hold one. A statement whose comment is
-not ended is refused (SQLSTATE 42000, SQLCODE -101):
+not ended is refused (SQLSTATE 42000, SQLCODE -101).
 
 ```sql
 VALUES (1 /* one /* nested */ still the comment */ + 2);
 ```
 
+```
+
+------
+    3
+(1 row)
+```
+
 A bracketed comment that begins a statement and whose text begins with
-`+` is a hint. `/*+ VECTOR_WAIT_FRESH */` asks for the vectors waiting
-for the queue after commit first (see [CREATE VECTOR
-PIPELINE](statements/create-vector-pipeline.md)). A hint not known is a
-comment alone.
+`+` is a hint, a request of how the statement is run. A hint
+not known is a comment alone. Hints are also written in clauses of their
+own, HINT ( ... ) after FETCH APPROX
+([Query Expressions](06-queries.md#fetch-approx-and-fetch-exact-extension))
+and OPTIONS ( ... ) of GRAPH_TABLE
+([Property Graphs](20-property-graphs.md)). The comment hint
+`/*+ VECTOR_WAIT_FRESH */` waits for the embeddings the vector pipelines
+still owe for changes already committed, so the statement reads them
+([CREATE VECTOR PIPELINE](statements/create-vector-pipeline.md)).
 
 ## Key words
 
 The key words are SQL-92's reserved words, in any case, so `select` is
 SELECT. None is an identifier, so a column named as one, VALUE or
-POSITION, is written delimited, `"VALUE"`. A few words are key words
-only where a statement writes them, and identifiers everywhere else.
-They are SQL-92's non-reserved words that Turborel reads, as
-SERIALIZABLE and COMMITTED, and INDEX, PASSWORD, DATABASE and OWNER,
-of Turborel's extensions.
+POSITION, is written delimited, `"VALUE"`. Every other word is an
+identifier, and a key word only where a statement writes it. That holds
+of SQL-92's non-reserved words that Turborel reads, as SERIALIZABLE and
+COMMITTED, of the words of later standards, as BOOLEAN, BIGINT, DECFLOAT,
+EVERY, GREATEST and the names of functions such as LPAD and JSON_VALUE,
+and of the words of Turborel's extensions, as INDEX, PASSWORD, DATABASE
+and OWNER. A column may be named by any of them.
 
 `SET DATABASE` followed by a setting's name is
 [SET DATABASE](statements/set-database.md). Otherwise, as in
 `SET DATABASE = 1`, DATABASE is the name of the setting
 [SET](statements/set-setting.md) sets.
-[Key Words](../appendix/b-key-words.md) lists them all.
+[Appendix B: Key Words](../appendix/b-key-words.md) lists them all, and
+where each [non-reserved word](../appendix/b-key-words.md#non-reserved-words)
+is read.
 
-The standard is ISO/IEC 9075:1992 §5.1 to §5.3 and X3.135-1986 §5.1 to
-§5.3. Underscores, binary string literals and boolean literals are
-ISO/IEC 9075-2:2023 §5.3.
+## Standard
+
+ISO/IEC 9075:1992 §5.1 to §5.3 and X3.135-1986 §5.1 to §5.3.
+Underscores, binary string literals and boolean literals are ISO/IEC
+9075-2:2023 §5.3. What is implemented is in
+[CONFORMANCE.md](../../CONFORMANCE.md#lexical-elements-and-errors).
+
+## See also
+
+- [Data Types](02-data-types.md)
+- [Names and Qualification](03-names.md)
+- [Appendix B: Key Words](../appendix/b-key-words.md)
+- [The turborel Command](../client/01-turborel.md)

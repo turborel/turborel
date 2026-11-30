@@ -11,9 +11,12 @@ For whoever installs, runs and looks after a Turborel server and its databases.
 - [Databases](03-databases.md)
 - [Settings](04-settings.md) *(extension)*
 - [Users and Authentication](05-users.md) *(extension)*
-- [Connections](06-network.md)
-- [Encryption](07-encryption.md)
-- [Diagnostics](08-diagnostics.md)
+- [Connections](06-network.md) *(extension)*
+- [Encryption](07-encryption.md) *(extension)*
+- [Diagnostics](08-diagnostics.md) *(extension)*
 - [Replication](09-replication.md) *(extension)*
 - [Backups and Recovery](10-backups.md) *(extension)*
 - [Monitoring](11-monitoring.md) *(extension)*
+
+The terms of the volume are defined in the
+[Glossary](../appendix/glossary.md).

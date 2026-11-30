@@ -23,7 +23,8 @@ SET SESSION AUTHORIZATION sets the session's authorization identifier,
 whom its statements run as. The privileges of the new identifier are
 those its statements then have, and USER, CURRENT_USER and SESSION_USER
 give it. Its value is an identifier as it is written in SQL. It is
-trimmed of spaces, and an undelimited name is taken in upper case.
+trimmed of spaces, and an undelimited name is taken in upper case
+([Names and Qualification](../03-names.md)).
 
 A session begun by the database's owner may set any authorization
 identifier, whether or not it is a user of the database. Any other
@@ -115,7 +116,7 @@ OK
 OK
      |
 -----+--------------------------------------------------------------
- BOB |
+ BOB | NULL
 (1 row)
 OK
 turborel: SQLCODE -104 (SQLSTATE 28000): CLERK is a role's name, not a user identifier [ISO/IEC 9075-2:2023 §19.2 GR5]
@@ -133,5 +134,5 @@ role, and takes no role's name, is ISO/IEC 9075-2:2023 §19.2 GR5, GR8.
 ## SEE ALSO
 
 [SET SCHEMA](set-schema.md), [CREATE USER](create-user.md),
-[GRANT](grant.md),
+[GRANT](grant.md), [SET ROLE](set-role.md),
 [Users and Authentication](../../operator/05-users.md)

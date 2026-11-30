@@ -18,9 +18,10 @@ CREATE EMBEDDING MODEL: define an embedding model of a plug-in *(extension)*
     <identifier> = { <character string literal> | [ <sign> ] <unsigned numeric literal> | <identifier> }
 ```
 
-EMBEDDING, EXTERNAL, MODEL, FILE and BLOB are read as words, not key
-words, so a table or column may still be named by one. FROM BLOB's value
-is a binary string literal or a parameter.
+EMBEDDING, EXTERNAL, MODEL, FILE and BLOB are non-reserved words
+([Appendix B](../../appendix/b-key-words.md)), so a table or column may
+still be named by one. FROM BLOB's value is a binary string literal or a
+parameter.
 
 ## DESCRIPTION
 
@@ -62,10 +63,11 @@ the plug-in the texts of many rows at once, BATCH_SIZE at a time.
 
 The built-in plug-ins are HASH_DENSE, which takes DIMENSIONS and NGRAMS,
 and HASH_SPARSE. A host registers others with
-`Database::register_embedder`. A model whose plug-in is not registered,
-as a database opens again before its host registers it, is defined
-still, of the shape it was made of, and a call of it is refused until
-the plug-in is.
+`Database::register_embedder`
+([The Embedded Library](../../client/06-embedding.md#storage-engines-and-other-plug-ins)).
+A model whose plug-in is not registered, as a database opens again
+before its host registers it, is defined still, of the shape it was made
+of, and a call of it is refused until the plug-in is.
 
 A view whose query calls the model depends on it (see [DROP EMBEDDING
 MODEL](drop-embedding-model.md)).
@@ -148,12 +150,14 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the model plug-in HASH_DENSE reads no m
 
 ## STANDARD
 
-An extension. No part of SQL has embedding models. CREATE EXTERNAL
-MODEL's form is another product's, kept for compatibility.
+An extension: no part of ISO/IEC 9075 has embedding models. CREATE
+EXTERNAL MODEL is another form of the statement, taken for
+compatibility.
 
 ## SEE ALSO
 
 [ALTER EMBEDDING MODEL](alter-embedding-model.md),
 [DROP EMBEDDING MODEL](drop-embedding-model.md),
 [CREATE VECTOR PIPELINE](create-vector-pipeline.md),
-[GRANT](grant.md)
+[GRANT](grant.md),
+[Vectors](../14-vectors.md)

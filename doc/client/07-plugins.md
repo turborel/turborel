@@ -4,14 +4,15 @@
 
 An external plug-in is a program of another party that the database runs
 as processes of its own and speaks to over their standard input and
-output, in plug-in protocol 1. Its manifest declares the objects it
-brings, and `CREATE EXTENSION` makes them the database's ([Kinds of
+output, in the plug-in protocol. Its manifest declares the objects it
+brings, and [CREATE EXTENSION](../sql/statements/create-extension.md)
+makes them the database's as an installed extension ([Kinds of
 Plug-in](10-plugins-kinds.md)). They are of twenty-one kinds.
 
 - Functions, aggregates, table functions and procedures.
 - Vector metrics, vector quantizers and embedding models.
 - Authentication mechanisms, credentials and sinks of events.
-- Backup targets and partitioning strategies.
+- Backup targets and partition strategies.
 - Full-text rankings and languages of full-text search.
 - Collations, system tables, XQuery functions and data types.
 - Storage engines and index methods.
@@ -34,7 +35,10 @@ setting PLUGINS.DIRECTORIES, given as the server starts
 (`--set PLUGINS.DIRECTORIES=/srv/turborel/plugins`) or by the program
 embedding the database before it opens it. SQL may not set it. A
 package installed there is a directory `<NAME>/<version>/` that holds
-the manifest, `turborel-plugin.manifest`, and the program.
+the manifest, `turborel-plugin.manifest`, and the program. The examples
+of this chapter run with EXAMPLE installed, the example plug-in of the
+source, `plugin/examples/plugin_example`, which serves an object of
+every kind.
 
 ```sql
 CREATE EXTENSION EXAMPLE;
@@ -49,9 +53,11 @@ OK
 (1 row)
 ```
 
-Only the database's owner loads an extension, as its program runs with
-the server's rights, but any user calls its objects. `CREATE EXTENSION`,
-`ALTER EXTENSION ... UPDATE` and `DROP EXTENSION` run within a
+Only the database's owner, or any user of a database with none, loads
+an extension, as its program runs with the server's rights, but any user
+calls its objects. CREATE EXTENSION, [ALTER EXTENSION ...
+UPDATE](../sql/statements/alter-extension.md) and [DROP
+EXTENSION](../sql/statements/drop-extension.md) run within a
 transaction, so ROLLBACK undoes them. They are logged with the manifest
 read, so recovery and replicas make the extension again.
 
@@ -94,6 +100,7 @@ folded to upper case as an identifier is.
     | LANGUAGE <identifier> SERVES ( SEGMENT | STEM | STOP, ... ) [ LIKE <identifier> ]
           [ BATCH <unsigned integer> ]
     | OPTIMIZER RULE <identifier> [ PHASE BOUND | REWRITTEN ] [ PASSES <unsigned integer> ]
+    | HOST <host kind> <identifier> [ ( <option> = <number or 'text'>, ... ) ]
     | SETTING <identifier> TYPE <setting type>
           [ MIN <literal> ] [ MAX <literal> ] [ CHOICES ( <identifier>, ... ) ]
           [ DEFAULT <literal> ] [ SCOPE SESSION | DATABASE | NODE ]
@@ -120,8 +127,10 @@ named by one literal, its namespace's URI in braces before its local
 name, as `'{http://example.com/fn}twice'`. [Kinds of
 Plug-in](10-plugins-kinds.md) tells what each of the later kinds
 declares, and [Optimizer Rules and Statistics](11-plugins-planner.md)
-what an optimizer rule declares. SETTING and READS SETTINGS are the program's settings, which
-the next section describes.
+what an optimizer rule declares. A HOST item is a host plug-in's, whose
+manifest declares nothing else ([Host Plug-ins](12-plugins-host.md)).
+SETTING and READS SETTINGS are the program's settings, which the next
+section describes.
 
 ## Settings
 
@@ -132,7 +141,7 @@ settings' kinds. MIN and MAX bound an INTEGER or NUMBER, MAX alone the
 length of a TEXT, and CHOICES lists a CHOICE's words. DEFAULT is the
 value it starts with, the least value allowed if it is not written, and
 an IDENTIFIER must write one. SCOPE is DATABASE if it is not written.
-The manifest of the example this chapter installs declares two:
+The manifest of the example this chapter installs declares two.
 
 ```
 SETTING DEPTH TYPE INTEGER MIN 1 MAX 10 DEFAULT 3 SCOPE SESSION DESCRIPTION 'How deep a search goes.';
@@ -201,12 +210,12 @@ all. INFORMATION_SCHEMA.EXTENSION_OBJECTS lists each, of type SETTING,
 and each built-in setting read, of type READS SETTING. A host plug-in's
 settings are the node's ([Host Plug-ins](12-plugins-host.md)).
 
-## Protocol 1
+## The plug-in protocol
 
-Each message is a frame. It begins with its length in four bytes, which
-counts what follows, then its type in one byte, then its body. Numbers
-are little-endian, and a string or bytes are their length in four bytes,
-then them.
+The plug-in protocol is of version 1. Each message is a frame. It
+begins with its length in four bytes, which counts what follows, then
+its type in one byte, then its body. Numbers are little-endian, and a
+string or bytes are their length in four bytes, then them.
 
 | Type | Message | From | Body |
 |---|---|---|---|
@@ -229,9 +238,8 @@ database sends a CALL at a time and waits for its RESULT or ERROR. While
 a procedure's call runs, its program may send SQL, a query if rows is 1,
 and is answered SQL_DONE or ERROR. CANCEL asks the program to end a call
 early, and SHUTDOWN, or the end of its input, asks it to exit. A program
-whose WELCOME takes the capability `settings` is sent SETTINGS before a
-CALL whose values differ from the last it was sent, and keeps them for
-the calls after.
+whose WELCOME takes the capability `settings` is sent SETTINGS as
+[Settings](#settings) tells.
 
 A value is a tag and its body. Values are counted, with a count u32
 before them. The tags are these.
@@ -277,6 +285,10 @@ its RESULT payload.
 | 37 optimizer rule | 1 rewrite: plan form → u8 0, or u8 1 and the plan form rewritten |
 | 39 language | 1 segment; 2 stem; 3 stop words |
 
+Kinds 20 to 36 and 38 are the host kinds, which no extension serves
+([Host Plug-ins](12-plugins-host.md), [Replication and Archive
+Plug-ins](13-plugins-replication.md)).
+
 An aggregate's state is the program's own bytes, which the database
 keeps, so a program holds nothing between calls. The state starts empty.
 An exchange, a target and an upload are the program's, so the database
@@ -294,7 +306,8 @@ under the name its manifest declares, and hands it to `serve`, which
 reads its standard input and writes its standard output until the
 database shuts it down. The SDK answers HELLO, reads each CALL's batch
 and calls the trait once for each of its rows, values or texts, writes
-the RESULT, and turns an error into an ERROR. Its manifest and program:
+the RESULT, and turns an error into an ERROR. Here are a manifest and
+its program.
 
 ```
 NAME DOUBLING; VERSION '1.0.0'; PROTOCOL 1; EXECUTABLE 'doubling';
@@ -339,7 +352,7 @@ of the SDK reads the input while a call runs, so a CANCEL is heard.
 
 `Harness` runs a `Plugin` in a test's own process, each call made as the
 database makes it, its payload written and its answer read, so objects
-are tested with no database and no process:
+are tested with no database and no process.
 
 ```rust
 use turborel_plugin::{Answer, Collation, Harness, Plugin};
@@ -358,126 +371,46 @@ assert_eq!(h.sort_keys("LOWER", &["B", "a"], false).unwrap(), [b"b".to_vec(), b"
 
 The example in the source, `plugin/examples/plugin_example`, is
 built on the SDK and serves an object of every kind, the tests' plug-in.
-Each kind's trait follows, with the `Plugin` method that adds it.
+Each kind has its trait, and a `Plugin` method that adds an object of
+it. The crate's documentation gives each trait in full.
 
-### Functions, aggregates, table functions and procedures
+| Kind | Trait | Added by | Told of in |
+|---|---|---|---|
+| 1 function | `Scalar` | `Plugin::scalar` | [The manifest](#the-manifest) |
+| 2 aggregate | `Aggregate` | `Plugin::aggregate` | [The manifest](#the-manifest) |
+| 3 table function | `TableFunction` | `Plugin::table_function` | [The manifest](#the-manifest) |
+| 4 procedure | `Procedure` | `Plugin::procedure` | [The manifest](#the-manifest) |
+| 5 metric | `Metric` | `Plugin::metric` | [Kinds of Plug-in](10-plugins-kinds.md#metrics-models-authenticators-targets-and-strategies) |
+| 6 embedding model | `Embedder` | `Plugin::embedder` | [Kinds of Plug-in](10-plugins-kinds.md#metrics-models-authenticators-targets-and-strategies) |
+| 7 authenticator | `Authenticator` and `Exchange` | `Plugin::authenticator` | [Kinds of Plug-in](10-plugins-kinds.md#metrics-models-authenticators-targets-and-strategies) |
+| 8 backup target | `Target`, `TargetStore` and `Upload` | `Plugin::target` | [Kinds of Plug-in](10-plugins-kinds.md#metrics-models-authenticators-targets-and-strategies) |
+| 9 partition strategy | `PartitionStrategy` | `Plugin::partition_strategy` | [Kinds of Plug-in](10-plugins-kinds.md#metrics-models-authenticators-targets-and-strategies) |
+| 10 ranking | `Ranking` | `Plugin::ranking` | [Rankings](10-plugins-kinds.md#rankings) |
+| 11 quantizer | `Quantizer` | `Plugin::quantizer` | [Quantizers](10-plugins-kinds.md#quantizers) |
+| 12 collation | `Collation` | `Plugin::collation` | [Collations](10-plugins-kinds.md#collations) |
+| 13 system table | `SystemTable` | `Plugin::system_table` | [System tables](10-plugins-kinds.md#system-tables) |
+| 14 XQuery function | `XQueryFunction` | `Plugin::xquery_function` | [XQuery functions](10-plugins-kinds.md#xquery-functions) |
+| 15 type | `Type` | `Plugin::data_type` | [Types](10-plugins-kinds.md#types) |
+| 16 storage engine | `Engine` | `Plugin::engine` | [Storage engines](10-plugins-kinds.md#storage-engines) |
+| 17 index method | `IndexMethod` | `Plugin::index_method` | [Index methods](10-plugins-kinds.md#index-methods) |
+| 18 credentials | `Credentials` | `Plugin::credentials` | [Credentials and sinks of events](10-plugins-kinds.md#credentials-and-sinks-of-events) |
+| 19 sink of events | `Diagnostics` | `Plugin::diagnostics` | [Credentials and sinks of events](10-plugins-kinds.md#credentials-and-sinks-of-events) |
+| 37 optimizer rule | `Rule` | `Plugin::rule` | [Optimizer Rules and Statistics](11-plugins-planner.md) |
+| 39 language | `Language` | `Plugin::language` | [Languages of full-text search](10-plugins-kinds.md#languages-of-full-text-search) |
 
-`Scalar::call(cx, args)` gives the value of one row's arguments
-(`Plugin::scalar`). `Aggregate` steps a state the database keeps, the
-program's own bytes, empty at first, merges two and finishes one
-(`step`, `merge` and `finish`, by `Plugin::aggregate`). `TableFunction`
-gives its rows of its arguments and the rows of the queries `reads`
-named (`Plugin::table_function`). `Procedure::call` runs its statements
-by `cx.run` (`Plugin::procedure`).
-
-### Metrics and embedding models
-
-`Metric::distance(query, candidate)` gives one distance, or none where
-it has none. A CALL of many candidates is answered by a call each
-(`Plugin::metric`). `Embedder::embed(text)` gives a text's vector
-(`Plugin::embedder`).
-
-### Authenticators
-
-`Authenticator::begin(who)` starts an exchange with the user and peer
-`Who` names, and `Exchange::step(bytes)` answers each message of the
-client by a `Step`, a challenge's bytes, acceptance or refusal
-(`Plugin::authenticator`). The SDK keeps the exchange by its number.
-
-### Backup targets
-
-`Target::open(location)` opens a `TargetStore`, which begins an `Upload`
-of an object, written in pieces and finished, reads a range of one,
-lists them by prefix and removes one (`Plugin::target`). The SDK keeps
-each store and upload by its number.
-
-### Partitioning strategies
-
-`PartitionStrategy` checks a key's types and each bound, and says
-whether two bounds overlap and whether a bound contains a key. `route`
-and `admits` have defaults built of those
-(`Plugin::partition_strategy`).
-
-### Rankings
-
-`Ranking::weight(corpus, term, in_doc)` gives one (term, document)
-weight and `bound(corpus, term)` a term's greatest, from the statistics
-the database sends (`Plugin::ranking`). A batch of WEIGHTS is answered a
-call each.
-
-### Quantizers
-
-`Quantizer::train(training)` turns a sample into a `Trained` codebook,
-`k` centroids in each subspace of its widths, which the database then
-uses alone (`Plugin::quantizer`).
-
-### Collations
-
-`Collation::sort_key(text, pad)` gives a string's sort key, compared as
-bytes, `pad` asking that trailing spaces not count
-(`Plugin::collation`).
-
-### System tables
-
-`SystemTable::rows(user, owner)` gives every row for that reader. The
-SDK keeps them and gives the database a page at a time, asking the
-table again only for the next read (`Plugin::system_table`).
-
-### XQuery functions
-
-`XQueryFunction::call(args)` gives the value of atomic arguments
-(`Plugin::xquery_function`).
-
-### Types
-
-`Type::input(text)` and `receive(bytes)` make a value, a `Made` of its
-key, binary form and text form (`Plugin::data_type`).
-
-### Storage engines
-
-`Engine` creates a table and gives its locator, opens one by it (an
-`Opened`, whether it has it, the next id, its rows and the position it
-is durable through), scans a page after an id, gets rows by id, applies
-changes all or none giving what each row held, keeps a checkpoint's
-position, and drops a table (`Plugin::engine`).
-
-### Index methods
-
-`IndexMethod` creates an index, opens one (whether it has it and
-whether it is clean), makes a batch of `Write`s, searches a page of
-entries in key order by a `Search` and a cursor, gives a key's rows,
-gives the nearest entries of a `Near`, keeps a checkpoint, and drops an
-index (`Plugin::index_method`).
-
-### Optimizer rules and statistics
-
-`Rule::rewrite(cx, form)` gives a plan form rewritten, or none for no
-change (`Plugin::rule`). `Engine::statistics` and
-`IndexMethod::statistics` tell the planner what they know, and
-`Cx::table_statistics`, `Cx::column_statistics` and
-`Cx::index_statistics` ask the database ([Optimizer Rules and
-Statistics](11-plugins-planner.md)).
-
-### Languages
-
-`Language::segment(text)` gives the words of a text, each its offset
-and length in characters, `Language::stem(word)` a word's stem and
-`Language::stop_words()` the stop words (`Plugin::language`). Each has
-a default, no word, the word itself and none, so a program implements
-only what its manifest SERVES.
-
-### Credentials and sinks of events
-
-`Credentials::verifier(user, password)` makes a verifier
-(`Plugin::credentials`). `Diagnostics::events(events, dropped)` is told
-a batch of `Told` events, each a level, a kind and a text, and how many
-were dropped as the queue was full (`Plugin::diagnostics`).
+An aggregate steps a state the database keeps, the program's own bytes,
+empty at first. The SDK keeps an exchange, a target's store and an
+upload by its number, and a system table's rows, which it gives the
+database a page at a time. A partition strategy's `route` and `admits`
+have defaults built of its other methods. Each of a language's three
+methods has a default, no word, the word itself and none, so a program
+implements only what its manifest SERVES.
 
 ## A plug-in by hand
 
 A program in another language speaks the protocol itself. This one, in
 Rust with no SDK, is a whole plug-in of one function, SHOUT, its
-argument in upper case. Its manifest:
+argument in upper case. Here is its manifest, then its program.
 
 ```
 NAME SHOUTING; VERSION '1.0.0'; PROTOCOL 1; EXECUTABLE 'shouting';
@@ -586,7 +519,7 @@ database goes on.
 | 38000 | It answered ERROR of another class |
 | 38T01 | Its process ended, crashed or closed a pipe. The next call starts another |
 | 38T02 | The call ran past PLUGINS.CALL_TIMEOUT_MS, or a starting program gave no WELCOME in time. Its process is stopped |
-| 38T03 | It broke protocol 1. Its process is stopped |
+| 38T03 | It broke the plug-in protocol. Its process is stopped |
 | 38T04 | It sent more than PLUGINS.MAX_MESSAGE_BYTES in a message, or PLUGINS.MAX_CALL_BYTES in a call |
 | 38T05 | It cannot be started, as its directory is under none of PLUGINS.DIRECTORIES, or its program is missing |
 | 38T06 | Its manifest breaks a rule of format 1 |
@@ -632,20 +565,15 @@ SELECT OBJECT_TYPE, OBJECT_NAME, IS_DETERMINISTIC FROM INFORMATION_SCHEMA.EXTENS
 (2 rows)
 ```
 
-## Other plug-in points
+## See also
 
-A metric is named as a built-in one is, by VECTOR_DISTANCE and by a
-vector index, whose search sends a call of many candidates at once. An
-embedding model is the TYPE of `CREATE EMBEDDING MODEL`. An
-authenticator's name is a mechanism clients of the server may ask for,
-and the user it accepts is the user the client named.
-
-A backup target's scheme names its targets in BACKUP DATABASE,
-ARCHIVE.TARGET and the other places a location is given, when no
-provider the program registered has that scheme. Its provider
-(`Database::extension_target`) may also be registered with another
-database, as one that restores a backup before any extension is created
-in it. A partitioning strategy is found by name by the program hosting
-the database (`Database::extension_strategy`), as the partitioning that
-takes it is built on the same interface. The later kinds, and the points
-no plug-in may serve, are in [Kinds of Plug-in](10-plugins-kinds.md).
+[Writing a Plug-in](08-plugins-sdk.md) walks through a project, and
+[Packages](09-plugins-packages.md) tells how one is installed. [Kinds of
+Plug-in](10-plugins-kinds.md), [Optimizer Rules and
+Statistics](11-plugins-planner.md), [Host Plug-ins](12-plugins-host.md)
+and [Replication and Archive Plug-ins](13-plugins-replication.md) give
+the other kinds. The PLUGINS settings are in [Appendix
+C](../appendix/c-settings.md), and the statements are [CREATE
+EXTENSION](../sql/statements/create-extension.md), [ALTER
+EXTENSION](../sql/statements/alter-extension.md) and [DROP
+EXTENSION](../sql/statements/drop-extension.md).

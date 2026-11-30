@@ -74,4 +74,5 @@ ISO/IEC 9075:1992 §11.20. SQL-86 has no DROP VIEW.
 
 ## SEE ALSO
 
-[CREATE VIEW](create-view.md), [DROP TABLE](drop-table.md)
+[CREATE VIEW](create-view.md), [DROP TABLE](drop-table.md),
+[DROP SCHEMA](drop-schema.md)

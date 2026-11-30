@@ -12,7 +12,8 @@ ITERATE: begin the next iteration of a loop *(in a labeled statement)*
 <iterate statement> ::= ITERATE <statement label>
 ```
 
-ITERATE is read as a word, not a key word. A label is an identifier.
+ITERATE is a [non-reserved word](../../appendix/b-key-words.md).
+A label is an identifier.
 
 ## DESCRIPTION
 
@@ -92,4 +93,4 @@ such statement.
 ## SEE ALSO
 
 [LEAVE](leave.md), [LOOP](loop.md), [WHILE](while.md),
-[REPEAT](repeat.md), [FOR](for.md)
+[REPEAT](repeat.md), [FOR](for.md), [BEGIN](begin.md)

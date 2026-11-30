@@ -93,11 +93,13 @@ length ([Appendix D](../../appendix/d-limits.md)).
 1. No collation of its name exists in its schema.
 2. The collation it comes from exists. A name of no schema is a built-in.
 3. It is for SQL_TEXT, the one character set.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner, holding USAGE on the collation it comes from. Built-ins
-are everyone's. COLLATE needs USAGE, which GRANT gives.
+The collation's schema is its user's, who holds USAGE on the collation
+it comes from. Built-ins are everyone's. COLLATE needs USAGE, which
+GRANT gives.
 
 ## ERRORS
 
@@ -106,6 +108,7 @@ are everyone's. COLLATE needs USAGE, which GRANT gives.
 | 42000 | -103 | One of its name exists, or no collation of the name it comes from |
 | 42000 | -104 | Its user does not own the schema, or lacks USAGE |
 | 0A000 | -900 | It is for another character set, or comes from SQL-92's EXTERNAL, DESC, DEFAULT or TRANSLATION |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -156,4 +159,5 @@ ISO/IEC 9075-2:2023 §4.3.6, §10.7, §11.43, Features F690 and F692. See
 ## SEE ALSO
 
 [DROP COLLATION](drop-collation.md), [SET COLLATION](set-collation.md),
-[CREATE TABLE](create-table.md), [GRANT](grant.md)
+[CREATE TABLE](create-table.md), [GRANT](grant.md),
+[Data Types](../02-data-types.md#collations)

@@ -24,7 +24,7 @@ CREATE VECTOR DISTANCE FUNCTION: define a metric of vectors in SQL *(extension)*
 ```
 
 VECTOR, DISTANCE, FUNCTION, FLOAT64, PROPERTIES, VALID and FORMATS are
-read as words, not key words.
+non-reserved words ([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 
@@ -60,19 +60,21 @@ registers, not by a distance function of SQL
 4. A property or format is written once.
 5. A vector measured is of a format VALID FORMATS names. Of another, the
    call raises SQLSTATE 22000 (SQLCODE -301).
+6. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The user owns the schema. VECTOR_DISTANCE by the function needs EXECUTE
-on it.
+The function's schema is its user's. VECTOR_DISTANCE by the function
+needs EXECUTE on it.
 
 ## ERRORS
 
-| SQLSTATE | SQLCODE | Raised when |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -103 | a parameter is not VECTOR, or there are not two; a property or format is written twice or unknown; the body is no number or has a query; the name is a metric's |
-| 0A000 | -900 | another language than SQL |
+| 42000 | -103 | A parameter is not VECTOR, or there are not two; a property or format is written twice or unknown; the body is no number or has a query; the name is a metric's |
+| 0A000 | -900 | Another language than SQL |
 | 42000 | -104 | VECTOR_DISTANCE by the function, by a user who holds no EXECUTE on it |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -114,8 +116,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): a distance function is named as no metr
 
 ## STANDARD
 
-CREATE VECTOR DISTANCE FUNCTION is an extension. No SQL standard has
-vectors.
+An extension: no part of ISO/IEC 9075 has vectors.
 
 ## SEE ALSO
 

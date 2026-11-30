@@ -75,4 +75,5 @@ An extension.
 ## SEE ALSO
 
 [BACKUP DATABASE](backup-database.md),
-[Backups and Recovery](../../operator/10-backups.md)
+[Backups and Recovery](../../operator/10-backups.md),
+[Replication and Archive Plug-ins](../../client/13-plugins-replication.md)

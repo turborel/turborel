@@ -118,10 +118,10 @@ turborel: SQLCODE -103 (SQLSTATE 42000): foreign key ANN.ITEMS_FOREIGN1 of ANN.I
 
 ISO/IEC 9075-2:2023 §14.10, the `<truncate table statement>`, Features
 F200 and F202. How a persistent table's rows go, and what that refuses
-another transaction, are this implementation's own (RULES.md D64), as is
-TB911.
+another transaction, are Turborel's own, as is TB911.
 
 ## SEE ALSO
 
 [DELETE](delete.md), [ALTER TABLE](alter-table.md),
-[CREATE TABLE](create-table.md), [DROP TABLE](drop-table.md)
+[CREATE TABLE](create-table.md), [DROP TABLE](drop-table.md),
+[SET TRANSACTION](set-transaction.md)

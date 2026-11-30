@@ -7,9 +7,11 @@ clause, with identity functions and hints in GRAPH_TABLE, and as PGQL
 and openCypher queries. Each is read as a query of GRAPH_TABLE
 ([Property Graphs](20-property-graphs.md)), one for each MATCH clause of
 Cypher and one otherwise, so it matches as GRAPH_TABLE does and gives
-the same rows. The examples here read schema ANN's node
-table PERSON and edge table FRIEND_OF, and the graph CHAIN of the same
-friendships kept in plain tables.
+the same rows. The examples on this page are run in order, by the user
+ANN, in its schema. They read the node table PERSON and edge table
+FRIEND_OF ([CREATE TABLE](statements/create-table.md)), and the graph
+CHAIN of the same friendships kept in plain tables
+([CREATE PROPERTY GRAPH](statements/create-property-graph.md)).
 
 ```sql
 CREATE TABLE PERSON (ID INTEGER, NAME VARCHAR(10)) AS NODE;
@@ -145,7 +147,8 @@ and `x.$EDGE_ID` are an element's identity too, its table's
 pseudo-column of a node or edge table's element.
 
 A comment that begins `/*+` just after GRAPH_TABLE's parenthesis holds
-hints, the ones its OPTIONS may write too. GRAPH_START (x) names the
+hints, the ones its OPTIONS may write too
+([Property Graphs](20-property-graphs.md#syntax)). GRAPH_START (x) names the
 variable a search begins at, and GRAPH_DIRECTION (e, REVERSE) an edge
 variable walked from its destination. NO_WCOJ asks for no worst-case
 optimal join, USE_ADJACENCY (t) names an edge table's adjacency index,
@@ -334,3 +337,27 @@ USE chain MATCH (a)
  Erin       | Dave
 (5 rows)
 ```
+
+## Errors
+
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 42000 | -103 | A MATCH is anywhere but a WHERE clause, a hint cannot answer the pattern, or a query breaks a rule of GRAPH_TABLE it is read as |
+| 42000 | -102 | A hint the comment names is malformed |
+
+A query read as GRAPH_TABLE fails as GRAPH_TABLE does, by the table of
+[Property Graphs](20-property-graphs.md#errors).
+
+## Standard
+
+None of these forms is in an SQL standard. Each is Turborel's own
+reading of its language into ISO/IEC 9075-16:2023 GRAPH_TABLE, and the
+choices made are listed in [CONFORMANCE.md](../../CONFORMANCE.md).
+
+## See also
+
+[Property Graphs](20-property-graphs.md),
+[Graph Algorithms](21-graph-algorithms.md),
+[CREATE TABLE](statements/create-table.md),
+[EXECUTE GQL](statements/execute-gql.md),
+[Graph Guide](../data/06-graphs.md)

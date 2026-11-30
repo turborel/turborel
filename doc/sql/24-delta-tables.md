@@ -185,7 +185,8 @@ An UPDATE or DELETE of a typed table, its name written without ONLY,
 changes the rows of its subtables too. Its delta table holds those rows,
 each by its columns of the typed table.
 
-A statement of a partitioned table writes the rows of its partitions,
+A statement of a partitioned table ([Partitioned Tables](23-partitioning.md))
+writes the rows of its partitions,
 and its delta table holds them. An UPDATE that moves a row to another
 partition gives it once, as updated.
 
@@ -215,9 +216,8 @@ Any error of the statement is the query's.
 ISO/IEC 9075-2:2023 §7.6, the `<data change delta table>`, Feature T495,
 with §14.9, §14.12, §14.14, §15.11 and §15.14 for the old and new delta
 tables. Where it stands follows §7.5 SR3, §7.17 SR2 and SR3d iv, §7.19
-SR1 and §11.32 SR7, and a view's follows §7.6 SR11b (RULES.md D174,
-D175). A delta table of a partitioned table is an extension, as
-partitioned tables are (RULES.md D153).
+SR1 and §11.32 SR7, and a view's follows §7.6 SR11b. A delta table of
+a partitioned table is an extension, as partitioned tables are.
 
 ## See also
 

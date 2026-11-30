@@ -42,10 +42,11 @@ generator gives.
 4. The increment is not 0, and the maximum is greater than the minimum.
 5. A restart value is within the bounds. Without RESTART, the next value is
    within them, unless the generator has given its last value.
+6. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The owner of the generator's schema.
+The generator's schema is its user's.
 
 ## ERRORS
 
@@ -53,6 +54,7 @@ The owner of the generator's schema.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the generator's schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

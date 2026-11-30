@@ -1,6 +1,16 @@
 # Volume II: SQL Reference Manual
 
-The language, element by element, and each statement on a reference page of its own.
+For anyone who writes SQL against Turborel and looks a thing up. The
+language is given element by element, and each statement on a reference
+page of its own.
+
+The examples run as the user ANN, in a fresh database, in the schema
+ANN that ANN owns, so a name written alone is of that schema. Each
+chapter makes the tables it reads, unless it names the chapter whose
+tables it continues. Predicates and Search Conditions, Query
+Expressions and JSON_TABLE continue those of Value Expressions, and
+Names and Qualification reads them too. The User's Guide uses tables of its own.
+Terms are defined in the [Glossary](../appendix/glossary.md).
 
 [Turborel Documentation](../README.md)
 

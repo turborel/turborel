@@ -40,12 +40,12 @@ as a table as they come, and each statement's outcome.
 | `--jobs N` | import each file over N connections at once, each a contiguous range of it, 1 by default ([Importing](#importing)) |
 | `--connect-timeout SECONDS` | wait at most SECONDS to connect, begin TLS and for each step of the login, 30 by default, or 0 for no limit |
 | `--read-timeout SECONDS` | wait at most SECONDS for each reply of the server, by default 0 for no limit, as a statement may run long |
-| `-v`, `--set NAME=VALUE` | set a variable before the first statement ([Variables]B-turborel-commands.md#variables)) |
+| `-v`, `--set NAME=VALUE` | set a variable before the first statement ([Variables](02-turborel-commands.md#variables)) |
 | `-1`, `--single-transaction` | run every statement in one transaction, committed if all succeed, rolled back if any fails |
 | `-e`, `--echo` | write each statement before it runs |
 | `-q`, `--quiet` | write no `OK` after a statement that is not a query |
 | `--safe-updates` | refuse an UPDATE or DELETE without WHERE |
-| `-A`, `--unaligned` | write rows unaligned, their values between the separator ([Output formats]B-turborel-commands.md#output-formats)) |
+| `-A`, `--unaligned` | write rows unaligned, their values between the separator ([Output formats](02-turborel-commands.md#output-formats)) |
 | `-B`, `--tab-separated` | write rows tab-separated, after a line of the columns' names, without a count |
 | `--csv`, `--html`, `--json` | write rows as CSV, an HTML table, or a JSON array |
 | `--style STYLE` | `aligned`, `wrapped`, `unaligned`, `csv`, `html`, `json` or `tabs` |
@@ -58,11 +58,8 @@ as a table as they come, and each statement's outcome.
 | `--version` | print the release |
 
 A password may be given in the environment variable TURBOREL_PASSWORD
-instead of typed. The client proves it by SCRAM-SHA-256, never sending
-it, and takes the server only once the server has proved it knows the
-user's verifier. Over TLS the exchange is bound to the connection, as
-SCRAM-SHA-256-PLUS, so a server in the middle cannot relay it
-([Passwords](../operator/05-users.md#passwords)).
+instead of typed. The client proves it by SCRAM-SHA-256 and never sends
+it ([Passwords](../operator/05-users.md#passwords)).
 
 The client proves a password only over TLS, a Unix socket or a named
 pipe. Over plain TCP it refuses to begin, and connects to nothing
@@ -92,7 +89,8 @@ its common name names, to a server that asks for one
 the password proves the user, and the certificate is still presented.
 Without either, the client asks the server to trust it as the user it
 names. A server does so only for a client of its own machine, and only
-if its setting SERVER.TRUST_LOCAL is ON. It is OFF by default.
+if its setting SERVER.TRUST_LOCAL is ON. It is OFF by default ([Trusted
+local clients](../operator/05-users.md#trusted-local-clients)).
 
 ## Typed sessions
 
@@ -137,7 +135,7 @@ warning: SQLSTATE 01003)`.
 
 Lines are typed with the client's own line editor, kept in a history
 and completed by Tab, and may hold backslash commands, done by the
-client itself ([Working in the turborel Command]B-turborel-commands.md)).
+client itself ([Working in the turborel Command](02-turborel-commands.md)).
 
 A statement left without its semicolon at the end of the input runs as
 the input ends. Semicolons in strings, delimited identifiers and
@@ -165,8 +163,8 @@ $ echo $?
 1
 ```
 
-A transaction a run leaves open is ended as the session ends. It is
-committed, unless the setting SESSION.COMMIT_AT_END is OFF. A commit
+A transaction a run leaves open is committed as the session ends,
+unless SESSION.COMMIT_AT_END is OFF ([Appendix C](../appendix/c-settings.md)). A commit
 that fails then, as one of a deferred constraint not satisfied (SQLSTATE
 40002), is told, the transaction is rolled back, and the program exits
 with 1.
@@ -239,7 +237,7 @@ transaction, each batch committed. Where the server grants it, the
 client sends them by bulk copy instead, a batch to a copy. Where the
 server grants `columns` too, it sends them by column. Each field's text
 then goes as it is, and the server parses it into its column's type
-([Protocol](05-protocol.md#copycolumns-o)).
+([The Native Protocol](05-protocol.md#copycolumns-o)).
 
 An import begins with no transaction active. One a statement before it
 left open is refused, as the import would commit it. A row that fails
@@ -252,11 +250,11 @@ fields, is told and skipped, and the rest are imported. A run with a row
 skipped exits with 1. A record that cannot be read, as one whose quote
 is never closed, stops the import even so.
 
-A table, and a file with a header, imported into it:
+A table, and a file with a header, imported into it.
 
 ```sql
 CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(20), HIRED DATE);
-COMMIT
+COMMIT;
 ```
 
 ```
@@ -289,7 +287,7 @@ OK, 2 rows imported, 1 skipped
 ```
 
 ```sql
-SELECT ID, NAME, HIRED FROM STAFF ORDER BY ID
+SELECT ID, NAME, HIRED FROM STAFF ORDER BY ID;
 ```
 
 ```
@@ -354,7 +352,7 @@ ends it. A cancel the server does not answer within 10 seconds is given
 up, and Ctrl-C may be pressed again.
 
 A server that does not answer within `--read-timeout` loses the
-connection, and the statement fails:
+connection, and the statement fails.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): cannot receive: the server did not answer in time (Resource temporarily unavailable (os error 35))
@@ -364,15 +362,15 @@ turborel: SQLCODE -919 (SQLSTATE 08006): cannot receive: the server did not answ
 turborel: SQLCODE -920 (SQLSTATE TB920): the statement was cancelled
 ```
 
-## Extensions
+## Packages
 
-`turborel extension COMMAND` manages the packages of extensions in a
+`turborel extension COMMAND` manages the packages of installed extensions in a
 server's plug-in directory, on the server's machine, and needs no
 connection. Turborel has no registry. A package is a `.tbx` file the
 operator copies to the machine. The command also starts and packs a
-plug-in's project for its author. [Packages]9-plugins-packages.md)
-describes packages and every command, and [Writing a
-Plug-in]8-plugins-sdk.md) walks through a project.
+plug-in's project for its author. [Packages](09-plugins-packages.md)
+describes packages, every command and its options, and [Writing a
+Plug-in](08-plugins-sdk.md) walks through a project.
 
 ```
 turborel extension install FILE|DIR... [--lock FILE]
@@ -389,20 +387,6 @@ turborel extension pack [DIR] [--key FILE] [--out FILE]
 turborel extension keygen --out FILE
 ```
 
-| Option | Meaning |
-|---|---|
-| `--set NAME=VALUE` | a setting of the server, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS or PLUGINS.REQUIRE_SIGNED |
-| `--lock FILE` | the lock `install` reproduces, from the files given |
-| `--kind KIND` | a kind of object the project of `new` serves, `scalar` if none is given |
-| `--dir DIR` | where `new` writes the project, NAME in lower case by default |
-| `--sdk DIR` | a Turborel source tree the project of `new` depends on by path |
-| `--key FILE` | the signing key of `pack` |
-| `--out FILE` | where `pack` and `keygen` write |
-
-The environment variable `TURBOREL_PLUGINS_DIRECTORIES` gives
-PLUGINS.DIRECTORIES, and so on for each setting. A command that fails
-writes why to standard error and exits with 1.
-
 ```
 turborel extension list --set PLUGINS.DIRECTORIES=/var/lib/turborel/plugins
 ```
@@ -415,9 +399,20 @@ or its command line is wrong. It is 2 if the connection was lost, 3 if
 STOP_ON_ERROR ended a run at a statement that failed, and 130 if Ctrl-C
 ended it before it connected.
 
+`turborel admin` exits with 0 if its command succeeded, 1 if it failed,
+and 2 if the connection was lost. `turborel extension` exits with 0 if
+its command succeeded and 1 if it failed.
+
 ```
 $ turborel -p 1 -U ann -c "VALUES 1"
 turborel: SQLCODE -919 (SQLSTATE 08006): cannot connect: Connection refused (os error 61)
 $ echo $?
 1
 ```
+
+## See also
+
+- [Working in the turborel Command](02-turborel-commands.md), for the backslash commands and the line editor.
+- [The Client Library](03-library.md), which the command connects with.
+- [Connections](../operator/06-network.md) and [Users and Authentication](../operator/05-users.md), for the server's side of connecting.
+- [Packages](09-plugins-packages.md), for `turborel extension`.

@@ -28,12 +28,13 @@ an SQL schema. A query of [XMLQUERY, XMLEXISTS or
 XMLTABLE](../19-xml.md#querying-xml), or another library module, imports
 it by `import module`, and calls its functions and reads its variables.
 
-The text is a library module of XQuery 1.0. That is a module declaration, which
-binds a prefix to the module's target namespace, then a prolog. Every
-function and variable it declares is in that namespace. A character
-string literal holds no line end, so a module written in one goes on in
-quoted parts, one to a line, which are joined as one string. LOCATION is
-its location, the empty string if not written.
+The text is a library module of XQuery 1.0. That is a module
+declaration, which binds a prefix to the module's target namespace, then
+a prolog. Every function and variable it declares is in that namespace.
+A character string literal holds no line end, so a module written in one
+goes on in quoted parts, one to a line, which are joined as one string
+([Lexical Elements](../01-lexical.md#literals)). LOCATION is its
+location, the empty string if not written.
 
 The module is analyzed as it is registered, in a static context of its
 own. It holds none of the namespaces a statement declares, only its own
@@ -56,12 +57,13 @@ undoes it.
    string.
 3. The module raises no static error of XQuery, nor does a module it
    imports.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner. A registered XQuery module or XML Schema it imports
-is found if that owner owns its schema too, or holds USAGE on it (see
-[GRANT](grant.md)).
+The module's schema is its user's. A registered XQuery module or XML
+Schema it imports is found if that user owns its schema too, or holds
+USAGE on it (see [GRANT](grant.md)).
 
 ## ERRORS
 
@@ -72,6 +74,7 @@ is found if that owner owns its schema too, or holds USAGE on it (see
 | 42000 | -104 | Its user does not own the schema |
 | 10000 | -301 | The text is no library module, or raises a static error of XQuery |
 | 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

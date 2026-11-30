@@ -29,14 +29,14 @@ GET DIAGNOSTICS: read the diagnostics area *(in a program)*
 ```
 
 In a routine's body or a compound statement, a `<parameter name>` may
-name an SQL parameter or an SQL variable. STACKED is read as a word,
-not a key word.
+name an SQL parameter or an SQL variable. STACKED is a
+[non-reserved word](../../appendix/b-key-words.md).
 
 ## DESCRIPTION
 
 GET DIAGNOSTICS copies what the session's last statement left in its
 diagnostics area into parameters. Out of a compound statement it runs
-only in a program that embeds Turborel, through the Rust API, since its
+only in a program, through the [embedded library](../../client/06-embedding.md), since its
 targets are parameters, which direct SQL, and so the client, has none
 of. The client shows each statement's outcome itself. In a routine's
 body or a compound statement ([BEGIN](begin.md)), its targets are SQL
@@ -70,7 +70,7 @@ The statement information items:
 | TRANSACTION_ACTIVE | exact | 1 if a transaction is active, else 0 |
 
 Each statement's code is the standard's. SELECT has three, 65 for SELECT
-... INTO, 21 for a cursor the Rust API reads whole and 41 for a statement
+... INTO, 21 for a cursor the embedded library reads whole and 41 for a statement
 prepared and executed INTO targets. A cursor specification prepared and
 opened is `SELECT CURSOR`, code 85. A positioned UPDATE or DELETE of a
 dynamic cursor is coded 42 or 38, and one prepared 55 or 54, though both
@@ -192,11 +192,16 @@ s.execute("GET DIAGNOSTICS N = TRANSACTIONS_COMMITTED", &mut p)?;
 Refused:
 
 ```
-GET DIAGNOSTICS X = NUMBER                              -103 (42000): parameter X is not declared [X3.135-1986 §7.3 SR3]
-GET DIAGNOSTICS N = NOPE                                -102 (42000): expected a <statement information item name>, found NOPE
-GET DIAGNOSTICS N = MORE                                -103 (42000): a CHARACTER VARYING(32767) item cannot be assigned to N (NUMERIC(9,0)) [ISO/IEC 9075-2:2023 §23.1 SR1, §9.1 SR3]
-GET DIAGNOSTICS N = ALL                                 -103 (42000): target N of ALL is NUMERIC(9,0), not a character string [ISO/IEC 9075-2:2023 §23.1 SR2]
-GET DIAGNOSTICS CONDITION 5 STATE = RETURNED_SQLSTATE   -301 (35000): there is no condition 5: the area holds 1 [ISO/IEC 9075:1992 §18.1 GR2]
+GET DIAGNOSTICS X = NUMBER
+turborel: SQLCODE -103 (SQLSTATE 42000): parameter X is not declared [X3.135-1986 §7.3 SR3]
+GET DIAGNOSTICS N = NOPE
+turborel: SQLCODE -102 (SQLSTATE 42000): expected a <statement information item name>, found NOPE
+GET DIAGNOSTICS N = MORE
+turborel: SQLCODE -103 (SQLSTATE 42000): a CHARACTER VARYING(32767) item cannot be assigned to N (NUMERIC(9,0)) [ISO/IEC 9075-2:2023 §23.1 SR1, §9.1 SR3]
+GET DIAGNOSTICS N = ALL
+turborel: SQLCODE -103 (SQLSTATE 42000): target N of ALL is NUMERIC(9,0), not a character string [ISO/IEC 9075-2:2023 §23.1 SR2]
+GET DIAGNOSTICS CONDITION 5 STATE = RETURNED_SQLSTATE
+turborel: SQLCODE -301 (SQLSTATE 35000): there is no condition 5: the area holds 1 [ISO/IEC 9075:1992 §18.1 GR2]
 ```
 
 In a compound statement run directly, a handler reads the condition it
@@ -248,5 +253,5 @@ variables as targets.
 ## SEE ALSO
 
 [Errors](../../user/10-errors.md), [SQLSTATE](../../appendix/a-sqlstate.md),
-[The Rust Library](../../client/03-library.md),
+[The Embedded Library](../../client/06-embedding.md),
 [DECLARE HANDLER](declare-handler.md), [SIGNAL](signal.md)

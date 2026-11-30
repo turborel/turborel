@@ -25,15 +25,16 @@ It is made at once, apart from any transaction, so no ROLLBACK undoes it.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. Its user is the database's owner.
 3. The user exists, and is not the database's owner. The owner is
-   changed by the operator, with `turboreld user owner`
-   ([Users](../../operator/05-users.md)).
+   changed by [ALTER DATABASE](alter-database.md) OWNER TO, or by the
+   operator with `turboreld user owner`
+   ([Users and Authentication](../../operator/05-users.md)).
 
 ## PRIVILEGES
 
-The database's owner's alone.
+The database's owner alone.
 
 ## ERRORS
 
@@ -59,9 +60,11 @@ turborel: SQLCODE -103 (SQLSTATE 42000): ANN owns the database: give it another 
 
 ## STANDARD
 
-An extension.
+An extension: the standards define authorization identifiers, not
+users who sign in.
 
 ## SEE ALSO
 
 [CREATE USER](create-user.md), [ALTER USER](alter-user.md),
-[REVOKE](revoke.md)
+[ALTER DATABASE](alter-database.md), [REVOKE](revoke.md),
+[Users and Authentication](../../operator/05-users.md)

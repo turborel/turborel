@@ -23,8 +23,8 @@ DECLARE HANDLER: say what runs when a condition is raised *(in a compound statem
 ```
 
 DECLARE, CONTINUE, FOR, SQLSTATE, VALUE, NOT and FOUND are key words.
-EXIT, UNDO, HANDLER, SQLEXCEPTION and SQLWARNING are read as words, not
-key words.
+EXIT, UNDO, HANDLER, SQLEXCEPTION and SQLWARNING are non-reserved words
+([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 

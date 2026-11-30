@@ -17,9 +17,10 @@ ALTER EXTENSION: update an extension to another version *(extension)*
 ## DESCRIPTION
 
 ALTER EXTENSION ... UPDATE replaces an extension by another version of
-it. Without TO it is the newest installed under PLUGINS.DIRECTORIES,
-which must be newer than the one created, and with TO the newest that
-meets its range. FROM names a package file or a directory, as of
+it. Without TO it is the newest installed under
+[PLUGINS.DIRECTORIES](../../appendix/c-settings.md), which must be newer
+than the one created, and with TO the newest that meets its range. FROM
+names a package file or a directory, as of
 [CREATE EXTENSION](create-extension.md).
 
 The new version's objects replace the old's, and its processes are
@@ -38,7 +39,7 @@ extension that requires it must accept the new version.
 
 ## PRIVILEGES
 
-Only the database's owner, or any user of a database with none.
+The database's owner alone, or any user of a database with none.
 
 ## ERRORS
 
@@ -89,7 +90,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): extension EXAMPLE is at 1.1.0, the newe
 
 ## STANDARD
 
-An extension. No part of SQL loads programs of other parties.
+An extension: no part of ISO/IEC 9075 loads programs of other parties.
 
 ## SEE ALSO
 

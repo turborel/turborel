@@ -8,7 +8,8 @@ post 25 meters along a road, rather than by coordinates. SQL/MM Spatial
 says how distances are measured. A linear element, such as an
 ST_LRCurve, is the line they are measured along. A position expression,
 an ST_PositionExp, names an element, a method and a distance, and
-locates a point.
+locates a point. Read [Spatial Data](10-spatial.md) first for the
+geometry types.
 
 The examples on this page are run in order, by the user ANN, who has a
 table of roads:
@@ -97,8 +98,9 @@ SELECT ST_VECTOROFFSETEXP(ARRAY[ST_VECTOR(1e0, 2e0)]).ST_VECTORS(ARRAY[ST_VECTOR
 
 ## Methods and columns in the catalog
 
-A method defined by ST_DEFINELRM is a row of
-ST_INFORMTN_SCHEMA.ST_LRMS, and a column registered by
+A method defined by ST_DEFINELRM, called by [CALL](statements/call.md),
+is a row of ST_INFORMTN_SCHEMA.ST_LRMS
+([The Spatial Information Schema](10-spatial.md#the-spatial-information-schema)), and a column registered by
 ST_REGISTERLRCOLUMN says which method its elements use. With both, a
 position expression may name its element and method by identifier, and
 ST_LRPosition measures by the element's default method:
@@ -144,3 +146,38 @@ turborel: SQLCODE -201 (SQLSTATE 23000): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 OK
 OK
 ```
+
+## Errors
+
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 01F82 | warning | The default measure of an element is changed |
+| 2FF02 | -301 | An argument is out of its routine's range |
+| 2FF03 | -301 | An argument is null |
+| 2FF08 | -301 | An element is not of a type that is a linear element |
+| 2FF10, 2FF25 | -301 | Values of different SRIDs or coordinate dimensions are mixed |
+| 2FF13 | -301 | A measure is divided by zero |
+| 2FF14, 2FF89 | -301 | A unit is not one that is supported, or an offset is given without its unit |
+| 2FF17 | -301 | A point is empty |
+| 2FF22, 2FF24 | -301 | Well-known text or GML is malformed |
+| 2FF79 | -301 | A distance is longer than the curve |
+| 2FF81 | -301 | A linear referencing method is not valid |
+| 2FF83, 2FF88, 2FF90 | -301 | A referent and a position do not fit together, two positions cannot be compared, or a TOWARDS referent has no FROM |
+| 2FF84 | -301 | A measure is missing its values |
+| 2FF87 | -301 | A position cannot be translated to the method asked for |
+| 2FF91 to 2FF95 | -301 | A vector, lateral or vertical offset, or an offset referent, is given where the method does not take it |
+| 23000 | -201 | A method still used by a registered column is dropped, or a catalog row would break a constraint of the Spatial Information Schema |
+
+## Standard
+
+The types, their methods and the catalog are those of ISO/IEC
+13249-3:2016, SQL/MM Spatial, §15 and §21. The readings taken of the
+text are listed in [CONFORMANCE.md](../../CONFORMANCE.md).
+
+## See also
+
+[Spatial Data](10-spatial.md),
+[Topology-Geometry](16-topology.md),
+[Spatial Networks](18-spatial-networks.md),
+[CALL](statements/call.md),
+[The Spatial Information Schema](10-spatial.md#the-spatial-information-schema)

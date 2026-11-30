@@ -3,7 +3,7 @@
 [Contents](README.md)
 
 The native protocol is how a client talks to `turboreld`. The client
-library speaks it ([The Client Library]C-library.md)), and so may any
+library speaks it ([The Client Library](03-library.md)), and so may any
 program that follows this page. A server listens on TCP port 7422 unless
 told another, and on a Unix socket or a named pipe where the operator
 asks. A client may begin TLS on the same port. A TLS handshake begins
@@ -87,7 +87,7 @@ cannot take, as a truth value of 2 or a JSON document damaged, leaves
 the frame read whole by its length and the stream in step. The client
 library fails the request with the value's error, not of class 08, and
 reads past the rest of its replies up to the last
-([The Client Library]C-library.md)).
+([The Client Library](03-library.md)).
 
 ### Data types
 
@@ -211,7 +211,7 @@ binary search of the directory, and the first member of a key written
 is the one a member accessor takes. A reader that only lists the
 members reads them in place after the offsets, in their written order.
 
-The value `{"a":[1,"x"]}` is these 51 octets, in hexadecimal:
+The value `{"a":[1,"x"]}` is these 51 octets, in hexadecimal.
 
 ```text
 01                  version 1
@@ -361,8 +361,9 @@ server  Ready
 The messages are those of RFC 5802 and RFC 7677. The user is the one
 Hello names, and the `n=` of client-first is left aside. Over TLS the
 `-plus` mechanism binds the channel by `tls-exporter` or
-`tls-server-end-point`, as its GS2 header names. A plug-in may add a
-mechanism of its own ([Plug-ins]G-plugins.md)).
+`tls-server-end-point`, as its GS2 header names
+([Passwords](../operator/05-users.md#passwords)). A plug-in may add a
+mechanism of its own ([Plug-ins](07-plugins.md)).
 
 ### Capabilities
 
@@ -388,7 +389,7 @@ mechanism of its own ([Plug-ins]G-plugins.md)).
 | `conditions` | a Complete carries its statement's conditions, tag 17, in place of Notices |
 | `declared-types` | a Prepared and a Description carry each column's declared type, tag 19 |
 | `parameter-modes` | a Prepared of a CALL carries its procedure and each `?` with its parameter's mode, tag 20 |
-| `debugger` | the request Debug, answered by Debugged or a Complete, and the Event the server sends unasked *(extension)* |
+| `debugger` | the request Debug, answered by Debugged or a Complete, and the Event the server sends unasked |
 | `columns` | the request CopyColumns, with `copy` |
 
 The server ignores a name it does not know. A client never sends a
@@ -398,7 +399,9 @@ does fails the connection.
 ## Requests
 
 A client may send a request before the last one is answered. The server
-runs them one at a time and answers each in turn, in order. Every request
+runs them one at a time and answers each in turn, in order ([Pipelined
+requests](../operator/06-network.md#pipelined-requests), and
+[Pipelines](04-library-connections.md#pipelines) of the client library). Every request
 below except Hello, Answer and Cancel comes after Ready.
 
 ### Hello 'H'
@@ -413,10 +416,10 @@ Hello 'H'
   tail           1 attributes
 ```
 
-The first message of a connection that logs in. The server reads its
+The first message of a connection that signs in. The server reads its
 attributes whether or not `connection-attributes` is granted, and shows
 them in INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES. A user name is read as
-an identifier, so `ann` logs in as ANN.
+an identifier, so `ann` signs in as ANN.
 
 ### Answer 'A'
 
@@ -483,8 +486,8 @@ Execute 'E'
 Executes a prepared statement. A statement other than a query is answered
 with a Complete. A CALL with a `?` for an OUT or INOUT parameter first
 sends one Rows reply of one row, of the columns Prepared gave, holding the
-value each such parameter had once the procedure ran. A query opens its cursor and sends at most `rows` rows,
-in Rows replies, of the columns Prepared gave, with no Description. If
+value each such parameter had once the procedure ran. A query opens its
+cursor and sends at most `rows` rows, in Rows replies, of the columns Prepared gave, with no Description. If
 the cursor has more, Suspended follows and the cursor stays open.
 Otherwise a Complete follows and the cursor is closed.
 
@@ -550,8 +553,8 @@ Append adds octets to one Create made. A character one may split a
 character between two Appends. Its octets are checked as UTF-8 as each
 Append comes, and one that is not is refused with 22021 by its Append.
 After that every Append to it is refused, and so is its use. One that
-ends within a character is refused, 22021, where it is used. Free ends a locator, and Hold keeps it
-valid past its transaction's commit. Append, Free and Hold are answered
+ends within a character is refused, 22021, where it is used. Free ends a
+locator, and Hold keeps it valid past its transaction's commit. Append, Free and Hold are answered
 with a Complete.
 
 ### Cancel 'Z'
@@ -572,11 +575,9 @@ statement fails with SQLCODE -920 (SQLSTATE TB920).
 Terminate 'X'
 ```
 
-Ends the session, its transaction as SESSION.COMMIT_AT_END says, and the
-server closes the connection. A transaction that a conflict (SQLSTATE
-TB911) or a rollback (class 40) failed a statement of is rolled back
-whatever the setting says, as the client took it for failed. A commit that fails is sent as an Error
-before it closes.
+Ends the session, its transaction as SESSION.COMMIT_AT_END says
+([Appendix C](../appendix/c-settings.md)), and the server closes the
+connection. A commit that fails is sent as an Error before it closes.
 
 ### Describe 'Y'
 
@@ -683,7 +684,7 @@ fall, and the last is the length of the text. A CopyColumns of rows has
 at least one column. Any other fails the connection before a row of it
 is taken.
 
-The two rows `1, null` and `2, 'ab'` are sent as:
+The two rows `1, null` and `2, 'ab'` are sent as these.
 
 ```text
 rows 2, columns 2
@@ -717,9 +718,10 @@ is faster than adding its entries one row at a time.
 
 A copy into a table of the column store that holds no row yet to be
 frozen writes the rows it inserts straight into frozen groups, which
-other transactions see once it commits. It does so if it sets
-COLUMNSTORE.LOAD to GROUPS, or leaves it as DEFAULT and has no index, no
-constraint but NOT NULL and no large object column. It takes the lock
+other transactions see once it commits. It does so if the table's option
+COLUMNSTORE.LOAD is GROUPS, or is DEFAULT and the table has no index, no
+constraint but NOT NULL and no large object column ([Appendix
+G](../appendix/g-table-options.md)). It takes the lock
 alone only if it builds an index, so several copies at once each write
 their own groups.
 
@@ -740,7 +742,7 @@ Debug 'V'
   8 stack
 ```
 
-With `debugger` *(extension)*. What a debugger's connection asks of the
+With `debugger`. What a debugger's connection asks of the
 session it debugs, the session of another connection. The routine
 debugger is described in
 [Debugging Routines](../user/11-debugging.md).
@@ -936,13 +938,14 @@ or 02000 of no data. `active` says whether a transaction is active after
 it.
 
 Tag 4 is the log position of the commit the statement made. A session
-on a replica that sets REPLICATION.READ_AFTER to it has each statement
-wait for the replica to apply that position first. A statement that
-waits past STATEMENT.TIMEOUT_MS, or 30 seconds where that is 0, fails
-with SQLSTATE TBR01. A Query of a SET statement never waits.
+on a backup replica that sets REPLICATION.READ_AFTER to it reads only
+once the replica has applied that position
+([Serving](../operator/09-replication.md#serving)). One that waits too
+long fails with SQLSTATE TBR01.
 
 Tag 6 is the rows a statement inserted, updated, deleted or merged, as
-GET DIAGNOSTICS ROW_COUNT gives them. Of a query it is the rows the
+[GET DIAGNOSTICS](../sql/statements/get-diagnostics.md) ROW_COUNT gives
+them. Of a query it is the rows the
 cursor returned in all, given by the Complete that ends it.
 
 Tag 16 is each identity value an INSERT generated, as SQL writes it, in
@@ -971,8 +974,8 @@ Error 'E'
 
 A statement's failure, or the connection's. Its tail, tags 7 to 15, is
 written only with `diagnostics` granted. An Error of SQLSTATE class 08
-but 08003, or of class 28 as the connection is made, is the connection's, and the
-server closes the connection after it.
+but 08003, or of class 28 as the connection is made, is the
+connection's, and the server closes the connection after it.
 
 ### Lob 'L'
 
@@ -1018,7 +1021,7 @@ TRANSACTION.ISOLATION among them.
 | AUTHORIZATION | the session's current authorization identifier | if the statement changed it, as SET SESSION AUTHORIZATION does |
 | SCHEMA | the session's default schema | if the statement changed it, as SET SCHEMA does |
 | READ_ONLY | YES if the session's transaction is READ ONLY, else NO | if the statement changed it, as SET TRANSACTION or the end of a transaction does |
-| SERVER_READ_ONLY | YES if the server takes no changes, as a replica following its group does, else NO | if it changed by the time the statement completed, as a promotion changes it |
+| SERVER_READ_ONLY | YES if the server takes no changes, as a backup replica does, else NO | if it changed by the time the statement completed, as a promotion changes it |
 | CATALOG | the name of the database's catalog, the setting CATALOG.NAME, an identifier of 1 to 128 characters, never empty, as the setting takes no null | never |
 | OWNER | YES if the session's current authorization identifier is the database's owner, else NO | if the statement changed AUTHORIZATION and this changed with it |
 
@@ -1028,7 +1031,7 @@ that changed nothing. A setting the session set for itself is sent at
 its new value, and one it reset is sent again at the database's value.
 After Reset or ChangeUser every name is sent again, changed or not. A
 client that keeps the last value of each name has the session's
-settings with no query, and tells a primary from a replica by
+settings with no query, and tells a primary from a backup replica by
 SERVER_READ_ONLY.
 
 ### Pong 'G'
@@ -1053,7 +1056,7 @@ breakpoint       number u32, schema string, name string, line u32,
                  conditioned flag, the condition string if 1
 ```
 
-With `debugger` *(extension)*. What a Debug request gave back, but a
+With `debugger`. What a Debug request gave back, but a
 completion. A breakpoint names its routine by its specific name.
 
 ### Event 'W'
@@ -1080,7 +1083,7 @@ frame            has origin flag, then if 1 kind u8, schema string,
 named            name string, data type string as SQL writes it, value
 ```
 
-With `debugger` *(extension)*. What the debugger hears of its target,
+With `debugger`. What the debugger hears of its target,
 sent unasked. It is sent only while the debugger's connection waits for
 its next request, never among the replies of one. A client reads it
 wherever it reads a reply, and an Event never ends a request's replies.
@@ -1225,10 +1228,10 @@ Notice.
 
 The server defines two SQLSTATEs of its own here.
 
-| SQLSTATE | Means |
-|---|---|
-| 01T01 | Reset or ChangeUser rolled back the transaction that was active, told as a Notice of severity NOTICE |
-| TBR01 | the replica had not applied the position of REPLICATION.READ_AFTER in time, with SQLCODE -920 |
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 01T01 | 0 | Reset or ChangeUser rolled back the transaction that was active, told as a Notice of severity NOTICE |
+| TBR01 | -920 | the replica had not applied the position of REPLICATION.READ_AFTER in time |
 
 A malformed message, a request not granted, a frame too long, or a
 request out of turn fails the connection with SQLCODE -919 and SQLSTATE
@@ -1271,7 +1274,7 @@ inflates to is that of the sample its meaning describes.
 
 ## A worked example
 
-A client logs in by `trust` as ANN and asks for `ping`. Its Hello is 41
+A client signs in by `trust` as ANN and asks for `ping`. Its Hello is 41
 bytes.
 
 ```text
@@ -1336,3 +1339,11 @@ its tail is empty.
 Had the client been granted `row-counts`, the same Complete would end
 with tag 6 and the row count, `06 01 00 00 00 00 00 00 00`, and then tag
 18 and the server's three times.
+
+## See also
+
+- [The Client Library](03-library.md), which speaks this protocol.
+- [Connection Settings, Pipelines and Pools](04-library-connections.md), for pipelines and pools over it.
+- [Connections](../operator/06-network.md), for the server's limits on connections and its TLS.
+- [Users and Authentication](../operator/05-users.md), for the mechanisms' users and passwords.
+- [Appendix A](../appendix/a-sqlstate.md), for every SQLSTATE.

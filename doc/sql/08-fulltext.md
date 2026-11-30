@@ -62,7 +62,8 @@ not counting. A null, empty or unknown name raises SQLSTATE 2FF02
 before any value is made. A null text gives the null value.
 
 A character string is not stored in a FULLTEXT column by assignment.
-Write FULLTEXT(...) or CAST, so the language is chosen on purpose.
+It is stored through FULLTEXT(...) or CAST, so its language is chosen
+on purpose.
 
 `FULLTEXT_TO_CHARACTER(doc)` gives the text, as a CHARACTER VARYING(32767),
 and so does `CAST(doc AS VARCHAR(n))`. The LANGUAGE method gives the
@@ -135,19 +136,20 @@ A pattern is checked when it is searched with, not when it is stored.
 | `doc."LANGUAGE"` | Its language's name, CHARACTER VARYING(32) |
 | `doc.Contains(pattern)`, `CONTAINS(doc, pattern)` | INTEGER 1 if `doc` matches `pattern`, else 0 |
 | `doc.Rank(pattern)`, `RANK(doc, pattern)` | DOUBLE PRECISION, 0 or more, higher for a better match |
-| `doc.Tokenize()`, `TOKENIZE(doc)` | Its words, VARCHAR(1024) ARRAY[65535] |
-| `doc.TokenizeAndStem()`, `TOKENIZEANDSTEM(doc)` | Their stems, VARCHAR(1024) ARRAY[65535] |
+| `doc.Tokenize()`, `TOKENIZE(doc)` | Its words, VARCHAR(4608) ARRAY[65535] |
+| `doc.TokenizeAndStem()`, `TOKENIZEANDSTEM(doc)` | Their stems, VARCHAR(4608) ARRAY[65535] |
 | `doc.TokenizePosition(unit)`, `TOKENIZEPOSITION(doc, unit)` | Its words and their places, an ARRAY of ROW(TOKEN, POSITION, CORRVAL) |
 | `doc.TokenizePositionAndStem()`, `TOKENIZEPOSITIONANDSTEM(doc)` | Their stems and their places in words, an ARRAY of ROW(TOKEN, POSITION, CORRVAL) |
 | `doc.Segmentize(unit)`, `SEGMENTIZE(doc, unit)` | Its sentences or paragraphs, a FULLTEXT ARRAY |
 | `TEXT_MATCHES(text, words)` | BOOLEAN, TRUE if `text` holds every word of `words` |
 
-FULLTEXT and FT_PATTERN are types beyond the standard, registered as the
-database starts, and their routines are scalar functions. A method call,
-`doc.Contains(p)`, is bound as the call of the function of its name
-whose first argument is the value, `CONTAINS(doc, p)`, whatever
-SQL.FUNCTION_CALLS is. The function forms are called where
-SQL.FUNCTION_CALLS is ON, its default.
+FULLTEXT and FT_PATTERN are built in, so every database has them from
+its start. Their routines are scalar functions of no schema, as a
+function a program registers is. A method call, `doc.Contains(p)`, is
+bound as the call of the function of its name whose first argument is
+the value, `CONTAINS(doc, p)`, whatever SQL.FUNCTION_CALLS is. The
+function forms are called where
+[SQL.FUNCTION_CALLS](../appendix/c-settings.md) is ON, its default.
 
 ## Searching
 
@@ -178,8 +180,8 @@ Contains and Rank of a null document are null, and the pattern is not
 read. Of a null pattern they are null too. A document of no characters
 matches no pattern, NOT patterns included, and ranks 0.
 
-A pattern that is not of the [pattern language](09-fulltext-patterns.md)
-raises SQLSTATE 2FF01. One that names a language the tokenizer does not
+A pattern that is not of the language of
+[Full-Text Patterns](09-fulltext-patterns.md) raises SQLSTATE 2FF01. One that names a language the tokenizer does not
 know raises 2FF02, and one every word of which is a stop word raises
 2FF03:
 
@@ -487,7 +489,8 @@ FULLTEXT.B how much a long document is held back, from 0 for not at all
 to 1. Both change in place, without building the index again. With B 0,
 the two texts that mention `fox` once rank alike, whatever their length.
 FULLTEXT.RANKING *(extension)* names the ranking, BM25 or one a program
-registered:
+registered. INFORMATION_SCHEMA.INDEX_OPTIONS shows each option's value
+([The Information Schema](07-information-schema.md)):
 
 ```sql
 COMMIT;
@@ -525,22 +528,22 @@ OK
 OK
 ```
 
-A program embedding Turborel adds a ranking with
+A program that embeds Turborel adds a ranking with
 `Database::register_ranking`, an implementation of the `Ranking` trait
-([The Embedded Library](../client/06-embedding.md#full-text-rankings-extension)).
+([The Embedded Library](../client/06-embedding.md#full-text-rankings)).
 A ranking whose weights break its contract, by passing its own bound,
 fails the statement with SQLCODE -910 rather than give a wrong top-k.
 An index naming a ranking that is not registered when the database is
 next opened fails Rank with -910 too.
 
-## The fulltext index method
+## The fulltext index method *(extension)*
 
 ```
 CREATE INDEX <index name> ON <table name> ( <column name> ) USING FULLTEXT
     [ WITH ( <index option> [ { , <index option> }... ] ) ]
 ```
 
-The index *(extension)* is of one column, a FULLTEXT column or a character string
+The index is of one column, a FULLTEXT column or a character string
 column with no collation. It holds each distinct text's words and their
 places in blocks, so it stays small and a search of a rare and a common
 word skips most of the common one's entries. A FULLTEXT document is read
@@ -558,7 +561,7 @@ and the check keeps the matches. A malformed pattern raises its error at
 the first row, as a scan would. It can index a temporary table. A table
 whose rows are encrypted can have one only where the database's files
 are encrypted too, as the index keeps the table's words
-(STORAGE.ENCODINGS).
+([STORAGE.ENCODINGS](../appendix/c-settings.md)).
 
 | Option | Default | Values | A change |
 |---|---|---|---|
@@ -571,13 +574,13 @@ are encrypted too, as the index keeps the table's words
 A word on the index's own stop list has no entries, so a search of it
 reads the table.
 
-## TEXT_MATCHES
+## TEXT_MATCHES *(extension)*
 
 ```
 TEXT_MATCHES ( <document> , <words> )
 ```
 
-TEXT_MATCHES *(extension)* takes two character strings, CHARACTER
+TEXT_MATCHES takes two character strings, CHARACTER
 LARGE OBJECT values too, read a piece at a time. The result is BOOLEAN.
 
 - TRUE if the document holds every word of `<words>` that is not a stop
@@ -600,7 +603,7 @@ INSERT INTO FR VALUES (1, 'Les enfants de l''école'), (2, 'Le village');
 COMMIT;
 SELECT ID FROM FR WHERE TEXT_MATCHES(BODY, 'ÉCOLE enfants');
 COMMIT;
-CREATE INDEX FR_BODY ON FR (BODY) USING fulltext WITH (FULLTEXT.LANGUAGE = FRENCH);
+CREATE INDEX FR_BODY ON FR (BODY) USING FULLTEXT WITH (FULLTEXT.LANGUAGE = FRENCH);
 COMMIT;
 SELECT ID FROM FR WHERE TEXT_MATCHES(BODY, 'ÉCOLE enfants');
 ```
@@ -768,7 +771,7 @@ in each of them.
 
 ### Languages plug-ins serve *(extension)*
 
-An extension may serve a language of its own under a name no built-in
+A plug-in may serve a language of its own under a name no built-in
 language has, by a LANGUAGE object ([Kinds of
 Plug-in](../client/10-plugins-kinds.md)). It is named where a built-in
 language is, in FULLTEXT.LANGUAGE, `FULLTEXT(text, language)` and a
@@ -828,7 +831,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 FT_INFORMATION_SCHEMA has two views, which any user may read. FT_FEATURES
 gives the limits and the units of proximity and context supported, and
-FT_SCHEMATA the schemata in which the full-text types and routines are
+FT_SCHEMATA the schemas in which the full-text types and routines are
 found. They are built in, in no schema, so every schema has them:
 
 ```sql
@@ -894,7 +897,7 @@ choices the standard leaves to an implementation are listed in
 TEXT_MATCHES, the `fulltext` index method and its options, BM25 and
 registered rankings, character string and CLOB documents, and the
 ordering of FULLTEXT values are extensions. FULLTEXT and FT_PATTERN
-are registered types, not user-defined types, so they declare no
+are built-in types, not user-defined types, so they declare no
 methods and AS names no supertype of them.
 
 ## See also
@@ -903,4 +906,4 @@ methods and AS names no supertype of them.
 [CREATE INDEX](statements/create-index.md),
 [ALTER INDEX](statements/alter-index.md),
 [Full-Text Search Guide](../data/01-fulltext.md),
-[The Embedded Library](../client/06-embedding.md#full-text-rankings-extension)
+[The Embedded Library](../client/06-embedding.md#full-text-rankings)

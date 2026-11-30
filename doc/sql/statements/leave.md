@@ -12,7 +12,8 @@ LEAVE: end a labeled statement
 <leave statement> ::= LEAVE <statement label>
 ```
 
-LEAVE is read as a word, not a key word. A label is an identifier.
+LEAVE is a [non-reserved word](../../appendix/b-key-words.md).
+A label is an identifier.
 
 ## DESCRIPTION
 

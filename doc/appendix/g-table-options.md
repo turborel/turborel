@@ -62,7 +62,7 @@ Each in a sentence:
 
 ## The column store
 
-A table of the column store, `CREATE TABLE ... USING columnstore`, keeps
+A table of the column store, `CREATE TABLE ... USING COLUMNSTORE`, keeps
 the rows written to it as a table of the row store does, each row's
 values together. So writing a row and fetching one by its key cost what
 they cost there.
@@ -196,9 +196,17 @@ written again in the background, as for COLUMNSTORE.ORDER, and it names
 columns as that option does.
 
 ```sql
-CREATE TABLE HITS (K BIGINT, URL VARCHAR(100)) USING columnstore
+CREATE TABLE HITS (K BIGINT, URL VARCHAR(100)) USING COLUMNSTORE
   WITH (COLUMNSTORE.SKETCH = 'URL');
 SELECT COUNT(*) FROM HITS WHERE URL LIKE 'http://site7.example/%';
+```
+
+```
+OK
+
+----------------------
+                    0
+(1 row)
 ```
 
 Whatever the options, a query judges first, of each group, the condition
@@ -250,7 +258,8 @@ says no row of it can match, without reading more of it. The rest of
 what describes a group, of each 1,024 rows of each column, is read as a
 query needs it. Some of it is kept for the queries after, reserved of
 MEMORY.BUDGET_BYTES. COLUMNSTORE.HEADER_CACHE_BYTES bounds how much, by
-default a 64th of the budget, which is 16 MiB of the default budget. INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the headers of
+default a 64th of the budget, which is 16 MiB of the default budget.
+INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the headers of
 frozen row groups, a MiB at a time. What was read longest ago is given up
 first, and read again when it is needed.
 

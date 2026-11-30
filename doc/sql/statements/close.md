@@ -52,14 +52,17 @@ None.
 Of the open cursor C of [FETCH](fetch.md):
 
 ```
-CLOSE C     Success
-CLOSE C     -501 (24000): cursor C is not open [X3.135-1986 §8.1 GR1]
+CLOSE C
+OK
+CLOSE C
+turborel: SQLCODE -501 (SQLSTATE 24000): cursor C is not open [X3.135-1986 §8.1 GR1]
 ```
 
 Of a parameter CUR holding NONE, the name of no cursor allocated:
 
 ```
-CLOSE CUR   -921 (34000): no cursor 'NONE' is allocated [ISO/IEC 9075:1992 §17.16 SR2]
+CLOSE CUR
+turborel: SQLCODE -921 (SQLSTATE 34000): no cursor 'NONE' is allocated [ISO/IEC 9075:1992 §17.16 SR2]
 ```
 
 ## STANDARD
@@ -69,4 +72,5 @@ X3.135-1986 §8.1. A local cursor's is ISO/IEC 9075-4:2006 draft §12.4, Feature
 
 ## SEE ALSO
 
-[DECLARE CURSOR](declare-cursor.md), [OPEN](open.md), [FETCH](fetch.md)
+[DECLARE CURSOR](declare-cursor.md), [ALLOCATE CURSOR](allocate-cursor.md),
+[OPEN](open.md), [FETCH](fetch.md)

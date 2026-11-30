@@ -20,17 +20,17 @@ CREATE EXTENSION loads an extension, a program of another party run as
 processes of its own, whose manifest declares the objects it brings.
 Each object is then the database's, a function called as a built-in
 one is, a procedure, a metric, an embedding model, an authentication
-mechanism, a backup target or a partitioning strategy
+mechanism, a backup target or a partition strategy
 ([Plug-ins](../../client/07-plugins.md)).
 
 Without FROM the extension is found by its name among the packages
-installed under PLUGINS.DIRECTORIES, at the newest version the range of
-VERSION takes, `*` if none is written. The extensions its manifest
-REQUIRES are created first, each at the newest version that meets every
-range asked of it, unless the database has one of that name already,
-whose version then must meet it. FROM names a package file, ending
-`.tbx`, which is installed first, or a directory under one of
-PLUGINS.DIRECTORIES that holds a manifest.
+installed under [PLUGINS.DIRECTORIES](../../appendix/c-settings.md), at
+the newest version the range of VERSION takes, `*` if none is written.
+The extensions its manifest REQUIRES are created first, each at the
+newest version that meets every range asked of it, unless the database
+has one of that name already, whose version then must meet it. FROM
+names a package file, ending `.tbx`, which is installed first, or a
+directory under one of PLUGINS.DIRECTORIES that holds a manifest.
 
 The extension's directory is checked as it is loaded and as each of its
 processes starts. Of a package, every file's digest is checked, and its
@@ -110,7 +110,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): there is an extension EXAMPLE already (
 
 ## STANDARD
 
-An extension. No part of SQL loads programs of other parties.
+An extension: no part of ISO/IEC 9075 loads programs of other parties.
 
 ## SEE ALSO
 

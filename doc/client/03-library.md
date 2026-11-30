@@ -10,28 +10,25 @@ proves a password by SCRAM-SHA-256, or by SCRAM-SHA-256-PLUS over TLS. A
 program that embeds the database uses the crate `turborel` instead, and
 its `Database` and `Session` ([The Embedded Library](06-embedding.md)).
 Settings read from outside the program, several servers, TLS by mode,
-pipelines, pools and the SCRAM key cache are in [Settings, Pipelines and
-Pools](04-library-connections.md).
+pipelines, pools and the SCRAM key cache are in [Connection Settings,
+Pipelines and Pools](04-library-connections.md).
 
 ## Connecting
 
 `connect` connects over TCP, `connect_local` over a Unix socket (on
 Windows, a named pipe, as `\\.\pipe\turborel`), and
 `target::connect_to` to a `Target`, which may be either, over TLS or
-not. Each takes the user to connect as and a `Mechanism` that proves it:
+not. Each takes the user to connect as and a `Mechanism` that proves it.
 
 - `scram::Scram`, of a password, by SCRAM-SHA-256, with the feature
-  `scram`. It is what a password should be proved by. The password never
-  travels, and the connection is refused (SQLSTATE 08006) unless the
-  server proves it knows the user's verifier. An exchange overheard lets
-  the password be guessed at leisure, so it is used only over TLS, a
-  Unix socket or a named pipe, unless `Scram::in_the_clear` says
+  `scram`. The password never travels, and the connection is refused
+  (SQLSTATE 08006) unless the server proves it knows the user's verifier
+  ([Passwords](../operator/05-users.md#passwords)). It is used only over
+  TLS, a Unix socket or a named pipe, unless `Scram::in_the_clear` says
   otherwise, for a server whose SERVER.SCRAM_WITHOUT_TLS is ON. Over
   TLS, by `tls::connect` or `connect_to`, it is SCRAM-SHA-256-PLUS,
-  bound to the connection, over TLS 1.3 by `tls-exporter` and over TLS
-  1.2 by the certificate the server presented, so a server in the middle
-  cannot relay it. A program that opens a TLS stream of its own and
-  gives it to `Connection::open` binds it first, by `Mechanism::bind`
+  bound to the connection. A program that opens a TLS stream of its own
+  and gives it to `Connection::open` binds it first, by `Mechanism::bind`
   with `tls::channel`.
 - `Password`, of a password, sent whole, only over TLS, a Unix socket or
   a named pipe.
@@ -72,7 +69,8 @@ println!("{}, as {}", conn.server(), conn.authorization());
 ```
 
 A connection is a session of the server's. `terminate` ends it, its
-transaction as the setting SESSION.COMMIT_AT_END says. A commit that fails then,
+transaction as the setting SESSION.COMMIT_AT_END says ([Appendix
+C](../appendix/c-settings.md)). A commit that fails then,
 as one of a deferred constraint not satisfied (SQLSTATE 40002), rolls
 the transaction back, and `terminate` gives its `Failure`. A Notice or
 a Status the server sends before that Error is read past. On a stream
@@ -239,7 +237,7 @@ characters, at most a chunk of 256 KiB at a time. `lob_reader` gives a
 
 A locator is valid until the transaction that read it ends. A statement
 whose reply sent one keeps its transaction open, under `set_autocommit`
-too, so commit once the value is read. `free_lob` ends the locator
+too, so it is committed once the value is read. `free_lob` ends the locator
 sooner, and `hold_lob` keeps it past the commit, until it is freed or a
 rollback ends it.
 
@@ -270,10 +268,8 @@ if let Outcome::Rows { rows, .. } = conn.query("SELECT IMAGE FROM SCANS")? {
 conn.query("COMMIT")?;
 ```
 
-An import sends a field longer than 64 KiB for a CLOB or BLOB column
-by `create_lob`, so no message carries more. A field for a BLOB, BINARY
-or VARBINARY column is read as its octets' hexits, as an export writes
-them ([Copying and exporting](#copying-and-exporting)).
+An import sends a field longer than SERVER.LOB_INLINE_BYTES for a CLOB
+or BLOB column by `create_lob`, so no message carries more.
 
 ## XML values
 
@@ -340,10 +336,10 @@ ends the import with an `ImportError`. It tells where its record began,
 why (`Cause::Input`, the source's, or `Cause::Sql`, a `Failure`), how
 many rows were committed and how many of the batch were rolled back.
 
-A field for a binary string column, a BLOB's among them, is read as the
-octets its hexits write, two to each, of either case, so what an export
-wrote reads back. One that holds anything else, or an odd number of
-hexits, fails its row with SQLSTATE 22018 (SQLCODE -301).
+A field for a binary string column, a BLOB's among them, is read as its
+octets' hexits, as `--import` reads it ([Importing](01-turborel.md#importing)),
+so what an export wrote reads back. One that is not fails its row with
+SQLSTATE 22018 (SQLCODE -301).
 
 ```rust
 use std::fs::File;
@@ -388,7 +384,8 @@ statement's, each a `Failure` of its SQLSTATE, SQLCODE and message.
 The last statement's completion tells more, each part as granted.
 
 - `rows_affected` gives the rows an INSERT, UPDATE, DELETE or MERGE
-  changed, as GET DIAGNOSTICS ROW_COUNT gives them, or the rows a query
+  changed, as [GET DIAGNOSTICS](../sql/statements/get-diagnostics.md)
+  ROW_COUNT gives them, or the rows a query
   returned.
 - `last_generated` gives the identity values an INSERT generated, in the
   order of its rows, as SQL writes them. It gives none of a trigger's
@@ -398,7 +395,7 @@ The last statement's completion tells more, each part as granted.
   ready, a cursor's summed over its fetches. It gives with it the time
   its request waited for a worker and the time it waited for locks.
 - `commit_position` gives the log position of the last commit, for a
-  replica's session to read after
+  session on a backup replica to read after
   ([Replication](../operator/09-replication.md)).
 
 ```rust
@@ -430,7 +427,8 @@ told by notice 01T01.
 
 `set_query_attributes` sets attributes every later statement carries,
 read in SQL by QUERY_ATTRIBUTE(name), until set again. One named
-`traceparent` is written in the server's log of a slow statement.
+`traceparent` is written in the event log's line of a slow statement
+([Diagnostics](../operator/08-diagnostics.md)).
 
 `query_many` runs a text of several statements as one request, each in
 order, until one fails. Its `Ran` gives each outcome, and the failure
@@ -443,7 +441,7 @@ statement open at once, each by a number of the program's, and
 
 ## Debugging routines
 
-*(extension)* With `debugger` granted, one connection drives the
+With `debugger` granted, one connection drives the
 routines another connection's session runs
 ([Debugging Routines](../user/11-debugging.md)). `debug_id` gives a
 connection's ID, and `debug_attach` attaches another connection to its
@@ -500,7 +498,7 @@ A large object is written as its value, never its locator. A CLOB or an
 NCLOB is written as its text. A BLOB, as every binary string, is written
 as its octets in hexits, two to each, upper case, as between the quotes
 of `X'...'`, which an import reads back into a binary string column. One
-the server sends by its locator, longer than 64 KiB, is read a chunk at
+the server sends by its locator, longer than SERVER.LOB_INLINE_BYTES, is read a chunk at
 a time as it is written, its locator freed once read, so no more than a
 chunk of it is held. In CSV it is quoted whatever it holds. In native
 rows its octets follow the Rows frame that holds it, in Lob frames of a
@@ -533,3 +531,10 @@ SQL-agent does, and every other statement goes to the current
 connection. A `Connector` the program gives makes the connections
 CONNECT asks for, to the address it names, as the user it names. The
 command-line client is built on it.
+
+## See also
+
+- [Connection Settings, Pipelines and Pools](04-library-connections.md), for settings read from outside the program, several servers and pools.
+- [The Native Protocol](05-protocol.md), which the library speaks.
+- [The Embedded Library](06-embedding.md), for a program that embeds the database.
+- [Connections](../operator/06-network.md) and [Users and Authentication](../operator/05-users.md), for the server's side.

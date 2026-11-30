@@ -73,13 +73,15 @@ dates and times. The plan then ends with a line `-- summarized by
 storage:` naming the table. A query with EXECUTOR.BATCHES OFF reads
 every row and has neither line.
 
-EXPLAIN is direct SQL, as a query is. The `turborel` client shows its
+EXPLAIN is direct SQL, as a query is. The `turborel` command shows its
 rows as it shows a query's. A program reaches the same text by the
-library's `Session::explain` ([The Embedded Library](../../client/06-embedding.md#reading-rows)),
+embedded library's `Session::explain`
+([The Embedded Library](../../client/06-embedding.md#reading-rows)),
 which also takes values for a query's parameters, as direct SQL has
 none.
 
-EXPLAIN is not a key word. A table may be named EXPLAIN, and EXPLAIN is
+EXPLAIN is a [non-reserved word](../../appendix/b-key-words.md). A
+table may be named EXPLAIN, and EXPLAIN is
 read as this statement only before SELECT, VALUES, TABLE, WITH or a
 parenthesis, or before INSERT, UPDATE, DELETE, or MERGE followed by INTO
 or WITH.
@@ -120,7 +122,7 @@ Lines after the plan say what the change would do beside:
 - `-- point path:` says whether a path past the executor's operators
   would run it. A searched UPDATE or DELETE that finds its row by a
   whole unique key runs as one read of that index when it is prepared
-  or a procedure's (EXECUTOR.POINT_OPERATIONS). Of a table no trigger or
+  or a procedure's ([EXECUTOR.POINT_OPERATIONS](../../appendix/c-settings.md)). Of a table no trigger or
   referential action reaches, a procedure's body compiled writes the row
   straight (EXECUTOR.COMPILED_PROCEDURES), and so an INSERT's rows. An
   INSERT of values says they are evaluated. Otherwise it says `none`.
@@ -143,7 +145,7 @@ line gives the query's rows.
 An operator adds what it did beside its rows, each only when it did
 any. One run by batches adds `batches=B, mean rows=M`, the batches it
 gave and their rows on average. One that held more than its work area
-(MEMORY.WORK_BYTES) adds `spilled=N bytes, partitions=P, passes=Q`. The
+([MEMORY.WORK_BYTES](../../appendix/c-settings.md)) adds `spilled=N bytes, partitions=P, passes=Q`. The
 bytes are those it wrote to its spill area. The partitions are the runs
 and tables it wrote them to. The passes are the times it read back what
 it wrote, once for partitions written then read, once more for each
@@ -160,8 +162,8 @@ with the groups its first morsel made by those columns. An operator of a part ru
 several threads notes what its workers did.
 
 Each operator's time, its inputs' among it, is added as `time=X ms` when
-the database's clock moved while the query ran. A clock that stands
-still, as tests give, shows no time, and so do the examples below. An
+the database's clock moved while the query ran. The examples below were
+run with a clock that stands still, so they show no time. An
 operator of a part run on several threads counts its rows over all the
 threads. Its pipeline's steps have no time of their own.
 
@@ -193,7 +195,7 @@ that raises an exception makes EXPLAIN ANALYZE raise it, and changes
 nothing. The library's `Session::analyzed` gives the statement as its
 first operator, its rows those it changed.
 
-ANALYZE is not a key word either. It is read as this option only right
+ANALYZE is a non-reserved word too. It is read as this option only right
 after EXPLAIN and before a query's or a data change's first token.
 Before a parenthesis it is read so only when the next token begins a
 query too. Anywhere else, as in the name of a table, ANALYZE is an
@@ -294,7 +296,7 @@ EXPLAIN SELECT COUNT(*) FROM PARTS;
 The parts' names grouped, the first three of them. Each name is its own
 group, so sorting the rows by NAME costs less than hashing them and then
 sorting the groups. The grouping is streamed over the sorted rows, a
-group made at a time as they come (RULES.md D550), and it stops once
+group made at a time as they come, and it stops once
 three groups are given:
 
 ```sql
@@ -1041,8 +1043,8 @@ EXPLAIN MERGE INTO PARTS P USING SALES S ON P.ID = S.CUSTOMER
 
 ## STANDARD
 
-EXPLAIN is an extension of Turborel. No part of ISO/IEC 9075 shows how
-a statement is planned. EXPLAIN of a data change checks what preparing
+An extension: no part of ISO/IEC 9075 shows how a statement is
+planned. EXPLAIN of a data change checks what preparing
 it checks, its Format, Syntax Rules and Access Rules [ISO/IEC 9075-2:2023
 §20.7 GR6]. In GET DIAGNOSTICS it is COMMAND_FUNCTION
 `EXPLAIN`, code -14, with or without ANALYZE.
@@ -1051,4 +1053,6 @@ it checks, its Format, Syntax Rules and Access Rules [ISO/IEC 9075-2:2023
 
 [SELECT](select.md), [DECLARE CURSOR](declare-cursor.md),
 [INSERT](insert.md), [UPDATE](update.md), [DELETE](delete.md), [MERGE](merge.md),
-[CREATE INDEX](create-index.md), [SET](set-setting.md)
+[CREATE INDEX](create-index.md), [SET](set-setting.md),
+[Optimizer Rules and Statistics](../../client/11-plugins-planner.md),
+[Appendix C](../../appendix/c-settings.md)

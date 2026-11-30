@@ -14,7 +14,7 @@ PIPE ROW: give a row of a polymorphic table function's result *(in a component p
 <PTF descriptor name> ::= PTF <simple value specification>
 ```
 
-PIPE and ROW are read as words, not key words.
+PIPE and ROW are [non-reserved words](../../appendix/b-key-words.md).
 
 ## DESCRIPTION
 

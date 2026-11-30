@@ -37,8 +37,9 @@ The action's statement may be a compound statement, which is ATOMIC
 ; }... END` is one.
 
 TRIGGER, BEFORE, AFTER, INSTEAD, REFERENCING, OLD, NEW, ROW, EACH,
-STATEMENT and ATOMIC are read as words, not key words, so a table or
-column may still be named by one.
+STATEMENT and ATOMIC are non-reserved words
+([Appendix B](../../appendix/b-key-words.md)), so a table or column may
+still be named by one.
 
 ## DESCRIPTION
 
@@ -69,7 +70,7 @@ UPDATE OF its columns runs only for an UPDATE that sets one of them.
 Triggers of the same table, time and event run in the order they were
 made. INFORMATION_SCHEMA.TRIGGERS lists them, and the other views of
 triggers what each action names
-([Information Schema](../07-information-schema.md)). A sequence
+([The Information Schema](../07-information-schema.md)). A sequence
 generator an action draws from is dropped only with CASCADE, which
 drops the trigger too ([DROP SEQUENCE](drop-sequence.md)).
 
@@ -144,8 +145,8 @@ Once made, a statement whose trigger's action fails fails with SQLSTATE
 trigger and that failure. Nothing the statement did is kept.
 GET DIAGNOSTICS shows the trigger as TRIGGER_SCHEMA and TRIGGER_NAME,
 and its table as SCHEMA_NAME and TABLE_NAME. A trigger that runs itself
-again stops at 16 levels of triggers and procedures within each other.
-The statement then fails with SQLSTATE 09000, SQLCODE -900.
+again stops at 16 levels of triggers and procedures within each other
+([Appendix D](../../appendix/d-limits.md#nesting)). The statement then fails with SQLSTATE 09000, SQLCODE -900.
 
 ## EXAMPLES
 
@@ -278,8 +279,10 @@ turborel: SQLCODE -201 (SQLSTATE 09000): the triggered action of trigger ANN.LIM
 (1 row)
 ```
 
-A BEFORE trigger whose action is a compound statement, which refuses a
-negative balance with SIGNAL and rounds a positive one:
+A BEFORE trigger whose action is a compound statement refuses a
+negative balance with SIGNAL and rounds a positive one. ACCOUNTS holds
+no row by now, as EMPTIED deleted them, so here each UPDATE finds none
+and the trigger is not fired:
 
 ```sql
 CREATE TRIGGER CHECKED BEFORE UPDATE OF BALANCE ON ACCOUNTS

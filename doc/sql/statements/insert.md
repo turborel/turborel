@@ -53,7 +53,7 @@ among them. The columns of a table's system-time period take the
 transaction timestamp and the highest value of their type, whatever is
 given them.
 
-OVERRIDING and SYSTEM are non-reserved words.
+OVERRIDING and SYSTEM are [non-reserved words](../../appendix/b-key-words.md).
 
 The query is evaluated in full before any row is inserted, so a query
 that reads the table inserted into sees none of the rows it inserts. An
@@ -85,10 +85,11 @@ transactions wait to write the table until its transaction ends, and
 builds each such index whole from its rows as it ends. A table with a
 trigger, a foreign key or an assertion over it builds no index so.
 Such an INSERT into a table of the column store that holds no row yet
-to be frozen, and sets COLUMNSTORE.LOAD to GROUPS, or leaves it as
-DEFAULT and has no index, no constraint but NOT NULL and no large object
-column, is a load too, and
-writes its rows straight into frozen groups, which other transactions
+to be frozen, whose table option COLUMNSTORE.LOAD
+([Appendix G](../../appendix/g-table-options.md)) is GROUPS, or is
+DEFAULT and the table has no index, no constraint but NOT NULL and no
+large object column, is a load too, and writes its rows straight into
+frozen groups, which other transactions
 see once it commits. If it builds no index, it takes no lock alone, so
 several such loads at once each write their own groups.
 

@@ -20,13 +20,14 @@ or, in a statement prepared, a `?`.
 
 SET ROLE sets the session's current role. The session's statements then
 run with the privileges of its user, of the role, and of each role
-applicable for the role. Those are the ones granted to it, to PUBLIC, and to a role
-applicable for it in turn. Until a role is set, the roles granted to a
+applicable for the role. Those are the ones granted to it, to PUBLIC,
+and to a role applicable for it in turn. Until a role is set, the roles granted to a
 user bring it no privileges. NONE removes the current role.
 
 The value is a role's name as it is written in SQL, trimmed of spaces,
-an undelimited name taken in upper case. CURRENT_ROLE
-then gives the role, and CURRENT_USER and SESSION_USER the user still.
+an undelimited name taken in upper case
+([Names and Qualification](../03-names.md)). CURRENT_ROLE then gives the
+role, and CURRENT_USER and SESSION_USER the user still.
 
 What the session defines is not helped by its role unless the role
 owns it. A view or a constraint is checked with the privileges of the
@@ -112,4 +113,5 @@ ISO/IEC 9075-2:2023 §19.3, Feature T331.
 ## SEE ALSO
 
 [CREATE ROLE](create-role.md), [GRANT](grant.md),
-[SET SESSION AUTHORIZATION](set-session-authorization.md)
+[SET SESSION AUTHORIZATION](set-session-authorization.md),
+[REVOKE](revoke.md), [DROP ROLE](drop-role.md)

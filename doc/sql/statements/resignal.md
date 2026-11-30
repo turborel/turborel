@@ -17,8 +17,8 @@ RESIGNAL: raise again the condition a handler handles *(in a handler)*
 ```
 
 SQLSTATE, VALUE and SET are key words. RESIGNAL and the item names are
-read as words, not key words. The item names are those of
-[SIGNAL](signal.md).
+[non-reserved words](../../appendix/b-key-words.md).
+The item names are those of [SIGNAL](signal.md).
 
 ## DESCRIPTION
 

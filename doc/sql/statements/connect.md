@@ -54,8 +54,8 @@ says, so a password typed is asked for again.
 
 ## RULES
 
-1. The current connection has no transaction active. COMMIT or
-   ROLLBACK first. No transaction spans two servers.
+1. The current connection has no transaction active, as no transaction
+   spans two servers.
 2. The user name is an authorization identifier, and the connection
    name an identifier.
 3. No connection of the name is established.
@@ -128,7 +128,8 @@ turborel: SQLCODE -102 (SQLSTATE 42000): expected a <literal>, found OWNERDB (at
 ```
 
 The text of an error the system gives, as "Connection refused (os error
-61)", is the operating system's.
+61)", is the operating system's, and differs from one system to
+another.
 
 ## STANDARD
 
@@ -139,4 +140,4 @@ connections.
 ## SEE ALSO
 
 [SET CONNECTION](set-connection.md), [DISCONNECT](disconnect.md),
-[The Command-Line Client](../../client/01-turborel.md)
+[The turborel Command](../../client/01-turborel.md)

@@ -28,9 +28,9 @@ leave it behind.
 
 A `Database` is a handle. A clone of it is the same database, and it may
 be shared by any number of threads. Its settings are set by
-`set_setting`, as SET DATABASE sets them. A setting read as the database
-opens is set before `open_files`
-([Settings](../appendix/c-settings.md)).
+`set_setting`, as [SET DATABASE](../sql/statements/set-database.md)
+sets them. A setting read as the database opens is set before
+`open_files` ([Appendix C](../appendix/c-settings.md)).
 
 ```rust
 use std::path::PathBuf;
@@ -56,13 +56,13 @@ fn main() -> Result<(), turborel::error::SqlError> {
 ```
 
 The session that inserted the row was dropped at the end of its
-statement's line, its transaction committed as SESSION.COMMIT_AT_END says, so the
-row was kept.
+statement's line, its transaction committed as SESSION.COMMIT_AT_END
+says ([Appendix C](../appendix/c-settings.md)), so the row was kept.
 
 ## Sessions
 
-`Database::schema` runs a `<schema definition>` as the database's
-operator, for any owner. `Database::session` gives a session acting as
+`Database::schema` runs a `<schema definition>` unchecked, as the
+program holding the database, for any owner. `Database::session` gives a session acting as
 an authorization identifier. What it may do is what that identifier is
 granted, as for a server's client connected as that user. `run` runs a
 statement other than a query, which is read by a cursor, and gives its
@@ -75,9 +75,7 @@ that fails with SQLCODE -922 is in doubt. Its commit record could not be
 synced, so whether it committed is known only once the database is
 opened again. It is not to be run again before then, as it may have
 committed. A session dropped ends its transaction as the setting
-SESSION.COMMIT_AT_END says. By default it is committed, but it is rolled
-back once a conflict (SQLSTATE TB911) or a rollback (class 40) failed a
-statement of it.
+SESSION.COMMIT_AT_END says ([Appendix C](../appendix/c-settings.md)).
 
 A statement that changed a row another transaction had just committed
 returns only once that commit is durable, so nothing it tells rests on a
@@ -100,7 +98,7 @@ session of the owner alone, outside a transaction. It fails with SQLCODE
 -104 for another user's session, -917 in a transaction, and -103 for a
 name not a user's. The owner hands the database on, and the former
 owner's sessions go on, but not as the owner's
-([Users](../operator/05-users.md)).
+([Users and Authentication](../operator/05-users.md)).
 
 `reseal_table("AUTH.TABLE")`, as `ALTER TABLE ... RESEAL` does, seals a
 table's rows again through the encodings its option ENCODINGS names, in
@@ -190,8 +188,8 @@ A program's own values reach a statement as parameters, as SQL-86's
 module language passes them. `Params` declares each, by name, of a type
 and a value, and may give it an indicator, which a null value read into
 it sets to -1. `execute` runs a statement with them. A name in it that
-is a parameter's is the parameter, so parameters are best named apart
-from columns. SELECT ... INTO and FETCH ... INTO set them, and `value`
+is a parameter's is the parameter, so a parameter named as a column
+hides the column. SELECT ... INTO and FETCH ... INTO set them, and `value`
 reads one back.
 
 ```rust
@@ -403,7 +401,8 @@ A session also gives locators, as a server gives its clients.
 `locator_of` gives one of a value, which keeps the transaction's
 snapshot until it ends, so the value stays readable under READ COMMITTED
 too. `read_lob` reads by one, `free_locator` ends one and `hold_locator`
-keeps one past the commit, as FREE LOCATOR and HOLD LOCATOR do.
+keeps one past the commit, as [FREE LOCATOR](../sql/statements/free-locator.md)
+and [HOLD LOCATOR](../sql/statements/hold-locator.md) do.
 `create_lob` gives a locator of an empty value that `append_lob` adds to
 a piece at a time, written to the database's temporary store past a
 chunk. `Lob::of_locator` passes it as a parameter.
@@ -459,7 +458,7 @@ a predicate's function by its name should look at its parameter types
 too.
 
 A call of a registered function, `NAME(arguments)`, names no function of
-a schema, so it is no routine invocation of the standard *(extension)*.
+a schema, so it is no routine invocation of the standard.
 A session takes it while its setting SQL.FUNCTION_CALLS is ON, as it is
 by default, and refuses it while it is OFF, as SQL does (SQLCODE -102).
 The setting is checked as a definition is made. A view, constraint,
@@ -569,7 +568,7 @@ fn main() -> Result<()> {
 A function is called from any thread a statement runs on, so it is
 `Send` and `Sync`, and guards any state of its own.
 
-### Table functions and procedures *(extension)*
+### Table functions and procedures
 
 `register_table_function` takes a `TableFunction`, which a FROM clause
 invokes as `TABLE(NAME(arguments)) AS T`. It names the types of its
@@ -654,7 +653,7 @@ fn main() -> Result<()> {
 defines it and as XMLELEMENT, XMLFOREST and XMLMAP map names. A
 program invokes the mappings directly, as an SQL statement does with
 XMLNAME_TO_IDENTIFIER and IDENTIFIER_TO_XMLNAME
-([SQL/XML](../sql/19-xml.md#mapping-names)):
+([XML Values](../sql/19-xml.md#mapping-names)).
 
 - `name_of(identifier, Escape::Partial)` or `Escape::Full` gives the XML
   Name of an identifier's characters. A character no XML 1.1 name holds
@@ -682,11 +681,11 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
-## Engines and other plug-ins
+## Storage engines and other plug-ins
 
 Each extension point is a trait, whose implementation the program
 registers on the database, by name, before the database opens its
-files, so the definitions that name one find it:
+files, so the definitions that name one find it.
 
 | Registered by | What |
 |---|---|
@@ -698,10 +697,10 @@ files, so the definitions that name one find it:
 | `register_encoding` | an encoding of files or tables' rows, `Encoding`, named by STORAGE.ENCODINGS and a table's ENCODINGS |
 | `register_hash_function` | a hash function for checksums, `HashFunction`, named by STORAGE.CHECKSUM |
 | `register_system_table` | a table of the Information Schema's kind, `SystemTable` |
-| `register_ranking` | a ranking of full-text search, `Ranking`, named by a full-text index's FULLTEXT.RANKING ([Full-text rankings](#full-text-rankings-extension)) |
-| `register_metric` | a distance metric of vectors, `turborel::vector::metric::VectorMetric`, named by VECTOR_DISTANCE and a vector index *(extension)* ([Vectors](../sql/14-vectors.md#distances)). Its name is a regular identifier in upper case, or a schema's name and its own joined by a period, and none built in or registered, or it fails with SQLCODE -910. A call fails so too if its result breaks the metric's declared properties |
-| `register_quantizer` | a quantizer of vectors, `turborel::vector::quantizer::Quantizer`, named by a vector index *(extension)*, and named as a metric is, without the period |
-| `register_embedder` | an embedding model's plug-in, `turborel::vector::embed::Embedder`, shared as an `Arc`, named by a model's option TYPE and by EMBED and CHUNK_TEXT *(extension)* ([CREATE EMBEDDING MODEL](../sql/statements/create-embedding-model.md)). Its name is in upper case and not registered, or it fails with SQLCODE -301. Once it is registered, the vectors waiting for it are given |
+| `register_ranking` | a ranking of full-text search, `Ranking`, named by a full-text index's FULLTEXT.RANKING ([Full-text rankings](#full-text-rankings)) |
+| `register_metric` | a distance metric of vectors, `turborel::vector::metric::VectorMetric`, named by VECTOR_DISTANCE and a vector index ([Vectors](../sql/14-vectors.md#distances)). Its name is a regular identifier in upper case, or a schema's name and its own joined by a period, and none built in or registered, or it fails with SQLCODE -910. A call fails so too if its result breaks the metric's declared properties |
+| `register_quantizer` | a quantizer of vectors, `turborel::vector::quantizer::Quantizer`, named by a vector index, and named as a metric is, without the period |
+| `register_embedder` | an embedding model's plug-in, `turborel::vector::embed::Embedder`, shared as an `Arc`, named by a model's option TYPE and by EMBED and CHUNK_TEXT ([CREATE EMBEDDING MODEL](../sql/statements/create-embedding-model.md)). Its name is in upper case and not registered, or it fails with SQLCODE -301. Once it is registered, the vectors waiting for it are given |
 | `set_diagnostics` | where the database's events go, `Diagnostics` ([Diagnostics](../operator/08-diagnostics.md)). `tell` gives it one of the program's own, as a server's, and those below DIAGNOSTICS.LEVEL are dropped |
 
 A plug-in of any kind above may declare settings of the database's,
@@ -719,10 +718,10 @@ the database to read them. A setting outside its name, or a built-in
 one's, is refused, and the plug-in is not registered. `with_optimizer`
 adds rules to the optimizer (`Rule`), each with its setting, OPTIMIZER
 and its name, which turns it on or off, as the built-in rules' do
-([Settings](../appendix/c-settings.md)).
+([Appendix C](../appendix/c-settings.md)).
 
-The built-in engines are `rowstore`, the default, and `columnstore`
-([Table Options](../appendix/g-table-options.md)). These are the
+The built-in storage engines are the row store, `rowstore`, the
+default, and the column store, `columnstore` ([Appendix G](../appendix/g-table-options.md)). These are the
 built-in index methods.
 
 - `btree` and `hash`.
@@ -779,7 +778,7 @@ use turborel::db::Database;
 
 fn main() -> Result<(), turborel::error::SqlError> {
     let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE EVENTS (ID INTEGER, KIND CHAR(8)) USING columnstore")?;
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE EVENTS (ID INTEGER, KIND CHAR(8)) USING COLUMNSTORE")?;
     let ann = db.session("ANN");
     ann.run("INSERT INTO EVENTS VALUES (1, 'start')")?;
     let engine = "SELECT DISTINCT ENGINE_NAME FROM INFORMATION_SCHEMA.TABLE_OPTIONS WHERE TABLE_NAME = 'EVENTS'";
@@ -789,11 +788,11 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
-### Indexes for function calls *(extension)*
+### Indexes for function calls
 
 A plug-in index can find rows for a WHERE filter written as a function
 call. The example below registers `NEXT_TO(a, b)`, true when `a` is one
-greater than `b`, and an index method that supports this query:
+greater than `b`, and an index method that supports this query.
 
 ```sql
 SELECT N FROM ITEMS WHERE NEXT_TO(N, ?);
@@ -804,15 +803,16 @@ With the parameter set to 40, the example index returns rows containing
 checks the full WHERE condition, and only 41 passes. This permits an
 index to return extra rows while requiring it to find every true match.
 For example, a spatial index could find shapes by their bounding boxes
-and leave the exact function to reject the extra matches (RULES.md D34).
+and leave the exact function to reject the extra matches
+([Tables and Indexes](../internals/06-tables.md)).
 
 The example defines its own integer function and index. An application
 must register both before using them, since `NEXT_TO` is not a built-in
 function. A plug-in supplies the search for an arbitrary Boolean
 function. The built-in geometry lookup has the separate contract
-described under [Spatial data](#spatial-data-extension).
+described under [Spatial data](#spatial-data).
 
-The function and index opt in separately:
+The function and index opt in separately.
 
 | API | What the implementation promises |
 |---|---|
@@ -831,8 +831,8 @@ method below supports the column in the first argument only.
 An index stream must retain its storage until it closes. This applies to
 `search`, `key_rows` and `nearest`. An existing cursor may continue
 reading after the index is dropped, without another catalog snapshot
-keeping the index alive. Reclaim its pages only when the last reader
-releases it.
+keeping the index alive. Its pages are reclaimed only when the last
+reader releases it.
 
 The planner compares the lookup cost with a scan. `Index::estimate`
 counts every candidate, including those the WHERE check rejects. If it
@@ -840,13 +840,13 @@ returns `None`, the planner prices fetching every table row. If
 `probe_pages` returns `None`, the planner uses its usual estimate of a
 tree descent. Each prepared execution supplies its current parameter to
 both the lookup and the WHERE check, including when it reuses a learned
-plan (D45). EXPLAIN shows the function lookup and the filter above it.
+plan. EXPLAIN shows the function lookup and the filter above it.
 
-The lookup must preserve results and errors:
+The lookup must preserve results and errors.
 
 - If the function, an argument expression or another part of the WHERE
   filter can raise, the table is read whole. Skipping a row must not hide
-  an error (D15).
+  an error.
 - Every candidate is fetched and checked against the whole WHERE
   condition. FALSE and unknown discard the row. This lookup never uses
   an index-only scan.
@@ -854,15 +854,14 @@ The lookup must preserve results and errors:
   column values, so it is not eligible for a function lookup.
 - If another key column may be null, the index must hold null keys to
   avoid missing matches. The planner keeps the requested sort when those
-  nulls could survive the filter (D34, D66).
+  nulls could survive the filter.
 - The executor records a read of the whole table, including nulls, so
   conflict checks catch rows inserted or changed by another transaction.
-  Storage checks never call the function while holding their locks
-  (D29, R-ERR-4).
+  Storage checks never call the function while holding their locks.
 
 The traits are `Send + Sync`. Implementations protect their own state
 when sessions call them concurrently and never call back into a database
-or session (D27, D42, R-ERR-4).
+or session.
 
 This complete program wraps a B-link tree to return the three integer
 candidates described above. Its estimate of three candidates makes the
@@ -976,7 +975,7 @@ impl Index for CandidateIndex {
         let Value::Exact(n) = value else {
             return Box::new(std::iter::empty());
         };
-        // D34: include n and n + 2 so the WHERE check must reject them.
+        // Include n and n + 2 so the WHERE check must reject them.
         let high = Value::Exact(Decimal::new(n.units.saturating_add(EXTRA), 0));
         let candidates = Probe::Range {
             equal: Vec::new(),
@@ -998,7 +997,7 @@ fn main() -> Result<()> {
     }
     ann.run("INSERT INTO ITEMS VALUES (NULL)")?;
     ann.commit()?;
-    ann.run("CREATE INDEX NEAR_ITEMS ON ITEMS (N) USING next_candidates")?;
+    ann.run("CREATE INDEX NEAR_ITEMS ON ITEMS (N) USING NEXT_CANDIDATES")?;
     let query = ann.prepare("SELECT N FROM ITEMS WHERE NEXT_TO(N, ?)")?;
     let mut rows = ann.open_prepared(&query, &[Value::Exact(Decimal::new(40, 0))])?;
     while let Some(row) = rows.fetch()? {
@@ -1018,8 +1017,6 @@ fn main() -> Result<()> {
 }
 ```
 
-Output:
-
 ```text
 41
 null argument: 0 rows
@@ -1027,7 +1024,7 @@ predicate index: true
 recheck: true
 ```
 
-### Full-text rankings *(extension)*
+### Full-text rankings
 
 Rank scores a document by BM25, or by the ranking its column's
 full-text index names in FULLTEXT.RANKING ([Full-Text
@@ -1053,7 +1050,7 @@ the document. The ranking keeps this contract.
 - Neither calls back into the database or its sessions, nor holds a
   lock past its return.
 
-This ranking counts each occurrence of a matched term once:
+This ranking counts each occurrence of a matched term once.
 
 ```rust
 use turborel::db::Database;
@@ -1092,15 +1089,13 @@ fn main() -> Result<(), turborel::error::SqlError> {
 }
 ```
 
-Output:
-
 ```text
 1 3E0
 2 1E0
 3 0E0
 ```
 
-### Partition strategies *(extension)*
+### Partition strategies
 
 A partitioned table divides its rows among its partitions by the
 strategy PARTITION BY names ([Partitioned
@@ -1127,7 +1122,7 @@ The strategy keeps this contract, which
 - Every method is deterministic, the same on any machine, as the rows a
   partition holds depend on it, and none calls back into the database.
 
-This strategy sends a row to the partition of its key's parity:
+This strategy sends a row to the partition of its key's parity.
 
 ```rust
 use turborel::catalog::PartitionBound;
@@ -1197,20 +1192,18 @@ fn main() -> Result<()> {
 }
 ```
 
-Output:
-
 ```text
 2
 4
 ```
 
-## Spatial data *(extension)*
+## Spatial data
 
 The geometry types and their functions are built in, so every
 `Database` has them and nothing is registered. This example shows a
 host application checking a courier route against a roadworks area,
 using the same local meter grid as the
-[Spatial Guide](../data/02-spatial.md):
+[Spatial Guide](../data/02-spatial.md).
 
 ```rust
 use turborel::geometry::Geometry;
@@ -1247,7 +1240,7 @@ construct structurally checked representations. `to_wkt` and `to_wkb`
 export them without their SRID, and `to_value` and `from_value` bridge
 to SQL's extension values. `bounds()` returns a closed Cartesian
 envelope, or `None` for an empty point set. Construction computes the
-envelope, and reading a SQL value decodes its payload and computes it
+envelope, and reading an SQL value decodes its payload and computes it
 again.
 
 `Geometry::point(x, y, srid)` and `Geometry::rectangle(lower, upper,
@@ -1267,20 +1260,19 @@ The codecs accept at most 16 MiB of input, 100,000 components, rings and
 coordinates in total, and 16 geometry levels including the root. Counts
 and input lengths are checked before allocating from them. SQL functions
 keep the SQL string limits. Formats, errors and semantics are specified
-in the [SQL reference](../sql/10-spatial.md), and the [Spatial
+in [Spatial Data](../sql/10-spatial.md), and the [Spatial
 Guide](../data/02-spatial.md) contains SQL workflows.
 
 The version-1 payload contains the SRID and canonical little-endian WKB.
 Unknown versions and noncanonical stored encodings are refused. Existing
 file, log, catalog and wire formats are unchanged. A client without the
-type uses the existing opaque extension-value handling. The type must be
-registered again before reopening database files that contain it.
+type uses the existing opaque extension-value handling.
 
 An `RTreeMethod` index on one `geometry::data_type_with_srid(srid)`
 column stores envelope projections. `ScalarFunction::spatial_operation`
 identifies the intersection, distance and emptiness contracts, including
-result types, NULL behavior and SRID errors. It does not promise D34's
-error-free Boolean behavior. The planner uses it with a constrained
+result types, NULL behavior and SRID errors. It does not promise the
+error-free Boolean behavior of `index_predicate`. The planner uses it with a constrained
 column and a valid constant or parameter. A later query parameter with a
 different SRID causes a full index read, preserving the runtime mismatch
 error. Other raising conjuncts prevent pruning. An inner join can supply
@@ -1298,8 +1290,7 @@ supply original values for covering reads or claim SQL key order.
 
 A spatial predicate read records the envelopes the index names
 (`Index::read_region`) as a serializable read region, given to
-`TableStorage::read_by_region`, whose default records the whole table
-(D134). Geometry index locators include the SRID, and numeric locators
+`TableStorage::read_by_region`, whose default records the whole table. Geometry index locators include the SRID, and numeric locators
 do not. Both are version 1.
 
 An envelope is a candidate-search bound. `Geometry::intersects` checks
@@ -1313,15 +1304,14 @@ operand per expression, avoiding repeated decoding without a cache lock.
 The built-in `RTreeMethod` connects these pages to SQL. An index on two
 REAL, FLOAT or DOUBLE PRECISION columns treats them as (X, Y), and one
 on four columns as (min X, min Y, max X, max Y). The planner can combine
-bounds on each coordinate. See [CREATE
-INDEX](../sql/statements/create-index.md).
+bounds on each coordinate. [CREATE INDEX](../sql/statements/create-index.md) tells how.
 
 `spatial::Bounds` represents a finite, closed Cartesian rectangle in X/Y
 order. It accepts points and zero-width rectangles, rejects reversed bounds
 and non-finite coordinates, and treats touching boundaries as intersections.
 
 For a storage-level viewport filter, the bounds can test whether a
-courier's point is visible, including the viewport's edge:
+courier's point is visible, including the viewport's edge.
 
 ```rust
 use turborel::spatial::Bounds;
@@ -1343,8 +1333,8 @@ Its meta page is the locator that reopens it after the owning pager is
 checkpointed.
 
 `RTree::nearest` streams entries by Euclidean rectangle distance, breaking
-ties by row identifier. Take the first k entries to stop as soon as those
-neighbors are known. Its priority queue reserves memory from the supplied
+ties by row identifier. A caller that takes only the first k entries
+stops as soon as those neighbors are known. Its priority queue reserves memory from the supplied
 `MemoryBudget` and returns SQLCODE -918 if it cannot grow. Dropping the
 iterator releases that memory. Distances use the coordinates' units.
 
@@ -1370,7 +1360,7 @@ These are rectangle storage operations. An exact geometry predicate needs
 to test the candidate geometry, and rectangle containment has different
 boundary semantics from a geometry's topological ST_Contains operation.
 
-## Backups *(extension)*
+## Backups
 
 A database kept in a directory takes a backup while it serves with
 `Database::backup`, as [BACKUP DATABASE](../sql/statements/backup-database.md)
@@ -1400,8 +1390,8 @@ never replaced, and its name is of parts each of letters, digits, `.`,
 threads at once and never call back into the database. The contract in
 full is the trait's own documentation.
 
-A provider whose targets are one store in memory, shared by two
-databases, so that the second restores the first's backup:
+Here a provider's targets are one store in memory, shared by two
+databases, so that the second restores the first's backup.
 
 ```rust
 use std::sync::Arc;

@@ -8,7 +8,7 @@ A setting has the database's value, kept with the database, and may have
 a session's own. A session's value of a setting a session may set stays
 above the database's for that session alone. The server's settings,
 SERVER.*, are the database's too, and are kept with it.
-[Settings](../appendix/c-settings.md) lists every setting, its default,
+[Appendix C](../appendix/c-settings.md) lists every setting, its default,
 what values it takes, and when a change takes effect.
 
 ## SET DATABASE
@@ -43,8 +43,8 @@ says the same in words.
 |---|---|---|---|
 | STATEMENT | at once | for each statement that begins after the change | most |
 | TRANSACTION | from the next transaction | for each transaction that begins after the change | LOCKS.WAIT, TRANSACTION.ISOLATION, TRANSACTION.STRICT |
-| CONNECTION | from the next connection | for each connection the server takes after the change | SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_* |
-| START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.POOL_BYTES, REPLICATION.* ([Replication](09-replication.md)) |
+| CONNECTION | from the next connection | for each connection the server takes after the change | SERVER.COMPRESSION_MIN_BYTES, SERVER.MAX_MESSAGE_BYTES, SERVER.TLS_CERTIFICATE, SERVER.TLS_KEY, SERVER.TLS_CLIENT_CA, SERVER.SCRAM_WITHOUT_TLS, SERVER.KEEPALIVE_* |
+| START | at the next start | as the server next starts, or the database is next opened | SERVER.HOST, SERVER.PORT, SERVER.SOCKET, SERVER.TLS, SERVER.TRUST_LOCAL, SERVER.PASSWORD_ITERATIONS, STORAGE.POOL_BYTES, PLUGINS.HOST, and every REPLICATION setting but REPLICATION.READ_AFTER ([Replication](09-replication.md)) |
 | CREATION | only when the database is made | as the database is made in its directory; fixed after | STORAGE.PAGE_BYTES, STORAGE.CHECKSUM, LOG.SEGMENT_BYTES |
 
 ```sql
@@ -97,7 +97,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): STORAGE.PAGE_BYTES is fixed when the da
 A database kept in memory, as `turboreld --memory` serves, is created in
 no directory, so it takes none of them. `--set` of one is refused as the
 server starts, and SET DATABASE of one is refused once the database holds
-a schema.
+a schema, a table or a log.
 
 A change of a setting taken at the next start waits for that start.
 STARTED_VALUE shows the value the server, or the database as it opened,
@@ -146,14 +146,14 @@ SELECT SETTING_NAME, SETTING_VALUE, VALUE_SOURCE FROM INFORMATION_SCHEMA.SETTING
 (5 rows)
 ```
 
-A change of the database's value is told to the diagnostics,
+A change of the database's value is told in the event log,
 `setting_changed`.
 
 ## A session's own
 
-A session may turn some things on or off for itself, over the
-database's value, with [SET](../sql/statements/set-setting.md). These are
-among them.
+A session may set for itself, over the database's value, any setting
+[Appendix C](../appendix/c-settings.md) marks *session*, with
+[SET](../sql/statements/set-setting.md). These are among them.
 
 - LOG.COMMIT_SYNC says whether its commits wait for the log.
 - SQL.FUNCTION_CALLS says whether it takes calls of registered
@@ -284,8 +284,9 @@ well, since its storage counts it faster than any split.
 rows, and their order, are the same on any number of threads.
 
 An operator holds its rows in memory up to a grant of the memory budget,
-then spills. The grant is half of what MEMORY.BUDGET_BYTES leaves free as
-the operator starts, and at most MEMORY.WORK_BYTES. Grants shrink as more
+then spills. The grants share half of what the buffer pools leave of
+MEMORY.BUDGET_BYTES. A grant is half of that share left free as the
+operator starts, and at most MEMORY.WORK_BYTES. Grants shrink as more
 statements run at once, and never together pass the budget. A grant of
 4 MiB or less is held unreserved, as a session that sets
 MEMORY.WORK_BYTES below 4 MiB asks.
@@ -344,10 +345,10 @@ is evaluated again a row at a time. So the error, the warnings and the
 rows before them are those a row at a time gives.
 
 A part run in parallel reads each morsel the same way, its filters,
-projections and grouping done a batch at a time. So a thread of a
-parallel query costs a row what the statement's own thread alone does. A
-part whose morsels pass through a hash join's probe reads them a row at a
-time.
+projections, hash joins' probes and grouping done a batch at a time. So a
+thread of a parallel query costs a row what the statement's own thread
+alone does. A part whose morsels come of an index scan reads them a row
+at a time.
 
 An ORDER BY of a batch's rows makes each row's sort keys one string of
 bytes, with numbers in as few bytes as their range needs and strings up
@@ -397,16 +398,16 @@ OK
 
 ## Settings of plug-ins
 
-An extension's manifest may declare settings of its own, and so may a
-host plug-in's ([Plug-ins](../client/07-plugins.md#settings)). Each is
-named after its plug-in, as EXAMPLE.DEPTH. From the time it is declared
-it is set and shown as a built-in setting is, with the same scopes,
-privileges, checks, keeping and reload. An extension's settings
-are declared by CREATE EXTENSION, changed by ALTER EXTENSION ... UPDATE
-and retired by DROP EXTENSION, and INFORMATION_SCHEMA.EXTENSION_OBJECTS
-lists them with their extension. A host plug-in's are NODE settings,
-given as PLUGINS.HOST is and listed in INFORMATION_SCHEMA.HOST_PLUGINS.
-A configuration file may name a plug-in's setting before the plug-in is
+The manifest of an installed extension
+([Packages](../client/09-plugins-packages.md)) may declare settings of its own,
+and so may a host plug-in's. Each is named after its plug-in, as
+EXAMPLE.DEPTH, and from the time it is declared it is set and shown as a
+built-in setting is, with the same scopes, privileges, checks, keeping
+and reload. [Plug-ins](../client/07-plugins.md#settings) tells how they
+are declared, kept and read. A host plug-in's are node settings, marked
+*node* in Appendix C, given as PLUGINS.HOST is and listed in
+INFORMATION_SCHEMA.HOST_PLUGINS
+([Host Plug-ins](../client/12-plugins-host.md)). A configuration file may name a plug-in's setting before the plug-in is
 loaded. A name in a group no built-in setting has is taken this way. Its
 value waits for the setting, and is refused when the setting is declared
 if it does not fit. A name in a built-in group must still be a setting of
@@ -417,7 +418,9 @@ it, so a misspelled built-in setting is refused as the file is read.
 KEEP_PAGES = 64
 ```
 
-A plug-in's program reads the values its calls run with, a session's
-own over the database's, and the built-in settings its manifest says it
-reads, which it never writes. Sending them costs no call. A frame goes
-before a call only when the values changed for that process.
+## See also
+
+- [SET DATABASE](../sql/statements/set-database.md)
+- [SET](../sql/statements/set-setting.md)
+- [Running the Server](02-turboreld.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

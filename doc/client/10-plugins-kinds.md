@@ -2,14 +2,15 @@
 
 [Contents](README.md)
 
-Besides functions, aggregates, table functions, procedures, metrics,
-embedding models, authenticators, backup targets and partitioning
-strategies ([Plug-ins](07-plugins.md)), an extension may bring a
-full-text ranking, a vector quantizer, a collation, a system table, an
-XQuery function, a data type, a storage engine, an index method, the
-database's credentials, a sink of its events and a language of
-full-text search. Each is the in-process
-extension point of its kind, served by the program over protocol 1.
+Besides functions, aggregates, table functions and procedures
+([Plug-ins](07-plugins.md)), an installed extension may bring a metric,
+an embedding model, an authenticator, a backup target, a partition
+strategy, a full-text ranking, a vector quantizer, a collation, a system
+table, an XQuery function, a data type, a storage engine, an index
+method, the database's credentials, a sink of its events and a language
+of full-text search. Each is the in-process extension point of its kind
+([The Embedded Library](06-embedding.md)), served by the program over
+the plug-in protocol.
 
 Every call crosses a pipe and costs a round trip, so the database asks a
 batch at a time and never asks inside a comparison, a page read or a
@@ -27,6 +28,27 @@ CREATE EXTENSION EXAMPLE;
 OK
 ```
 
+## Metrics, models, authenticators, targets and strategies
+
+A metric is named as a built-in one is, by VECTOR_DISTANCE and by a
+vector index ([Vectors](../sql/14-vectors.md#distances)), whose search
+sends a call of many candidates at once. An embedding model is the TYPE
+of [CREATE EMBEDDING
+MODEL](../sql/statements/create-embedding-model.md). An authenticator's
+name is a mechanism clients of the server may ask for, and the user it
+accepts is the user the client named.
+
+A backup target's scheme names its targets in [BACKUP
+DATABASE](../sql/statements/backup-database.md), ARCHIVE.TARGET and the
+other places a location is given, when no provider the program
+registered has that scheme. Its provider (`Database::extension_target`)
+may also be registered with another database, as one that restores a
+backup before any extension is created in it. A partition strategy is
+found by name by the program hosting the database
+(`Database::extension_strategy`), as the partitioning that takes it is
+built on the same interface. The operations of kinds 5 to 9 are in the
+kinds table of [Plug-ins](07-plugins.md#the-plug-in-protocol).
+
 ## Rankings
 
 ```
@@ -34,7 +56,8 @@ RANKING <identifier>
 ```
 
 A ranking scores full-text matches for RANK and a top-k search, named by
-an index's FULLTEXT.RANKING. Kind 10 has two operations.
+an index's FULLTEXT.RANKING ([Full-Text
+Search](../sql/08-fulltext.md#ranking)). Kind 10 has two operations.
 
 ```text
 corpus   := documents u64 | average_length f64 | k1 f64 | b f64
@@ -74,7 +97,7 @@ QUANTIZER <identifier>
 ```
 
 A quantizer compresses the vectors a vector index searches by, named by
-the index's QUANTIZER option. Kind 11 has one operation.
+the index's QUANTIZER option ([Vectors](../sql/14-vectors.md)). Kind 11 has one operation.
 
 ```text
 TRAIN  dims u32 | code_bytes u32 | seed u64 | count u32 | (f32s)...
@@ -285,8 +308,8 @@ fails that transaction at commit with SQLSTATE 40001, to run again, so a
 program restarted never commits half of one.
 
 What a row costs is its share of a call. A commit costs one GET of
-before-images and one APPLY per BATCH rows written. A scan costs one SCAN per BATCH rows, and a point read
-one round trip, a GET of its id. A larger BATCH spreads each call over
+before-images and one APPLY per BATCH rows written. A scan costs one
+SCAN per BATCH rows, and a point read one round trip, a GET of its id. A larger BATCH spreads each call over
 more rows, at the cost of a larger message.
 
 ```sql
@@ -448,16 +471,27 @@ OK
 (1 row)
 ```
 
-## The points a plug-in may not serve
+## Points served by host plug-ins
 
-Ten extension points that a program embedding the database may fill
-have no kind of plug-in, as a call over a pipe cannot be made where
-they are used. An encoding transforms each page as it is read and
-written, and a hash function checksums it, both before the catalog that
-holds the extensions is open. The clock is read in a commit's critical
-section, and a keyring's keys must never leave the process. The log and
-its storage are written by every commit and read first by recovery, and
-catalog storage holds the extensions themselves. Spill relieves the
-memory budget when memory is short, a served connection belongs to the
-server beneath every database, and the cryptography that checks a
-package's signature cannot come from the package it checks.
+Some extension points that a program embedding the database may fill
+have no kind an extension may serve. They are used beneath SQL, before
+the catalog that holds the extensions is open, or inside a commit's
+critical section, a latch or a lock. These are the host kinds. The node
+declares them, never SQL, and starts their programs before it opens the
+database's files. What the database needs in a critical section is a
+value it keeps, which a call filled before. They are encodings and
+checksums, the clock, log and catalog storage, spill, the file system,
+keyrings, package cryptography, background jobs, buffer eviction,
+listeners and served connections ([Host Plug-ins](12-plugins-host.md)),
+and the kinds of replication and the archive ([Replication and Archive
+Plug-ins](13-plugins-replication.md)).
+
+## See also
+
+[Plug-ins](07-plugins.md) gives the manifest, the protocol and the SDK's
+trait of each kind, and [Optimizer Rules and
+Statistics](11-plugins-planner.md) the STATISTICS operations of kinds 16
+and 17. [Full-Text Search](../sql/08-fulltext.md),
+[Vectors](../sql/14-vectors.md) and [Appendix
+G](../appendix/g-table-options.md) tell of the objects these kinds
+serve.

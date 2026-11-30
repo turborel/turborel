@@ -26,7 +26,7 @@ INFORMATION_SCHEMA.CONNECTIONS.
 It changes no definition and is not logged, so it may run in a
 transaction, which goes on.
 
-CANCEL is not a key word, and it stays a name everywhere else.
+CANCEL is a non-reserved word ([Appendix B](../../appendix/b-key-words.md)).
 
 ## RULES
 
@@ -65,7 +65,8 @@ OK
 
 ## STANDARD
 
-An extension.
+An extension: no part of ISO/IEC 9075 has a statement that cancels
+what another connection runs.
 
 ## SEE ALSO
 

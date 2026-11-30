@@ -15,15 +15,15 @@ A database kept in a directory holds these files there.
 | `catalog.0`, `catalog.1` | the catalog, which holds the definitions, settings and users |
 | `data` | the tables and indexes, in pages |
 | `data.shadow0`, `data.shadow1` | what was written to `data` since the last checkpoint |
-| `log/` | the write-ahead log, in segments |
+| `log/` | the log, in segments |
 | `undo/` | older versions of rows, for readers of earlier snapshots |
-| `tmp/` | the work areas of large sorts, joins and groupings |
+| `tmp/` | the spill files of large sorts, joins and groupings |
 | `plugins/` | the files of plug-in engines and index methods, each in a directory of its name, made as one first keeps a file. A plug-in that declares its directory shadowed has its writes reach it at checkpoints, through side files `NAME.shadow0` and `NAME.shadow1`, so a crash leaves it as the last checkpoint did |
 | `lock` | held while a server, or a program, has the database open |
 
 `undo/` and `tmp/` are made anew each time the database opens. The
 files are opened only by a release that knows their format versions
-([Versions](../appendix/f-versions.md)).
+([Appendix F: Versions](../appendix/f-versions.md)).
 
 On Unix, the directories and files a database makes belong to the user
 who runs it alone. Directories are made 0700 and files 0600, less what
@@ -50,7 +50,8 @@ gives back what the undone changes held.
 
 The data file's pages are read through a buffer pool of
 STORAGE.POOL_BYTES. What a query spills is read through a pool of its
-own, taken from its grant of MEMORY.WORK_BYTES and at most 4 MiB, over a
+own, taken from its grant of MEMORY.WORK_BYTES
+([Parallel queries](04-settings.md#parallel-queries)) and at most 4 MiB, over a
 spill file of its own. So is a session's instance of a temporary table
 ([Temporary Tables](../user/09-temporary-tables.md)). A page wanted while
 every page of its pool is held at once, as by a pool set too small for
@@ -83,9 +84,9 @@ they are in the operating system's cache, or on the disk. A scan of a
 table the pool holds little of is priced as read from that cache.
 
 STORAGE.SYSTEM_CACHE_BYTES, 4 GiB by default, says how much of the data
-file past the pool that cache holds. Set it to the memory the machine
-leaves its cache, or to 0 to price every page the pool misses as read
-from the disk, so that a scan is chosen over an index sooner. It changes
+file past the pool that cache holds. It is meant to be the memory the
+machine leaves its cache. At 0 every page the pool misses is priced as
+read from the disk, so that a scan is chosen over an index sooner. It changes
 no result, only plans, from the next statement planned. A database kept
 in memory ignores it.
 
@@ -93,7 +94,7 @@ in memory ignores it.
 
 As it opens, a database is created if its directory holds no catalog,
 reopened if it was closed cleanly, or recovered if it stopped without
-closing. The diagnostics tell which.
+closing. The event log tells which.
 
 ```
 {"time":"2026-10-28T19:41:24.918Z","level":"info","event":"opened","how":"reopened"}
@@ -155,7 +156,11 @@ record before it durable too, the change of the setting made under NONE
 among them.
 
 ```sql
-SET DATABASE LOG.DURABILITY = 'FULL'
+SET DATABASE LOG.DURABILITY = 'FULL';
+```
+
+```
+OK
 ```
 
 A replicated database's log is its node's, synced before the node
@@ -169,8 +174,9 @@ recovery reads the log only from there. One is due once
 CHECKPOINT.AFTER_CHANGES row changes have been logged, 4,000,000 by
 default, or once the data file's side file holds CHECKPOINT.AFTER_BYTES
 bytes, 1 GiB by default. The database's checkpoint thread takes it, so
-no transaction waits for it. Each is told to the diagnostics, `checkpoint_taken`, with
-how long it took, how long writers waited for it, and the pages it wrote. One
+no transaction waits for it. Each is told in the event log,
+`checkpoint_taken`, with how long it took, how long writers waited for
+it, and the pages it wrote. One
 that fails leaves the changes since the last counted, so the next is due
 as soon as a transaction ends.
 
@@ -253,11 +259,14 @@ The database does some of its work in the background.
   plans without them meanwhile.
 - Its maintenance counts the distinct keys of an index that has not kept
   them, the same way, once a query first plans with it.
-- Its maintenance sums up tables' zone maps. A table's are summed, after
+- Its maintenance sums up tables' zone maps, the least and greatest
+  value of each column in each block of a row store table's rows. A
+  table's are summed, after
   the database opens, once a statement first asks for them by a scan
   with a condition, a count of its rows or a read of an index alone. So
   a start does no such work for a table nothing reads.
-- Its maintenance freezes the rows of the column store.
+- Its maintenance freezes the rows of the column store into groups
+  ([The column store](../appendix/g-table-options.md#the-column-store)).
 - It runs the syncs of its log that commits of LOG.COMMIT_SYNC OFF leave
   for LOG.SYNC_AFTER_MS ([Settings](04-settings.md#a-sessions-own)).
 - It reads the pages its scans read ahead
@@ -270,12 +279,17 @@ JOBS.POLICY says how this work is done.
   the work comes due.
 - PAUSED does none of it until the setting changes, and keeps the work
   due.
-- MANUAL does it only when the program embedding the database asks.
+- MANUAL does it only when the program embedding the database asks
+  ([The Embedded Library](../client/06-embedding.md)).
 
 A change takes effect at once.
 
 ```sql
-SET DATABASE JOBS.POLICY = 'PAUSED'
+SET DATABASE JOBS.POLICY = 'PAUSED';
+```
+
+```
+OK
 ```
 
 A table's statistics are gathered from every row of a table of up to
@@ -315,9 +329,12 @@ was closed with and reads no sample first. They hold a sample of the
 table's rows, so they are sealed as the table's rows are
 ([Encryption](07-encryption.md)), and go with the table when it is dropped or
 truncated. A table with none saved, such as one no plan had read yet,
-gathers its first as the first plan that reads it asks.
+gathers its first as the first plan that reads it asks. What the
+statistics hold of each table and index is shown as
+[Table and index statistics](11-monitoring.md#table-and-index-statistics)
+tells.
 
-Each thread started or stopped is told to the diagnostics, `thread`, as
+Each thread started or stopped is told in the event log, `thread`, as
 is each failure of its work. The threads are named for their work.
 
 | Thread | Work |
@@ -329,5 +346,16 @@ is each failure of its work. The threads are named for their work.
 | `turborel-assertion-totals` | folding the totals assertions keep |
 | `turborel-rekey` | writing the files again in the formats their settings name ([The files' formats](07-encryption.md#the-files-formats)) |
 | `turborel-replica`, `turborel-replica-apply` | the database's replica ([Replication](09-replication.md)) |
-| `turborel-archive` | archiving the log ([Backups and recovery](10-backups.md)) |
-| `turborel-<kind>` | the work a plug-in adds (`Database::add_job`) |
+| `turborel-archive` | archiving the log ([Backups and Recovery](10-backups.md)) |
+| `turborel-<kind>` | the work a plug-in adds (`Database::add_job`, [The Embedded Library](../client/06-embedding.md)) |
+
+The server's own threads, which serve connections, are told in
+[Running the Server](02-turboreld.md#signals).
+
+## See also
+
+- [Settings](04-settings.md)
+- [Encryption](07-encryption.md)
+- [Diagnostics](08-diagnostics.md)
+- [Backups and Recovery](10-backups.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

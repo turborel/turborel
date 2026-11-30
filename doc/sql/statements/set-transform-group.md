@@ -91,4 +91,5 @@ ISO/IEC 9075-2:2023 §19.9, the `<set transform group statement>`, and
 
 ## SEE ALSO
 
-[CREATE TRANSFORM](create-transform.md)
+[CREATE TRANSFORM](create-transform.md), [ALTER TRANSFORM](alter-transform.md),
+[DROP TRANSFORM](drop-transform.md)

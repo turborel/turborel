@@ -152,4 +152,6 @@ implementation's own.
 
 [INSERT](insert.md), [UPDATE](update.md), [DROP TABLE](drop-table.md),
 [CREATE TRIGGER](create-trigger.md), [Constraints](../../user/07-constraints.md),
-[Data Change Delta Tables](../24-delta-tables.md)
+[Data Change Delta Tables](../24-delta-tables.md),
+[MERGE](merge.md), [TRUNCATE TABLE](truncate-table.md),
+[DECLARE CURSOR](declare-cursor.md)

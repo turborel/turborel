@@ -3,16 +3,20 @@
 [Contents](README.md)
 
 An SQL/JSON path expression says which items of JSON text JSON_VALUE,
-JSON_QUERY, JSON_EXISTS and JSON_TABLE take
-([Value Expressions](04-expressions.md#sqljson)). It is a character
+JSON_QUERY, JSON_EXISTS and [JSON_TABLE](13-json-table.md) take
+([Value Expressions](04-expressions.md#sqljson)), of JSON text or of
+[the JSON type](12-json-type.md). It is a character
 string literal, parsed as the statement is prepared, so a path that is
 none is refused then. Unlike SQL, the language is case-sensitive. So
 `$.Name` is not `$.name`, and the key words `lax`, `strict`, `true`,
-`false`, `null`, `last` and the methods are lower case.
+`false`, `null`, `last` and the methods are lower case. For an
+introduction with complete examples, read the
+[JSON Guide](../data/03-json.md).
 
-The examples on this page are run in order by the user ANN.
+The examples on this page are run in order, by the user ANN, in its
+schema.
 
-## Grammar
+## Syntax
 
 ```
 path        ::= { lax | strict } wff
@@ -233,7 +237,7 @@ the template's fields, as CAST's FORMAT does. It gives a timestamp if
 the template has fields of the date and of the time, a date or a time
 if of one, with a time zone if it has TZH. A time or timestamp of no
 time zone that a comparison or `timestamp_tz()` sets beside one with a
-zone is taken in the SQL-session's time zone, with a template and
+zone is taken in the session's time zone, with a template and
 without alike.
 
 ```sql
@@ -353,7 +357,7 @@ turborel: SQLCODE -301 (SQLSTATE 22003): the number is too great for an approxim
 | 2203B | -301 | a sign of an item that is no number |
 | 2203C | -301 | in strict mode `.*`, or `keyvalue()`, of an item that is no object |
 | 42000 | -103 | a variable PASSING does not give, or a path that is not one |
-| | -900 | a path nested deeper than 64, or a number literal past the limits |
+| 0A000 | -900 | a path nested deeper than 64, or a number literal past the limits |
 
 Each exception condition of class 22 is one ON ERROR replaces.
 
@@ -371,6 +375,8 @@ makes is numbered past them.
 ## See also
 
 [Value Expressions](04-expressions.md#sqljson),
-[Predicates](05-predicates.md#json_exists),
+[Predicates and Search Conditions](05-predicates.md#json_exists),
+[The JSON Type](12-json-type.md),
+[JSON_TABLE](13-json-table.md),
 [JSON Guide](../data/03-json.md),
-[SQLSTATEs](../appendix/a-sqlstate.md)
+[Appendix A: SQLSTATE and SQLCODE](../appendix/a-sqlstate.md)

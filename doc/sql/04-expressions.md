@@ -4,7 +4,7 @@
 
 A value expression computes a value, of a column, a literal, an
 operator, a function or a subquery. The examples here are of a table
-STAFF:
+STAFF.
 
 ```sql
 CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(30), DEPT CHAR(3), SALARY DECIMAL(9,2));
@@ -19,10 +19,10 @@ OK
 
 ## Value specifications
 
-The simplest values are:
+The simplest values are these.
 
 - a literal, `42`, `'Ada'` or `TRUE` ([Lexical Elements](01-lexical.md))
-- a column, `NAME` or `S.NAME` ([Names](03-names.md))
+- a column, `NAME` or `S.NAME` ([Names and Qualification](03-names.md))
 - USER, the same as CURRENT_USER, the session's authorization
   identifier
 - CURRENT_ROLE, the role the session has set
@@ -77,9 +77,14 @@ a value inserted, a SET, a DEFAULT, or `CAST(NULL AS INTEGER)`.
 tighter than `+` and `-`, and parentheses group. An expression of exact
 numbers is exact, of 38 digits at most. One of an approximate number is
 approximate, and one of a DECFLOAT is DECFLOAT(34), rounded to 34
-digits. A quotient of exact numbers keeps at least 6 digits after the
-point, truncated, its trailing zeros dropped, so 10 / 4 is 2.5 and
-1 / 3 is 0.333333. A product's scale is its operands' scales summed. Division by zero is refused, and so is a result past 38 digits.
+digits. A sum of exact numbers has one digit before the point more than
+the wider of its operands, and a product the digits of both, its scale
+its operands' scales summed, each up to 38. A quotient of exact numbers
+keeps at least 6 digits after the point, more as its operands' scales
+and its divisor's digits need, and fewer only where its integer digits
+need the room. It is truncated, its trailing zeros dropped, so 10 / 4
+is 2.5 and 1 / 3 is 0.333333. Division by zero is refused, and so is a
+result past 38 digits.
 
 ```sql
 VALUES (1 + 2 * 3, -(4 - 6), 10 / 4, 2.50 * 2, 1E0 / 3);
@@ -102,7 +107,7 @@ turborel: SQLCODE -301 (SQLSTATE 22012): a divisor shall not be 0 [X3.135-1986 �
 (4 rows)
 ```
 
-The numeric functions:
+The numeric functions are these.
 
 | Function | Value |
 |---|---|
@@ -217,7 +222,7 @@ turborel: SQLCODE -301 (SQLSTATE 22003): the result is out of range [ISO/IEC 907
 CHARACTER VARYING, or BINARY VARYING, if either is. Binary strings
 joined past 32,767 octets keep their first ones if the rest are X'00',
 and are refused if not (SQLSTATE 22001). The string functions are
-these:
+these.
 
 | Function | Value |
 |---|---|
@@ -235,12 +240,10 @@ SUBSTRING, OVERLAY and TRIM of a binary string BINARY VARYING. Of a
 its type, and LPAD and RPAD of one a CLOB of 4G characters. UPPER, LOWER, the trims and
 the pads take character strings alone. A trim is as long as its string
 at most. A pad is CHARACTER VARYING(32767), and gives at most 32,767
-characters, so cast it to a shorter type to show or store it narrow. A
+characters, so a cast to a shorter type shows or stores it narrow. A
 trim compares characters under the collation of its string, so under
 CASE_INSENSITIVE `TRIM('b' FROM 'Bob')` is `o`. A trim or pad is of its
-string's collation, whatever that of its other strings. LTRIM, RTRIM,
-BTRIM, LPAD and RPAD are not reserved, so a column may be named any of
-them.
+string's collation, whatever that of its other strings.
 
 ```sql
 VALUES ('Ada' || ' ' || 'Lovelace', SUBSTRING('Lovelace' FROM 1 FOR 4), UPPER('ada'),
@@ -368,15 +371,14 @@ VALUES (POSITION_REGEX(AFTER 'é' IN 'café crème' USING OCTETS), SUBSTRING_REG
 ```
 
 SUBSTRING_REGEX is as long as its string at most, and TRANSLATE_REGEX
-too with no replacement, else CHARACTER VARYING(32767), so cast it to
-show it narrow. Both are of their string's collation. A replacement of
+too with no replacement, else CHARACTER VARYING(32767), so a cast
+shows it narrow. Both are of their string's collation. A replacement of
 a match of no characters is SQLSTATE 2201U, and a `$` before no digit
-or a `\` before neither `$` nor `\` is 2201V. The four names are not
-reserved, so a column may be named any of them.
+or a `\` before neither `$` nor `\` is 2201V.
 
 ## Datetime and interval expressions
 
-The datetime operations are these:
+The datetime operations are these.
 
 - a datetime plus or minus an interval of its fields
 - an interval plus or minus another of its class
@@ -466,8 +468,7 @@ GREATEST(a, b, ...) is the greatest of two values or more, LEAST(a, b,
 ...) the least. Each value is first taken to a type that holds them all,
 as a CASE's results are, and the values must be comparable. If any is
 null, the result is null. Strings are ordered by their collation, and of
-two it holds equal the first is the result. GREATEST and LEAST are not
-reserved, so a column may be named either.
+two it holds equal the first is the result.
 
 ```sql
 SELECT ID, GREATEST(SALARY, 6000) AS FLOOR_PAY, LEAST(SALARY, 8000) AS CAPPED, LEAST(NAME, 'Bob') AS FIRST_NAME
@@ -630,7 +631,7 @@ A query of a set function and no GROUP BY or HAVING gives one row,
 even of no rows, so each column it selects is in a set function, or of
 one value in all the rows, as WHERE makes a column it compares with a
 literal. A set function is not in a WHERE clause, which is applied to
-rows one by one:
+rows one by one.
 
 ```sql
 SELECT NAME, COUNT(*) FROM STAFF;
@@ -685,7 +686,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): VAR_POP takes no <set quantifier>: neit
 ```
 
 The mean is found by a subquery, as `WHERE SALARY > (SELECT AVG(SALARY)
-FROM STAFF)`. A column WHERE fixes may be selected:
+FROM STAFF)`. A column WHERE fixes may be selected.
 
 ```sql
 SELECT DEPT, COUNT(*) AS N FROM STAFF WHERE DEPT = 'ENG';
@@ -751,7 +752,7 @@ A filter is of the rows its set function aggregates, so it holds no set
 function, subquery, window function or nested window function, and no
 outer reference. The filter of a set function of an enclosing query,
 whose argument is an outer reference, names no column at all. Each is
-refused, SQLCODE -103:
+refused, SQLCODE -103.
 
 ```sql
 SELECT COUNT(*) FILTER (WHERE SALARY > AVG(SALARY)) FROM STAFF;
@@ -887,7 +888,7 @@ JSON_ARRAYAGG and JSON_OBJECTAGG make JSON text of a group's rows, as
 operands, and keep the nulls the other set functions leave out.
 JSON_ARRAYAGG takes ORDER BY within its parentheses, as ARRAY_AGG does,
 and without one its order is that of the rows read. Each takes FILTER
-and OVER, and the clauses of its constructor. Those are these:
+and OVER, and the clauses of its constructor. Those are these.
 
 - `NULL ON NULL` or `ABSENT ON NULL`, ABSENT ON NULL by default of
   JSON_ARRAYAGG and NULL ON NULL of JSON_OBJECTAGG
@@ -1104,10 +1105,11 @@ OK
 ## SQL/JSON
 
 JSON_VALUE and JSON_QUERY take a value out of JSON text, a character
-string, by an SQL/JSON path expression.
+string, or out of a value of the [JSON type](12-json-type.md#reading-values),
+by an SQL/JSON path expression.
 [JSON_EXISTS](05-predicates.md#json_exists) tests whether the path
 finds anything, and [JSON_TABLE](13-json-table.md) presents what it
-finds as a table. Each of the first three is written as
+finds as a table. Each of the first two is written as
 
 ```
 JSON_VALUE(text [FORMAT JSON], 'path' [PASSING value [FORMAT JSON] AS name, ...]
@@ -1226,40 +1228,13 @@ turborel: SQLCODE -301 (SQLSTATE 22001): the JSON text of 7 characters or octets
 
 [The SQL/JSON Path Language](11-json-path.md) gives the language in
 full, with its grammar, every method and the SQLSTATE of each error.
-In short, a path begins with its mode, `lax` or `strict`, then `$`, the
-text, and its accessors. They are these:
-
-- `.name` or `."name"`, a member of an object
-- `.*`, every member's value
-- `[n]`, `[n to m]` and `[last]`, elements of an array, counted from 0
-- `[*]`, every element
-- the item methods
-
-Of the item methods, `.type()` names an item's kind and `.size()`
-counts an array's elements. `.double()`, `.ceiling()`, `.floor()` and
-`.abs()` compute. `.bigint()`, `.integer()`, `.decimal(p, s)`,
-`.number()`, `.boolean()`, `.string()`, `.date()`, `.time(p)`,
-`.time_tz(p)`, `.timestamp(p)` and `.timestamp_tz(p)` cast an item as
-CAST does, the precisions optional. `.datetime()` reads a string as the
-date, time or timestamp it is. `.datetime("template")` reads it as the
-template reads it, as in [CAST](#cast)'s FORMAT. It gives a TIMESTAMP
-if the template has fields of the date and the time, a DATE or a TIME
-if of one, and WITH TIME ZONE if it has TZH. A string it does not read
-is SQLSTATE 22031. `.keyvalue()` gives an object's members, each as an
-object of its `key`, its `value` and an `id`.
-
-A number may be written in hexadecimal, `0x1F`. A filter,
-`? (predicate)`, keeps the items its predicate is true of, `@` being
-the item tested. In it `==`, `!=`, `<>`, `<`, `<=`, `>` and `>=`
-compare, `exists (path)`, `starts with` and `like_regex` test, and
-`&&`, `||`, `!` and `(...) is unknown` combine. `+`, `-`, `*`, `/` and
-`%` compute with numbers. Unlike SQL, the language is case-sensitive.
-So `$.Buyer` is not `$.buyer`, and `true`, `null` and the methods are
-lower case.
+A path begins with its mode, `lax` or `strict`, then `$`, the text, and
+accessors of members, elements and item methods, with filters
+`? (predicate)` of the item `@`. It is case-sensitive, unlike SQL.
 
 The casting methods take what CAST takes, and an item of another kind
 is an exception ON ERROR replaces, as `.date()` of a string that is no
-date:
+date.
 
 ```sql
 VALUES (JSON_VALUE('{"n":"12.345"}', 'lax $.n.decimal(4,2)' RETURNING DECIMAL(4,2)), JSON_VALUE('"2024-02-29"', 'lax $.date()' RETURNING DATE),
@@ -1342,13 +1317,14 @@ A cast that cuts a string to the RETURNING type completes with the
 warning 01004, as CAST does. A binary string's JSON text, FORMAT JSON
 ENCODING, is valid SQL Turborel does not process (SQLCODE -900).
 [Appendix A](../appendix/a-sqlstate.md) lists the SQLSTATEs of
-SQL/JSON, 22032 to 2203G, and [Limits](../appendix/d-limits.md) how deep
-JSON text and a path may nest. The functions' names and the words of
-their clauses are not reserved, so a column may be named any of them.
+SQL/JSON, 22032 to 2203G, and [Appendix D](../appendix/d-limits.md) how deep
+JSON text and a path may nest.
 
 ### JSON_OBJECT and JSON_ARRAY
 
-JSON_OBJECT and JSON_ARRAY make JSON text of their operands:
+JSON_OBJECT and JSON_ARRAY make JSON text of their operands, and a
+value of the JSON type where RETURNING JSON is written or an operand is
+of JSON ([The JSON Type](12-json-type.md#reading-values)).
 
 ```
 JSON_OBJECT([[KEY] name VALUE value [FORMAT JSON] | name : value [FORMAT JSON], ...
@@ -1396,9 +1372,9 @@ turborel: SQLCODE -301 (SQLSTATE 22030): two members of a JSON object WITH UNIQU
 Grace's note is JSON's null, which JSON_QUERY gives as the text `null`
 and JSON_OBJECT, of it FORMAT JSON, leaves out ABSENT ON NULL. In
 JSON_ARRAY of a query whose FROM clause ends in a table of no
-correlation name, FORMAT is read as that table's correlation name. So
-write `JSON_ARRAY(SELECT J FROM T AS T FORMAT JSON)`, or the query in
-parentheses.
+correlation name, FORMAT is read as that table's correlation name. Such
+a query is written with a correlation name of its own,
+`JSON_ARRAY(SELECT J FROM T AS T FORMAT JSON)`, or in parentheses.
 
 The standard counts JSON_VALUE, JSON_QUERY and JSON_EXISTS as possibly
 non-deterministic, so a CHECK constraint or a generated column holds
@@ -1476,7 +1452,21 @@ time zone. A template that is not valid for the types, or a string type
 shorter than the template's least length, is refused as the statement
 is prepared (SQLCODE -103).
 
-The standard is ISO/IEC 9075:1992 §6.2 to §6.15 and §7.11, and
-X3.135-1986 §5.6 to §5.9. ISO/IEC 9075-2:2023 gives truth values in
-§6.29, §6.46 and §10.9, binary strings in §6.31 to §6.33, FORMAT in
-§6.13 and §9.50 to §9.52, and NEXT VALUE FOR in §6.14 and §9.35.
+## Standard
+
+ISO/IEC 9075:1992 §6.2 to §6.15 and §7.11, and X3.135-1986 §5.6 to
+§5.9. ISO/IEC 9075-2:2023 gives truth values in §6.29, §6.46 and §10.9,
+binary strings in §6.31 to §6.33, FORMAT in §6.13 and §9.50 to §9.52,
+and NEXT VALUE FOR in §6.14 and §9.35. The rest, SQL/JSON, arrays,
+multisets and the regular expressions among them, is claimed feature
+by feature in [CONFORMANCE.md](../../CONFORMANCE.md#sql2023), after
+SQL-92's [queries and expressions](../../CONFORMANCE.md#queries-and-expressions).
+
+## See also
+
+- [Data Types](02-data-types.md)
+- [Predicates and Search Conditions](05-predicates.md)
+- [The SQL/JSON Path Language](11-json-path.md)
+- [The JSON Type](12-json-type.md)
+- [CREATE SEQUENCE](statements/create-sequence.md)
+- [Retrieving Data](../user/04-queries.md)

@@ -11,8 +11,9 @@ starts, by `--set NAME=VALUE` or a
 [configuration file](../operator/02-turboreld.md#configuration-files). A
 setting marked *session* may also be set by a session for itself, by
 [SET](../sql/statements/set-setting.md). A setting that takes effect only
-when the database is made is set only then, and never of a database kept
-in memory.
+when the database is made is set only before it is made. Of a database
+kept in memory, it is set only while the database holds no schema, no
+table and no log.
 
 The column *Takes effect* says when a change takes effect.
 

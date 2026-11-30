@@ -87,7 +87,8 @@ None.
 
 ## EXAMPLES
 
-The rows deleted are back:
+Of a table ACCOUNTS (ID INTEGER, BALANCE DECIMAL(9,2)) of one row,
+BALANCE 100.00, the rows deleted are back:
 
 ```sql
 DELETE FROM ACCOUNTS;
@@ -132,9 +133,9 @@ OK
 ISO/IEC 9075:1992 §14.4, and X3.135-1986 §8.9, which requires WORK.
 WORK may be left out, as SQL-92 allows. Cursors are closed [§14.4 GR2]
 and the changes canceled [GR3]. Emptying a temporary table of ON COMMIT
-DELETE ROWS at ROLLBACK is this implementation's choice. The rows the
+DELETE ROWS at ROLLBACK is Turborel's choice. The rows the
 transaction wrote are undone, and those before it were emptied when the
-transaction before ended. TB914 is this implementation's own.
+transaction before ended. TB914 is Turborel's own.
 
 ISO/IEC 9075-4:2006 draft §4.10.4 makes a compound statement NOT
 ATOMIC a non-atomic execution context, where ROLLBACK may run, and
@@ -147,10 +148,10 @@ supported. A savepoint not of the current level raises 3B001 [GR3b], as
 does one established before the most recent atomic execution context
 began [GR3c]. Changes are canceled [GR3d], later savepoints destroyed
 [GR3e], later locators made invalid [GR3f] and cursors closed [GR3g].
-Every cursor opened before the savepoint is closed too (IA168). No
-prepared statement is deallocated (IA167). The diagnostics area and the
-descriptor areas change as after any statement, and no other way
-(IA211). ISO/IEC 9075-4:2006 draft §14.13 SR9 keeps ROLLBACK out of a
+Every cursor opened before the savepoint is closed too, and no prepared
+statement is deallocated, both implementation-defined. The diagnostics
+area and the descriptor areas change as after any statement, and no
+other way. ISO/IEC 9075-4:2006 draft §14.13 SR9 keeps ROLLBACK out of a
 FOR.
 
 ## SEE ALSO

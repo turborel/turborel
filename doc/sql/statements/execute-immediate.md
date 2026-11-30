@@ -24,7 +24,7 @@ rows.
 
 The operand is a character string. It is a parameter's value, in a
 program, or a literal, so EXECUTE IMMEDIATE runs in direct SQL, and the
-client, as well. It is a statement of its own. The diagnostics area
+client, as well *(extension)*. It is a statement of its own. The diagnostics area
 names EXECUTE IMMEDIATE, and the statement prepared as its
 DYNAMIC_FUNCTION. It begins a transaction if the statement prepared
 does.
@@ -92,8 +92,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): an <SQL statement variable> is a charac
 ## STANDARD
 
 ISO/IEC 9075:1992 §17.11. SQL-92 makes it no `<directly executable
-statement>` [§20.1], and direct SQL takes it as a statement of this
-implementation's. SQL-86 has no dynamic SQL.
+statement>` [ISO/IEC 9075:1992 §20.1], and direct SQL takes it as an
+extension. SQL-86 has no dynamic SQL.
 
 ## SEE ALSO
 

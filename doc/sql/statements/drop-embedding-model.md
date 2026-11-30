@@ -80,9 +80,10 @@ OK
 
 ## STANDARD
 
-An extension. No part of SQL has embedding models.
+An extension: no part of ISO/IEC 9075 has embedding models.
 
 ## SEE ALSO
 
 [CREATE EMBEDDING MODEL](create-embedding-model.md),
-[DROP VECTOR PIPELINE](drop-vector-pipeline.md)
+[DROP VECTOR PIPELINE](drop-vector-pipeline.md),
+[ALTER EMBEDDING MODEL](alter-embedding-model.md), [Vectors](../14-vectors.md)

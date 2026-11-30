@@ -41,8 +41,8 @@ by the USING clause, as [EXECUTE](execute.md) gives them. A query of
 none needs no USING clause. The diagnostics area names a dynamic OPEN
 `DYNAMIC OPEN`.
 
-OPEN runs only in a program that embeds Turborel
-([DECLARE CURSOR](declare-cursor.md)).
+Out of a compound statement, OPEN runs only in a program, through the
+[embedded library](../../client/06-embedding.md) ([DECLARE CURSOR](declare-cursor.md)).
 
 ## RULES
 
@@ -75,18 +75,25 @@ Of the cursor C, `DECLARE C CURSOR FOR SELECT ID, NAME FROM STAFF ORDER
 BY ID`:
 
 ```
-OPEN C          Success
-OPEN C          -501 (24000): cursor C is already open [X3.135-1986 §8.8 GR1]
-OPEN NOPE       -103 (42000): no cursor NOPE is declared [X3.135-1986 §8.8 SR1]
+OPEN C
+OK
+OPEN C
+turborel: SQLCODE -501 (SQLSTATE 24000): cursor C is already open [X3.135-1986 §8.8 GR1]
+OPEN NOPE
+turborel: SQLCODE -103 (SQLSTATE 42000): no cursor NOPE is declared [X3.135-1986 §8.8 SR1]
 ```
 
 Of the dynamic cursor D of [DECLARE CURSOR](declare-cursor.md):
 
 ```
-OPEN D USING FLOOR    -921 (26000): no statement NAME_LIST is prepared [ISO/IEC 9075:1992 §17.14 GR1]
-OPEN D                -921 (07004): the statement has dynamic parameters, and no <using clause> [ISO/IEC 9075:1992 §17.14 GR3]
-OPEN D USING FLOOR    Success
-OPEN D USING FLOOR    -501 (24000): cursor D is already open [X3.135-1986 §8.8 GR1]
+OPEN D USING FLOOR
+turborel: SQLCODE -921 (SQLSTATE 26000): no statement NAME_LIST is prepared [ISO/IEC 9075:1992 §17.14 GR1]
+OPEN D
+turborel: SQLCODE -921 (SQLSTATE 07004): the statement has dynamic parameters, and no <using clause> [ISO/IEC 9075:1992 §17.14 GR3]
+OPEN D USING FLOOR
+OK
+OPEN D USING FLOOR
+turborel: SQLCODE -501 (SQLSTATE 24000): cursor D is already open [X3.135-1986 §8.8 GR1]
 ```
 
 ## STANDARD
@@ -97,4 +104,4 @@ X3.135-1986 §8.8. A local cursor's is ISO/IEC 9075-4:2006 draft §12.2, Feature
 ## SEE ALSO
 
 [DECLARE CURSOR](declare-cursor.md), [FETCH](fetch.md),
-[CLOSE](close.md), [ALLOCATE CURSOR](allocate-cursor.md)
+[CLOSE](close.md), [ALLOCATE CURSOR](allocate-cursor.md), [The Embedded Library](../../client/06-embedding.md)

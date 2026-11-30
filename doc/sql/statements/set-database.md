@@ -97,7 +97,7 @@ turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs SET DATA
 
 ## STANDARD
 
-An extension. The standards define no settings.
+An extension: the standards define no settings.
 
 ## SEE ALSO
 

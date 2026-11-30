@@ -100,8 +100,8 @@ These are always checked whole:
 - an outer join, UNION, EXCEPT or INTERSECT
 - a grouping of a join
 - COUNT, or a greatest reached, of a join
-- a change of more rows than the lesser of MEMORY.WORK_BYTES and 4 MiB
-  holds
+- a change of more rows than the lesser of
+  [MEMORY.WORK_BYTES](../../appendix/c-settings.md) and 4 MiB holds
 
 A deferred assertion is checked once, however many statements of the
 transaction changed a table it reads. One of a single `NOT EXISTS`, or

@@ -19,7 +19,7 @@ names its supplier and holds products, each with a SKU, a name, a
 price and any number of tags. The XML column holds one document a row,
 and a CHECK of IS VALID keeps out a document the schema does not
 accept. XMLPARSE reads the text, and STRIP WHITESPACE drops the white
-space between elements:
+space between elements.
 
 ```sql
 CREATE XML SCHEMA CATALOG_XSD AS
@@ -59,9 +59,8 @@ turborel: SQLCODE -201 (SQLSTATE 23000): CHECK ANN.CATALOGS_CHECK1 of ANN.CATALO
 ```
 
 The first is no XML at all, as a bare `&` must be written `&amp;`. The
-second is XML but breaks the schema, and the CHECK says only that. To
-learn why, validate the document with XMLVALIDATE, which raises the
-error IS VALID keeps to itself:
+second is XML but breaks the schema, and the CHECK says only that.
+XMLVALIDATE tells why, as it raises the error IS VALID keeps to itself.
 
 ```sql
 VALUES XMLVALIDATE(DOCUMENT XMLPARSE(DOCUMENT
@@ -82,7 +81,7 @@ XMLQUERY runs an XQuery expression with the document as its context
 item, and XMLCAST turns what it finds into an SQL value. RETURNING
 SEQUENCE gives the items found as they are, which an attribute needs.
 A path that finds nothing gives the null value with NULL ON EMPTY.
-XMLSERIALIZE writes a part of a document back as text:
+XMLSERIALIZE writes a part of a document back as text.
 
 ```sql
 SELECT ID, XMLCAST(XMLQUERY('/catalog/@supplier' PASSING BY REF DOC RETURNING SEQUENCE NULL ON EMPTY) AS VARCHAR(20)) AS SUPPLIER,
@@ -110,7 +109,7 @@ SELECT ID, XMLSERIALIZE(XMLQUERY('/catalog/product[1]' PASSING BY REF DOC NULL O
 
 XMLEXISTS is true of a document in which the query finds something.
 PASSING gives the query SQL values as variables, here the tag asked
-for:
+for.
 
 ```sql
 SELECT ID FROM CATALOGS WHERE XMLEXISTS('/catalog/product[tag = $TAG]' PASSING BY REF DOC, 'desk' AS TAG);
@@ -134,7 +133,7 @@ SELECT ID FROM CATALOGS WHERE XMLEXISTS('/catalog/product[price > 10]' PASSING B
 XMLTABLE makes a row of each item its row pattern finds, and each
 column's path is read from that item. FOR ORDINALITY numbers the rows.
 An attribute's column takes `data(@sku)`, its value, not the attribute
-itself. The rows then join, group and sum as any table's do:
+itself. The rows then join, group and sum as any table's do.
 
 ```sql
 SELECT C.ID, P.N, P.SKU, P.NAME, P.PRICE, P.TAGS
@@ -175,7 +174,7 @@ does arithmetic on it as a double, with a double's rounding. Validated,
 the document's elements carry the schema's types, and the prices are
 decimals. XMLVALIDATE validates a value in SQL, and XQuery's validate
 expression does it in a query. Here each works out the cost of three
-of every product:
+of every product.
 
 ```sql
 SELECT ID, XMLSERIALIZE(XMLQUERY('sum(/catalog/product/price) * 3' PASSING BY REF DOC RETURNING SEQUENCE NULL ON EMPTY) AS VARCHAR(30)) AS UNTYPED,
@@ -201,7 +200,7 @@ documents validated, so every query read them typed
 A query may be any XQuery 1.0 expression. A FLWOR expression picks,
 sorts and reshapes the products, and constructs new elements of them.
 The functions of XQuery work on strings, sequences and numbers, and a
-quantified expression asks whether every product holds a condition:
+quantified expression asks whether every product holds a condition.
 
 ```sql
 SELECT ID, XMLSERIALIZE(XMLQUERY(
@@ -234,7 +233,7 @@ SELECT ID, XMLCAST(XMLQUERY(
 A function many queries share goes in an XQuery library module,
 registered by [CREATE XQUERY MODULE](../sql/statements/create-xquery-module.md)
 and imported by a query's prolog. This one gives a product's price
-with 20% tax:
+with 20% tax.
 
 ```sql
 CREATE XQUERY MODULE SHOP_LIB AS
@@ -262,7 +261,7 @@ The shop keeps its orders as rows and sends each as XML. XMLELEMENT
 makes an element, XMLATTRIBUTES its attributes and XMLFOREST an element
 of each value. A null value makes no attribute, and no element of
 XMLFOREST. XMLAGG puts a group's elements one after another, in the
-order its ORDER BY gives. Text is escaped as XML needs:
+order its ORDER BY gives. Text is escaped as XML needs.
 
 ```sql
 CREATE TABLE ORDER_LINES (ORDER_NO INTEGER, SKU VARCHAR(5), QTY INTEGER, NOTE VARCHAR(40));
@@ -289,7 +288,7 @@ A whole document to send joins the order's lines to the catalog's
 products for their names and supplier. XMLPI makes a processing
 instruction and XMLCOMMENT a comment, XMLTEXT makes text, and
 XMLCONCAT puts values side by side. XMLDOCUMENT makes them one
-document, which XMLSERIALIZE writes with an XML declaration:
+document, which XMLSERIALIZE writes with an XML declaration.
 
 ```sql
 SELECT XMLSERIALIZE(DOCUMENT XMLDOCUMENT(XMLCONCAT(
@@ -311,15 +310,16 @@ SELECT XMLSERIALIZE(DOCUMENT XMLDOCUMENT(XMLCONCAT(
 (1 row)
 ```
 
-## Indexes
+## Indexing
 
-An XML index *(extension)* keys the paths and values of a column's
+An index of the methods `xml_path`, `xml_value` and `xml_primary`
+*(extension)* keys the paths and values of a column's
 documents, so a query of a path reads the rows whose documents hold
 it, not every row ([XML indexes](../sql/19-xml.md#xml-indexes)). Of a
 few catalogs reading them all costs less, so the shop first receives
 many more. XML_PATH keys each path and the value at it. An index
 statement runs outside a transaction, so COMMIT ends the one the
-insert began:
+insert began ([CREATE INDEX](../sql/statements/create-index.md#rules)).
 
 ```sql
 INSERT INTO CATALOGS WITH RECURSIVE N (I) AS (VALUES (CAST(3 AS INTEGER)) UNION ALL SELECT I + 1 FROM N WHERE I < 400)
@@ -363,7 +363,7 @@ OK
 The planner reads the index for an XMLEXISTS of one path from the
 document's root, its predicates compared with literals, and for an
 XMLTABLE joined to its rows. Each row the index gives is checked by the
-whole query, so the index changes no result:
+whole query, so the index changes no result.
 
 ```sql
 SELECT C.ID, P.SKU FROM CATALOGS AS C, XMLTABLE('/catalog/product[tag = "clearance"]' PASSING BY REF C.DOC
@@ -402,7 +402,7 @@ part. XML_PRIMARY keeps each node whole, and answers a query of a path
 and its steps' predicates from the index alone, without reading the
 documents. It keeps each node twice, in document order and by its path
 and value, so it costs more space than XML_PATH. It suits large
-documents queried for a few of their nodes:
+documents queried for a few of their nodes.
 
 ```sql
 COMMIT;
@@ -436,3 +436,15 @@ OK
    IndexScan ANN.CATALOGS using CATALOG_NODES [xml_primary]: CATALOGS.DOC has /catalog/product[@sku = 'S399']/tag, answered by the index  (est. rows=9, cost=129.3)
 (12 rows)
 ```
+
+The [reference](../sql/19-xml.md) gives each function's rules and
+errors, XQuery whole, and the keys of each XML index method.
+
+## See also
+
+[XML Values](../sql/19-xml.md),
+[CREATE XML SCHEMA](../sql/statements/create-xml-schema.md),
+[CREATE XQUERY MODULE](../sql/statements/create-xquery-module.md) and
+[CREATE INDEX](../sql/statements/create-index.md).
+
+Next, [Graph Guide](06-graphs.md).

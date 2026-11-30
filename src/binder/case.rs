@@ -540,7 +540,7 @@ impl Binder<'_> {
             e
         };
         if !super::composite::castable(&t, &target) {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.13 SR5, SR6, SR7, SR8, SR12] CAST of {t} to {target} is not valid")));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.13 SR7, SR12, SR14, SR15] CAST of {t} to {target} is not valid")));
         }
         self.cast_function(&t, &target)?;
         // [§11.51 GR2b] a distinct type's value is its source's (UV103).

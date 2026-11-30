@@ -154,13 +154,18 @@ s.execute("GET DESCRIPTOR 'PAY_ROW' VALUE 1 N = PARAMETER_MODE, MY_NAME = PARAME
 The input items are TIMES, IN of position 2, and TAG, INOUT of 3. The
 output items are TOTAL, OUT of 1, and TAG.
 
-Refused, and an area SMALL, of 2 occurrences, too small:
+Refused, and an area SMALL, of 2 occurrences, too small. SMALL is left
+with COUNT 3 and no item set.
 
 ```
-DESCRIBE GONE USING SQL DESCRIPTOR 'PAY_ROW'   -921 (26000): no statement GONE is prepared [ISO/IEC 9075:1992 §17.8 GR1]
-DESCRIBE PAY USING SQL DESCRIPTOR 'NO_ROW'     -921 (33000): no SQL descriptor area 'NO_ROW' is allocated [ISO/IEC 9075:1992 §17.9 GR2]
-DESCRIBE PAY INTO SQL DESCRIPTOR 'PAY_ROW'     -103 (42000): INTO is of a <dynamic fetch statement> or a <result using clause> alone [ISO/IEC 9075:1992 §17.9 SR1]
-DESCRIBE PAY USING SQL DESCRIPTOR 'SMALL'      warning 01005: SMALL has 2 occurrences, COUNT 3, no item set
+DESCRIBE GONE USING SQL DESCRIPTOR 'PAY_ROW'
+turborel: SQLCODE -921 (SQLSTATE 26000): no statement GONE is prepared [ISO/IEC 9075:1992 §17.8 GR1]
+DESCRIBE PAY USING SQL DESCRIPTOR 'NO_ROW'
+turborel: SQLCODE -921 (SQLSTATE 33000): no SQL descriptor area 'NO_ROW' is allocated [ISO/IEC 9075:1992 §17.9 GR2]
+DESCRIBE PAY INTO SQL DESCRIPTOR 'PAY_ROW'
+turborel: SQLCODE -103 (SQLSTATE 42000): INTO is of a <dynamic fetch statement> or a <result using clause> alone [ISO/IEC 9075:1992 §17.9 SR1]
+DESCRIBE PAY USING SQL DESCRIPTOR 'SMALL'
+OK, with a warning: SQLSTATE 01005
 ```
 
 ## STANDARD

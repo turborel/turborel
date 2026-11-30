@@ -32,7 +32,7 @@ DROP ROLE runs within the session's transaction, so ROLLBACK undoes it.
 ## RULES
 
 1. The role exists.
-2. It owns no schema. Drop the schema first.
+2. It owns no schema, so a schema it owns is dropped first.
 3. With RESTRICT, it granted no privilege and no role, and nothing is
    abandoned.
 4. The transaction is not READ ONLY.
@@ -60,6 +60,12 @@ CLERK to BOB. BOB grants it on as CLERK:
 SET ROLE 'CLERK';
 GRANT SELECT ON ANN.STAFF TO CAROL GRANTED BY CURRENT_ROLE;
 COMMIT;
+```
+
+```
+OK
+OK
+OK
 ```
 
 Then ANN, who created CLERK and holds it WITH ADMIN OPTION:
@@ -92,11 +98,12 @@ turborel: SQLCODE -104 (SQLSTATE 42000): CAROL has no SELECT privilege on ANN.ST
 
 ISO/IEC 9075-2:2023 §12.6, Feature T331, which revokes the role from
 each grantee as REVOKE R FROM A does. Revoking it by any grantor, and
-taking the privileges and roles granted to the role or by it, is this
-implementation's reading, so that no descriptor names a role that is no
-more. The refusal for a role that owns a schema is this
-implementation's, since no statement gives a schema another owner.
+taking the privileges and roles granted to the role or by it, is
+Turborel's reading, so that no descriptor names a role that is no more.
+The refusal for a role that owns a schema is Turborel's, since no
+statement gives a schema another owner.
 
 ## SEE ALSO
 
-[CREATE ROLE](create-role.md), [REVOKE](revoke.md), [DROP SCHEMA](drop-schema.md)
+[CREATE ROLE](create-role.md), [SET ROLE](set-role.md), [REVOKE](revoke.md),
+[DROP SCHEMA](drop-schema.md)

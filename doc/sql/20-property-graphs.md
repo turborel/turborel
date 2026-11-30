@@ -7,8 +7,17 @@ rows are vertices, and an edge table's rows are edges, each joining the
 vertex its source key names to the one its destination key names. Each
 element has labels, and properties its labels give it. GRAPH_TABLE
 matches a pattern of vertices and edges in a graph and gives a row of
-its COLUMNS for each match, to the query around it. The examples here
-read the graph BANK of accounts and the transfers between them.
+its COLUMNS for each match, to the query around it. For an introduction
+with complete examples, read the [Graph Guide](../data/06-graphs.md).
+[Graph Algorithms](21-graph-algorithms.md) runs whole-graph algorithms
+over a graph, and [Graph Compatibility Syntax](22-graph-compatibility.md)
+reads node tables and other query languages' forms. A graph of GQL is
+made by [CREATE GRAPH](statements/create-graph.md) and queried by
+[EXECUTE GQL](statements/execute-gql.md).
+
+The examples on this page are run in order, by the user ANN, in its
+schema, and read the graph BANK of accounts and the transfers between
+them.
 
 ```sql
 CREATE TABLE ACCOUNT (ID VARCHAR(4) PRIMARY KEY, OWNER VARCHAR(20));
@@ -68,6 +77,11 @@ GRAPH_TABLE ( { <graph name> | LINE_GRAPH ( <graph name> , <label> ) }
 
 <option> ::= MAX_PATH_LENGTH <n> | MAX_PATHS_PER_PARTITION <n>
   | MAX_SEARCH_STATES <n> | ON LIMIT { ERROR | TRUNCATE } | DETERMINISTIC_PATHS
+  | <hint>
+
+<hint> ::= GRAPH_START ( <variable> ) | GRAPH_DIRECTION ( <variable> , REVERSE )
+  | NO_WCOJ | USE_ADJACENCY ( <edge table alias> )
+  | PATH_ALGO ( { BFS | BIBFS | DFS | DIJKSTRA | MSBFS } )
 ```
 
 A path expression is a sequence of vertex patterns `(v :label WHERE
@@ -146,7 +160,7 @@ VERTICES *(extension)* only those binding no vertex twice.
 | Function | Value |
 |---|---|
 | `ELEMENT_ID(v)` | the element's identity, the JSON text of its table and key |
-| `VERTEX_ID(v)`, `EDGE_ID(e)` | the same as a JSON value |
+| `VERTEX_ID(v)`, `EDGE_ID(e)` *(extension)* | the same as a JSON value, as [Graph Compatibility Syntax](22-graph-compatibility.md) has them |
 | `LABELS(v)` | an array of its labels |
 | `PROPERTY_EXISTS(v, name)` | whether one of its labels gives it the property |
 | `PATH_LENGTH(p)` | the edges of path variable p |
@@ -202,7 +216,8 @@ A set function in the WHERE of a parenthesized pattern reads the
 elements its variable is bound to within it, and of a quantified
 pattern, within each iteration. A variable a quantifier of no bound
 gives a list without end there, so a restrictor must bound it, else
-GRF-0032:
+the pattern is refused with SQLCODE -103, its message naming the
+condition GRF-0032:
 
 ```sql
 SELECT PATH, TOTAL FROM GRAPH_TABLE (BANK
@@ -390,7 +405,8 @@ SELECT * FROM GRAPH_TABLE (LINE_GRAPH(BANK, TRANSFER)
 CREATE PROPERTY GRAPH ... AS makes a graph of queries' rows, each
 element table a query in parentheses. The queries are run as the graph
 is queried, so it shows the tables as they are then. A query's rows
-declare no key, so each KEY is written and the graph is of TRUSTED MODE:
+declare no key, so each KEY is written and the graph is of TRUSTED MODE
+([CREATE PROPERTY GRAPH](statements/create-property-graph.md)):
 
 ```sql
 CREATE PROPERTY GRAPH LARGE AS
@@ -463,7 +479,8 @@ each row its own matches. Of a LEFT JOIN, a row of none is kept, null
 extended. FOR SYSTEM_TIME AS OF reads every element table as it was
 then.
 
-AS OF TIMESTAMP t is the same, and AS OF SCN n reads them at system
+AS OF TIMESTAMP t *(extension)* is the same, and AS OF SCN n
+*(extension)* reads them at system
 change number n. A change's SCN is its transaction timestamp's
 microseconds of UTC from 0001-01-01, which TIMESTAMP_TO_SCN gives of a
 timestamp and SCN_TO_TIMESTAMP turns back, so
@@ -628,13 +645,15 @@ when that many starts would together reach about every vertex, judged by
 the tables' sizes and the average degree of the edges the pattern's
 edge labels match between the labels of the node patterns beside them,
 once the graph's statistics count them, and from each start alone
-otherwise. It runs on the workers EXECUTOR.GRAPH_THREADS allows once its
-estimated states reach GRAPH.PARALLEL_MIN_STATES, in morsels of starts,
+otherwise. It runs on the threads EXECUTOR.GRAPH_THREADS allows once its
+estimated states reach GRAPH.PARALLEL_MIN_STATES
+([Appendix C](../appendix/c-settings.md)), in morsels of starts,
 or level by level from one start.
 
 PATH_ALGO *(extension)* picks the algorithm within the family the
 selector calls for. That is BFS or MSBFS of a shortest or ANY selector,
-DFS of every path, and DIJKSTRA of CHEAPEST. A hint that cannot answer
+BIBFS of ANY SHORTEST or ANY between one start and one end, DFS of every
+path, and DIJKSTRA of CHEAPEST. A hint that cannot answer
 the pattern is refused.
 
 A label index ([CREATE LABEL INDEX](statements/create-label-index.md))
@@ -653,6 +672,37 @@ the answer is the same either way. GRAPH_START or GRAPH_DIRECTION
 
 ## EXPLAIN
 
-EXPLAIN *(extension)* shows each path pattern's automaton, the search chosen, and
-whether each edge table is followed through an adjacency index or by a
-scan.
+[EXPLAIN](statements/explain.md) *(extension)* shows each path pattern's
+automaton, the search chosen, and whether each edge table is followed
+through an adjacency index or by a scan.
+
+## Errors
+
+A refusal of a pattern names, in its message, the condition it breaks,
+as GRF-0032, beside its SQLSTATE
+([Property graph conditions](../appendix/a-sqlstate.md#property-graph-conditions)).
+
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 42000 | -103 | A pattern breaks a Syntax Rule, as a subpath variable within a quantifier, a variable unbounded where a set function reads it, two path patterns that read each other's variables, or a hint that cannot answer the pattern |
+| 42000 | -102 | A hint's arguments are not as written |
+| 22008 | -301 | An SCN that is no instant |
+| 54061 | -900 | A search passes a bound of its OPTIONS or of the settings GRAPH.* |
+| 01W61 | warning | ON LIMIT TRUNCATE ended a search with the paths it found |
+
+## Standard
+
+GRAPH_TABLE and property graphs are those of ISO/IEC 9075-16:2023,
+SQL/PGQ. LINE_GRAPH, DIFFERENT VERTICES, PREV and FIRST, VERTEX_ID and
+EDGE_ID, AS OF TIMESTAMP and AS OF SCN, the hints and the OPTIONS
+bounds are extensions. The choices made are listed in
+[CONFORMANCE.md](../../CONFORMANCE.md).
+
+## See also
+
+[CREATE PROPERTY GRAPH](statements/create-property-graph.md),
+[CREATE ADJACENCY INDEX](statements/create-adjacency-index.md),
+[Graph Algorithms](21-graph-algorithms.md),
+[Graph Compatibility Syntax](22-graph-compatibility.md),
+[EXPLAIN](statements/explain.md),
+[Graph Guide](../data/06-graphs.md)

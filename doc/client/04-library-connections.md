@@ -1,4 +1,4 @@
-# Settings, Pipelines and Pools
+# Connection Settings, Pipelines and Pools
 
 [Contents](README.md)
 
@@ -41,7 +41,8 @@ over plain TCP before anything is sent, as by `connect` (SQLSTATE
 
 ### Where settings come from
 
-Each setting has a name, the same everywhere it is written:
+Each connection setting has a name, the same everywhere it is written.
+These are not the database's settings ([Settings](../operator/04-settings.md)).
 
 | Setting | What it says | Default |
 |---|---|---|
@@ -64,7 +65,7 @@ Each setting has a name, the same everywhere it is written:
 | `server_name` | The name the server's certificate is checked against | the host's |
 
 Settings come in layers, and each setting is taken from the first layer
-that has it:
+that has it.
 
 1. the program's own, an `Options` it fills or a connection URI,
 2. the section of the service file the program or the environment names,
@@ -113,8 +114,8 @@ turborel://ann@[::1]:7422/?tls_mode=disable
 
 ### The service file
 
-A service file names sets of settings, so a program, or a person at the
-command line, names a service rather than repeating them. It holds
+A service file names sets of settings, so a program names a service
+rather than repeating them. The `turborel` command reads no service file. It holds
 sections, each `[name]` on a line of its own, then lines
 `setting = value`. A line beginning with `#` is a comment, and blank
 lines are skipped. A section cannot set `service` or `service_file`. A
@@ -181,10 +182,10 @@ asked is passed for the next. With none kept, the failure names each
 address and why. Its SQLSTATE is 08001, or 28000 if the last server
 refused the user.
 
-`target` asks for a role. `read-write` keeps a server that takes
-changes, which is a server alone, or its replicated group's primary.
-`read-only` keeps a replica that follows its group, which refuses every
-change. The server tells each session whether it takes changes, as its
+`target` asks for a role ([Replication](../operator/09-replication.md)).
+`read-write` keeps a server that takes changes, which is a server alone,
+or its replicated group's primary. `read-only` keeps a backup replica,
+which follows its group's primary and refuses every change. The server tells each session whether it takes changes, as its
 session status SERVER_READ_ONLY, so any user's connection finds its role
 with no query.
 
@@ -223,8 +224,8 @@ that cannot be reached is not tried twice. Without the feature `tls`,
 only `disable` and `prefer` connect, and `prefer` always over plain TCP.
 
 `channel_binding` says whether SCRAM binds its exchange to the TLS
-connection carrying it, so a server in the middle cannot relay it ([The
-Client Library](03-library.md)). `prefer` binds where the connection has
+connection carrying it, so a server in the middle cannot relay it
+([Passwords](../operator/05-users.md#passwords)). `prefer` binds where the connection has
 a binding, and `disable` binds nothing. `require` refuses, before any
 connection, settings whose mechanism binds nothing, a connection not
 over TLS, or a password not proved by SCRAM (SQLSTATE 28000).
@@ -237,7 +238,9 @@ so a batch costs one round trip, not one a request. `pipeline` borrows a
 connection, `query` and `execute` queue requests, and `run` writes them
 and gives one outcome each, in order. The server answers each request
 alone and in turn, so a failure is its request's own, and the requests
-after it run.
+after it run. The server's side of pipelining is in [Pipelined
+requests](../operator/06-network.md#pipelined-requests), and the
+protocol's in [Requests](05-protocol.md#requests).
 
 ```rust
 use turborel_client::pipeline::Piped;
@@ -357,3 +360,10 @@ finds nothing, and the cache holds neither the password nor anything it
 could be guessed from offline. It holds 64 entries at most
 (`KEY_CACHE_ENTRIES`), the oldest dropped first, and drops an entry when
 a login that used it fails. It lives in the process's memory alone.
+
+## See also
+
+- [The Client Library](03-library.md), for connecting and running statements.
+- [The Native Protocol](05-protocol.md), for the requests a pipeline sends.
+- [Connections](../operator/06-network.md), for the server's limits on connections and its TLS.
+- [Replication](../operator/09-replication.md), for the roles of a replica group.

@@ -12,7 +12,7 @@ CALL: run an SQL-invoked procedure
 <call statement> ::= CALL <routine name> ( [ <SQL argument> [ , <SQL argument> ]... ] )
 ```
 
-CALL is read as a word, not a key word.
+CALL is a non-reserved word ([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 
@@ -24,7 +24,8 @@ a schema is of the session's default schema. An argument may be named,
 An argument of an IN parameter is a value expression, whose value is
 stored in the parameter's type, or NULL, the null value. DEFAULT as an
 argument of an IN or INOUT parameter gives it the default value its
-procedure declares, or the null value if it declares none. A parameter
+procedure declares ([CREATE PROCEDURE](create-procedure.md)), or the
+null value if it declares none. A parameter
 past the arguments written, or one no named argument names, takes its
 default value so, and must have one. An INOUT parameter given DEFAULT
 has no target, so its value out goes nowhere. A default is evaluated
@@ -71,7 +72,8 @@ The body runs as the owner of the procedure's schema, of that schema,
 with a diagnostics area of its own, within the CALL statement. All it
 does shares the CALL's instant, and is undone if any part of it fails.
 A procedure may call another, and a triggered action may call one.
-Triggered actions and procedures nest at most 16 deep. An argument may
+Triggered actions and procedures nest at most 16 deep
+([Appendix D](../../appendix/d-limits.md#nesting)). An argument may
 invoke a function that changes SQL-data, which runs before the
 procedure, its changes the CALL's. A function's body may call a
 procedure that changes none, which runs where the function does.
@@ -105,7 +107,8 @@ as PARAMETER_NAME, PARAMETER_MODE and PARAMETER_ORDINAL_POSITION.
    a default value, and each name names one of its parameters. Of those
    that take them, of the schema first in the path, the one of fewest
    parameters is invoked. Procedures of one name each have another
-   number of parameters, so it is one alone. A `?` argument of an IN
+   number of parameters, so it is one alone
+   ([CREATE PROCEDURE](create-procedure.md)). A `?` argument of an IN
    parameter takes the parameter's type.
 2. Each argument is as its parameter's mode allows, and its type is one
    its parameter's or its target's takes. An OUT parameter takes a

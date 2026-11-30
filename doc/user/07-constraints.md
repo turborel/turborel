@@ -48,7 +48,6 @@ what is done to the rows that refer to a row deleted or changed.
 - SET NULL or SET DEFAULT sets their columns to null or to their
   defaults.
 
-
 ```sql
 INSERT INTO TEAMS VALUES (1, 10);
 INSERT INTO TEAMS VALUES (1, 11);
@@ -84,16 +83,8 @@ holds of the database whole, and is checked after each statement that
 changes a table it reads
 ([CREATE ASSERTION](../sql/statements/create-assertion.md)).
 
-Some assertions are checked from the rows the statement changed, not
-from the tables whole, as CREATE ASSERTION tells. These are the kinds.
-
-- No row has a condition, or no rows of a join, or no group of a
-  table's rows.
-- A count of rows, or their greatest or least value, stays within a
-  bound.
-- A SUM or an average of exact numbers stays within a bound, checked
-  from totals the assertion keeps.
-
+Some kinds of assertion are checked from the rows the statement
+changed, not from the tables whole, as CREATE ASSERTION tells.
 
 ## Deferred checking
 
@@ -125,7 +116,7 @@ turborel: SQLCODE -201 (SQLSTATE 23000): a row of ANN.MEMBERS references no row 
 ```
 
 Member 20 came before its team, and was checked as the transaction
-committed, team 1 with it. Member 21's team 3 never came, so the COMMIT
+committed, team 2 with it. Member 21's team 3 never came, so the COMMIT
 failed, and rolled the transaction back. Once made IMMEDIATE, the
 constraint refused member 22 at once.
 
@@ -162,3 +153,13 @@ whoever changes MEMBERS, with the privileges of the owner of its schema,
 and what it does is undone with the statement if it fails. A view that
 cannot take a change can be given an INSTEAD OF trigger that does what
 the change means.
+
+## See also
+
+[CREATE TABLE](../sql/statements/create-table.md), [CREATE
+ASSERTION](../sql/statements/create-assertion.md), [SET
+CONSTRAINTS](../sql/statements/set-constraints.md), [CREATE
+TRIGGER](../sql/statements/create-trigger.md) and
+[Routines](14-routines.md).
+
+Next, [Dates, Times and Intervals](08-datetimes.md).

@@ -10,18 +10,14 @@ of a [reference type](#reference-types), or *(extension)* of a type a plug-in
 registers, written by its name and, in parentheses, one or two unsigned
 integers it takes. So may a domain.
 
-Some such types are built in, in every database, and each is written
-by its name, in any case. [UUID](#uuids) is described below.
-FULLTEXT and FT_PATTERN are of [Full-Text Search](08-fulltext.md).
-VECTOR, dense or sparse, is of [Vectors](14-vectors.md). ST_GEOMETRY,
-also named GEOMETRY, and its 26 subtypes, of points, curves, surfaces,
-solids and collections, the types beside them and the linear
-referencing types are of [Spatial Data](10-spatial.md) and
-[Linear Referencing](17-linear-referencing.md). A
-[topology](16-topology.md) and a [spatial network](18-spatial-networks.md)
-are each a schema of tables and views, and a
-[property graph](20-property-graphs.md) is a schema object over tables,
-so none of them is a type a column is of.
+Beside the types of the SQL standard, those of SQL/MM and Turborel's own
+are built in, in every database, each written by its name in any case.
+The table below names each with the chapter that describes it. A
+[topology](16-topology.md), a [spatial network](18-spatial-networks.md)
+and a [property graph](20-property-graphs.md) are no types. The first
+two are schemas of tables and views, and the third a schema object over
+tables. [Concepts](../user/03-concepts.md) introduces types for a new
+reader.
 
 ```
 <data type> ::=
@@ -80,7 +76,7 @@ The longest string is 32,767 characters, the longest binary string
 exact number holds at most 38 digits and a DECFLOAT at most 34. A type
 past a limit is valid SQL Turborel does not process, refused with
 SQLCODE -900, SQLSTATE 0A000.
-The [Limits](../appendix/d-limits.md) appendix lists them all.
+[Appendix D](../appendix/d-limits.md) lists them all.
 
 ## Character strings
 
@@ -94,7 +90,7 @@ the shorter were padded with spaces, so `'ab'` equals `'ab   '`, and
 are ordered by Unicode scalar value.
 
 A value longer than its column is refused, unless all it has past the
-length is spaces, which are dropped:
+length is spaces, which are dropped.
 
 ```sql
 CREATE TABLE STR (F CHAR(5), V VARCHAR(5));
@@ -124,7 +120,7 @@ A length may count octets of the string's UTF-8 instead, written
 `VARCHAR(10 OCTETS)` or `CHAR(10 OCTETS)`, and `10 CHARACTERS` is the
 default spelled out. A fixed string is then padded to so many octets,
 and a value or CAST is cut at whole characters, so `é`, two octets, is
-never split:
+never split.
 
 ```sql
 CREATE TABLE BYTES (V VARCHAR(4 OCTETS), F CHAR(4 OCTETS));
@@ -153,11 +149,22 @@ The Information Schema shows such a column as CHARACTER.
 ### Collations
 
 A column of a character string compares by its collation, SQL_TEXT, the order
-of Unicode scalar values, unless it says otherwise:
+of Unicode scalar values, unless it says otherwise.
 
 ```sql
 CREATE TABLE PEOPLE (NAME VARCHAR(20) COLLATE CASE_INSENSITIVE UNIQUE);
-SELECT CITY FROM PLACES ORDER BY CITY COLLATE UNICODE;
+INSERT INTO PEOPLE VALUES ('Bob'), ('ada');
+SELECT NAME FROM PEOPLE ORDER BY NAME COLLATE UNICODE;
+```
+
+```
+OK
+OK
+ NAME
+----------------------
+ ada
+ Bob
+(2 rows)
 ```
 
 | Collation | Order |
@@ -286,13 +293,12 @@ list, a VALUES row, an UPDATE's SET, a CASE result or a CAST operand. A BOOLEAN
 value is a condition wherever one is written, so `WHERE DONE` reads a
 column. A value of any other type there is refused.
 
-EVERY gives TRUE if each value of its group is TRUE, ANY and SOME if one
-is. Each leaves nulls out, and is null of a group with no other values.
+EVERY, ANY and SOME are the set functions of truth values
+([Value Expressions](04-expressions.md#set-functions)).
 
 CAST takes a character string to BOOLEAN if it is TRUE, FALSE or
 UNKNOWN, in any case and with spaces either side, and a truth value to a
-string as `'TRUE'` or `'FALSE'`. BOOLEAN and EVERY are not reserved
-words, so a column of an older database named either keeps its name.
+string as `'TRUE'` or `'FALSE'`.
 
 ```sql
 CREATE TABLE TASK (ID INTEGER, DONE BOOLEAN DEFAULT FALSE);
@@ -312,7 +318,7 @@ OK
 --------------+-------+-------+-------
             1 | TRUE  | FALSE | FALSE
             2 | FALSE | TRUE  | TRUE
-            3 |       |       | TRUE
+            3 | NULL  | NULL  | TRUE
 (3 rows)
            ID
 --------------
@@ -341,19 +347,16 @@ NUMERIC(18, 0). A value with more fraction digits than its column's
 scale is truncated to fit. One with more digits before the point than
 the column holds is refused.
 
-Arithmetic on exact numbers is exact, to 38 digits. A sum has one digit
-before the point more than the wider of its operands, a product the
-digits of both, each up to 38. A quotient keeps at least 6 digits after
-the point, more as its operands' scales and its divisor's digits need,
-and fewer only where its integer digits need the room. It is truncated,
-and its trailing zeros are dropped, so 7 / 2 is 3.5 and 1 / 3 is
-0.333333. A result past 38 digits is refused. A column of up to 18
-digits keeps each value in 8 bytes, a wider one in 16.
+Arithmetic on exact numbers is exact, to 38 digits, and a result past 38
+digits is refused. [Numeric
+expressions](04-expressions.md#numeric-expressions) gives the precision
+and scale of each result. A column of up to 18 digits keeps each value
+in 8 bytes, a wider one in 16.
 
 Approximate numbers are binary floating point, REAL of 24 binary
 digits and DOUBLE PRECISION of 53. FLOAT(p) is REAL for p up to 24,
 and DOUBLE PRECISION above. FLOAT is DOUBLE PRECISION. They are shown
-in E notation. A REAL keeps only what 24 bits hold, as 0.1 shows:
+in E notation. A REAL keeps only what 24 bits hold, as 0.1 shows.
 
 ```sql
 CREATE TABLE NUM (I INTEGER, S SMALLINT, D DECIMAL(5,2), R REAL, P DOUBLE PRECISION);
@@ -391,8 +394,7 @@ so a foreign key of one references the other.
 BIGINT holds every number of 18 digits, from -999999999999999999 to
 999999999999999999, the most digits a 64-bit integer always holds, so
 a 64-bit integer past them, as 9223372036854775807 is, does not fit
-and is refused. DECIMAL(19) holds it. BIGINT is no key word, so a
-column may be named BIGINT.
+and is refused. DECIMAL(19) holds it.
 
 DECFLOAT(p) is decimal floating point. A value has at most p digits, p
 from 1 to 34, with a decimal exponent, so it keeps decimal fractions
@@ -415,8 +417,7 @@ a divisor of 0 (22012).
 A DECFLOAT value is shown plainly unless it has more than 34 digits
 before the point or more than 6 zeros after it, and then in E notation.
 DECFLOAT has no literal of its own. A numeric literal, or a CAST of a
-string, gives its value. DECFLOAT is not reserved, so a column may be
-named DECFLOAT.
+string, gives its value.
 
 ```sql
 CREATE TABLE PRICE (ITEM INTEGER, AMOUNT DECFLOAT, RATE DECFLOAT(4));
@@ -445,8 +446,9 @@ so its binary value, 1000000000000000019884624838656, is the factor.
 
 ## Datetimes
 
-DATE holds a date of the years 1 to 9999. TIME(p) holds a time of day,
-its seconds of p fraction digits, at most 6. TIMESTAMP(p) holds a date
+DATE holds a date of the years 1 to 9999. [Dates, Times and
+Intervals](../user/08-datetimes.md) introduces them by example. TIME(p)
+holds a time of day, its seconds of p fraction digits, at most 6. TIMESTAMP(p) holds a date
 and a time.
 WITH TIME ZONE adds a time zone displacement, from -12:59 to +14:00.
 Literals are written `DATE '2026-10-28'`, `TIME '13:45:30.125'`,
@@ -504,12 +506,12 @@ fixed number of days.
 A datetime plus or minus an interval of its fields is a datetime. An
 interval plus or minus another of its class is an interval. An interval
 may be multiplied or divided by a number. The difference of two
-datetimes, in parentheses and given a qualifier, is an interval:
+datetimes, in parentheses and given a qualifier, is an interval.
 
 ```sql
 VALUES (DATE '2026-10-28' + INTERVAL '3' DAY, INTERVAL '1-6' YEAR TO MONTH * 2,
         INTERVAL '1:30' HOUR TO MINUTE + INTERVAL '45' MINUTE);
-SELECT (TIMESTAMP '2026-10-28 12:00:00' - TIMESTAMP '2026-10-01 00:00:00') DAY TO HOUR FROM ONE;
+VALUES (TIMESTAMP '2026-10-28 12:00:00' - TIMESTAMP '2026-10-01 00:00:00') DAY TO HOUR;
 VALUES DATE '2026-01-31' + INTERVAL '1' MONTH;
 VALUES INTERVAL '1' YEAR + INTERVAL '1' DAY;
 ```
@@ -544,6 +546,10 @@ and of its own type, as `ROW(X INTEGER, Y INTEGER)`.
 ```sql
 CREATE TABLE ROUTES (ID INTEGER PRIMARY KEY, STOPS VARCHAR(20) ARRAY[10],
                      START ROW(X DECIMAL(9,6), Y DECIMAL(9,6)));
+```
+
+```
+OK
 ```
 
 Arrays are compared for equality alone, element by element. Two arrays
@@ -599,7 +605,7 @@ BY, DISTINCT, UNION, a key or an index. A distinct type may have a
 multiset type as its source.
 
 [Value Expressions](04-expressions.md#multisets) makes and combines
-them, [Predicates](05-predicates.md#member-submultiset-and-is-a-set)
+them, [Predicates and Search Conditions](05-predicates.md#member-submultiset-and-is-a-set)
 tests them, and UNNEST in [Query Expressions](06-queries.md#unnest)
 gives their elements as rows.
 
@@ -683,8 +689,8 @@ value, JSON_SCALAR makes one of a string, number, truth value or
 datetime, and JSON_SERIALIZE writes one's text. Any two values of JSON
 compare, by the items they are, so JSON columns take ORDER BY, GROUP
 BY, DISTINCT and keys. [The JSON Type](12-json-type.md) describes it,
-and [The Native Protocol](../client/05-protocol.md#json-values) the
-form a client reads.
+[The Native Protocol](../client/05-protocol.md#json-values) the form a
+client reads, and the [JSON Guide](../data/03-json.md) its use.
 
 ## UUIDs
 
@@ -698,7 +704,8 @@ a binary string as its octets. Text that is no UUID's is refused with
 SQLSTATE 22018, as is a binary string of another length.
 
 UUIDs compare, sort and group by their octets, so they take a primary
-key, a unique constraint and an index of either method, B-link or hash.
+key, a unique constraint and an index of either index method, `btree`
+or `hash`.
 The Information Schema gives a UUID column's DATA_TYPE as UUID, its
 lengths and precisions null. [UUID_V4 and UUID_V7](04-expressions.md#uuid_v4-and-uuid_v7)
 make new UUIDs.
@@ -729,7 +736,7 @@ turborel: SQLCODE -301 (SQLSTATE 22018): 'not-a-uuid' is not a UUID's text
 
 ## Full-text
 
-*(extension)* FULLTEXT holds a document, of at most 32,767 characters,
+FULLTEXT holds a document, of at most 32,767 characters,
 and the name of its language, ENGLISH unless another is given. It is
 made by `FULLTEXT(text [, language])`, `NEW FullText(text [, language])`
 or a CAST of text, and searched by its methods, Contains and Rank, and
@@ -750,7 +757,8 @@ elements that are not zero, with their positions, so there is no
 separate sparse type. A vector is written as text, `'[0.12, -0.5,
 3.0E-2]'`. Vectors have no order and no equality, so no vector is in
 ORDER BY, GROUP BY, DISTINCT or a key. [Vectors](14-vectors.md)
-describes them, their distances and their indexes.
+describes them, their distances and their indexes, and the [Vector
+Guide](../data/04-vectors.md) their use.
 
 ## Spatial types
 
@@ -766,7 +774,8 @@ The names of Simple feature access, POINT, LINESTRING, POLYGON,
 POLYHEDSURFACE, GEOMCOLLECTION and the multi types, name the same types.
 Geometries compare for equality alone, so no geometry is in ORDER BY,
 GROUP BY, DISTINCT or a key. [Spatial Data](10-spatial.md#the-geometry-types)
-gives the whole hierarchy.
+gives the whole hierarchy, and the [Spatial Guide](../data/02-spatial.md)
+their use.
 
 Beside them are ST_SPATIALREFSYS, ST_ANGLE, ST_DIRECTION and ST_VECTOR,
 the parts ST_TINELEMENT, ST_AFFINEPLACEMENT, ST_NURBSPOINT and ST_KNOT,
@@ -796,7 +805,7 @@ binary string. A binary string shorter than a BINARY parameter is
 padded with X'00' octets, with no warning.
 
 CAST ( *value* AS *type* ) gives the value in another type, or a
-domain's, checking the domain's constraints:
+domain's, checking the domain's constraints.
 
 | From \ To | Character | Binary | Exact | Approximate | DECFLOAT | Datetime | Interval |
 |---|---|---|---|---|---|---|---|
@@ -871,11 +880,24 @@ VALUES CAST(X'01' AS BINARY(3));
 (1 row)
 ```
 
-The standard is ISO/IEC 9075:1992 §4.2 to §4.5 and §6.1 for the types,
-§6.10 for CAST, §9.1 and §9.2 for assignment, and §10.1 for the
-interval qualifier. ISO/IEC 9075-2:2023 gives the binary string and
-Boolean types in §4.4, §4.6 and §6.1, their CAST in §6.13 and their
-assignment in §9.1 and §9.2. It gives the decimal floating-point type
-and its arithmetic in §4.5 and §6.30, and the range of time zone
-displacements in §4.7.2 (IL061, IL062). X3.135-1986 §5.5 has the types
-CHARACTER and the numbers alone.
+## Standard
+
+ISO/IEC 9075:1992 §4.2 to §4.5 and §6.1 for the types, §6.10 for CAST,
+§9.1 and §9.2 for assignment, and §10.1 for the interval qualifier.
+ISO/IEC 9075-2:2023 gives the binary string and Boolean types in §4.4,
+§4.6 and §6.1, their CAST in §6.13 and their assignment in §9.1 and
+§9.2. It gives the decimal floating-point type and its arithmetic in
+§4.5 and §6.30, and the range of time zone displacements in §4.7.2
+(IL061, IL062). X3.135-1986 §5.5 has the types CHARACTER and the
+numbers alone. The other types are claimed type by type in
+[CONFORMANCE.md](../../CONFORMANCE.md#data-types), from SQL-92's and
+then [SQL:2023's](../../CONFORMANCE.md#sql2023), arrays, rows,
+multisets, distinct, structured and reference types and JSON among them.
+
+## See also
+
+- [Value Expressions](04-expressions.md)
+- [CREATE TYPE](statements/create-type.md)
+- [CREATE DOMAIN](statements/create-domain.md)
+- [Appendix D: Limits](../appendix/d-limits.md)
+- [Dates, Times and Intervals](../user/08-datetimes.md)

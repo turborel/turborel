@@ -41,11 +41,13 @@ LABEL gives the backup a label, shown with it.
 The backup's id is in INFORMATION_SCHEMA.BACKUPS once it is done, with
 its kind, its state and where it stops in the log. A backup of an
 encrypted database is encrypted as its files are, through the same
-encodings and keys, and compressed first if BACKUP.COMPRESSION is ON.
+encodings and keys, and compressed first if
+[BACKUP.COMPRESSION](../../appendix/c-settings.md) is ON.
 
-BACKUP DATABASE is run at once, apart from any transaction. It may be
-canceled as any statement is. What it wrote is then removed, and it is
-recorded CANCELLED. Two backups may run at once.
+BACKUP DATABASE is run at once, apart from any transaction, so no
+ROLLBACK undoes it. It may be canceled as any statement is. What it
+wrote is then removed, and it is recorded CANCELLED. Two backups may run
+at once.
 
 ## RULES
 
@@ -57,7 +59,7 @@ recorded CANCELLED. Two backups may run at once.
 
 ## PRIVILEGES
 
-The database's owner's alone.
+The database's owner alone.
 
 ## ERRORS
 
@@ -108,8 +110,8 @@ turborel: SQLCODE -910 (SQLSTATE TB910): memory:empty holds no backup
 
 ## STANDARD
 
-An extension. Neither SQL-86 nor SQL-92 has a statement that backs up a
-database.
+An extension: neither SQL-86, SQL-92 nor SQL:2023 has a statement that
+backs up a database.
 
 ## SEE ALSO
 

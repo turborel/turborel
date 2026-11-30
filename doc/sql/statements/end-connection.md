@@ -66,7 +66,8 @@ turborel: SQLCODE -919 (SQLSTATE 08003): no connection 9 is served (at character
 
 ## STANDARD
 
-An extension.
+An extension: no standard has a statement that ends another session's
+connection.
 
 ## SEE ALSO
 

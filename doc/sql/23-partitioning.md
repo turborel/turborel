@@ -7,9 +7,11 @@ partitions, each a table of the same columns, and each row in the one
 partition whose bound holds the row's key. A statement names the
 partitioned table and reads and writes its partitions. A read reads
 only the partitions its conditions may find rows in. A partition may be
-partitioned again, and a table may be attached as a partition or
-detached to stand alone. The examples here make a table of sales,
-partitioned by the day of each sale:
+partitioned again, so a partitioned table and the partitions under it
+form a tree, its leaves the partitions that hold rows. A table may be
+attached as a partition or detached to stand alone. The examples on
+this page are run in order, by the user ANN, in its schema, and make a
+table of sales, partitioned by the day of each sale:
 
 ```sql
 CREATE TABLE SALES (ID INTEGER NOT NULL, SOLD DATE NOT NULL, AMOUNT DECIMAL(9,2),
@@ -49,7 +51,9 @@ ALTER TABLE <table name> ATTACH PARTITION <table name> <partition bound>
 ALTER TABLE <table name> DETACH PARTITION <table name>
 ```
 
-PARTITION BY may follow WITH SYSTEM VERSIONING and ON COMMIT too. A
+Each is a form of [CREATE TABLE](statements/create-table.md) or
+[ALTER TABLE](statements/alter-table.md). PARTITION BY may follow WITH
+SYSTEM VERSIONING and ON COMMIT too. A
 partition takes its columns, their defaults, its CHECK constraints and
 its periods from the table it is a partition of, and names none of its
 own. A key part that is an expression is written in parentheses and
@@ -60,7 +64,7 @@ collated character string type.
 
 A strategy is how a partitioned table's rows are divided, and its name
 is what PARTITION BY gives. Three are built in, and an embedding program
-may register more ([Embedding](../client/06-embedding.md)).
+may register more ([The Embedded Library](../client/06-embedding.md)).
 
 | Strategy | Bound | A row belongs to the partition |
 |---|---|---|
@@ -116,9 +120,9 @@ only its new one is under.
 A read of a partitioned table reads the partitions its conditions may
 find rows in, by the comparisons of its key with constants, IS NULL, IN
 and OR of equalities. Each partition is read by its own indexes and
-statistics. EXPLAIN shows the partitions read. A prepared statement is
-planned with its parameters' values each time it runs, so it reads the
-partitions they need.
+statistics. [EXPLAIN](statements/explain.md) shows the partitions
+read. A prepared statement is planned with its parameters' values each
+time it runs, so it reads the partitions they need.
 
 ```sql
 EXPLAIN SELECT ID FROM SALES WHERE SOLD >= DATE '2026-01-01' AND SOLD < DATE '2026-07-01';
@@ -155,8 +159,8 @@ exact distance of each.
 
 A join that finds the rows of a partitioned table by an index, each row
 of its other side probing it, probes the index each partition has of
-the table's index, or a global index of the table (see Keys and
-constraints). Each probe is routed by its values to the partitions that
+the table's index, or a global index of the table (see
+[Keys and constraints](#keys-and-constraints)). Each probe is routed by its values to the partitions that
 may hold its rows, so a join on the partition key reads one partition's
 index for each row of the other side. EXPLAIN shows the index's method
 followed by "each partition's, each probe routed to one", or by how
@@ -272,7 +276,7 @@ A partitioned table may be a global temporary table, its partitions of
 the same kind. It may be system-versioned, each partition keeping its
 historical rows in a history of its own, which FOR SYSTEM_TIME reads
 together. Each partition chooses its engine, the column store among
-them. A typed table and a node or edge table are not partitioned, as a
+them ([CREATE TABLE](statements/create-table.md)). A typed table and a node or edge table are not partitioned, as a
 typed table's rows are its subtables' too and a node or edge table's are
 its graph's. The columns and periods of a table of a tree are not
 altered, and a partitioned table is truncated and given storage options
@@ -305,7 +309,21 @@ SELECT TABLE_NAME, PARENT_TABLE_NAME, BOUND FROM INFORMATION_SCHEMA.PARTITIONS O
 
 ## Errors
 
-| SQLSTATE | SQLCODE | Cause |
+| SQLSTATE | SQLCODE | When |
 |---|---|---|
 | 23T01 | -201 | No partition holds a row written to a partitioned table, or a row written to a partition or attached is not one its bound holds |
 | 42000 | -103 | A bound overlaps another's, a second DEFAULT, a DEFAULT of HASH, a key of a column not there, a strategy not registered, a table attached not of the partitioned table's columns, schema, kind or periods, or an ALTER TABLE of a tree's columns |
+
+## Standard
+
+Partitioned tables are Turborel's own, in no SQL standard. The
+statements that make and change them are those of CREATE TABLE and
+ALTER TABLE, with the clauses above added, and the rows a statement
+reads and writes are those the standard gives of the table it names.
+
+## See also
+
+[CREATE TABLE](statements/create-table.md),
+[ALTER TABLE](statements/alter-table.md),
+[Data Change Delta Tables](24-delta-tables.md),
+[The Information Schema](07-information-schema.md)

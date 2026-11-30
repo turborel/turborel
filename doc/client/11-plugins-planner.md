@@ -152,7 +152,7 @@ too.
 | Code | Expression | Body |
 |---|---|---|
 | 1 | COLUMN | index u32 of the input's columns, the two of a join one row |
-| 2 | LITERAL | type str, a value of protocol 1 |
+| 2 | LITERAL | type str, a value as the plug-in protocol writes one |
 | 3 | CALL | name str, count u32, arguments |
 | 4 | OPERATOR | op u8, count u32, operands |
 | 5 | CAST | type str, operand |
@@ -290,3 +290,11 @@ reading and writing are the SDK's. `Engine::statistics(locator)` and
 or an `IndexAnswer`, and answer none unless written. A call asks the
 database with `Cx::table_statistics`, `Cx::column_statistics` and
 `Cx::index_statistics`.
+
+## See also
+
+[Plug-ins](07-plugins.md) gives the plug-in protocol, its values and
+the kinds table, and [Kinds of Plug-in](10-plugins-kinds.md) the storage
+engines and index methods whose statistics are told here. Each rule's
+setting is in [Appendix C](../appendix/c-settings.md), and
+[EXPLAIN](../sql/statements/explain.md) shows the plans.

@@ -122,14 +122,14 @@ OK
 ISO/IEC 9075-2:2023 §17.5, Feature T271, and the savepoint levels of
 §4.43.2, Feature T272. A savepoint of the same name at the current level
 is destroyed [§17.5 GR2]. The maximum number of savepoints per
-SQL-transaction is implementation-defined (IL208), 1,024 here, and
+SQL-transaction is implementation-defined, 1,024 in Turborel, and
 SQLSTATE 3B002 past it [GR3]. SAVEPOINT initiates a transaction
 [§4.41.2.4]. A function, a procedure of NEW SAVEPOINT LEVEL [§9.18 GR7,
 GR15], a triggered action [§15.21 GR6c, GR6j] and an ATOMIC compound
 statement [ISO/IEC 9075-4:2006 draft §14.1 GR1, GR6] each establish a
 savepoint level. A trigger's action that is a savepoint statement is
-refused as the trigger is defined (IA046), and one run while a trigger's
-action runs raises 0W000 [§15.21 GR6e iii], which fails the action.
+refused as the trigger is defined, an implementation-defined choice,
+and one run while a trigger's action runs raises 0W000 [§15.21 GR6e iii], which fails the action.
 
 ## SEE ALSO
 

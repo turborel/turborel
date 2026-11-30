@@ -14,7 +14,8 @@ measure the planar distance between them. An index of the method
 join matches, and the rows nearest a point, without reading the table.
 
 The types and their functions are built in, so every database has
-them and nothing is registered before its files are opened. For an
+them from its start. The functions are of no schema, as a function a
+program registers is. For an
 introduction with complete examples, read the
 [Spatial Guide](../data/02-spatial.md).
 
@@ -48,9 +49,11 @@ OK
 signed 32-bit integer. `GEOMETRY` is another name of it. Each type
 takes an SRID as its parameter, as `ST_POINT(4326)`, and then holds
 only values of that SRID, empty ones included. The parameter is an
-integer from 0 to 2147483647. The SRID is a label stored as given. It
-is not looked up, 0 does not mean WGS 84, and no coordinates are
-transformed or axes exchanged.
+integer from 0 to 2147483647. The SRID is a label stored as given.
+Storing, casting or comparing a value moves no coordinates and exchanges
+no axes, and 0 does not mean WGS 84. Only ST_TRANSFORM moves a value's
+coordinates ([Transform](#transform)), and the unit forms, GML and a
+registered column read the system the SRID names.
 
 The types form a hierarchy. A value of a type is a value of each type
 above it, and the types in italics hold no value of their own:
@@ -222,8 +225,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): DISTINCT compares values of ST_GEOMETRY
 | `ST_GEOMETRYN(collection, n)` | Its `n`th element, from 1; NULL and the warning 01F01 if there is none |
 | `ST_GEOMETRIES(collection)` | Its elements, an ARRAY of the collection's element type |
 
-The routines are scalar functions, called where SQL.FUNCTION_CALLS is
-ON, its default. Each gives NULL if an argument is NULL.
+The routines are scalar functions, called where
+[SQL.FUNCTION_CALLS](../appendix/c-settings.md) is ON, its default. Each gives NULL if an argument is NULL.
 
 ST_X and ST_Y take a point only. ST_SETSRID relabels a value and is
 right only where its coordinates are already of that reference system.
@@ -820,9 +823,10 @@ turborel: SQLCODE -301 (SQLSTATE 2FF74): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 (2 rows)
 ```
 
-## Measures
+## M coordinates
 
-A value with M coordinates locates its measures. ST_LOCATEBETWEEN(a, b)
+A value with M coordinates locates its measures
+([Linear Referencing](17-linear-referencing.md)). ST_LOCATEBETWEEN(a, b)
 gives the parts whose M lies from `a` to `b`, interpolated along each
 curve, without Z. ST_LOCATEALONG(m) is ST_LOCATEBETWEEN(m, m). The parts
 are a multipoint, a multicurve or a collection of both, and the empty
@@ -1046,7 +1050,9 @@ turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 §8.3.9 Descripti
 
 ST_DISTANCE gives the least distance between the points of two values,
 in their coordinates' unit, 0 if they intersect. Of longitude and
-latitude it gives degrees, not meters along the Earth. Its result is
+latitude it gives degrees, not meters along the Earth, and with a
+linear unit named it gives the geodetic distance on the system's
+ellipsoid in that unit. Its result is
 approximate, and a positive distance too small for DOUBLE PRECISION may
 round to 0, so ST_INTERSECTS is the test of contact. Both values must
 have the same SRID. A unit gives the distance in that unit, as for
@@ -1155,8 +1161,8 @@ VALUES NEW ST_KNOT(0.5e0, 2).ST_MULTIPLICITY();
 
 Exact numbers such as `1.0` choose an INTEGER parameter before a
 DOUBLE PRECISION one, as SQL chooses among routines of one name, so
-`ST_VECTOR(1.0, 2.0, 3.0)` is the 2D vector of SRID 3. Write the
-coordinates as `1e0` or CAST them.
+`ST_VECTOR(1.0, 2.0, 3.0)` is the 2D vector of SRID 3. Coordinates
+written as `1e0`, or CAST, choose the DOUBLE PRECISION one.
 
 Angles and directions are ordered by their radians, so `<`, ORDER BY,
 GROUP BY, MAX and an index work on them, and ST_ORDERINGCOMPARE gives
@@ -1278,8 +1284,8 @@ turborel: SQLCODE -301 (SQLSTATE 2FF72): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
 CREATE INDEX <index name> ON <table name> ( <column name> ) USING RTREE
 ```
 
-An `rtree` index *(extension)* of one `GEOMETRY(srid)` column holds each value's
-envelope, its bounding rectangle, and omits NULLs. A column of plain
+An `rtree` index *(extension)* of one `GEOMETRY(srid)` column holds
+each value's envelope, its bounding rectangle, and omits NULLs. A column of plain
 GEOMETRY, which may mix SRIDs, cannot have one. The index is kept up to
 date as rows change, and it is made outside a transaction, so the one
 the examples began is ended first:
@@ -1306,7 +1312,7 @@ and cuts it into one run for each node under the root, then tiles each
 run the same way, down to leaves nine tenths full (Sort-Tile-Recursive
 packing, from the root down). So the nodes under any node tile its
 region and barely overlap. The sorts spill to temporary files past
-their grants of MEMORY.WORK_BYTES, so a large build stays within them. Rows that other
+their grants of [MEMORY.WORK_BYTES](../appendix/c-settings.md), so a large build stays within them. Rows that other
 transactions write while the build runs go into the index as usual and
 are moved into the packed tree before it takes the index's place.
 Recovery rebuilds an index the same way. A delete or update that leaves
@@ -1448,8 +1454,8 @@ no envelope is near, and so does a tree whose distances may overflow. A
 join or filter whose other conjunct may raise an error keeps the index
 from skipping rows. ST_DISJOINT, ST_RELATE of a
 pattern that disjoint values may match, distance comparisons `>` or
-`>=`, and nearest queries descending, NULLS FIRST, WITH TIES or PERCENT
-read the table. [CREATE INDEX](statements/create-index.md) gives the
+`>=`, and nearest queries of FETCH FIRST PERCENT or NULLS FIRST read
+the table. [CREATE INDEX](statements/create-index.md) gives the
 index's syntax, and its numeric forms of X and Y columns.
 
 Under SERIALIZABLE, a read through the index counts as reading the rows
@@ -1463,7 +1469,7 @@ row elsewhere does not. A NULL is in no window, and an empty geometry is
 where the index keeps it, at the origin. A search of a NULL or empty
 value reads no row, and one the index answers by reading every entry,
 ST_EQUALS of an empty value or a value of another SRID, reads the whole
-table. Past TRANSACTIONS.TRACKED_ROWS windows in a table, a transaction's
+table. Past [TRANSACTIONS.TRACKED_ROWS](../appendix/g-table-options.md) windows in a table, a transaction's
 windows merge into one rectangle holding them all, which may refuse a
 commit that need not be, never let through one that must not be
 ([Transactions](../user/06-transactions.md#conflicts)).
@@ -1487,8 +1493,7 @@ turborel: SQLCODE -911 (SQLSTATE 40001): the engine of ANN.PLACES refused to com
 
 Whether the planner reads the index or the table depends on three
 things the table's statistics keep of a geometry column, once the
-database's maintenance has gathered them
-([Background work](../operator/03-databases.md#background-work)). A
+[background statistics pass](../operator/03-databases.md#background-work) has gathered them. A
 grid of the column's envelopes tells how many rows a window meets, so a
 broad window is estimated without reading the index. A window the grid
 puts at no more than 1000 rows is counted by the index itself, exactly.
@@ -1509,9 +1514,10 @@ same 20,000 points are inserted in order and scattered, and the same
 window of three tenths of them is read through the index of the first
 and by a scan of the second. The filter's own estimate is the same
 figure. The two counts are the first queries to plan with the tables,
-so the maintenance then gathers their statistics in the background. A
-program embedding the database gathers them at once, before it goes on,
-with `Database::analyze`:
+so the background statistics pass then gathers their statistics. A
+program that embeds Turborel gathers them at once, before it goes on,
+with `Database::analyze`
+([The Embedded Library](../client/06-embedding.md)):
 
 ```sql
 CREATE TABLE LAID (ID INTEGER PRIMARY KEY, SPOT GEOMETRY(0));
@@ -1548,7 +1554,7 @@ OK
 
 Once the statistics are gathered, EXPLAIN of the same window shows
 them. The output below is that of a run, shown rather than run here,
-since when the background pass ends is not fixed:
+since when the background statistics pass ends is not fixed:
 
 ```text
 EXPLAIN SELECT ID FROM LAID WHERE ST_INTERSECTS(SPOT, ST_MAKEENVELOPE(0, 0, 59.5, 100)) = 1;
@@ -1647,7 +1653,7 @@ OK
 
 Once both tables' statistics are gathered, EXPLAIN of the join shows the
 traversal. The output below is that of a run, shown rather than run
-here, since when the background pass ends is not fixed:
+here, since when the background statistics pass ends is not fixed:
 
 ```text
 EXPLAIN SELECT B.ID, S.ID FROM BLOCKS B JOIN STOPS S ON ST_INTERSECTS(S.SPOT, B.AREA) = 1;
@@ -1694,7 +1700,7 @@ OK
 OK
 ```
 
-The counts ask the database's maintenance for the tables' statistics,
+The counts ask the [background statistics pass](../operator/03-databases.md#background-work) for the tables' statistics,
 and the EXPLAIN is run once it has gathered them. Before, the join has
 no estimate of its pairs and probes, here the product, as probing every
 stop for each block would cost more. Each block holds one stop, and the
@@ -1702,7 +1708,7 @@ hundred blocks of the stops past 400 keep a null, which COUNT(S.ID)
 eliminates.
 
 A broad inner join that buffers one side to scan the other's table
-holds those rows within its grant of MEMORY.WORK_BYTES. Past it, they are written to
+holds those rows within its grant of [MEMORY.WORK_BYTES](../appendix/c-settings.md). Past it, they are written to
 the spill area, and if the scan still costs less, both sides are split
 by a grid of envelopes and joined a cell at a time, a pair produced only
 in one cell. The rows are those of the join in memory, with the same
@@ -1989,8 +1995,8 @@ OK
 | 2FF03 | -301 | A TIN's maximum side length, an array of shells or one of its elements, an array ST_CHECKNULLS checks, or a mutator's argument is null |
 | 2FF04 | -301 | ST_RELATE's matrix is not nine of `T`, `F`, `0`, `1`, `2` and `*` |
 | 2FF05 | -301 | ST_CHECKCONSECDUPS finds two equal values in a row, or ST_POINTS is given them or an arc of equal ends |
-| 2FF07 | -301 | ST_INTERIORRINGS is given rings of an empty surface |
 | 2FF06 | -301 | ST_CHECKNULLS, or ST_TOPOINTARY and its peers, find an empty element |
+| 2FF07 | -301 | ST_INTERIORRINGS is given rings of an empty surface |
 | 2FF08 | -301 | CAST is given a value Table 4 does not convert, a value is assigned to a type it is not of, ST_TOPOINTARY and its peers find an element of another type, or a polygon's interior rings are given a curve that is not a line string |
 | 2FF09 | -301 | ST_CHECKNULLS, or ST_TOPOINTARY and its peers, find a null element |
 | 2FF10 | -301 | ST_CHECKSRID's elements, a compound surface's surfaces, or a mutator's value and SELF are of several SRIDs |
@@ -2022,10 +2028,11 @@ OK
 The types, their hierarchy, their ordering, their WKB forms and the
 Spatial Information Schema are those of ISO/IEC 13249-3:2016, SQL/MM
 Spatial, §4.2, §5.1.65, §5.1.68, §19 and §20. The text forms are those
-of OGC 06-103r4, Simple Feature Access Part 1, §§7–8. The functions
+of OGC 06-103r4, Simple Feature Access Part 1, §7 and §8. The functions
 named here are called as functions, or as methods, as
 `ST_POINT(1, 2).ST_X()`. Each routine of §5 to §10 is built, and
-Turborel claims conformance to neither yet. The `rtree` index
+Turborel claims conformance to neither SQL/MM Spatial nor Simple
+Feature Access Part 1 yet. The `rtree` index
 method is an extension. The choices made are listed in
 [CONFORMANCE.md](../../CONFORMANCE.md#geometry-representations).
 Simple feature access is that of OGC 06-104r4, the SQL option, in its
@@ -2035,5 +2042,8 @@ Simple feature access is that of OGC 06-104r4, the SQL option, in its
 ## See also
 
 [CREATE INDEX](statements/create-index.md),
+[Topology-Geometry](16-topology.md),
+[Linear Referencing](17-linear-referencing.md),
+[Spatial Networks](18-spatial-networks.md),
 [Spatial Guide](../data/02-spatial.md),
 [Appendix D: Limits](../appendix/d-limits.md)

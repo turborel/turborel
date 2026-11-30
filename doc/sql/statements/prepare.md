@@ -57,11 +57,11 @@ string, with its leading and trailing spaces dropped, and what is left
 is itself an identifier. It is LOCAL if neither GLOBAL nor LOCAL is
 written. The names of each kind, and LOCAL and GLOBAL ones, are apart.
 An identifier that is a parameter's name, where a statement's name
-stands, is that parameter, so the name is an extended one. Statements
-are best named apart from parameters.
+stands, is that parameter, so the name is an extended one, and a
+statement named as a parameter is not reached by its name.
 
-PREPARE runs only in a program that embeds Turborel, through
-`Session::execute`, with the program's parameters. Its statement is a
+PREPARE runs only in a program, through the
+[embedded library](../../client/06-embedding.md)'s `Session::execute`, with the program's parameters. Its statement is a
 parameter's value, never a literal, and direct SQL, and so the client,
 has no parameters. It begins a transaction if none is active.
 
@@ -117,13 +117,17 @@ s.execute("PREPARE GLOBAL STMT FROM TEXT", &mut p)?;
 s.execute("EXECUTE GLOBAL STMT INTO MY_NAME INDICATOR NAME_IND USING MY_ID", &mut p)?;  // Ada
 ```
 
-Refused, TEXT as shown:
+These are refused, each variable holding the text its comment shows.
 
 ```
-PREPARE GONE FROM 'DELETE FROM STAFF'    -103 (42000): an <SQL statement variable> is not a <literal> [ISO/IEC 9075:1992 §17.6 SR1]
-PREPARE GONE FROM TEXT                   DELETE FROM STAF: -103 (42000): table ANN.STAF is not defined [X3.135-1986 §5.4 SR5]
-PREPARE GONE FROM TEXT                   SELECT ? FROM STAFF: -103 (42000): a <dynamic parameter specification> here takes no type from where it stands [ISO/IEC 9075:1992 §17.6 GR4]
-PREPARE STMT FROM TEXT                   STMT TWO WORDS: -921 (26000): 'TWO WORDS' is not an <identifier> [ISO/IEC 9075:1992 §17.6 GR8]
+PREPARE GONE FROM 'DELETE FROM STAFF'
+turborel: SQLCODE -103 (SQLSTATE 42000): an <SQL statement variable> is not a <literal> [ISO/IEC 9075:1992 §17.6 SR1]
+PREPARE GONE FROM TEXT   -- TEXT = 'DELETE FROM STAF'
+turborel: SQLCODE -103 (SQLSTATE 42000): table ANN.STAF is not defined [X3.135-1986 §5.4 SR5]
+PREPARE GONE FROM TEXT   -- TEXT = 'SELECT ? FROM STAFF'
+turborel: SQLCODE -103 (SQLSTATE 42000): a <dynamic parameter specification> here takes no type from where it stands [ISO/IEC 9075:1992 §17.6 GR4]
+PREPARE STMT FROM TEXT   -- STMT = 'TWO WORDS'
+turborel: SQLCODE -921 (SQLSTATE 26000): 'TWO WORDS' is not an <identifier> [ISO/IEC 9075:1992 §17.6 GR8]
 ```
 
 ## STANDARD
@@ -136,4 +140,5 @@ ISO/IEC 9075:1992 §17.6, of the names of §5.4. SQL-92 makes it no
 [EXECUTE](execute.md), [EXECUTE IMMEDIATE](execute-immediate.md),
 [DEALLOCATE PREPARE](deallocate-prepare.md), [DESCRIBE](describe.md),
 [ALLOCATE CURSOR](allocate-cursor.md),
-[The Client Library](../../client/03-library.md)
+[The Client Library](../../client/03-library.md),
+[The Embedded Library](../../client/06-embedding.md)

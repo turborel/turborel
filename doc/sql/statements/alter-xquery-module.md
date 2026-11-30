@@ -54,11 +54,13 @@ undoes it.
 3. No cycle of imports it closes holds modules of more than one
    namespace.
 4. What depends on it still analyses and binds.
+5. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner. A registered XQuery module or XML Schema it imports
-is found if that owner owns its schema too, or holds USAGE on it.
+The module's schema is its user's. A registered XQuery module or XML
+Schema it imports is found if that user owns its schema too, or holds
+USAGE on it.
 
 ## ERRORS
 
@@ -68,6 +70,7 @@ is found if that owner owns its schema too, or holds USAGE on it.
 | 42000 | -104 | Its user does not own its schema |
 | 10000 | -301 | The text is no library module, raises a static error of XQuery, or closes a cycle of modules of more than one namespace (`err:XQST0073`) |
 | 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

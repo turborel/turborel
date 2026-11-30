@@ -53,8 +53,8 @@ refused elsewhere, as in a CASE, a search condition, a set function, a grouped
 or DISTINCT query, a subquery, a view, a constraint or a default. Its type is
 the generator's.
 
-CREATE SEQUENCE runs within the session's transaction, as other definitions
-do. INFORMATION_SCHEMA.SEQUENCES shows the generators.
+CREATE SEQUENCE runs within the session's transaction, so ROLLBACK
+undoes it. INFORMATION_SCHEMA.SEQUENCES shows the generators.
 
 ## RULES
 
@@ -64,11 +64,12 @@ do. INFORMATION_SCHEMA.SEQUENCES shows the generators.
 4. Each value is a whole number the type holds.
 5. The increment is not 0, and the maximum is greater than the minimum.
 6. The start is within the bounds.
+7. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner. NEXT VALUE FOR needs USAGE on the generator, which the
-owner holds and GRANT gives.
+The generator's schema is its user's. NEXT VALUE FOR needs USAGE on the
+generator, which the owner holds and GRANT gives.
 
 ## ERRORS
 
@@ -77,6 +78,7 @@ owner holds and GRANT gives.
 | 42000 | -103 | A rule above is broken, or NEXT VALUE FOR is where it may not be |
 | 42000 | -104 | Its user does not own the schema, or NEXT VALUE FOR lacks USAGE |
 | 2200H | -301 | NEXT VALUE FOR of a generator of NO CYCLE that has given its last value |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

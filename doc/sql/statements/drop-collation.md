@@ -32,10 +32,11 @@ ALTER TABLE DROP COLUMN with CASCADE drops it.
 ## RULES
 
 1. It names a collation a definition made, not a built-in.
+2. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner.
+The collation's schema is its user's.
 
 ## ERRORS
 
@@ -44,6 +45,7 @@ Its schema's owner.
 | 42000 | -103 | No such collation, or, with RESTRICT, a view, constraint or generation expression names it |
 | 42000 | -104 | Its user does not own the collation's schema |
 | 23000 | -201 | A constraint no longer holds of a table's rows |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

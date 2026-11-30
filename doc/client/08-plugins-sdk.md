@@ -103,14 +103,14 @@ cargo test
 
 A package file holds the manifest, the program, the files the manifest
 names and those under `doc/` and `data/`, each with its SHA-256 digest.
-The sources and anything else in the project are left out. Choose the
-license before packing. Put its text in `LICENSE` and its SPDX
+The sources and anything else in the project are left out. The license
+is chosen before packing, its text put in `LICENSE` and its SPDX
 expression in the manifest's LICENSE item. Packing warns of a manifest
 that declares no license, and refuses a LICENSE FILE that is not in the
 project.
 
 `--key` signs the package with a key `turborel extension keygen --out
-author.key` wrote. Give operators the public key it printed.
+author.key` wrote, and operators are given the public key it printed.
 
 ```
 $ turborel extension pack hello --key author.key --out hello-0.1.0.tbx
@@ -128,10 +128,12 @@ $ turborel extension install hello-0.1.0.tbx --set PLUGINS.DIRECTORIES=plugins -
 installed HELLO 0.1.0 from hello-0.1.0.tbx, license LicenseRef-Proprietary (text in LICENSE)
 ```
 
-A user then makes the extension in a database and calls its function.
+A user then makes the installed extension in a database with [CREATE
+EXTENSION](../sql/statements/create-extension.md) and calls its
+function.
 
 ```sql
-CREATE EXTENSION hello;
+CREATE EXTENSION HELLO;
 VALUES (TWICE(21));
 ```
 
@@ -156,5 +158,9 @@ SELECT PACKAGE_NAME, LICENSE, LICENSE_FILE FROM INFORMATION_SCHEMA.EXTENSION_PAC
 (1 row)
 ```
 
+## See also
+
 [Packages](09-plugins-packages.md) tells how packages require one
-another, how a set is locked, and every command of `turborel extension`.
+another, how a set is locked, and every command of `turborel extension`
+([The command](09-plugins-packages.md#the-command)). [Plug-ins](07-plugins.md)
+gives the manifest, the protocol and the SDK's traits.

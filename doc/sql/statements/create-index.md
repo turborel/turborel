@@ -4,7 +4,7 @@
 
 ## NAME
 
-CREATE INDEX: make an index on a table *(extension)*
+CREATE INDEX: define an index on a table *(extension)*
 
 ## SYNOPSIS
 
@@ -64,16 +64,16 @@ The registered function takes two arguments, returns BOOLEAN or null and
 uses an indexed column in either argument position. The other argument
 is a constant or parameter. The method declares which functions it
 supports, and the planner chooses a lookup by cost, as it does for a
-comparison (RULES.md D34).
+comparison.
 
 The index may return extra rows, called candidates. The executor fetches
 each visible row and checks the full WHERE condition before returning it.
 Only functions that promise the same answer for the same inputs, no side
 effects, no errors for accepted arguments and null for a null argument
 can use this lookup. A filter that can raise keeps a full table read, so
-an index cannot hide its error (RULES.md D15). This Boolean function contract is
+an index cannot hide its error. This Boolean function contract is
 separate from the built-in geometry lookup described below. See
-[Indexes for function calls](../../client/06-embedding.md#indexes-for-function-calls-extension)
+[Indexes for function calls](../../client/06-embedding.md#indexes-for-function-calls)
 for a runnable example and the Rust API.
 
 An `rtree` index takes two REAL, FLOAT or DOUBLE PRECISION columns in
@@ -89,45 +89,22 @@ table orders and projections of the indexed table's columns are
 considered, and candidate rows still satisfy the complete join
 condition.
 
-An `rtree` can also index one `GEOMETRY(srid)` column. It stores the
-geometry's envelope. It can supply candidates for
-`ST_INTERSECTS(column, value) = 1`, where `value` is a constant or
-parameter, and for the other relationships true only of values that
-meet, ST_RELATE of a pattern asking them to meet among them. The
-executor fetches the visible geometry and checks the full condition, as
-an envelope match alone never establishes intersection. The column must
-enforce one SRID. NULLs are omitted and empty values never intersect.
-
-`ST_DISTANCE(column, value [, unit]) <= limit`, or `<`, reads the
-envelopes within the limit. Inner and outer joins, LEFT, RIGHT and FULL,
-can also probe the index from the other operand's geometry. The full ON
-condition checks every candidate pair, and an outer join keeps the rows
-no probe matched, with nulls. ST_DISTANCE ordered with FETCH FIRST,
-ascending or descending, with a unit or without, can also use this
-index. It refines each candidate's geometry before deciding which rows
-to return. See [Spatial Data](../10-spatial.md#the-rtree-index-method)
-for its rules and the [Spatial Guide](../../data/02-spatial.md) for
-runnable examples.
-
-An `rtree` made over rows already in the table is built whole and packed
-from the root down, its nodes nine tenths full. Its sorts spill past
-their grants of MEMORY.WORK_BYTES. Rows written while it is built are
-kept. A node that deletes leave empty or under two fifths full is taken
-out or merged, and the nodes above it too when that leaves them sparse.
-Its space is reused once no query can still read it. The index grows
-shorter as it empties (RULES.md D139). See
-[Spatial Data](../10-spatial.md#the-rtree-index-method).
+An `rtree` can also index one `GEOMETRY(srid)` column, by each value's
+envelope. It supplies candidates for ST_INTERSECTS and the other
+relationships true only of values that meet, for ST_DISTANCE within a
+limit, for joins that probe it, and for ST_DISTANCE ordered with FETCH
+FIRST, and each candidate is checked by the whole condition. The column
+enforces one SRID. See [Spatial Data](../10-spatial.md#the-rtree-index-method)
+for its rules and how it is built, and the
+[Spatial Guide](../../data/02-spatial.md) for runnable examples.
 
 A `fulltext` index takes one FULLTEXT column, or one character string
-column with no collation. It keeps each word of the column's text and
-the rows holding it, and supplies the rows for `CONTAINS(column, value)
-= 1` and `TEXT_MATCHES(column, value)`, where `value` is a constant or
-parameter, and the best ranked rows of a Contains filter ordered by
-`RANK(column, value) DESC` with FETCH FIRST. The executor checks each
-row it finds. Its options are FULLTEXT.LANGUAGE, FULLTEXT.STOP_WORDS,
-FULLTEXT.K1, FULLTEXT.B and FULLTEXT.RANKING, which names BM25 or a
-ranking the program registered. See [Full-Text Search](../08-fulltext.md) for its rules and the
-[Full-Text Search Guide](../../data/01-fulltext.md) for runnable examples.
+column with no collation, and supplies the rows of CONTAINS,
+TEXT_MATCHES and the best ranked rows of RANK. Its options are
+FULLTEXT.LANGUAGE, FULLTEXT.STOP_WORDS, FULLTEXT.K1, FULLTEXT.B and
+FULLTEXT.RANKING. See [Full-Text Search](../08-fulltext.md) for its
+rules and the [Full-Text Search Guide](../../data/01-fulltext.md) for
+runnable examples.
 
 A `json` index takes one column of JSON documents, a character string
 with no collation or of type JSON. It answers JSON_EXISTS, JSON_VALUE
@@ -142,8 +119,8 @@ raises it.
 Its options are JSON.PATHS_ONLY and JSON.MAX_DEPTH. JSON.PATHS_ONLY is
 ON or OFF, the default, and ON keeps paths and no values.
 JSON.MAX_DEPTH, 0 to 128, the default, is the most member names of a
-path it keeps. Changing either makes the index anew. See the
-[JSON Guide](../../data/03-json.md#indexes) for runnable examples.
+path it keeps. Changing either makes the index anew
+([JSON Guide](../../data/03-json.md#indexing)).
 
 An `xml_path`, `xml_value`, `xml_property` or `xml_primary` index keys
 one XML column. It keys each element and attribute of its values by its
@@ -165,7 +142,9 @@ covers. ADJACENCY.SOURCE_COLUMNS, 1 by default, says how many columns
 are the source. ADJACENCY.INCLUDE, 0 by default, says how many of the
 last are properties included. The columns between are the destination.
 An included column must be NOT NULL. ADJACENCY.DIRECTION is BOTH, the
-default, OUT or IN. It keeps each edge under its source, under its
+default, OUT or IN. CREATE ADJACENCY INDEX sets these options, its
+DIRECTION FORWARD as OUT and REVERSE as IN, and its INCLUDE as
+ADJACENCY.INCLUDE ([CREATE ADJACENCY INDEX](create-adjacency-index.md)). It keeps each edge under its source, under its
 destination, or both, so a graph is followed forward, backward, or
 either way at the cost of one lookup a step. A row with a null in its
 key has no entry. A column with a collation is refused. The planner
@@ -182,32 +161,20 @@ effect in place, and changing any other option makes the index anew.
 INFORMATION_SCHEMA.ADJACENCY_INDEXES shows each one's options.
 
 A `labels` index takes any NOT NULL columns of a table, by custom its
-key in a property graph. CREATE LABEL INDEX makes them
-([CREATE LABEL INDEX](create-label-index.md)). It numbers the table's
-rows densely, in memory, of the memory budget, and keeps its entries in
-a B-link tree. A GRAPH_TABLE over a graph of the table reads its
-members as bitmaps of the labels, for label tests and for the vertices
-a pattern starts at. The planner never reads it for a WHERE clause. A
-row's number is kept while one of its versions has an entry.
-Maintenance numbers the rows again once more than an eighth of the
-numbers are of rows gone. A nullable column is refused, as a row with
-a null in its key would have no entry.
+key in a property graph. It numbers the table's rows, so a GRAPH_TABLE
+over a graph of the table tests labels, and finds the vertices a
+pattern starts at, without reading the rows. The planner never reads it
+for a WHERE clause. See [CREATE LABEL INDEX](create-label-index.md),
+which makes them.
 
 A `reachability` index takes the columns of an edge table's source
-endpoint, then as many of its destination, of the same types in order.
-REACHABILITY.SOURCE_COLUMNS, half of the columns by default, says how
-many are the source. CREATE REACHABILITY INDEX makes one
-([CREATE REACHABILITY INDEX](create-reachability-index.md)). It keeps
-its edges in a B-link tree. In memory, of the memory budget, it keeps
-labels of each vertex by pruned landmark labeling, so whether one
-vertex reaches another is one merge of two lists. The labels are made
-as the index is first read and kept exact as edges are added. They are
-dropped when an edge is taken back, as when a deleted row is collected,
-until maintenance makes them again. Meanwhile, and if the budget
-refuses them, the index answers nothing, and searches are not pruned. A
-GRAPH_TABLE reads it to drop the starts of a search that reach no end.
-The planner never reads it for a WHERE clause. A column with a
-collation is refused, and so are ends of different types.
+endpoint, then as many of its destination, of the same types in order,
+and none with a collation. REACHABILITY.SOURCE_COLUMNS, half of the
+columns by default, says how many are the source. A GRAPH_TABLE reads
+it to drop the starts of a search that reach no end. The planner never
+reads it for a WHERE clause. See
+[CREATE REACHABILITY INDEX](create-reachability-index.md), which makes
+one.
 
 The index is built from the rows there when it is made, while other
 transactions go on reading and writing the table. It is then kept up to
@@ -233,7 +200,7 @@ part as written, in parentheses. An UPDATE that changes no column the
 expression reads leaves its entry as it is.
 
 An expression is a key part only if it can raise no error of any row
-and gives the same value of the same row every time (RULES.md D92).
+and gives the same value of the same row every time.
 These are taken:
 
 - a column, a constant, or a negation
@@ -274,7 +241,7 @@ rows of every partition
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. The table is a base table, not a view, and its user owns the table's
    schema.
 3. Each column is the table's, and each expression reads the table's
@@ -334,8 +301,8 @@ OK
 (3 rows)
 ```
 
-A dispatch map with numeric courier coordinates. Index X and Y in that
-order, then ask for couriers in the visible window:
+A dispatch map with numeric courier coordinates, X and Y indexed in that
+order, finds the couriers in the visible window:
 
 ```sql
 COMMIT;
@@ -367,8 +334,8 @@ OK
 (2 rows)
 ```
 
-Use the same coordinates to find each courier's dispatch area. These
-areas are rectangles in the same local meter grid. A courier on their
+The same coordinates find each courier's dispatch area. These areas are
+rectangles in the same local meter grid. A courier on their
 shared edge would match both:
 
 ```sql
@@ -513,16 +480,16 @@ OK
 (2 rows)
 ```
 
-An XML index of a catalogue's entries, and one refused of a column not
+An XML index of a catalog's entries, and one refused of a column not
 of an XML type:
 
 ```sql
 COMMIT;
-CREATE TABLE CATALOGUE (ID INTEGER, ENTRY XML(DOCUMENT));
+CREATE TABLE CATALOG_ENTRIES (ID INTEGER, ENTRY XML(DOCUMENT));
 COMMIT;
-CREATE INDEX CATALOGUE_PATHS ON CATALOGUE (ENTRY) USING XML_PATH;
-CREATE INDEX CATALOGUE_IDS ON CATALOGUE (ID) USING XML_PATH;
-SELECT INDEX_NAME, METHOD_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_NAME = 'CATALOGUE';
+CREATE INDEX ENTRY_PATHS ON CATALOG_ENTRIES (ENTRY) USING XML_PATH;
+CREATE INDEX ENTRY_IDS ON CATALOG_ENTRIES (ID) USING XML_PATH;
+SELECT INDEX_NAME, METHOD_NAME FROM INFORMATION_SCHEMA.INDEXES WHERE TABLE_NAME = 'CATALOG_ENTRIES';
 ```
 
 ```
@@ -530,10 +497,10 @@ OK
 OK
 OK
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): index CATALOGUE_IDS of method xml_path keys one column, of an XML type
+turborel: SQLCODE -103 (SQLSTATE 42000): index ENTRY_IDS of method xml_path keys one column, of an XML type
  INDEX_NAME                                                   | METHOD_NAME
 --------------------------------------------------------------+--------------------------------------------------------------
- CATALOGUE_PATHS                                              | xml_path
+ ENTRY_PATHS                                                  | xml_path
 (1 row)
 ```
 
@@ -688,7 +655,7 @@ turborel: SQLCODE -917 (SQLSTATE 25000): an index statement runs outside a trans
 
 ## STANDARD
 
-An extension. Neither SQL-86 nor SQL-92 has indexes.
+An extension: neither SQL-86, SQL-92 nor SQL:2023 has indexes.
 
 ## SEE ALSO
 
@@ -698,4 +665,8 @@ An extension. Neither SQL-86 nor SQL-92 has indexes.
 [CREATE REACHABILITY INDEX](create-reachability-index.md),
 [Full-Text Search](../08-fulltext.md),
 [Spatial Data](../10-spatial.md),
-[XML indexes](../19-xml.md#xml-indexes)
+[XML indexes](../19-xml.md#xml-indexes),
+[CREATE ADJACENCY INDEX](create-adjacency-index.md),
+[CREATE VECTOR INDEX](create-vector-index.md),
+[CREATE HYBRID VECTOR INDEX](create-hybrid-vector-index.md),
+[JSON Guide](../../data/03-json.md)

@@ -12,6 +12,8 @@ and the R-tree indexes that find shapes without reading every row. The
 
 GEOMETRY and the other geometry types are built in, in the server and
 in a program embedding the library alike, so every database has them.
+Their functions are called by name while the setting SQL.FUNCTION_CALLS
+is ON, as it is by default ([Appendix C](../appendix/c-settings.md)).
 
 ## The deliveries
 
@@ -20,7 +22,8 @@ one unit a meter. The grid has no assigned reference identifier, so its
 values have SRID 0. The meter is the service's own convention, as SRID 0
 names no unit. Each column is of `GEOMETRY(0)`, which holds only values
 of SRID 0, so it can have an R-tree index. An index is made outside a
-transaction, so the rows are committed first:
+transaction, so the rows are committed first
+([CREATE INDEX](../sql/statements/create-index.md#rules)).
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN;
@@ -85,8 +88,8 @@ OK
 OK
 ```
 
-The indexes are kept up to date as rows change. Each order's address,
-in well-known text:
+The indexes are kept up to date as rows change. Each order's address
+is shown in well-known text.
 
 ```sql
 SELECT CUSTOMER, STATUS, ST_ASTEXT(LOCATION) AS WKT FROM DELIVERIES ORDER BY ID;
@@ -125,8 +128,10 @@ does not correct axes the wrong way round, and ST_SETSRID does not
 reproject. ST_TRANSFORM does, between the systems of the view
 ST_INFORMTN_SCHEMA.ST_SPATIAL_REFERENCE_SYSTEMS, as
 [Transform](../sql/10-spatial.md#transform) tells. Of longitude and
-latitude, a distance is in degrees, intersection is tested in the plane,
-and a window across the antimeridian is two windows.
+latitude, a distance, a length or an area is in degrees unless a linear
+unit is named, and then it is measured on the system's ellipsoid in that
+unit ([Distance](../sql/10-spatial.md#distance)). Intersection is tested
+in the plane, and a window across the antimeridian is two windows.
 
 Two values of different SRIDs are never compared. A function given both
 raises an error rather than give no match.
@@ -134,7 +139,7 @@ raises an error rather than give no match.
 ## Importing and exporting
 
 A feed may give coordinates as two numbers, which ST_POINT makes a point
-of, with no WKT text to build. Its rows are kept apart until checked:
+of, with no WKT text to build. Its rows are kept apart until checked.
 
 ```sql
 CREATE TABLE FEED (ID INTEGER, CUSTOMER VARCHAR(20), EASTING DOUBLE PRECISION, NORTHING DOUBLE PRECISION);
@@ -159,7 +164,7 @@ OK
 
 An address may be missing, empty or of the wrong kind. A `GEOMETRY(0)`
 column checks the SRID, of empty values too, and not the kind, so the
-import checks that:
+import checks that.
 
 ```sql
 SELECT CUSTOMER,
@@ -185,7 +190,7 @@ FROM INCOMING ORDER BY ID;
 Only usable addresses are copied to DELIVERIES. A NULL fails the test of
 the kind, and an empty point the test of emptiness. Neither should be
 made `(0, 0)`, a real place at the grid's origin. The copy is rolled
-back here, so the later examples have the data as it was:
+back here, so the later examples have the data as it was.
 
 ```sql
 INSERT INTO DELIVERIES
@@ -205,7 +210,7 @@ OK
 ```
 
 A map's markers take X and Y apart, of DOUBLE PRECISION, so `1E2` is
-100. ST_X and ST_Y give NULL of POINT EMPTY and refuse another kind:
+100. ST_X and ST_Y give NULL of POINT EMPTY and refuse another kind.
 
 ```sql
 SELECT CUSTOMER, ST_X(LOCATION) AS X, ST_Y(LOCATION) AS Y FROM DELIVERIES
@@ -226,7 +231,7 @@ SELECT CUSTOMER, ST_X(LOCATION) AS X, ST_Y(LOCATION) AS Y FROM DELIVERIES
 
 Neither WKT nor WKB carries the SRID, so an export keeps it beside
 them, and an import gives it to ST_GEOMFROMTEXT or ST_GEOMFROMWKB. WKT
-may spell a number differently, as `1e3` for 1000:
+may spell a number differently, as `1e3` for 1000.
 
 ```sql
 SELECT NAME, ST_ASTEXT(PATH) AS WKT, ST_SRID(PATH) AS SRID FROM ROUTES ORDER BY ID;
@@ -248,7 +253,7 @@ SELECT ST_ASTEXT(ST_GEOMFROMWKB(ST_ASBINARY(PATH), ST_SRID(PATH))) AS RESTORED F
 
 A map fits itself to a route by its bounds. A level route's least and
 greatest Y are equal, so a window made of them is widened first, as
-ST_MAKEENVELOPE refuses a rectangle of no area:
+ST_MAKEENVELOPE refuses a rectangle of no area.
 
 ```sql
 SELECT ST_MINX(PATH) AS WEST, ST_MINY(PATH) AS SOUTH, ST_MAXX(PATH) AS EAST, ST_MAXY(PATH) AS NORTH
@@ -266,7 +271,7 @@ SELECT ST_MINX(PATH) AS WEST, ST_MINY(PATH) AS SOUTH, ST_MAXX(PATH) AS EAST, ST_
 
 A dispatcher's map shows the ready orders in its window, made by
 ST_MAKEENVELOPE of its west, south, east and north bounds. The Station
-kiosk on the window's edge is in it, and the delivered Warehouse is not:
+kiosk on the window's edge is in it, and the delivered Warehouse is not.
 
 ```sql
 SELECT ID, CUSTOMER FROM DELIVERIES
@@ -292,7 +297,7 @@ where it costs less than reading the table, which these few rows may
 not, and EXPLAIN shows which it chose.
 
 An address corrected is found at once, within the transaction that
-corrects it. It is rolled back here:
+corrects it. It is rolled back here.
 
 ```sql
 UPDATE DELIVERIES SET LOCATION = ST_POINT(300, 100) WHERE ID = 6;
@@ -317,7 +322,7 @@ OK
 
 A table that keeps X and Y as numbers has an R-tree of them, in (X, Y)
 order, without GEOMETRY. Its columns are NOT NULL, as the index omits a
-row of a NULL coordinate, and an unknown position is never `(0, 0)`:
+row of a NULL coordinate, and an unknown position is never `(0, 0)`.
 
 ```sql
 CREATE TABLE COURIERS (NAME VARCHAR(10) PRIMARY KEY, X DOUBLE PRECISION NOT NULL, Y DOUBLE PRECISION NOT NULL);
@@ -342,7 +347,7 @@ OK
 Rectangles, as a map's tiles, have an R-tree of four columns, in
 (min X, min Y, max X, max Y) order. A tile meets a window if each
 overlaps the other on both axes, and a courier is in a tile if within
-its bounds, edges included:
+its bounds, edges included.
 
 ```sql
 CREATE TABLE TILES (
@@ -387,7 +392,7 @@ column, as under [Nearby depots](#nearby-depots).
 ST_INTERSECTS gives 1 where two shapes share a point, a boundary's
 included, so a join finds each ready order's service areas. The library
 in Central's hole has none, the new customer's NULL address none, and
-the Station kiosk two:
+the Station kiosk two.
 
 ```sql
 SELECT D.CUSTOMER, Z.NAME AS SERVED_BY FROM DELIVERIES D JOIN ZONES Z
@@ -417,7 +422,7 @@ the other's shapes, as both columns are of SRID 0.
 A report of each area's orders keeps the areas with none. The status is
 tested in ON, so the unmatched North is not lost. COUNT of a column
 counts North 0 where COUNT(*) would count its one row, and warns with
-SQLSTATE 01003 that it left a null out:
+SQLSTATE 01003 that it left a null out.
 
 ```sql
 SELECT Z.NAME, COUNT(D.ID) AS ORDERS FROM ZONES Z LEFT JOIN DELIVERIES D
@@ -436,7 +441,7 @@ SELECT Z.NAME, COUNT(D.ID) AS ORDERS FROM ZONES Z LEFT JOIN DELIVERIES D
 
 An order in two areas is served by one, the one of least PRIORITY, the
 ID breaking a tie. The rule is written in the query, as the order an
-index finds rows in is no rule:
+index finds rows in is no rule.
 
 ```sql
 WITH CHOICES AS (
@@ -462,7 +467,7 @@ SELECT CUSTOMER, SERVED_BY FROM CHOICES WHERE CHOICE = 1 ORDER BY ID;
 An order no area serves is one for which no area intersects it, which
 NOT EXISTS asks. ST_DISJOINT would ask of one area at a time, and an
 order in Central is disjoint from North. The test of emptiness also
-leaves out NULL, so the orders with no address are listed apart:
+leaves out NULL, so the orders with no address are listed apart.
 
 ```sql
 SELECT D.CUSTOMER FROM DELIVERIES D
@@ -487,7 +492,7 @@ SELECT CUSTOMER FROM DELIVERIES
 Roadworks close the rectangle from `(300, 100)` to `(500, 300)`. The
 Canal route crosses it, though neither of its ends is in it, as the test
 is of the whole line. ST_DISJOINT lists the routes still open, and reads
-the table, as no index serves it:
+the table, as no index serves it.
 
 ```sql
 SELECT NAME FROM ROUTES WHERE ST_INTERSECTS(PATH, ST_MAKEENVELOPE(300, 100, 500, 300)) = 1 ORDER BY ID;
@@ -518,7 +523,7 @@ distance in the grid's meters, not the way by road. The depots within
 600 meters, the edge included, are found by a WHERE that compares the
 distance with `<=`. The index on LOCATION finds the candidates within
 that radius of the point's rectangle, and each is measured exactly.
-The CAST rounds the report and not the test:
+The CAST rounds the report and not the test.
 
 ```sql
 SELECT NAME, CAST(ST_DISTANCE(LOCATION, ST_POINT(400, 300)) AS DECIMAL(8, 1)) AS METRES FROM DEPOTS
@@ -539,7 +544,7 @@ The two nearest depots are found by ordering by the distance and
 fetching the first rows, the ID choosing between the two at 600 meters.
 This form can use the index, which reads the nearest rows first and
 measures each exactly, so a polygon's hole or a long route is ranked by
-its shape and not its rectangle:
+its shape and not its rectangle.
 
 ```sql
 SELECT NAME, ST_DISTANCE(LOCATION, ST_POINT(400, 300)) AS METRES FROM DEPOTS
@@ -564,7 +569,7 @@ an error, reads the table and sorts it, with the same rows.
 
 The ready orders within 100 meters of the Canal route are measured from
 the whole line, not its start. Of the new customer, with no address, the
-distance is NULL:
+distance is NULL.
 
 ```sql
 SELECT D.CUSTOMER, ST_DISTANCE(D.LOCATION, R.PATH) AS METRES FROM DELIVERIES D JOIN ROUTES R ON R.ID = 1
@@ -591,3 +596,13 @@ A distance is a DOUBLE PRECISION, so a comparison at a radius's edge
 reflects its rounding, and ST_INTERSECTS, not a distance of 0, is the
 test of contact. The [reference](../sql/10-spatial.md) gives each
 function, its errors and the index's rules.
+
+## See also
+
+[Spatial Data](../sql/10-spatial.md),
+[Topology-Geometry](../sql/16-topology.md),
+[Linear Referencing](../sql/17-linear-referencing.md),
+[Spatial Networks](../sql/18-spatial-networks.md) and
+[CREATE INDEX](../sql/statements/create-index.md).
+
+Next, [JSON Guide](03-json.md).

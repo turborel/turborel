@@ -15,8 +15,9 @@ DROP XML SCHEMA: drop a registered XML Schema *(extension)*
 
 ## DESCRIPTION
 
-DROP XML SCHEMA drops an XML Schema CREATE XML SCHEMA registered, and
-the privileges on it.
+DROP XML SCHEMA drops an XML Schema
+[CREATE XML SCHEMA](create-xml-schema.md) registered, and the privileges
+on it.
 
 A registered XML Schema whose document includes, redefines or imports
 one depends on it, and so on through each that depends on that. So
@@ -26,16 +27,17 @@ a CHECK, a domain's constraint, an assertion, a trigger or a routine
 that names one of them by [XMLVALIDATE](../19-xml.md#xmlvalidate), [IS
 VALID](../19-xml.md#is-valid) or a type of XMLSCHEMA, or has one of them in
 scope of an XQuery [validate expression](../19-xml.md#the-validate-expression),
-and what invokes such a routine. With RESTRICT the drop is refused while anything depends on
-the one named. With CASCADE each that does is dropped too.
+and what invokes such a routine. With RESTRICT the drop is refused
+while anything depends on the one named. With CASCADE each that does is
+dropped too.
 
 A column, a domain or a user-defined type of a type of XMLSCHEMA of one
 of them keeps it from being dropped, even with CASCADE, as dropping it
-would change no value of the column. Drop or alter that first.
+would change no value of the column. That is dropped or altered first.
 
 The permanently registered XML Schemas, INFORMATION_SCHEMA.XS, XSI and
-SQLXML, are never dropped. DROP SCHEMA with CASCADE drops the registered
-XML Schemas of the schema, as this statement with CASCADE does.
+SQLXML, are never dropped. A schema's registered XML Schemas go with it
+([DROP SCHEMA](drop-schema.md)).
 
 DROP XML SCHEMA runs within the session's transaction, so ROLLBACK undoes
 it.
@@ -46,10 +48,11 @@ it.
 2. With RESTRICT, nothing depends on it.
 3. No column, domain or user-defined type is of a type of XMLSCHEMA of it
    or of one that depends on it.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner.
+The registered XML Schema's schema is its user's.
 
 ## ERRORS
 
@@ -57,6 +60,7 @@ Its schema's owner.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the registered XML Schema's schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -84,11 +88,12 @@ PRICES went with BASE, as it imports it.
 
 ## STANDARD
 
-An extension. ISO/IEC 9075-14:2006 draft §4.2.6 leaves how an XML Schema is
-registered to the implementation, and this statement is Turborel's. See
+An extension: [ISO/IEC 9075-14:2006 draft §4.2.6] leaves how an XML
+Schema is registered to the implementation, and this statement is
+Turborel's. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sqlxml).
 
 ## SEE ALSO
 
 [CREATE XML SCHEMA](create-xml-schema.md),
-[DROP SCHEMA](drop-schema.md)
+[DROP SCHEMA](drop-schema.md), [XML Values](../19-xml.md)

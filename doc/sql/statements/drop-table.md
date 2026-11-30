@@ -17,8 +17,8 @@ DROP TABLE: drop a base table
 ## DESCRIPTION
 
 DROP TABLE drops a base table, with its rows, its indexes, and the
-privileges on it. RESTRICT refuses the drop if a view reads the table, or a
-constraint of another table or an assertion refers to it. CASCADE drops
+privileges on it. RESTRICT refuses the drop if a view reads the table,
+or a constraint of another table or an assertion refers to it. CASCADE drops
 those views, and the views that read them, however far. It drops the
 assertions, and takes from each other table the constraints that refer
 to it, a foreign key that references it among them, leaving the table.
@@ -27,8 +27,9 @@ way, and dropped by CASCADE with what invokes it.
 
 DROP TABLE runs within the session's transaction, so ROLLBACK undoes it.
 Until the transaction ends, others read the table as it was. One that
-writes it is refused (SQLSTATE TB911), or waits after `SET LOCKS.WAIT =
-'ON'`.
+writes it is refused (SQLSTATE TB911), or waits while
+[LOCKS.WAIT](../../appendix/c-settings.md) is ON
+([SET TRANSACTION](set-transaction.md)).
 
 ## RULES
 
@@ -36,8 +37,8 @@ writes it is refused (SQLSTATE TB911), or waits after `SET LOCKS.WAIT =
 2. Its user owns the table's schema.
 3. The table is not a declared local temporary table, which goes when
    the session ends.
-4. With RESTRICT, no view, no constraint of another table, and no assertion
-   refers to the table.
+4. With RESTRICT, no view, no constraint of another table, and no
+   assertion refers to the table.
 5. No cursor of the transaction reads the table.
 6. The transaction is not READ ONLY.
 

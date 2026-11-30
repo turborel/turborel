@@ -27,7 +27,8 @@ restore point the database made is in INFORMATION_SCHEMA.RESTORE_POINTS,
 with its position in the log and the time it was made, and no two have
 one name.
 
-CREATE RESTORE POINT is made at once, apart from any transaction.
+CREATE RESTORE POINT is made at once, apart from any transaction, so no
+ROLLBACK undoes it.
 
 ## RULES
 
@@ -38,7 +39,7 @@ CREATE RESTORE POINT is made at once, apart from any transaction.
 
 ## PRIVILEGES
 
-The database's owner's alone.
+The database's owner alone.
 
 ## ERRORS
 
@@ -51,7 +52,9 @@ The database's owner's alone.
 
 ## EXAMPLES
 
-Run by ANN, the database's owner:
+Run by ANN, the database's owner. The name is written in lower case
+the first time and in upper case the second, and both fold to one
+name:
 
 ```sql
 CREATE RESTORE POINT before_migration;
@@ -72,8 +75,8 @@ turborel: SQLCODE -910 (SQLSTATE TB910): a restore point BEFORE_MIGRATION was ma
 
 ## STANDARD
 
-An extension. Neither SQL-86 nor SQL-92 has a statement that names a
-point to restore a database to.
+An extension: neither SQL-86, SQL-92 nor SQL:2023 has a statement that
+names a point to restore a database to.
 
 ## SEE ALSO
 
