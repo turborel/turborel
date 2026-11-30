@@ -7,14 +7,11 @@
 //! at or before its snapshot, and its own. Outside a transaction, a read
 //! sees the newest committed version.
 //!
-//! A transaction's first change to a row appends the committed version to
-//! the undo store and puts its own version in the tree in one
-//! compare-and-set, so only one of two writers succeeds. A write is refused
-//! (SQLCODE -911) if another open transaction has changed the row, or if a
-//! transaction committed a change to it after this one's snapshot. Under
-//! LOCKS.WAIT ON the coordinator turns the refusal into a wait for the
-//! transaction that holds the row to end, and then tries the write again
-//! (`txn/write.rs`, RULES.md D28, D29).
+//! A transaction's first change to a row appends the committed version to the undo store and puts its own
+//! version in the tree in one compare-and-set, so only one of two writers succeeds. A write is refused
+//! (SQLCODE -911) if another open transaction has changed the row, or if a transaction committed a change to
+//! it after this one's snapshot. Under LOCKS.WAIT ON the coordinator turns the refusal into a wait for the
+//! transaction that holds the row to end, and then tries the write again (`txn/write.rs`, RULES.md D28, D29).
 //!
 //! Below SERIALIZABLE (`TableStorage::read_mode`), a transaction reads at
 //! the snapshot it is told, which only moves forward, and records its reads
@@ -23,18 +20,14 @@
 //! snapshot of its first recorded read, which may refuse slightly more than
 //! it must.
 //!
-//! Validation runs both ways under the table's validation lock. A
-//! transaction committing at *c* is refused (SQLCODE -911) if it read
-//! something a transaction validated between its snapshot and *c* wrote. It
-//! is also refused if it wrote something read by a transaction validated
-//! after *c* from a snapshot before *c*. A row read by id is matched by id.
-//! A read by condition, through a filtered scan or an index, is matched
-//! against the rows the writer changed, before and after each change, which
-//! catches phantoms. A read through a spatial index is matched by the
-//! envelopes of those rows' geometries against the region it read (RULES.md
-//! D134). A scan with no condition counts as reading the whole table. A
-//! transaction that wrote nothing commits at its snapshot and is
-//! never checked (`txn.rs`).
+//! Validation runs both ways under the table's validation lock. A transaction committing at *c* is refused
+//! (SQLCODE -911) if it read something a transaction validated between its snapshot and *c* wrote. It is also
+//! refused if it wrote something read by a transaction validated after *c* from a snapshot before *c*. A row
+//! read by id is matched by id. A read by condition, through a filtered scan or an index, is matched against
+//! the rows the writer changed, before and after each change, which catches phantoms. A read through a
+//! spatial index is matched by the envelopes of those rows' geometries against the region it read (RULES.md
+//! D134). A scan with no condition counts as reading the whole table. A transaction that wrote nothing
+//! commits at its snapshot and is never checked (`txn.rs`).
 //!
 //! Commit stores the commit timestamp in the store's status table, which
 //! makes every version the transaction wrote committed at once (RULES.md
