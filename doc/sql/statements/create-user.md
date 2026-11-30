@@ -136,7 +136,7 @@ OK
  EVE                                                          |                    4 |                    2 |                 NULL
 (1 row)
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): [EXTENSION] RULES.md D1485: a <user limit> names each resource once (at character 45)
+turborel: SQLCODE -103 (SQLSTATE 42000): a <user limit> names each resource once (at character 45)
 ```
 
 ## STANDARD

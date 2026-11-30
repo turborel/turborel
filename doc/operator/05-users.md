@@ -85,10 +85,12 @@ new limit.
 To end a connection at once, its operator ends it
 ([Connections](06-network.md#ending-a-connection)).
 
+Run by BOB, who owns the database since the example above:
+
 ```sql
-ALTER USER BOB CONNECTION LIMIT 4 STATEMENT LIMIT 2 WORKER LIMIT 8;
-ALTER USER BOB NO WORKER LIMIT;
-SELECT USER_NAME, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'BOB';
+ALTER USER CAROL CONNECTION LIMIT 4 STATEMENT LIMIT 2 WORKER LIMIT 8;
+ALTER USER CAROL NO WORKER LIMIT;
+SELECT USER_NAME, CONNECTION_LIMIT, STATEMENT_LIMIT, WORKER_LIMIT FROM INFORMATION_SCHEMA.USERS WHERE USER_NAME = 'CAROL';
 COMMIT;
 ```
 
@@ -97,7 +99,7 @@ OK
 OK
  USER_NAME                                                    |     CONNECTION_LIMIT |      STATEMENT_LIMIT |         WORKER_LIMIT
 --------------------------------------------------------------+----------------------+----------------------+----------------------
- BOB                                                          |                    4 |                    2 |                 NULL
+ CAROL                                                        |                    4 |                    2 |                 NULL
 (1 row)
 OK
 ```
