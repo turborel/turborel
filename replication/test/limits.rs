@@ -75,7 +75,7 @@ fn the_read_only_switch_holds_on_every_member_and_after_a_view_change() {
 /// STORAGE.MAX_BYTES at 1 on both backups, each still applies what the
 /// primary commits, as the group's log must be applied alike. The primary
 /// crashed, the backup promoted refuses a change of its own with SQLSTATE
-/// 53100, and takes it once its limit is raised.
+/// 53100, and takes it once its limit is given back.
 #[test]
 fn a_backup_applies_past_its_own_limit_and_holds_it_once_promoted() {
     let mut group = group();
@@ -92,7 +92,11 @@ fn a_backup_applies_past_its_own_limit_and_holds_it_once_promoted() {
     let primary = group.primary().unwrap();
     assert_ne!(primary, 0, "a backup serves the next view");
     assert_eq!(insert(&group, primary, 3).as_deref(), Some("53100"));
-    group.database(primary).unwrap().set_setting("STORAGE.MAX_BYTES", &number(0_i32)).unwrap();
+    // A node's own value, so given back on each member before they are
+    // compared with what the committed log makes.
+    for index in [1, 2] {
+        group.database(index).unwrap().reset_setting("STORAGE.MAX_BYTES").unwrap();
+    }
     assert_eq!(insert(&group, primary, 3), None);
     group.moments(300).unwrap();
     assert_eq!(group.compare().unwrap().compared, 2);
