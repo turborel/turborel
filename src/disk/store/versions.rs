@@ -168,6 +168,21 @@ impl StoreFileSystem {
         found.map(|(space, _)| space).ok_or_else(|| refused(&format!("{} is not a database open on the store", dir.display())))
     }
 
+    /// Drops what a making of copy `copy` of `dir` cut short before its pin
+    /// left: its records, its descriptor naming `dir`, and no manifest.
+    fn drop_unmade(&self, dir: &Path, copy: &Path) -> Result<()> {
+        let name = keys::space_name(copy);
+        let ours = match get_if(&self.shared, &keys::marked(&name, DESCRIPTOR))? {
+            Some(bytes) => Descriptor::decode(&keys::marked(&name, DESCRIPTOR), &bytes)?.parent == dir,
+            None => true,
+        };
+        let objects = list(&self.shared, &format!("{name}/-"))?;
+        if !ours || objects.is_empty() || !list(&self.shared, &keys::manifests(&name))?.is_empty() {
+            return Err(refused(&format!("{} is no copy of this database", copy.display())));
+        }
+        super::moved::remove_space(&self.shared, &name)
+    }
+
     /// The manifest of kept checkpoint `through` of `space`, whose object
     /// must name it.
     fn kept_manifest(&self, space: &Space, through: u64) -> Result<Manifest> {
@@ -277,7 +292,7 @@ impl Versions for StoreFileSystem {
     fn drop_copy(&self, dir: &Path, copy: &Path) -> Result<()> {
         let space = self.locked_space(dir)?;
         if !space.live()?.pins.iter().any(|p| p.copy == copy) {
-            return Err(refused(&format!("{} is no copy of this database", copy.display())));
+            return self.drop_unmade(dir, copy);
         }
         if lock(&self.shared.spaces)?.contains_key(copy) {
             return Err(refused(&format!("{} is open", copy.display())));
@@ -302,8 +317,9 @@ impl Versions for StoreFileSystem {
     }
 }
 
-/// The number of a copy's first manifest.
-const FIRST_SEQ: u64 = 1;
+/// The number of a copy's first manifest, which its sweep keeps until it
+/// is settled, as an opening cut short puts the copy back by it.
+pub(super) const FIRST_SEQ: u64 = 1;
 
 /// The first manifest of a copy of the checkpoint whose manifest is
 /// `parent`. It names the parent's files but its log, which the copy

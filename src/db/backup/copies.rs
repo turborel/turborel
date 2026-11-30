@@ -21,6 +21,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::backup::history::Entry;
 use crate::backup::object::{ObjectOut, Writing};
 use crate::backup::seed::{RecoveryTarget, Seed, SeedPart, Step, step};
 use crate::backup::seeded::SeededLogs;
@@ -96,20 +97,26 @@ fn not_reached(target: &RecoveryTarget) -> SqlError {
         .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
 
-/// The kept checkpoint a copy as of `target` is made from: the newest at
-/// or before it. A restore point's position is found in the log, so the
-/// oldest is taken, whose records hold it if any do.
-fn checkpoint_for(kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Option<KeptCheckpoint> {
+/// The kept checkpoint a copy as of `target` is made from, the newest at
+/// or before it. A restore point is at `point`, its position the history
+/// noted, or nowhere if none of its name was made.
+fn checkpoint_for(kept: &[KeptCheckpoint], target: &RecoveryTarget, point: Option<Lsn>) -> Option<KeptCheckpoint> {
     let at_or_before = |k: &&KeptCheckpoint| match target {
         RecoveryTarget::End => true,
         RecoveryTarget::Position(p) => k.through <= p.0,
         RecoveryTarget::Time(t) => k.wall <= *t,
-        RecoveryTarget::Point(_) => false,
+        RecoveryTarget::Point(_) => point.is_some_and(|p| k.through <= p.0),
     };
-    match target {
-        RecoveryTarget::Point(_) => kept.first().copied(),
-        RecoveryTarget::End | RecoveryTarget::Position(_) | RecoveryTarget::Time(_) => kept.iter().rev().find(at_or_before).copied(),
-    }
+    kept.iter().rev().find(at_or_before).copied()
+}
+
+/// The position of restore point `name` the history notes, if one was
+/// made.
+fn point_of(history: &[Entry], name: &str) -> Option<Lsn> {
+    history.iter().find_map(|entry| match entry {
+        Entry::Point { name: made, position, .. } => (made == name).then_some(*position),
+        Entry::Backup(_) | Entry::Archived(_) | Entry::Removed(_) | Entry::Restored { .. } => None,
+    })
 }
 
 /// Copy directory `copy`, a relative one beside database directory `dir`,
@@ -203,7 +210,7 @@ impl Database {
         let (fs, dir) = (&files.dir.0, &files.dir.1);
         let versions = fs.versions().ok_or_else(no_store)?;
         let kept = versions.checkpoints(dir)?;
-        let k = checkpoint_for(&kept, &options.target).ok_or_else(|| not_reached(&options.target))?;
+        let k = self.copy_checkpoint(&kept, &options.target)?;
         let st = self.snapshot()?;
         let log = st.log.clone().ok_or_else(|| api("[EXTENSION] a database kept in files has a log"))?;
         let (writing, reading) = self.backup_formats()?;
@@ -214,9 +221,7 @@ impl Database {
             store.remove(&name)?;
         }
         let taken = take_records(&*log, (&*store, &name, &writing), Lsn(k.start), &options.target)?;
-        // A restore point before the checkpoint taken is not reached from it.
-        let before = matches!(options.target, RecoveryTarget::Point(_)) && taken.last.is_none_or(|at| at.0 < k.through);
-        if !taken.met || before {
+        if !taken.met {
             return Err(not_reached(&options.target));
         }
         let branch = taken.last.unwrap_or(Lsn(k.through));
@@ -228,6 +233,15 @@ impl Database {
             Descriptor { parent: dir.clone(), checkpoint: k.through, branch: branch.0, timeline: next, wall: st.clock.now(), log: name };
         versions.branch(dir, &Branch { to, descriptor })?;
         Ok(CopyReport { checkpoint: Lsn(k.through), branch, records: taken.records, timeline: next })
+    }
+
+    /// The kept checkpoint of `kept` a copy as of `target` is made from.
+    fn copy_checkpoint(&self, kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Result<KeptCheckpoint> {
+        let point = match target {
+            RecoveryTarget::Point(name) => point_of(&self.backup_history()?, name),
+            RecoveryTarget::End | RecoveryTarget::Position(_) | RecoveryTarget::Time(_) => None,
+        };
+        checkpoint_for(kept, target, point).ok_or_else(|| not_reached(target))
     }
 
     /// The archive this database's log goes to, if it is archived.

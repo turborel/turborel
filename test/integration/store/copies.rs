@@ -1,6 +1,7 @@
 //! Copies of a database on a store, made as of a point (RULES.md D1537 to
 //! D1543).
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -115,7 +116,7 @@ fn the_statements_of_copies_are_the_owner_s() {
     let create = format!("CREATE DATABASE COPY '{}'", copy.display());
     assert_eq!(db.session("APP").run(&create).unwrap_err().code, Code::Privilege);
     let s = db.session("OWNER");
-    rows(&s, "SELECT COUNT(*) FROM APP.T").unwrap();
+    rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.DATABASE_COPIES").unwrap();
     assert_eq!(s.run(&create).unwrap_err().code, Code::TransactionState);
     s.rollback().unwrap();
     let bad = format!("CREATE DATABASE COPY '{}' AS OF TIMESTAMP 'soon'", copy.display());
@@ -213,10 +214,12 @@ fn copies_of_copies() {
     assert_eq!(state(&db)[0], "50,1225,49");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1541. Versions nothing reads are swept:
-/// rewriting every row over many checkpoints leaves the parent's objects
-/// bounded. A copy's checkpoint is kept through them, and the copy opens
-/// whole after; dropped, its objects go and the parent's are bounded again.
+/// Verifies: [EXTENSION] RULES.md D1541. Versions nothing reads are swept.
+/// A copy's checkpoint is kept through many checkpoints that rewrite every
+/// row, and the copy opens whole after. Dropped, its objects go, and after
+/// two more checkpoints each place of the parent's files keeps at most two
+/// versions, the newest checkpoint's and the last sync's, and fewer
+/// objects than while the copy held its own.
 #[test]
 fn versions_no_copy_reads_are_swept() {
     let scratch = Scratch::new("copy-sweep");
@@ -232,7 +235,6 @@ fn versions_no_copy_reads_are_swept() {
         db.checkpoint().unwrap();
     };
     rewrite(&db, 1);
-    let first = objects_of(&*store, &dir).len();
     db.create_copy(&CopyOptions { dir: copy.clone(), target: RecoveryTarget::End }).unwrap();
     let then = state(&db);
     for _ in 0..8 {
@@ -245,11 +247,9 @@ fn versions_no_copy_reads_are_swept() {
     db.drop_copy(&copy).unwrap();
     rewrite(&db, 1);
     rewrite(&db, 1);
-    let left = objects_of(&*store, &dir);
-    let last = left.len();
-    let names: Vec<&String> = left.iter().map(|(name, _)| name).collect();
-    assert!(last <= first * 2 + 8, "{last} objects after the sweeps, {first} after the first: {names:?}");
-    assert!(pinned >= last, "{pinned} pinned, {last} after");
+    let last = objects_of(&*store, &dir).len();
+    assert!(versions_at_most(&store, &dir, 2), "a place keeps the newest checkpoint's version and the last's alone");
+    assert!(pinned > last, "{pinned} pinned, {last} after");
     assert_eq!(objects_of(&*store, &copy).len(), 0);
 }
 
@@ -290,4 +290,19 @@ fn sweeps_racing_open_copies_take_nothing_they_read() {
         db.drop_copy(&copy).unwrap();
     }
     writer.join().unwrap();
+}
+
+/// Whether no chunk or leaf of `dir`'s files has more than `most` versions
+/// in `store`.
+fn versions_at_most(store: &Arc<dyn BackupTarget>, dir: &Path, most: usize) -> bool {
+    let mut at: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for (name, _) in objects_of(&**store, dir) {
+        if (name.contains("/-c/") || name.contains("/-l/"))
+            && let Some((place, _)) = name.rsplit_once('.')
+        {
+            let n = at.entry(place.to_owned()).or_default();
+            *n = n.saturating_add(1);
+        }
+    }
+    at.values().all(|&n| n <= most)
 }

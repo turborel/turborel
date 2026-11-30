@@ -9,8 +9,8 @@
 //! is kept if a live leaf of its place names it, so memory holds the live
 //! leaves' names alone, and the leaves themselves come through the cache.
 //! A root is kept if a manifest read names it. A manifest is kept if it
-//! is the last or a kept checkpoint's, and a checkpoint's object if the
-//! checkpoint is kept.
+//! is the last or a kept checkpoint's, or the first of a copy not yet
+//! settled, and a checkpoint's object if the checkpoint is kept.
 //!
 //! An object of a version given since the sweep began, or held for a sync
 //! under way, is never taken, as a manifest may yet name it. A copy names
@@ -63,7 +63,12 @@ pub(crate) fn sweep(shared: &Shared, space: &Space) -> Result<()> {
             }
         }
     }
-    let seqs: BTreeSet<u64> = kept.iter().map(|k| k.seq).chain([durable.seq]).collect();
+    let mut seqs: BTreeSet<u64> = kept.iter().map(|k| k.seq).chain([durable.seq]).collect();
+    // A copy not yet settled keeps its first manifest (RULES.md D1539).
+    let copy = get_if(shared, &keys::marked(&space.name, keys::DESCRIPTOR))?.is_some();
+    if copy && get_if(shared, &keys::marked(&space.name, keys::SETTLED))?.is_none() {
+        seqs.insert(super::versions::FIRST_SEQ);
+    }
     for name in list(shared, &keys::manifests(&space.name))? {
         if keys::seq_of(&name).is_some_and(|seq| seq < durable.seq && !seqs.contains(&seq)) {
             shared.store.remove(&name)?;
