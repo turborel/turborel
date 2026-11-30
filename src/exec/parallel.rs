@@ -53,6 +53,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub(super) use self::batches::streamed_batches;
 use self::charged::{Ahead, Flow, whole_rows};
 pub use self::cut::{CutPart, Recounts};
+pub(crate) use self::remote::served;
 pub(super) use self::each::each_morsel;
 pub(super) use self::grouped::grouped_batches;
 pub(super) use self::held::{Left, held_left};

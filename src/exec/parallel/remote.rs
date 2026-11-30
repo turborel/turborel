@@ -21,6 +21,9 @@
 
 mod feed;
 mod placed;
+mod served;
+
+pub(crate) use served::served;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -212,6 +215,17 @@ impl Shared {
 }
 
 impl Pipeline {
+    /// \[EXTENSION\] (RULES.md D1507, D1510) The bytes of the fragment a
+    /// member runs morsels of it by, of the stream `plan` of the statement
+    /// of `tx`, its quiet subqueries settled and its built operands sent as
+    /// the rows it built. None if a member cannot run it alone.
+    fn fragment(&self, plan: &Plan, (db, tx): (&Db, TxId)) -> Option<Vec<u8>> {
+        use crate::spread::fragment;
+        let settled = fragment::settled(plan, (db, tx)).ok()?;
+        let sent = fragment::broadcast(&settled, self.built_rows()?)?;
+        fragment::encode(&sent, db, &self.cuts()?)
+    }
+
     /// \[EXTENSION\] (RULES.md D1514) It, the stream `plan` of the
     /// statement of `tx` run on `degree` threads, with some of its morsels
     /// placed on members of its group if the part spreads (`Db::spread`).
