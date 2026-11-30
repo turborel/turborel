@@ -11,7 +11,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D31	fa52b9a1fb8dadfe	
 01-system	decision	D32	516c593a297e6476	
-01-system	decision	D34	cfad5473913ef04c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+01-system	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
 01-system	decision	D35	f6b5edeef8f7b97c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 01-system	decision	D39	3f7a3ce993de1b04	
 01-system	decision	D42	61f93e1cf64a3f8c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -53,7 +53,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	decision	D3	3853afbd99e69a3f	
 02-invariants	decision	D30	b5dc0e6e974366d1	
 02-invariants	decision	D33	6821cc69cec538d2	
-02-invariants	decision	D34	cfad5473913ef04c	
+02-invariants	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
 02-invariants	decision	D38	2274628ff1bacfe1	
 02-invariants	decision	D45	a546b280b14cfe83	
 02-invariants	decision	D470	7d0c387cd246d57f	
@@ -115,7 +115,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 03-statements	decision	D316	bf6235ef04fd217a	
 03-statements	decision	D318	797fc032b579fcae	
 03-statements	decision	D32	516c593a297e6476	
-03-statements	decision	D34	cfad5473913ef04c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+03-statements	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
 03-statements	decision	D340	1578a356b5b5968b	
 03-statements	decision	D35	f6b5edeef8f7b97c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 03-statements	decision	D351	2052051667282c8d	
@@ -239,7 +239,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	decision	D25	fb05accf539590b7	
 05-catalog	decision	D27	aab6135718f39d8d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D33	6821cc69cec538d2	
-05-catalog	decision	D34	cfad5473913ef04c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+05-catalog	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
 05-catalog	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	decision	D37	8a5d3e381fd9b7f9	
 05-catalog	decision	D39	3f7a3ce993de1b04	
@@ -263,7 +263,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/db/database	b89de63d6306da11	
 05-catalog	tree	src/settings	6f892dba1c2a2d20	
 05-catalog	tree	src/system	c9100b5be275e846	
-06-tables	chapter	-	0240170d704fba79	
+06-tables	chapter	-	055abf0f828c44ce	
 06-tables	decision	D100	843615caa252f0ff	
 06-tables	decision	D106	b2f5d7dad2ad7b20	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D1092	7aef66f41bd65b2b	
@@ -288,7 +288,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 06-tables	decision	D290	2fb0af2eee26e4f5	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D30	b5dc0e6e974366d1	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D31	fa52b9a1fb8dadfe	
-06-tables	decision	D34	cfad5473913ef04c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D34	b51efc749c7b3155	
 06-tables	decision	D35	f6b5edeef8f7b97c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D36	78f4edb9a89e19f3	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 06-tables	decision	D38	2274628ff1bacfe1	
@@ -613,7 +613,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	decision	D3	3853afbd99e69a3f	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 13-plugins	decision	D31	fa52b9a1fb8dadfe	
 13-plugins	decision	D328	dda80f49508736bb	
-13-plugins	decision	D34	cfad5473913ef04c	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+13-plugins	decision	D34	b51efc749c7b3155	D34 adds the settle mark of index-only scans, which this chapter does not describe, so it stays true
 13-plugins	decision	D38	2274628ff1bacfe1	
 13-plugins	decision	D39	3f7a3ce993de1b04	
 13-plugins	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
