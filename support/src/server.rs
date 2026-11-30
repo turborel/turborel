@@ -13,7 +13,7 @@ use turborel::value::{Decimal, Value};
 use turborel_client::connection::{self, Connection, Trust};
 use turborel_protocol::{Failure, HEADER, Reply, Request, header};
 use turborel_server::auth::{Authenticator, Trust as Trusted};
-use turborel_server::databases::Databases;
+use turborel_server::databases::{Databases, Opener};
 use turborel_server::listening;
 use turborel_server::logins::Logins;
 use turborel_server::native::Native;
@@ -48,9 +48,24 @@ pub struct Running {
 /// machine, with `more` authenticators beside. It is bound as `turboreld`
 /// binds, by the settings, which a test may have set before.
 pub fn start_with(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authenticator>>) -> Running {
+    started(db, settings, more, None)
+}
+
+/// A server of `db` as `start` makes, `opener` opening the databases its
+/// SERVER.DATABASES lists (RULES.md D1551).
+pub fn start_opening(db: &Database, opener: Arc<dyn Opener>) -> Running {
+    started(db, &[], vec![], Some(opener))
+}
+
+/// A server of `db` as `start_with` makes, `opener` opening the databases
+/// its SERVER.DATABASES lists, if given.
+fn started(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authenticator>>, opener: Option<Arc<dyn Opener>>) -> Running {
     let (stop, stopped) = oneshot::channel::<()>();
     let (tell, told) = std::sync::mpsc::channel();
     let mut server = Server::new(db.clone()).unwrap();
+    if let Some(opener) = opener {
+        server.set_opener(opener);
+    }
     let any = Value::Exact(Decimal::new(0, 0));
     if db.set_setting(PORT, &any).is_err() {
         // A database following a group's log takes no change (RULES.md
