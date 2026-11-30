@@ -57,7 +57,7 @@ fn views_and_functions_count_together() {
     a.run("CREATE VIEW V0 AS SELECT ID FROM T").unwrap();
     let function = |k: usize| format!("CREATE FUNCTION F{k} () RETURNS INTEGER READS SQL DATA RETURN (SELECT MAX(ID) FROM V{})", k - 1);
     let view = |k: usize| format!("CREATE VIEW V{k} AS SELECT F{k}() AS ID FROM T");
-    let pairs = (MAX_EXPANDED - 1) / 2;
+    let pairs = (MAX_EXPANDED - 1).checked_div(2).unwrap();
     for k in 1..=pairs {
         a.run(&function(k)).unwrap();
         a.run(&view(k)).unwrap();
