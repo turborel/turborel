@@ -251,7 +251,21 @@ pub struct Context<'a> {
     /// statement it is bound in, if one runs. It is where a PTF describe
     /// component procedure reads SQL-data. None as a definition is bound.
     pub compile: Option<&'a Compile>,
+    /// \[DESIGN\] The views and routine bodies it is bound within, each
+    /// expanded where it is named or invoked. A statement expands at most
+    /// `MAX_EXPANDED` (RULES.md D1473, R-CF-6).
+    pub expanded: usize,
 }
+
+/// \[DESIGN\] The most views and routine bodies a statement is bound
+/// within, one inside another (RULES.md D1473, R-CF-6). Each is text the
+/// parser nests at most `MAX_NESTING_DEPTH` deep, bound by recursion inside
+/// the one that names it, so their depth together is bounded by this times
+/// that. A view or a routine body's own text is bound afresh, so no other
+/// limit counts them across each other. It is the parser's limit, one
+/// level of definitions for each level of text, and the deepest statement
+/// it allows runs within the stack every thread is given (D1472).
+pub const MAX_EXPANDED: usize = crate::parser::MAX_NESTING_DEPTH;
 
 pub use noted::{Counting, DrawnFrom, Invoked, Selected, Uses};
 pub use ptf::Compile;

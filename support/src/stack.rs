@@ -196,15 +196,19 @@ fn procedures() -> Deep {
 /// Procedures one calling the next, more than nest.
 const CALLED: usize = 20;
 
-/// Views, each on the one before, as many as a statement expands, the
-/// last read.
+/// Views, each reading the one before within the deepest subqueries a
+/// statement holds, as many as a statement expands, the last read.
 fn views() -> Deep {
     let db = tables();
     let s = db.session("APP");
+    let query = |d: usize, under: &str| format!("SELECT ID FROM T WHERE ID IN {}SELECT ID FROM {under}{}", "(".repeat(d), ")".repeat(d));
     s.run("CREATE VIEW V0 AS SELECT ID FROM T WHERE ID > 0").unwrap();
+    let defined = |d: usize| s.run(&format!("CREATE VIEW W{d} AS {}", query(d, "V0")));
+    let depth = (1..=MAX_NESTING_DEPTH).rev().find(|&d| defined(d).is_ok()).unwrap();
     let mut made = 0_usize;
     for k in 1..=EXPANDED {
-        if s.run(&format!("CREATE VIEW V{k} AS SELECT ID FROM V{} WHERE ID > 0", k.saturating_sub(1))).is_err() {
+        let under = format!("V{}", k.saturating_sub(1));
+        if s.run(&format!("CREATE VIEW V{k} AS {}", query(depth, &under))).is_err() {
             break;
         }
         made = k;

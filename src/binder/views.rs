@@ -91,12 +91,21 @@ pub(super) struct Reader<'a> {
     pub(super) user: Principal<'a>,
     pub(super) definitions: bool,
     pub(super) now: Clocked<'a>,
+    /// The views and routine bodies the query is bound within.
+    pub(super) expanded: usize,
 }
 
 impl<'a> Reader<'a> {
     /// The reader of a query bound with `cx`.
     pub(super) fn of(cx: &Context<'a>) -> Reader<'a> {
-        Reader { purpose: cx.purpose.of_view(), own: cx.own, user: cx.user, definitions: cx.definitions, now: cx.now }
+        Reader {
+            purpose: cx.purpose.of_view(),
+            own: cx.own,
+            user: cx.user,
+            definitions: cx.definitions,
+            now: cx.now,
+            expanded: cx.expanded,
+        }
     }
 }
 
@@ -161,6 +170,7 @@ pub fn table_columns(db: &State, name: &QualifiedName, user: Principal<'_>) -> R
         user,
         definitions: false,
         now: Clocked::new(db.now(&settings::NONE), None),
+        expanded: 0,
     };
     Ok(named(db, name, reader)?.desc)
 }
@@ -218,6 +228,7 @@ pub(crate) fn system_view_columns(db: &State, view: &SystemView) -> Result<Vec<C
         user: Principal::sole(db.catalog.roles(), INFORMATION_SCHEMA),
         definitions: true,
         now: db.now(&settings::NONE).into(),
+        expanded: 0,
     };
     Ok(described(&bind_system_view(db, view, reader)?.columns))
 }
@@ -289,7 +300,7 @@ fn expand(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Result<Source> {
     if view.typed.is_some() {
         return Ok(Source::Derived(super::referenceable::own_rows(db, view, reader)?));
     }
-    let Reader { purpose, own, user, now, .. } = reader;
+    let Reader { purpose, own, user, now, expanded, .. } = reader;
     let query = Parser::for_stored(&view.query)?.view_query()?;
     let params = Params::new();
     let cx = Context {
@@ -298,6 +309,7 @@ fn expand(db: &State, view: &ViewDesc, reader: Reader<'_>) -> Result<Source> {
         own,
         user,
         now,
+        expanded: super::context::deeper(expanded)?,
         schema: &view.names,
         ..Context::new(db, owner_of(&*db.catalog, &view.name.auth), &params)
     };
@@ -411,6 +423,7 @@ pub fn write_target(
             user,
             definitions: false,
             now: Clocked::new(db.now(&settings::NONE), noted),
+            expanded: 0,
         },
     )?;
     match &source {
@@ -449,6 +462,7 @@ pub(super) fn trigger_target(db: &State, name: &QualifiedName, user: Principal<'
         user,
         definitions: false,
         now: Clocked::new(db.now(&settings::NONE), noted),
+        expanded: 0,
     };
     let Named { mut desc, source, .. } = named(db, name, reader)?;
     // [ISO/IEC 9075-2:2023 §11.5 GR3d] SET C = DEFAULT gives C its
@@ -479,7 +493,7 @@ pub struct ViewCheck {
 /// view under it, down to the base table, read as `user` reads it.
 fn spanned(db: &State, name: &QualifiedName, (vb, user): (&ViewBase, Principal<'_>), noted: Option<&Cell<bool>>) -> Result<Vec<ViewCheck>> {
     let now = Clocked::new(db.now(&settings::NONE), noted);
-    let reader = Reader { purpose: Purpose::Query, own: &settings::NONE, user, definitions: false, now };
+    let reader = Reader { purpose: Purpose::Query, own: &settings::NONE, user, definitions: false, now, expanded: 0 };
     let mut checks = Vec::new();
     let (mut at, mut read) = (name.clone(), vb.clone());
     while let Some(view) = db.catalog.view(&at) {

@@ -167,6 +167,7 @@ mod escrow;
 mod escrow_delta;
 mod escrow_point;
 mod exact_text;
+mod expansion_depth;
 mod explain_analyze;
 mod explain_changes;
 mod expression_indexes;

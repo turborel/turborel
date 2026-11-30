@@ -40,6 +40,24 @@ impl<'a> Context<'a> {
             drawn: None,
             hosts: false,
             compile: None,
+            expanded: 0,
         }
     }
+}
+
+/// \[DESIGN\] The views and routine bodies bound within, of one more
+/// expanded within `expanded` (RULES.md D1473).
+///
+/// # Errors
+///
+/// SQLCODE -900 if `expanded` is `MAX_EXPANDED` already.
+pub(crate) fn deeper(expanded: usize) -> crate::error::Result<usize> {
+    if expanded >= super::MAX_EXPANDED {
+        let msg = format!(
+            "[DESIGN] a statement's views and routine bodies, each within the one that names or invokes it, nest at most {} deep (RULES.md D1473)",
+            super::MAX_EXPANDED
+        );
+        return Err(crate::error::SqlError::new(crate::error::Code::Unsupported, msg));
+    }
+    Ok(expanded.saturating_add(1))
 }
