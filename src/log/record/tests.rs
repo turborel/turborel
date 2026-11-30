@@ -180,14 +180,21 @@ fn every_kind_of_record_reads_back_as_written() {
 }
 
 /// Verifies: [DESIGN] RULES.md D25, log records. The format is fixed. A
-/// commit record is version, kind, transaction, commit timestamp and wall
-/// time (RULES.md D164), little-endian.
+/// commit record is version, kind, transaction, commit timestamp, wall
+/// time (RULES.md D164) and floor (D1500), little-endian.
 #[test]
 fn the_format_is_fixed() {
     let bytes = Record { tx: 0x0102, change: Change::Commit { at: 0x0A0B, wall: 0, floor: 0x0A0A } }.encode();
     assert_eq!(
         bytes,
-        [&[RECORD_VERSION, COMMIT][..], &0x0102_u64.to_le_bytes(), &0x0A0B_u64.to_le_bytes(), &0_i128.to_le_bytes()].concat()
+        [
+            &[RECORD_VERSION, COMMIT][..],
+            &0x0102_u64.to_le_bytes(),
+            &0x0A0B_u64.to_le_bytes(),
+            &0_i128.to_le_bytes(),
+            &0x0A0A_u64.to_le_bytes()
+        ]
+        .concat()
     );
 }
 
