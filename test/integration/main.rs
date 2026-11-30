@@ -528,6 +528,7 @@ mod unique_nulls;
 mod unnest;
 mod unpadded_collations;
 mod user_casts;
+mod user_limits;
 mod users;
 mod uuids;
 mod varying;

@@ -157,9 +157,7 @@ impl Snapshot {
         let indexes = tables.iter().flat_map(|t| st.catalog.indexes(&t.name).into_iter().cloned()).collect();
         let named = tables.iter().map(|t| &t.name).chain(views.iter().map(|v| &v.name));
         let privileges = named.flat_map(|n| st.catalog.privileges(n).into_iter().cloned()).collect();
-        let with_owner = |s: &str| (s.to_owned(), st.catalog.schema_owner(s).unwrap_or(s).to_owned());
-        let mut schemas: Vec<(String, String)> = st.catalog.schemas().into_iter().map(with_owner).collect();
-        schemas.sort();
+        let schemas = schemas_of(st);
         let users = st.users.entries().map(|(n, v)| (n.clone(), v.clone())).collect();
         let assertions = st.catalog.assertions().into_iter().cloned().collect();
         let sequences: Vec<SequenceDesc> = st.catalog.sequences().into_iter().cloned().collect();
@@ -275,7 +273,7 @@ impl Snapshot {
         out.put_u32(count_of(self.creators.len()));
         self.creators.iter().for_each(|c| out.put_str(c));
         out.put_u32(count_of(self.user_limits.len()));
-        self.user_limits.iter().for_each(|(n, l)| put_user_limits(out, n, l));
+        self.user_limits.iter().for_each(|(n, l)| crate::db::put_limits(out, n, l));
         out.put_u32(count_of(self.modules.len()));
         self.modules.iter().for_each(|m| put_module(out, m));
         out.put_u32(count_of(self.structured_types.len()));
@@ -364,10 +362,12 @@ impl Snapshot {
     }
 }
 
-/// Writes a user's name and then its limits (RULES.md D1485).
-fn put_user_limits(out: &mut Vec<u8>, name: &str, limits: &crate::db::UserLimits) {
-    out.put_str(name);
-    crate::db::put_limits(out, limits);
+/// The schemas of `st` and their owners, in order of name.
+fn schemas_of(st: &State) -> Vec<(String, String)> {
+    let with_owner = |s: &str| (s.to_owned(), st.catalog.schema_owner(s).unwrap_or(s).to_owned());
+    let mut schemas: Vec<(String, String)> = st.catalog.schemas().into_iter().map(with_owner).collect();
+    schemas.sort();
+    schemas
 }
 
 /// The generators' epochs and counters of `st`, settled. A generator's

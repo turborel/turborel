@@ -475,7 +475,7 @@ impl Record {
             }
             Change::User { name, verifier } => put_user(out, name, verifier.as_deref()),
             Change::RoleCreator { name, allowed } => put_creator(out, name, *allowed),
-            Change::UserLimits { name, limits } => definitions::put_user_limits(out, name, limits),
+            Change::UserLimits { name, limits } => crate::db::put_limits(out, name, limits),
             Change::Spatial(change) => crate::catalog::codec::put_spatial_change(out, change),
         }
     }

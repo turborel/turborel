@@ -378,10 +378,3 @@ pub(super) fn options(r: &mut Reader<'_>) -> Result<Vec<(String, Value)>> {
     }
     Ok(out)
 }
-
-/// Writes a user's name and then its limits, as `db/users/limits.rs` lays
-/// them out (RULES.md D1485).
-pub(super) fn put_user_limits(out: &mut Vec<u8>, name: &str, limits: &crate::db::UserLimits) {
-    out.put_str(name);
-    crate::db::put_limits(out, limits);
-}

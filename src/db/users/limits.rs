@@ -85,15 +85,18 @@ impl UserLimits {
     }
 }
 
-/// Writes `limits`, each as whether it is set and its value.
-pub(crate) fn put_limits(out: &mut Vec<u8>, limits: &UserLimits) {
+/// Writes the user `name` and then its `limits`, each as whether it is set
+/// and its value, as the log and a checkpoint keep them.
+pub(crate) fn put_limits(out: &mut Vec<u8>, name: &str, limits: &UserLimits) {
+    out.put_str(name);
     for most in limits.each() {
         out.put_u8(u8::from(most.is_some()));
         out.put_u32(most.unwrap_or(0));
     }
 }
 
-/// The limits `put_limits` wrote.
+/// The limits `put_limits` wrote after the user's name, which is read
+/// first.
 ///
 /// # Errors
 ///
@@ -278,7 +281,7 @@ impl Session {
         self.stop.set_share(share);
         let (Some(gauge), Some(most)) = (gauge, limits.statements) else { return Ok(None) };
         let counted = &gauge.statements.0;
-        if counted.fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < most).then_some(n.saturating_add(1))).is_err() {
+        if counted.try_update(Ordering::AcqRel, Ordering::Acquire, |n| (n < most).then_some(n.saturating_add(1))).is_err() {
             return Err(too_many(&user, most));
         }
         Ok(Some(Running(gauge)))
@@ -310,8 +313,9 @@ mod tests {
     fn limits_are_kept_and_changed_by_resource() {
         let limits = UserLimits { connections: Some(0), statements: None, workers: Some(u32::MAX) };
         let mut out = Vec::new();
-        put_limits(&mut out, &limits);
-        assert_eq!(super::limits(&mut Reader::new(&out, "limits")).unwrap(), limits);
+        put_limits(&mut out, "ANN", &limits);
+        let mut r = Reader::new(&out, "limits");
+        assert_eq!((r.str().unwrap(), super::limits(&mut r).unwrap()), ("ANN".to_owned(), limits));
         let changed = limits.with(&[(LimitedResource::Statement, Some(2)), (LimitedResource::Worker, None)]);
         assert_eq!(changed, UserLimits { connections: Some(0), statements: Some(2), workers: None });
         assert_eq!(changed.of(LimitedResource::Statement), Some(2));

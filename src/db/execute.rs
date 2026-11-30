@@ -110,8 +110,7 @@ impl Session {
             return self.create_gql_graph(def, sql);
         }
         self.emptied(prepared.map_or((command, commands::UNRECOGNIZED), |(outer, _)| (outer, function)));
-        // [EXTENSION] Counted under its user's STATEMENT LIMIT while it runs
-        // (RULES.md D1486). EXECUTE is counted as the statement it runs.
+        // [EXTENSION] Counted under its user's STATEMENT LIMIT (RULES.md D1486).
         let (parsed, _running) = self.admit_statement(&call, parsed);
         let outcome = parsed.and_then(|stmt| {
             let target = target_of(&stmt).map(|t| qualify(t, &self.default_schema()));

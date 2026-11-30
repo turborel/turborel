@@ -44,7 +44,7 @@ impl Share {
     /// given back by `give`.
     pub(crate) fn take(&self) -> bool {
         let count = &self.held.0;
-        count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |held| (held < self.most).then_some(held.saturating_add(1))).is_ok()
+        count.try_update(Ordering::AcqRel, Ordering::Acquire, |held| (held < self.most).then_some(held.saturating_add(1))).is_ok()
     }
 
     /// Gives back a place `take` took.

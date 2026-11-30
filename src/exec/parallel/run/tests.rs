@@ -75,6 +75,7 @@ fn gated(count: usize, degree: usize, gate: &Arc<Gate>) -> Run<usize> {
         landed: Condvar::new(),
         pool: Arc::new(Pool::default()),
         led: None,
+        share: None,
     }
 }
 
@@ -110,6 +111,38 @@ fn workers_take_one_morsel_fewer_than_the_degree() {
         run.step();
         assert_eq!(run.taken.load(Ordering::Acquire), workers.saturating_add(2));
     }
+}
+
+/// Verifies: [EXTENSION] RULES.md D1486. A run within its user's share of
+/// one worker, of degree 3, lets one worker in a morsel and wants no other,
+/// whose step takes none, while the reader still takes the next. The
+/// user's other run, of the same share, wants none either. Once the morsel
+/// ends its place is given back, and a worker is wanted again. A share of
+/// 0 lets no worker in, and the reader takes every morsel.
+///
+/// Decision: the share has room, or not.
+#[test]
+fn a_run_holds_no_more_workers_than_its_users_share() {
+    let held = Arc::new(crate::threads::SharedWorkers::default());
+    let gate = Arc::new(Gate::default());
+    let within = |share: Option<Share>, gate: &Arc<Gate>| Run { share, ..gated(64, 3, gate) };
+    let run = within(Some(Share::new(&held, 1)), &gate);
+    let other = within(Some(Share::new(&held, 1)), &Arc::new(Gate::default()));
+    std::thread::scope(|s| {
+        let _opening = Opening(&gate);
+        assert!(run.wanted());
+        s.spawn(|| run.step());
+        gate.waiting(1);
+        assert!(!run.wanted() && !other.wanted(), "the share is held");
+        run.step();
+        assert_eq!(run.taken.load(Ordering::Acquire), 1, "a worker past the share takes none");
+        assert_eq!(run.claim(), Some(1), "the reader takes the next");
+    });
+    assert!(run.wanted() && other.wanted(), "the place given back");
+    let none = within(Some(Share::new(&Arc::new(crate::threads::SharedWorkers::default()), 0)), &Arc::new(Gate::default()));
+    assert!(!none.wanted());
+    none.step();
+    assert_eq!(none.taken.load(Ordering::Acquire), 0, "no worker of a share of 0");
 }
 
 /// Verifies: [DESIGN] (RULES.md D1262) A run whose reader asked a lead takes
