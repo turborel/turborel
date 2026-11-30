@@ -135,15 +135,15 @@ fn a_statement_past_its_users_statement_limit_is_refused() {
     for uncounted in ["COMMIT", "ROLLBACK"] {
         exec(&bob, uncounted).unwrap();
     }
-    assert_eq!(rows(&db.session("CAROL"), "VALUES 1"), Ok(vec!["1".to_limited_owned()]), "another user's");
+    assert_eq!(rows(&db.session("CAROL"), "VALUES 1"), Ok(vec!["1".to_owned()]), "another user's");
     owner.rollback().unwrap();
     assert_eq!(waiting.join().unwrap(), Ok(()), "the first ran on");
-    assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_limited_owned()]), "under the limit once it ended");
+    assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_owned()]), "under the limit once it ended");
     bob.commit().unwrap();
     exec(&owner, "ALTER USER BOB STATEMENT LIMIT 0").unwrap();
     assert_eq!(exec(&bob, "INSERT INTO OWNER.T VALUES (2)"), Err(Code::Resources), "lowered to 0");
     exec(&owner, "ALTER USER BOB NO STATEMENT LIMIT").unwrap();
-    assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_limited_owned()]), "taken away");
+    assert_eq!(rows(&bob, "SELECT K FROM OWNER.T"), Ok(vec!["1".to_owned()]), "taken away");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1486. A STATEMENT LIMIT lowered below
