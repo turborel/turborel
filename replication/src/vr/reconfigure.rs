@@ -28,7 +28,7 @@
 
 use super::frame::{EpochStarted, Message};
 use super::{Change, Lead, Status, Vr, refuse};
-use crate::{Configuration, Lsn, Mark, Output, ReplicaEvent, ReplicaId};
+use crate::{Configuration, Lsn, Mark, Member, Output, ReplicaEvent, ReplicaId};
 
 impl Vr {
     /// `Input::Reconfigure`. The primary, serving, appends `record` marked
@@ -52,7 +52,7 @@ impl Vr {
     /// The members `configuration` names adopted, the highest number the
     /// group gave raised to theirs and to `highest`, told by a member.
     fn adopt_members(&mut self, configuration: &Configuration, highest: u32) {
-        self.members = super::members_of(configuration);
+        self.members = members_of(configuration);
         self.configuration.clone_from(configuration);
         self.highest = self.highest.max(highest).max(self.members.last().map_or(0, |id| id.0));
     }
@@ -438,4 +438,12 @@ impl Vr {
             self.after_commit(out);
         }
     }
+}
+
+/// The members of `configuration`, by number, each once.
+pub(super) fn members_of(configuration: &[Member]) -> Vec<ReplicaId> {
+    let mut members: Vec<ReplicaId> = configuration.iter().map(|m| m.id).collect();
+    members.sort_unstable();
+    members.dedup();
+    members
 }

@@ -18,15 +18,12 @@
     clippy::cast_possible_truncation,
     clippy::too_many_lines,
     missing_docs,
-    reason = "test code: a panic is a test failure (RULES.md R-TEST-4)"
-)]
-#![allow(
     clippy::default_numeric_fallback,
     clippy::shadow_unrelated,
     clippy::wildcard_enum_match_arm,
     clippy::cognitive_complexity,
-    reason = "test code: literal fixtures, rebinding a session after drop, plug-in fixtures that \
-              handle one variant, and flat lists of assertions (RULES.md R-TEST-4)"
+    reason = "test code: a panic is a test failure, with literal fixtures, rebinding a session after drop, \
+              plug-in fixtures that handle one variant, and flat lists of assertions (RULES.md R-TEST-4)"
 )]
 
 mod adjacency_index;
