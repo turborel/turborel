@@ -25,7 +25,8 @@ fn found(s: &Session, pattern: &str) -> Vec<String> {
 /// TEXT_MATCHES reads the words in the index's language; a FULLTEXT value
 /// and a pattern's language specification name it as a built-in one;
 /// DROP EXTENSION is refused while the index names it, and once it is
-/// dropped the name is no language.
+/// dropped the name is no language, though another session keeps the
+/// older state that holds the extension.
 #[test]
 fn a_served_language_cuts_documents_and_patterns() {
     let (_scratch, db) = kinds("plugin-kinds-language", LANGUAGES);
@@ -57,6 +58,9 @@ fn a_served_language_cuts_documents_and_patterns() {
     s.rollback().unwrap();
     s.run("DROP INDEX ZH_BODY").unwrap();
     s.commit().unwrap();
+    let idle = db.session("U");
+    assert_eq!(rows(&idle, "VALUES 1").unwrap(), ["1"], "its state holds the extension");
+    idle.commit().unwrap();
     s.run("DROP EXTENSION kinds RESTRICT").unwrap();
     s.commit().unwrap();
     assert_eq!(state(&s, "VALUES (CONTAINS(FULLTEXT('数据', 'TOYZH'), '\"数据\"'))"), "2FF02", "no extension serves it now");
