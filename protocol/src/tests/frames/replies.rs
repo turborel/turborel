@@ -259,12 +259,7 @@ fn conditions() -> Vec<Sample> {
 fn statuses() -> Vec<Sample> {
     let status = |name: &str, value: &str| Reply::Status { name: name.into(), value: value.into() };
     vec![
-        server(
-            "status-server-version",
-            &[STATUS],
-            &status("SERVER_VERSION", "turborel 0.1.0"),
-            "Status SERVER_VERSION, turborel 0.1.0",
-        ),
+        server("status-server-version", &[STATUS], &status("SERVER_VERSION", "turborel 0.1.0"), "Status SERVER_VERSION, turborel 0.1.0"),
         server("status-authorization", &[STATUS], &status("AUTHORIZATION", "ANN"), "Status AUTHORIZATION, ANN"),
         server("status-schema", &[STATUS], &status("SCHEMA", "ANN"), "Status SCHEMA, ANN"),
         server("status-read-only", &[STATUS], &status("READ_ONLY", "NO"), "Status READ_ONLY, NO"),
