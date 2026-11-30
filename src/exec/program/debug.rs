@@ -34,7 +34,7 @@ impl<H: Host> Run<'_, '_, H> {
     /// The cancellation of the statement while it is paused.
     #[cold]
     #[inline(never)]
-    pub(super) fn debugged(&mut self, step: &Step) -> Result<(), Stop> {
+    pub(super) fn debugged(&mut self, step: &Step) -> std::result::Result<(), Stop> {
         let Some((link, st)) = self.host.debugged() else { return Ok(()) };
         if matches!(step, Step::Block(_)) {
             return Ok(());
