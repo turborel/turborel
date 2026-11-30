@@ -10,7 +10,7 @@
 use turborel::binder::MAX_EXPANDED;
 use turborel::db::{Database, Session};
 
-use crate::common::{failed, rows};
+use crate::common::rows;
 
 /// `test` run on a thread of `turborel::threads::builder`.
 fn on_a_thread(test: fn()) {
@@ -27,9 +27,9 @@ fn session() -> Session {
 }
 
 /// The SQLCODE, SQLSTATE and whether the message names the limit, of
-/// what `sql` raises.
+/// what running `sql` raises.
 fn refused_past(a: &Session, sql: &str) -> (i32, String, bool) {
-    let e = failed(a, sql);
+    let e = a.run(sql).expect_err(sql);
     (e.sqlcode(), e.sqlstate().as_str().to_owned(), e.to_string().contains("D1473"))
 }
 
