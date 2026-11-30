@@ -380,7 +380,10 @@ changing refuses the statement, to be run again (D29).
 A scan may read only an index when every column it needs is in the key,
 of a type the key gives back exactly, and every reader sees the row's
 one version. The table says which rows are so settled, and the index
-cannot, since it keeps no versions (D34, D443).
+cannot, since it keeps no versions (D34, D443). The scan takes the
+table's settle mark before it reads the index and asks of each entry as
+of that mark. A zone settled after the mark is not counted settled,
+since collection may have taken back the entries the scan copied.
 
 An index is built beside writers, published as being built and filled
 from the table's versions as of that moment (D27, 5.5). The table hands
