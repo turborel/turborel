@@ -1,0 +1,97 @@
+//! The mutations of a clean open that reads as much however much a
+//! database holds (R-TEST-9, RULES.md D1495, D1496, D1497, D1498). A vector
+//! index reopened is opened on first use or by the maintenance job, once,
+//! and tried again after a failed open. A table opened reads its zones'
+//! segments as each is first asked for. A DiskANN index loaded alone
+//! reopens with its last code page short.
+
+use super::super::{Mutation, Package};
+
+/// Where a vector engine is opened on first use.
+const DEFERRED: &str = "src/index/vector/deferred.rs";
+/// Where a table's zones are read a segment at a time.
+const UNREAD: &str = "src/engine/rows/zones/unread.rs";
+
+/// Each mechanism taken away, which its test must then fail.
+pub const OPEN_TIME: [Mutation; 8] = [
+    Mutation {
+        name: "vector-opened-at-once",
+        package: Package::Core,
+        breaks: "a vector index reopened is read whole as the database opens",
+        file: DEFERRED,
+        original: "    pub(crate) fn later(meta: PageId, open: Opener<E>) -> Deferred<E> {\n",
+        replacement: "    pub(crate) fn later(meta: PageId, open: Opener<E>) -> Deferred<E> {\n        if let Ok(engine) = open() {\n            return Deferred::now(engine);\n        }\n",
+        integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
+        unit: &["index::vector::deferred::tests::a_deferred_engine_opens_on_its_first_use_alone"],
+    },
+    Mutation {
+        name: "vector-deferred-not-due",
+        package: Package::Core,
+        breaks: "a vector index not yet opened is not due, so the maintenance job never opens it",
+        file: DEFERRED,
+        original: "self.opened().is_none_or(Engine::maintenance_due)",
+        replacement: "self.opened().is_some_and(Engine::maintenance_due)",
+        integration: &[],
+        unit: &["index::vector::deferred::tests::a_deferred_engine_opens_on_its_first_use_alone"],
+    },
+    Mutation {
+        name: "vector-open-not-work",
+        package: Package::Core,
+        breaks: "the maintenance job's open of a vector index counts as no work, so it does not go round again",
+        file: DEFERRED,
+        original: "Ok(worked || fresh)",
+        replacement: "Ok(worked)",
+        integration: &[],
+        unit: &["index::vector::deferred::tests::maintenance_opens_a_deferred_engine_as_work_done"],
+    },
+    Mutation {
+        name: "vector-failed-open-lost",
+        package: Package::Core,
+        breaks: "a vector index whose open failed is marked opened, and is never tried again",
+        file: DEFERRED,
+        original: "                *opening = Opening::Waiting(open);\n",
+        replacement: "                drop(open);\n                *opening = Opening::Done;\n",
+        integration: &[],
+        unit: &["index::vector::deferred::tests::a_failed_open_is_tried_again_and_keeps_a_retune"],
+    },
+    Mutation {
+        name: "zones-read-at-open",
+        package: Package::Core,
+        breaks: "a table opened reads every segment of its zones",
+        file: "src/engine/rows/zones/saved.rs",
+        original: "self.unread.store(saved, AtomicOrdering::Release);",
+        replacement: "self.unread.store(saved, AtomicOrdering::Release);\n        self.read_all();",
+        integration: &[],
+        unit: &["engine::rows::zones::unread::tests::a_table_opened_reads_a_zones_segment_as_it_is_first_asked"],
+    },
+    Mutation {
+        name: "zones-stand-in-used",
+        package: Package::Core,
+        breaks: "a zone is changed or read before its segment is, so its saved bounds are lost",
+        file: UNREAD,
+        original: "        self.read_zone(at);\n        self.slots.get(at)\n",
+        replacement: "        self.slots.get(at)\n",
+        integration: &[],
+        unit: &["engine::rows::zones::unread::tests::a_zone_written_before_its_segment_is_read_holds_both"],
+    },
+    Mutation {
+        name: "zones-read-left-stale",
+        package: Package::Core,
+        breaks: "a segment read leaves its zones counted stale, so the maintenance job sums them up forever",
+        file: UNREAD,
+        original: "self.stale.fetch_sub(1, AtomicOrdering::AcqRel);",
+        replacement: "drop(&self.stale);",
+        integration: &[],
+        unit: &["engine::rows::zones::unread::tests::racing_first_asks_read_each_segment_once_and_find_every_row"],
+    },
+    Mutation {
+        name: "diskann-code-page-whole",
+        package: Package::Core,
+        breaks: "a DiskANN index reopened takes its last code page, shorter than a page's worth, as malformed",
+        file: "src/engine/diskann/codes.rs",
+        original: "let want = total.saturating_sub(all.len()).min(per.saturating_mul(width));",
+        replacement: "let want = per.saturating_mul(width);",
+        integration: &[],
+        unit: &["engine::diskann::tests::an_index_built_by_a_load_alone_reopens"],
+    },
+];
