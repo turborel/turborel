@@ -9,6 +9,7 @@ use crate::disk::buffer::{BufferPool, Clock};
 use crate::disk::encoding::Pipeline;
 use crate::disk::memory::MemoryFileSystem;
 use crate::disk::pager::Pager;
+use crate::disk::shadow::ShadowFileSystem;
 use crate::engine::rows::options::{Columns, LoadTo, Places};
 use crate::engine::rows::{RowTable, TableFiles, TableOptions};
 use crate::hash::crc::{CRC32_ISCSI, Crc};
@@ -44,21 +45,22 @@ fn options() -> TableOptions {
     }
 }
 
-/// The files of a table of `ROWS` rows frozen in groups, the ids of its
-/// rows, and the table opened again of them.
+/// A table of `ROWS` rows frozen in groups, in a shadowed file, as a
+/// database's are, the ids of its rows, and the table opened again.
 fn reopened() -> (Arc<RowTable>, Vec<RowId>, Arc<RowTable>) {
-    let fs = MemoryFileSystem::new();
-    let pager = Arc::new(
-        Pager::create(&fs, std::path::Path::new("/rows"), Arc::new(Crc::new(CRC32_ISCSI).unwrap()), Pipeline::none(), 4096).unwrap(),
-    );
+    let crc: Arc<dyn crate::hash::HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
+    let shadows = Arc::new(ShadowFileSystem::new(Arc::new(MemoryFileSystem::new()), Arc::clone(&crc)));
+    let pager = Arc::new(Pager::create(&*shadows, std::path::Path::new("/rows"), crc, Pipeline::none(), 4096).unwrap());
     let pool = Arc::new(BufferPool::new(256, Box::new(Clock::new(256))).unwrap());
     let file = pool.add_pager(pager);
-    let files = TableFiles::new(pool, file, Arc::new(crate::log::MemoryLog::new()));
+    let files = TableFiles::new(pool, file, Arc::new(crate::log::MemoryLog::new())).shadowed(shadows);
     let table = Arc::new(RowTable::create(&files, &TYPES, options()).unwrap());
     let ids: Vec<RowId> = (0..ROWS).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
     table.gc(1, &mut |_, _, _| true).unwrap();
     while table.maintain(1, true).unwrap() {}
     assert_eq!(table.groups().unwrap().groups.len(), 2);
+    // Its count saved, as a checkpoint saves it, so the open makes no pass.
+    files.save_counts().unwrap();
     let opened = Arc::new(RowTable::open(&files, table.meta(), &TYPES, options()).unwrap());
     (table, ids, opened)
 }

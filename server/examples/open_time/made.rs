@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use turborel::db::{Database, OpenOptions, Session};
-use turborel::error::{Code, Result};
+use turborel::error::Code;
 use turborel::params::Load;
 use turborel::storage::lanes::Lanes;
 use turborel::value::{Decimal, Value};
@@ -168,7 +168,7 @@ fn fill(db: &Database, (next, stop): (&AtomicU64, &AtomicBool), (t, deadline): (
 /// What `call` gives, tried again while it is refused as another
 /// session's load holds its table. Preparing locks the tables it names as
 /// running does, so either may be refused under no-wait locking.
-fn retried<T>(s: &Session, call: impl Fn() -> Result<T>) -> T {
+fn retried<T>(s: &Session, call: impl Fn() -> turborel::error::Result<T>) -> T {
     loop {
         match call() {
             Ok(made) => return made,
