@@ -55,6 +55,26 @@ fn scan(t: &str, degree: usize) -> Plan {
     Plan::SeqScan { table: name(t), columns, rows: 7, cost: 1.5_f64, order: vec![1], backward: true, most: Some(3), located: true }
 }
 
+/// An index scan of U by its index, of `probe`.
+fn index_scan(db: &Db, probe: Probe) -> Plan {
+    let ix = crate::catalog::Catalog::indexes(&*db.catalog, &name("U")).into_iter().next().expect("U's index").clone();
+    Plan::IndexScan {
+        table: name("U"),
+        index: ix.name,
+        method: ix.method,
+        probe,
+        slots: Vec::new(),
+        reverse: true,
+        columns: vec![0],
+        detail: "probed".into(),
+        est: 2.0_f64,
+        cost: 3.0_f64,
+        covering: true,
+        located: true,
+        decided: None,
+    }
+}
+
 /// The physical plan of `sql` as a session of A plans it.
 fn planned(a: &Session, sql: &str) -> (Db, Plan) {
     let (st, optimized) = a.optimized(sql).unwrap();
@@ -123,9 +143,9 @@ fn exact(n: i128) -> Expr {
 /// each once, and the cuts of each branch.
 #[test]
 fn every_node_is_read_back() {
-    let (db, a) = database();
-    let (st, indexed) = planned(&a, "SELECT K FROM U WHERE K = 1");
-    let index = found(&indexed, &|p| matches!(p, Plan::IndexScan { .. })).expect("an index scan");
+    let (db, _a) = database();
+    let st = state_of(&db);
+    let index = index_scan(&st, Probe::All);
     let keys = vec![JoinKey { left: 0, right: 0, nulls: false }, JoinKey { left: 1, right: 0, nulls: true }];
     let values = Plan::Values { rows: vec![vec![exact(1), exact(2)], vec![exact(3), Expr::Const(Value::Null)]], detail: "v".into() };
     let mut plan = Plan::Append { left: Box::new(scan("T", 3)), right: Box::new(index), est: 4.0_f64 };
@@ -183,10 +203,7 @@ fn projected_over(input: Plan) -> Plan {
 #[test]
 fn every_probe_is_read_back() {
     let (db, a) = database();
-    let (st, indexed) = planned(&a, "SELECT K FROM U WHERE K = 1");
-    let Some(Plan::IndexScan { table, index, method, columns, .. }) = found(&indexed, &|p| matches!(p, Plan::IndexScan { .. })) else {
-        panic!("an index scan")
-    };
+    let st = state_of(&db);
     let one = Value::Exact(Decimal::new(1, 0));
     let probes = [
         Probe::All,
@@ -197,26 +214,9 @@ fn every_probe_is_read_back() {
         Probe::Range { equal: vec![one.clone()], low: Box::new((CompOp::Gt, one.clone())), high: Box::new((CompOp::Le, one)) },
     ];
     for probe in probes {
-        let (table, index, method, columns) = (table.clone(), index.clone(), method.clone(), columns.clone());
-        let detail = String::from("probed");
-        let plan = Plan::IndexScan {
-            table,
-            index,
-            method,
-            probe,
-            slots: Vec::new(),
-            reverse: true,
-            columns,
-            detail,
-            est: 2.0_f64,
-            cost: 3.0_f64,
-            covering: true,
-            located: true,
-            decided: None,
-        };
-        round_trip(&st, &plan);
+        round_trip(&st, &index_scan(&st, probe));
     }
-    drop(db);
+    drop((db, a));
 }
 
 /// Verifies: [DESIGN] (RULES.md D1507, D1509) every expression a member
@@ -515,9 +515,8 @@ fn a_table_changed_refuses_the_part() {
     refused(&bytes, &state_of(&db));
     let other = Database::new();
     other.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL, N INTEGER, W VARCHAR(20)) CREATE TABLE U (K INTEGER, V VARCHAR(10))").unwrap();
-    let (at_index, indexed) = planned(&a, "SELECT K FROM U WHERE K = 1");
-    let index = found(&indexed, &|p| matches!(p, Plan::IndexScan { .. })).unwrap();
-    refused(&encode(&index, &at_index, &[]).unwrap(), &state_of(&other));
+    let at_index = state_of(&db);
+    refused(&encode(&index_scan(&at_index, Probe::All), &at_index, &[]).unwrap(), &state_of(&other));
     let (at_domain, domain) = planned(&a, "SELECT CAST(K AS D) FROM U");
     let project = found(&domain, &|p| matches!(p, Plan::Project { .. })).unwrap();
     refused(&encode(&project, &at_domain, &[]).unwrap(), &state_of(&other));
@@ -570,7 +569,8 @@ fn built_operands_are_broadcast_in_order() {
 fn a_quiet_subquery_settled_is_sent() {
     let (db, a) = database();
     let (st, plan) = planned(&a, "SELECT K FROM T WHERE N > (SELECT MIN(K) FROM U) OR K < 0");
-    let filter = found(&plan, &|p| matches!(p, Plan::Filter { input, .. } if matches!(&**input, Plan::SeqScan { .. }))).unwrap();
+    let filter = found(&plan, &|p| matches!(p, Plan::Filter { cond, .. } if format!("{cond:?}").contains("Subquery")))
+        .unwrap_or_else(|| panic!("a filter of a subquery: {plan:?}"));
     assert!(encode(&filter, &st, &[]).is_none(), "its subquery not settled");
     let settled = settled(&filter, (&st, crate::txn::NO_TRANSACTION)).unwrap();
     let fragment = decode(&encode(&settled, &st, &[]).unwrap(), &st).unwrap();

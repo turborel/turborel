@@ -73,8 +73,14 @@ fn morsels_of(part: &CutPart) -> Vec<Vec<String>> {
 fn spread_alike(dbs: &[Database], plan: &Plan, operands: usize) {
     assert_eq!(built(plan).len(), operands);
     for (m, asker) in dbs.iter().enumerate() {
-        let (here, bytes) = CutPart::sent(plan, (&state_of(asker), NO_TRANSACTION)).unwrap().expect("a pipeline");
-        let bytes = bytes.expect("a part a member runs alone");
+        let at = state_of(asker);
+        let (here, bytes) = CutPart::sent(plan, (&at, NO_TRANSACTION)).unwrap().expect("a pipeline");
+        let cuts = here.pipeline.cuts().expect("its cuts");
+        let rows = here.pipeline.built_rows().expect("its built rows");
+        let settled = crate::spread::fragment::settled(plan, (&at, NO_TRANSACTION)).unwrap();
+        let sent = crate::spread::fragment::broadcast(&settled, rows).expect("its operands broadcast");
+        assert!(crate::spread::fragment::encode(&sent, &at, &cuts).is_some(), "a part a member runs alone: {sent:?}");
+        let bytes = bytes.expect("the bytes sent");
         let expected = morsels_of(&here);
         assert!(expected.len() > 1 && expected.iter().map(Vec::len).sum::<usize>() > 100, "many morsels of many rows");
         for (o, other) in dbs.iter().enumerate() {
@@ -148,32 +154,27 @@ fn a_filtered_scan_gives_each_morsel_alike_on_every_member() {
 #[test]
 fn an_index_range_gives_each_morsel_alike_on_every_member() {
     let dbs = members();
-    let a = dbs[0].session("A");
-    let (st, optimized) = a.optimized("SELECT K, V FROM U WHERE K BETWEEN 300 AND 8000").unwrap();
-    let mut index = None;
-    let mut plan = below_parallel(PhysicalPlanner::new(&st).plan(&optimized));
-    while index.is_none() {
-        if let Plan::IndexScan { .. } = plan {
-            index = Some(plan);
-            break;
-        }
-        let Plan::Filter { input, .. } = plan else { panic!("an index scan, filtered or not") };
-        plan = *input;
-    }
-    let Some(Plan::IndexScan { table, index, method, probe, columns, detail, cost, covering, located, .. }) = index else { panic!() };
+    let st = state_of(&dbs[0]);
+    let ix = crate::catalog::Catalog::indexes(&*st.catalog, &name("U")).into_iter().next().expect("U's index").clone();
+    let exact = |n: i128| Value::Exact(Decimal::new(n, 0));
+    let probe = crate::index::Probe::Range {
+        equal: Vec::new(),
+        low: Box::new((CompOp::Ge, exact(300))),
+        high: Box::new((CompOp::Le, exact(8000))),
+    };
     let wide = Plan::IndexScan {
-        table,
-        index,
-        method,
+        table: name("U"),
+        index: ix.name,
+        method: ix.method,
         probe,
         slots: Vec::new(),
         reverse: false,
-        columns,
-        detail,
+        columns: vec![0, 1],
+        detail: String::new(),
         est: 3000.0_f64,
-        cost,
-        covering,
-        located,
+        cost: 1.0_f64,
+        covering: false,
+        located: false,
         decided: None,
     };
     spread_alike(&dbs, &wide, 0);
