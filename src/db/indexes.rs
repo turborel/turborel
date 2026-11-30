@@ -356,12 +356,15 @@ impl Database {
             })
         }) {
             Ok(()) => Ok(()),
-            Err(e) => self
-                .change(|st| {
+            Err(e) => {
+                // [DESIGN] An index taken out was not built (RULES.md D1526).
+                self.tell_built(false);
+                self.change(|st| {
                     st.forget_index(name);
                     Ok(())
                 })
-                .and(Err(e)),
+                .and(Err(e))
+            }
         };
         drop(building);
         drop(holder);

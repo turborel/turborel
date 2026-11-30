@@ -38,14 +38,14 @@ pub enum LoadKind {
 /// threads. `load_sorted` is called once, from one thread, after every
 /// `records` call has returned.
 pub trait SortedLoad: Send + Sync {
-    /// Pushes onto `out` the records of the entry of `row` under `key`, in
+    /// Pushes onto `out` the records of `entry`, a key and its row, in
     /// any order. Work it sorts of its own goes in an area of `work`.
     ///
     /// # Errors
     ///
     /// The entry's, as its key is not one the index holds, and the work
     /// area's.
-    fn records(&self, (key, row): (&Key, RowId), work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()>;
+    fn records(&self, entry: (&Key, RowId), work: (&WorkAreas, Area), out: &mut Vec<Vec<u8>>) -> Result<()>;
 
     /// Builds the index from `sorted`, the records of every entry in
     /// bytewise order, as a load of `kind` fills it.
