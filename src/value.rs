@@ -48,9 +48,7 @@ pub use spelled::{Spelled, spelling};
 pub use types::{Descriptor, SqlType};
 pub use units::CharUnits;
 
-// ---------------------------------------------------------------------------
-// Implementor-defined choices. The standard leaves each of these to us.
-// ---------------------------------------------------------------------------
+// ----- Implementor-defined choices. The standard leaves each of these to us. -----
 
 /// [ISO/IEC 9075-2:2023 §6.1 SR27a, §6.30 SR1c] Largest exact numeric
 /// precision (decimal digits) this implementation supports (IL043), of a

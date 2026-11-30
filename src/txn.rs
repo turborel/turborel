@@ -28,44 +28,34 @@
 //! Index changes always go through the undo log, so indexes roll back with
 //! the rows they point to, whatever the engine.
 //!
-//! Time is logical (RULES.md D29). Commit timestamps come from one counter,
-//! so every engine agrees on commit order, and transaction ids from another
-//! (`txn/clock.rs`). A transaction reads as of its snapshot, the highest
-//! timestamp below which every commit has finished and is durable. So a
-//! commit not yet in every engine never shows mid-transaction. The oldest
-//! open snapshot is the horizon. Versions no snapshot at or after it can
-//! read are removed (`TableStorage::gc`) when a transaction ends.
+//! Time is logical (RULES.md D29). Commit timestamps come from one counter, so every engine agrees on commit
+//! order, and transaction ids from another (`txn/clock.rs`). A transaction reads as of its snapshot, the
+//! highest timestamp below which every commit has finished and is durable. So a commit not yet in every
+//! engine never shows mid-transaction. The oldest open snapshot is the horizon. Versions no snapshot at or
+//! after it can read are removed (`TableStorage::gc`) when a transaction ends.
 //!
-//! The participants of a transaction are the tables whose engine it has
-//! begun. It begins one on its first write to an `Undo::Native` or
-//! `Concurrency::Engine` engine, and on its first read from a
-//! `Concurrency::Engine` one, which must check at commit what was read.
-//! Commit is two-phase across them. The transaction takes its commit
-//! timestamp, and every participant must `validate` at it before any is
-//! told to `commit` at it. If one refuses, everything is rolled back. A
-//! transaction that wrote nothing commits at its snapshot, with no
-//! timestamp and no validation. It read one committed state, so it is
-//! serializable there.
+//! The participants of a transaction are the tables whose engine it has begun. It begins one on its first
+//! write to an `Undo::Native` or `Concurrency::Engine` engine, and on its first read from a
+//! `Concurrency::Engine` one, which must check at commit what was read. Commit is two-phase across them. The
+//! transaction takes its commit timestamp, and every participant must `validate` at it before any is told to
+//! `commit` at it. If one refuses, everything is rolled back. A transaction that wrote nothing commits at its
+//! snapshot, with no timestamp and no validation. It read one committed state, so it is serializable there.
 //!
-//! \[EXTENSION\] Below SERIALIZABLE [ISO/IEC 9075:1992 §4.28, §14.1 GR5],
-//! a transaction reads in one of two ways (`Reading`). REPEATABLE READ
-//! reads at its one snapshot. READ COMMITTED and READ UNCOMMITTED read at a
-//! snapshot taken as each statement begins, while the session has no
-//! cursor open. Either way its reads are not checked at commit, except
-//! those made while constraints are checked and referential actions run,
-//! which are serializable at every level [§4.28]. The participants are
-//! told how it reads (`TableStorage::read_mode`). An engine that ignores
-//! this, or leaves concurrency to the coordinator, reads as SERIALIZABLE.
+//! \[EXTENSION\] Below SERIALIZABLE [ISO/IEC 9075:1992 §4.28, §14.1 GR5], a transaction reads in one of two
+//! ways (`Reading`). REPEATABLE READ reads at its one snapshot. READ COMMITTED and READ UNCOMMITTED read at a
+//! snapshot taken as each statement begins, while the session has no cursor open. Either way its reads are
+//! not checked at commit, except those made while constraints are checked and referential actions run, which
+//! are serializable at every level [§4.28]. The participants are told how it reads
+//! (`TableStorage::read_mode`). An engine that ignores this, or leaves concurrency to the coordinator, reads
+//! as SERIALIZABLE.
 //!
 //! A conflicting lock request is refused or waits, as `LockWait` says. A
 //! wait that would deadlock is refused (`txn/locks.rs`, RULES.md D28).
 //!
-//! Transactions share little (RULES.md D29). They share the clock, which
-//! keeps the timestamps in use without a global lock (`txn/clock.rs`), each
-//! table's lock, the graph of who waits for whom, and a few maps held only
-//! for an insert or a removal. A transaction's undo log and bookkeeping are
-//! its own (`Txn`), so transactions on different tables take no lock in
-//! common.
+//! Transactions share little (RULES.md D29). They share the clock, which keeps the timestamps in use without
+//! a global lock (`txn/clock.rs`), each table's lock, the graph of who waits for whom, and a few maps held
+//! only for an insert or a removal. A transaction's undo log and bookkeeping are its own (`Txn`), so
+//! transactions on different tables take no lock in common.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
