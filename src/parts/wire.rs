@@ -217,7 +217,7 @@ fn failure(r: &mut Reader<'_>) -> Result<Option<SqlError>> {
 
 /// The code of SQLCODE `sqlcode`, if one is.
 fn code_of(sqlcode: i32) -> Option<Code> {
-    CODES.into_iter().find(|c| c.sqlcode() == sqlcode)
+    CODES.into_iter().find(|&c| SqlError::new(c, String::new()).sqlcode() == sqlcode)
 }
 
 /// Every code, in the order `listed` places them, so a code added does not

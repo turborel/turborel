@@ -64,6 +64,6 @@ fn a_malformed_message_of_a_part_is_refused() {
 fn every_code_is_listed_once() {
     for (i, c) in CODES.into_iter().enumerate() {
         assert_eq!(listed(c), i);
-        assert_eq!(code_of(c.sqlcode()), Some(c));
+        assert_eq!(code_of(SqlError::new(c, String::new()).sqlcode()), Some(c));
     }
 }

@@ -233,17 +233,17 @@ impl Pipeline {
         let Some(remote) = &self.remote else { return Ok(None) };
         let Some((rows, counts)) = remote.take(n)? else { return Ok(None) };
         let mut at = n;
-        for branch in &self.branches {
-            let morsels = branch.split.morsels();
-            if at < morsels {
-                for (step, &counted) in branch.steps.iter().zip(&counts) {
-                    if let Step::Count(count) = step {
-                        count.stepped(counted);
-                    }
-                }
-                break;
-            }
+        let branch = self.branches.iter().find(|b| {
+            let morsels = b.split.morsels();
+            let here = at < morsels;
             at = at.saturating_sub(morsels);
+            here
+        });
+        let steps = branch.map_or(&[][..], |b| b.steps.as_slice());
+        for (step, &counted) in steps.iter().zip(&counts) {
+            if let Step::Count(count) = step {
+                count.stepped(counted);
+            }
         }
         Ok(Some(rows))
     }

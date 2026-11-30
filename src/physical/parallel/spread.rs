@@ -64,7 +64,8 @@ fn worth((read, returned): (f64, f64), (here, each): (usize, usize)) -> usize {
 /// its own.
 fn piped(plan: &Plan) -> Option<f64> {
     match plan {
-        Plan::Aggregate { input, .. } | Plan::Distinct { input, .. } | Plan::Sort { input, .. } | Plan::Window { input, .. } => input.est(),
+        Plan::Aggregate { input, .. } | Plan::Distinct { input, .. } | Plan::Sort { input, .. } => input.est(),
+        Plan::Window { window, .. } => window.input.est(),
         Plan::Filter { input, .. } | Plan::Project { input, .. } if ends(input) => piped(input),
         Plan::SetOp { left, right, .. } => Some(left.est()? + right.est()?),
         Plan::Counted(c) => piped(&c.input),

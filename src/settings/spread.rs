@@ -24,7 +24,7 @@ pub(super) fn definitions() -> [Definition; 2] {
         defined(
             ("EXECUTOR.SPREAD_WORKERS", at_least(0), count(0)),
             SESSION,
-            "The most threads a member gives a part spread to it. Zero, the default, means as many as the member's own EXECUTOR.WORKERS.",
+            "The threads each member is asked to give a part spread to it, no more than its own EXECUTOR.WORKERS. Zero, the default, means as many as the part runs on here.",
         ),
     ]
 }

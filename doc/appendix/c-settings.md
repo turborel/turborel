@@ -75,6 +75,8 @@ server's settings, those of REPLICATION marked *node* are the node's.
 | EXECUTOR.PARALLEL_MIN_ROWS | 65536 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | EXECUTOR.POINT_OPERATIONS | ON | ONE OF ON, OFF | at once | *session* |
 | EXECUTOR.RUNTIME_FILTERS | ON | ONE OF ON, OFF | at once | *session* |
+| EXECUTOR.SPREAD_MEMBERS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
+| EXECUTOR.SPREAD_WORKERS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once | *session* |
 | EXECUTOR.WORKERS | 0 | INTEGER FROM 0 TO 9223372036854775807 | at once |  |
 | FILES.MAX_OPEN | 512 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | GQL.GRAPH | (empty) | TEXT OF AT MOST 257 CHARACTERS | at once | *session* |
@@ -209,6 +211,8 @@ Each is described in a sentence.
 - EXECUTOR.PARALLEL_MIN_ROWS. The least rows a table a query reads holds, as the planner estimates, for the query to read it on workers; a smaller one is read by the statement's own thread alone. 0 for any table.
 - EXECUTOR.POINT_OPERATIONS. Whether a kept query, UPDATE or DELETE, or a correlated subquery, whose plan is one probe of a whole unique key reads its row straight from the table, and a kept query whose plan is one range of an index reads its rows where the plan is kept, ON, or through the executor's operators, OFF, as to compare the two. Its rows, errors and diagnostics are the same either way.
 - EXECUTOR.RUNTIME_FILTERS. Whether a hash join, once it has built its right operand, tells the scan of its left operand the least and greatest of its keys and filters the rows read by a Bloom filter of them, and a probe of a table built by many threads past a thread's share of the cache asks that filter first, ON, or not, OFF, as to compare the two. Its rows are the same either way.
+- EXECUTOR.SPREAD_MEMBERS. The most other members of its replica group a query's parallel part runs some of its morsels on, each member that has applied the log through the statement's snapshot. Zero, the default, runs every part on its own node alone. The planner spreads a part over fewer when its rows would cost more to send than to read. Its rows are the same either way.
+- EXECUTOR.SPREAD_WORKERS. The threads each member is asked to give a part spread to it, no more than its own EXECUTOR.WORKERS. Zero, the default, means as many as the part runs on here.
 - EXECUTOR.WORKERS. The executor's workers, threads shared by every statement of the database that runs in parallel. Zero, the default, means as many as the system says it runs at once.
 - FILES.MAX_OPEN. The most files of the database open at once. Zero means no limit. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.
 - GQL.GRAPH. The property graph a GQL statement reads when it names none, as SESSION SET GRAPH sets it, named in the default schema if unqualified; empty for none.
