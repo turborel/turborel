@@ -304,7 +304,7 @@ impl Txn {
     pub(super) fn hold_written(&self, log: &Arc<dyn Log>, write: impl FnOnce(&mut Vec<u8>)) -> Result<()> {
         let tx_log = self.tx_log(log);
         // The bytes held, of a transaction noted growing.
-        let mut grown = None;
+        let grown;
         let full = {
             let mut st = self.state()?;
             let mut held = lock_builtin(&tx_log.held);
