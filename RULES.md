@@ -20821,7 +20821,9 @@ So the target judges the condition on its own thread, at the hit, in
 its frame, before anything pauses. Where it is not true the target goes
 on, and nothing is told, shown or timed. It is bound as a value of the
 program is, over the names in scope where the statement is, and with
-the privileges of the debugger's user, who wrote it. While it is
+the privileges of the debugger's user, who wrote it. It is written now,
+so it sees the catalog as it stands, not as the routine was defined,
+and invokes any function there is. While it is
 evaluated the link pushes no frame and pauses nothing, so a function it
 invokes runs as if not debugged. Its text is parsed as Break sets it,
 so one that is no search condition is refused then.

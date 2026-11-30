@@ -25,7 +25,7 @@ use crate::value::{DataType, Value, assign};
 
 /// The names a trigger gives its transition variables and tables, and
 /// what they read.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct Transitions {
     /// The subject table's name.
     pub(crate) subject: QualifiedName,
@@ -129,6 +129,21 @@ impl Params {
     #[must_use]
     pub(crate) fn with_transitions(mut self, transitions: Arc<Transitions>) -> Params {
         self.transitions = Some(transitions);
+        self
+    }
+
+    /// \[EXTENSION\] These parameters, their scope as it is, binding names
+    /// of the catalog as it stands rather than as their routine or trigger
+    /// was defined. A debugger's condition is written now and invokes what
+    /// is there now, as a statement run directly would (RULES.md D1477).
+    #[must_use]
+    pub(crate) fn as_of_now(mut self) -> Params {
+        if let Some(t) = self.transitions.take() {
+            self.transitions = Some(Arc::new(Transitions { horizon: Horizon::default(), ..(*t).clone() }));
+        }
+        if let Some(r) = self.routine.take() {
+            self.routine = Some(Arc::new(super::RoutineScope { horizon: Horizon::default(), ..(*r).clone() }));
+        }
         self
     }
 
