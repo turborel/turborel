@@ -91,7 +91,12 @@ fn made(group: &Group) {
 /// The lines EXPLAIN ANALYZE of `sql` in `s` gives, a direct statement as
 /// a client sends it, or its error.
 fn explained(s: &turborel::db::Session, sql: &str) -> Result<String, Code> {
-    let shown = match s.direct(&format!("EXPLAIN ANALYZE {sql}")).map_err(|e| e.code)? {
+    shown(s, &format!("EXPLAIN ANALYZE {sql}"))
+}
+
+/// The lines the EXPLAIN `explain` gives in `s`, run as a direct statement.
+fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
+    let text = match s.direct(explain).map_err(|e| e.code)? {
         Direct::Rows(mut c) => {
             let mut lines = Vec::new();
             while let Some(r) = c.fetch().map_err(|e| e.code)? {
@@ -102,7 +107,7 @@ fn explained(s: &turborel::db::Session, sql: &str) -> Result<String, Code> {
         Direct::Done(done) => format!("SQLCODE {}", done.sqlcode()),
     };
     drop(s.rollback());
-    Ok(shown)
+    Ok(text)
 }
 
 /// The rows of `sql` in `s`, sorted, as a query with no ORDER BY gives
@@ -158,9 +163,9 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         let failing = "SELECT K / (V - 17) FROM R WHERE V < 900 ORDER BY K";
         assert_eq!(rows(&spread_out, failing).err(), rows(&alone, failing).err(), "node {at} fails as alone");
         drop((alone.rollback(), spread_out.rollback()));
-        let plan = rows(&spread_out, &format!("EXPLAIN {}", QUERIES[0])).unwrap().join("\n");
+        let plan = shown(&spread_out, &format!("EXPLAIN {}", QUERIES[0])).unwrap();
         assert!(plan.contains("spread over up to 2 members"), "{plan}");
-        let point = rows(&spread_out, "EXPLAIN SELECT V FROM R WHERE K = 7").unwrap().join("\n");
+        let point = shown(&spread_out, "EXPLAIN SELECT V FROM R WHERE K = 7").unwrap();
         assert!(!point.contains("spread"), "{point}");
         drop(spread_out.rollback());
     }

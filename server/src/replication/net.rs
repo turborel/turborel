@@ -80,6 +80,8 @@ pub struct TcpTransport {
     retry: Duration,
     /// How a part's link is kept alive (`replication/parts.rs`).
     timing: super::parts::Timing,
+    /// The parts this node serves and the links of those it asks.
+    parts: Arc<super::parts::Serving>,
     /// The members linked, which a reconfiguration changes.
     linked: Mutex<Linked>,
     inbox: Arc<Inbox>,
@@ -216,6 +218,7 @@ impl TcpTransport {
             security,
             retry: tick.saturating_mul(RETRY_TICKS),
             timing: super::parts::Timing::of(tick),
+            parts: Arc::default(),
             linked: Mutex::new(linked),
             inbox,
             links,
@@ -277,12 +280,19 @@ impl TcpTransport {
     /// \[EXTENSION\] Stops listening, reading and sending. Every task is
     /// ended and its connections closed.
     pub fn stop(&self) {
+        // Its parts end first, as the links they run over are ended next.
+        self.parts.stop(self.timing.lost());
         for task in self.tasks.lock().unwrap_or_else(PoisonError::into_inner).drain(..) {
             task.abort();
         }
         for (_, keeper) in std::mem::take(&mut self.linked.lock().unwrap_or_else(PoisonError::into_inner).keepers) {
             keeper.abort();
         }
+    }
+
+    /// The parts this node serves and the links of those it asks.
+    pub(super) fn parts(&self) -> &Arc<super::parts::Serving> {
+        &self.parts
     }
 
     /// The address this transport listens at.
@@ -355,7 +365,7 @@ impl TcpTransport {
             return Err(format!("member {} is no other member", from.0));
         }
         if part {
-            super::parts::serve(stream, db.clone(), self.timing).await;
+            super::parts::serve(stream, db.clone(), (self.timing, &self.parts)).await;
             return Ok(());
         }
         loop {

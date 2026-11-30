@@ -17,9 +17,10 @@
 //! on a blocking thread, as the asking session's authorization identifier
 //! (`Database::serve_part`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::runtime::Handle;
@@ -57,6 +58,64 @@ impl Timing {
         let beat = ticks(options.heartbeat_ticks);
         Timing { beat, lost: ticks(options.view_timeout_ticks), catch_up: beat.saturating_add(tick) }
     }
+
+    /// How long a silent link takes to be lost.
+    pub(super) fn lost(self) -> Duration {
+        self.lost
+    }
+}
+
+/// \[DESIGN\] The parts' links of a node, and how many parts it serves. A
+/// node stopping ends its links, so a part it serves ends its read and a
+/// part it asked reads its morsels itself, and waits for the parts it
+/// serves to end before its database closes, as no transaction may be open
+/// then.
+#[derive(Default)]
+pub(super) struct Serving {
+    served: Mutex<usize>,
+    ended: Condvar,
+    stopping: AtomicBool,
+}
+
+impl Serving {
+    /// Counts a part begun, unless the node is stopping.
+    fn begin(&self) -> bool {
+        let mut served = self.served.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.stopping.load(Ordering::Acquire) {
+            return false;
+        }
+        *served = served.saturating_add(1);
+        true
+    }
+
+    /// Counts a part ended.
+    fn end(&self) {
+        let mut served = self.served.lock().unwrap_or_else(PoisonError::into_inner);
+        *served = served.saturating_sub(1);
+        drop(served);
+        self.ended.notify_all();
+    }
+
+    /// Ends every link and waits up to `wait` for the parts served to end.
+    /// A part's run looks at its link as it reads each morsel's rows, so it
+    /// ends well within a link's view timeout, which bounds the wait.
+    pub(super) fn stop(&self, wait: Duration) {
+        let deadline = Instant::now().checked_add(wait);
+        let mut served = self.served.lock().unwrap_or_else(PoisonError::into_inner);
+        self.stopping.store(true, Ordering::Release);
+        while *served > 0 {
+            let left = deadline.and_then(|d| d.checked_duration_since(Instant::now())).unwrap_or_default();
+            if left.is_zero() {
+                return;
+            }
+            served = self.ended.wait_timeout(served, left).unwrap_or_else(PoisonError::into_inner).0;
+        }
+    }
+
+    /// Whether the node is stopping.
+    fn stopping(&self) -> bool {
+        self.stopping.load(Ordering::Acquire)
+    }
 }
 
 /// The error of a part's link lost (SQLCODE -919).
@@ -91,7 +150,7 @@ impl Spreader for Parts {
     fn open(&self, member: Member) -> Result<Box<dyn PartLink>> {
         let transport = Arc::clone(&self.transport);
         let stream = self.runtime.block_on(async move { transport.connect_part(ReplicaId(member.id)).await }).map_err(|why| lost(&why))?;
-        Ok(Box::new(Wire::over(stream, &self.runtime, self.timing)))
+        Ok(Box::new(Wire::over(stream, (&self.runtime, self.timing), Arc::clone(self.transport.parts()))))
     }
 }
 
@@ -101,11 +160,13 @@ struct Wire {
     out: queue::UnboundedSender<Vec<u8>>,
     heard: Mutex<mpsc::Receiver<std::result::Result<Vec<u8>, String>>>,
     tasks: [JoinHandle<()>; 2],
+    serving: Arc<Serving>,
 }
 
 impl Wire {
-    /// The link over `stream`, kept alive as `timing` says.
-    fn over<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, runtime: &Handle, timing: Timing) -> Wire {
+    /// The link over `stream`, kept alive as `timing` says, lost once the
+    /// node of `serving` stops.
+    fn over<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, (runtime, timing): (&Handle, Timing), serving: Arc<Serving>) -> Wire {
         let (mut reading, mut writing) = tokio::io::split(stream);
         let (out, mut sent) = queue::unbounded_channel::<Vec<u8>>();
         let (tell, heard) = mpsc::channel();
@@ -139,7 +200,7 @@ impl Wire {
                 }
             }
         });
-        Wire { out, heard: Mutex::new(heard), tasks: [writer, reader] }
+        Wire { out, heard: Mutex::new(heard), tasks: [writer, reader], serving }
     }
 }
 
@@ -149,6 +210,9 @@ impl PartLink for Wire {
     }
 
     fn recv(&self, wait: Duration) -> Result<Option<Vec<u8>>> {
+        if self.serving.stopping() {
+            return Err(lost("the node stopped"));
+        }
         let heard = self.heard.lock().unwrap_or_else(PoisonError::into_inner);
         match heard.recv_timeout(wait) {
             Ok(Ok(message)) => Ok(Some(message)),
@@ -170,8 +234,17 @@ impl Drop for Wire {
 /// \[EXTENSION\] Serves the part `stream` carries, asked by a member, on
 /// a blocking thread of the runtime, as `db` serves it, until either side
 /// ends it.
-pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, db: Database, timing: Timing) {
-    let wire: Arc<dyn PartLink> = Arc::new(Wire::over(stream, &Handle::current(), timing));
-    let served = tokio::task::spawn_blocking(move || db.serve_part(&wire, timing.catch_up));
+pub(super) async fn serve<S: AsyncRead + AsyncWrite + Send + 'static>(stream: S, db: Database, (timing, serving): (Timing, &Arc<Serving>)) {
+    if !serving.begin() {
+        return;
+    }
+    let wire: Arc<dyn PartLink> = Arc::new(Wire::over(stream, (&Handle::current(), timing), Arc::clone(serving)));
+    let ending = Arc::clone(serving);
+    let served = tokio::task::spawn_blocking(move || {
+        // A part that fails to serve has been told it ended, and its asker reads it.
+        drop(db.serve_part(&wire, timing.catch_up));
+        drop(wire);
+        ending.end();
+    });
     drop(served.await);
 }

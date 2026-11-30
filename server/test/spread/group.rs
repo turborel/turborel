@@ -195,12 +195,14 @@ impl Group {
         }
     }
 
-    /// Stops member `me`, its files kept.
+    /// Stops member `me`, its files kept. A database closes with no
+    /// transaction open, so one a writer's session holds as it stops is let
+    /// end first.
     pub(crate) fn stop(&mut self, me: usize) {
         let node = &mut self.nodes[me];
         if let Some(replica) = node.replica.take() {
             replica.stop(&node.db).unwrap();
-            node.db.close().unwrap();
+            assert!(eventually(|| node.db.close().is_ok()), "member {me} closes");
         }
     }
 
