@@ -50,6 +50,7 @@ mod fetch_path;
 mod estimates;
 mod first_groups;
 mod found_tail;
+mod fragments;
 mod group_table;
 mod group_tables;
 mod grouped_parts;
@@ -424,9 +425,9 @@ fn plugins() -> [&'static [Mutation]; 10] {
     ]
 }
 
-/// The last areas, in order, from graph compatibility's to those of
-/// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 48] {
+/// The last areas, in order, from graph compatibility's to those of a
+/// part sent to another member.
+fn last() -> [&'static [Mutation]; 49] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -476,5 +477,6 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
+        &fragments::FRAGMENTS,
     ]
 }

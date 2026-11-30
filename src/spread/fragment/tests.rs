@@ -355,14 +355,16 @@ fn a_dynamic_parameter_is_written_as_its_value() {
     assert!(encode(&projected(vec![slot(0)]), &Db::of(&state), &[]).is_none(), "a statement of no slots");
 }
 
-/// A scalar function for the tests, deterministic if `deterministic`.
+/// A scalar function for the tests, of the name `name`, deterministic if
+/// `deterministic`.
 struct Plain {
+    name: &'static str,
     deterministic: bool,
 }
 
 impl ScalarFunction for Plain {
     fn name(&self) -> &'static str {
-        "PLAIN"
+        self.name
     }
 
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
@@ -389,8 +391,11 @@ impl ScalarFunction for Plain {
 #[test]
 fn what_a_member_cannot_run_alone_keeps_the_part_home() {
     let (db, a) = database();
-    db.register_scalar_function(Box::new(Plain { deterministic: true })).unwrap();
-    let st = state_of(&db);
+    db.register_scalar_function(Box::new(Plain { name: "PLAIN", deterministic: true })).unwrap();
+    let mut own = (*db.snapshot().unwrap()).clone();
+    own.functions.add_scalar(Arc::new(Plain { name: "CHANCE", deterministic: false })).unwrap();
+    own.functions.add_scalar(Arc::new(Plain { name: "SURE", deterministic: true })).unwrap();
+    let st = Db::of(&Arc::new(own));
     let home = |plan: Plan| assert!(encode(&plan, &st, &[]).is_none(), "kept home: {plan:?}");
     home(projected(vec![Expr::Outer(0, "K".into())]));
     let (_, subquery) = planned(&a, "SELECT K, (SELECT MAX(K) FROM U) FROM T");
@@ -399,9 +404,14 @@ fn what_a_member_cannot_run_alone_keeps_the_part_home() {
     home(found(&subquery, &|p| matches!(p, Plan::Project { .. })).unwrap());
     let sequence = st.catalog.sequence(&name("S")).unwrap().clone();
     home(projected(vec![Expr::NextValue(Arc::new(sequence))]));
-    home(projected(vec![Expr::Call(ScalarRef(Arc::new(Plain { deterministic: false })), Vec::new())]));
-    home(projected(vec![Expr::Call(st.functions.scalar("PLAIN").unwrap(), Vec::new())]));
-    home(projected(vec![Expr::Call(ScalarRef(Arc::new(Plain { deterministic: true })), Vec::new())]));
+    // MC/DC of a function that goes: one the registry holds, of no
+    // plug-in and deterministic, goes; one of a plug-in, one not
+    // deterministic, and one no registry holds, each alone, do not.
+    let call = |f: ScalarRef| projected(vec![Expr::Call(f, Vec::new())]);
+    assert!(encode(&call(st.functions.scalar("SURE").unwrap()), &st, &[]).is_some(), "a function that goes");
+    home(call(st.functions.scalar("CHANCE").unwrap()));
+    home(call(st.functions.scalar("PLAIN").unwrap()));
+    home(call(ScalarRef(Arc::new(Plain { name: "SURE", deterministic: true }))));
     home(projected(vec![Expr::Const(Value::Lob(Lob::of_reference(crate::value::lob::LobKind::Binary, 3, (10, 10))))]));
     home(projected(vec![Expr::Const(Value::Array(Arc::from(vec![Value::Lob(Lob::of_reference(
         crate::value::lob::LobKind::Binary,
