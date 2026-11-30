@@ -44,7 +44,7 @@ pub const OPERATOR_BOUNDS: [Mutation; 11] = [
         package: Package::Core,
         breaks: "the reserve counts the side files and the pool once, though a checkpoint's capture and its copy into the data file both hold them",
         file: "src/files/room.rs",
-        original: "staged.saturating_mul(2)",
+        original: "staged.saturating_mul(STAGED_COPIES)",
         replacement: "staged",
         integration: &["storage_limit::a_commit_whose_records_pass_the_limit_is_refused"],
         unit: &["files::meter::tests::a_change_is_admitted_within_the_limit_and_its_reserve"],

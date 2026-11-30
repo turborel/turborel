@@ -42,6 +42,7 @@ CONFORMANCE.md.
 | The isolation levels | SERIALIZABLE as itself; REPEATABLE READ as snapshot isolation; READ COMMITTED and READ UNCOMMITTED with a snapshot of each statement |
 | A session's end with a transaction open | COMMIT, or ROLLBACK, as the setting SESSION.COMMIT_AT_END says; ROLLBACK once a conflict (TB911) or a rollback (class 40) failed a statement of it, those being the unrecoverable errors [ISO/IEC 9075:1992 §20.1 GR2a] |
 | The most savepoints of a transaction | 1,024 |
+| The class of a change past the database's storage limit | 53, insufficient resources, a class the standard leaves to the implementation, subclass 100, so CLASS_ORIGIN and SUBCLASS_ORIGIN are not ISO 9075 [ISO/IEC 9075-2:2023 §24.1] |
 | ROLLBACK TO SAVEPOINT: cursors, prepared statements, diagnostics | every open cursor closed, one opened before the savepoint too; no prepared statement deallocated; the diagnostics area tells of the ROLLBACK as of any statement |
 | The diagnostics area | one condition, of the last statement; MORE is N |
 | An SQL-server's name | an address, 'host:port' or a socket's path |

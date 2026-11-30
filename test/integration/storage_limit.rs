@@ -7,11 +7,21 @@
 
 use std::path::Path;
 
-use turborel::db::{Database, OpenOptions, Opened};
+use turborel::db::{Database, OpenOptions, Opened, Session};
 use turborel::error::{Code, SqlError};
-use turborel::value::Value;
+use turborel::params::Params;
+use turborel::value::{DataType, Value};
 
 use crate::common::{Scratch, after_crash, number, rows, small_pool};
+
+/// The class and subclass origins of the condition of `s`'s last statement
+/// [ISO/IEC 9075:1992 §18.1 GR3b, GR3c].
+fn origins(s: &Session) -> (String, String) {
+    let text = DataType::character(128);
+    let mut p = Params::new().declare("C", text.clone(), Value::Null).declare("S", text, Value::Null);
+    s.execute("GET DIAGNOSTICS EXCEPTION 1 C = CLASS_ORIGIN, S = SUBCLASS_ORIGIN", &mut p).unwrap();
+    (p.value("C").to_string().trim_end().to_owned(), p.value("S").to_string().trim_end().to_owned())
+}
 
 /// The bytes of every file under `dir`, walked by the operating system.
 fn walked(dir: &Path) -> u64 {
@@ -83,7 +93,8 @@ fn the_bytes_on_disk_are_the_files_after_a_crash_and_recovery() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1482, a change past STORAGE.MAX_BYTES. It
-/// is refused with SQLCODE -918 and SQLSTATE 53100, while queries and a
+/// is refused with SQLCODE -918 and SQLSTATE 53100, of class and subclass
+/// origin TURBOREL [ISO/IEC 9075-2:2023 §24.1], while queries and a
 /// DELETE still run. Raised to no limit at run time by SET DATABASE, the change is taken,
 /// and lowered again it is refused again. A DROP of what filled the files
 /// is taken, and once a checkpoint has freed its pages and the log behind
@@ -110,6 +121,8 @@ fn a_change_past_the_limit_is_refused_and_room_comes_back() {
     let refused = fill(&db, 10, 11).unwrap_err();
     assert_eq!((refused.code, refused.sqlstate().to_string()), (Code::Resources, "53100".to_owned()), "{refused}");
     assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["10".to_owned()]), "reads go on");
+    assert_eq!(own.run("INSERT INTO T VALUES (99, 'x')").map_err(|e| e.code).err(), Some(Code::Resources));
+    assert_eq!(origins(&own), ("TURBOREL".to_owned(), "TURBOREL".to_owned()), "class 53 is the implementation's");
     own.run("DELETE FROM T WHERE K = 0").unwrap();
     own.commit().unwrap();
     own.run("SET DATABASE STORAGE.MAX_BYTES = 0").unwrap();

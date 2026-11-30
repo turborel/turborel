@@ -36,6 +36,11 @@ use super::meter::Part;
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::error::{Code, Result, SqlError, SqlState};
 
+/// How many times a checkpoint may hold the staged pages, the side files'
+/// and the pool's, once in the sealed side file and once more as its
+/// commit copies them into the data file before the side file goes.
+const STAGED_COPIES: u64 = 2;
+
 /// \[DESIGN\] The limit and what the reserve is derived from, as the
 /// settings now give them (`Database::apply_settings`).
 #[derive(Default)]
@@ -81,7 +86,10 @@ impl Registry {
     /// truncation of the log (RULES.md D1482), as `room.rs` derives them.
     pub(crate) fn reserve(&self) -> u64 {
         let staged = self.meter.of(Part::Shadow).saturating_add(self.room.pool.load(Ordering::Acquire));
-        staged.saturating_mul(2).saturating_add(self.meter.of(Part::Catalog)).saturating_add(self.room.segment.load(Ordering::Acquire))
+        staged
+            .saturating_mul(STAGED_COPIES)
+            .saturating_add(self.meter.of(Part::Catalog))
+            .saturating_add(self.room.segment.load(Ordering::Acquire))
     }
 
     /// \[DESIGN\] Admits a change about to write `extra` bytes more, as

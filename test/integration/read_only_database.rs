@@ -47,6 +47,9 @@ fn refused(db: &Database, sql: &str) -> Option<String> {
 /// turned on, whose change is then undone. Queries, a temporary table's
 /// rows, a checkpoint and maintenance run. The session sees the database
 /// take no change. SET DATABASE turns it off, and changes are taken again.
+/// MC/DC of the commit's test, read only and logged. Both refuse, read only
+/// with nothing logged commits (the temporary table's row), and logged
+/// while not read only commits (the last INSERT).
 #[test]
 fn a_read_only_database_refuses_changes_and_runs_its_maintenance() {
     let scratch = Scratch::new("read-only");

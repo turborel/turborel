@@ -29,6 +29,10 @@ use super::{FileKind, Handle, Registry};
 use crate::disk::io::{DiskFile, FileSystem, OpenMode};
 use crate::error::Result;
 
+/// How many parts of the count are kept apart, the side files and the
+/// catalog (`Part::at`).
+const PARTS_KEPT: usize = 2;
+
 /// The parts of the count kept apart, as the room a checkpoint needs is
 /// derived from them (`room.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,7 +95,7 @@ pub(super) struct Meter {
     cells: Mutex<HashMap<PathBuf, Arc<Cell>>>,
     total: AtomicU64,
     /// The bytes of the parts kept apart, by `Part::at`.
-    parts: [AtomicU64; 2],
+    parts: [AtomicU64; PARTS_KEPT],
 }
 
 impl Meter {
@@ -135,7 +139,8 @@ impl Meter {
 
     /// Stops counting `cell`'s file.
     fn dropped(&self, cell: &Cell) {
-        if cell.live.swap(false, Ordering::AcqRel) {
+        let was_live = cell.live.swap(false, Ordering::AcqRel);
+        if was_live {
             self.take(cell.part, cell.bytes.load(Ordering::Acquire));
         }
     }
@@ -267,10 +272,8 @@ fn files_under(fs: &dyn FileSystem, dir: PathBuf) -> Vec<(PathBuf, u64)> {
 
 /// Takes `n` from `count`, never below none.
 fn lessen(count: &AtomicU64, n: u64) {
-    let mut now = count.load(Ordering::Acquire);
-    while let Err(seen) = count.compare_exchange_weak(now, now.saturating_sub(n), Ordering::AcqRel, Ordering::Acquire) {
-        now = seen;
-    }
+    // The update always gives a value, so it never fails.
+    let _ = count.fetch_update(Ordering::AcqRel, Ordering::Acquire, |now| Some(now.saturating_sub(n)));
 }
 
 /// How a write or a change of size moved a file's end.

@@ -88,7 +88,9 @@ fn a_walk_finds_the_files_as_they_are_and_keeps_open_ones_counted() {
 /// and refused past it with SQLCODE -918 and SQLSTATE 53100. The reserve is
 /// twice the side files and the pool, and the catalog and a segment of the
 /// log. A limit of 0 is none, and a database of no directory is refused
-/// nothing.
+/// nothing. MC/DC of the test of no limit, each condition alone true. A
+/// limit of 0 counted admits, and so does a limit of 1 not counted, while
+/// a limit counted refuses.
 #[test]
 fn a_change_is_admitted_within_the_limit_and_its_reserve() {
     let (fs, registry, _) = counted();
