@@ -219,6 +219,29 @@ fn a_commit_whose_records_pass_the_limit_is_refused() {
     drop((s, db));
 }
 
+/// Verifies: [DESIGN] RULES.md D1482, each record admitted. With the
+/// files and the reserve 64 KiB under the limit, an UPDATE of 3,000 rows,
+/// whose records together are less than a run, is refused with SQLSTATE
+/// 53100 at the record that passes the limit, not at its commit, and the
+/// files stay within the limit.
+#[test]
+fn a_long_update_is_refused_at_the_record_that_passes_the_limit() {
+    let scratch = Scratch::new("storage-update");
+    let dir = scratch.path("db");
+    let db = sourced(&dir);
+    let space = db.space().unwrap();
+    let limit = space.used + space.reserve + 64 * 1024;
+    db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
+    let s = db.session("APP");
+    let e = s.run("UPDATE S SET V = 'w'").unwrap_err();
+    assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
+    let after = walked(&dir);
+    assert!(after <= limit, "{after} bytes past the limit {limit}");
+    s.rollback().unwrap();
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM S WHERE V = 'w'"), Ok(vec!["0".to_owned()]), "undone");
+    drop((s, db));
+}
+
 /// Verifies: [DESIGN] RULES.md D1482, the bound on what one statement
 /// writes past its admissions. A single INSERT copying 1,000 rows of a
 /// BLOB of 5,000 octets each, begun with the files and the reserve 3 MiB

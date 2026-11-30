@@ -88,7 +88,7 @@ pub const OPERATOR_BOUNDS: [Mutation; 18] = [
         file: "src/txn/pending.rs",
         original: "        if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {",
         replacement: "        if let (Some(bytes), Some(room)) = (grown.filter(|_| full), self.origin.room()) {",
-        integration: &["storage_limit::a_large_statement_begun_under_the_limit_stays_within_it"],
+        integration: &["storage_limit::a_long_update_is_refused_at_the_record_that_passes_the_limit"],
         unit: &[],
     },
     Mutation {
