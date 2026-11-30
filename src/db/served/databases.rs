@@ -101,11 +101,7 @@ impl Session {
             let msg = format!("[EXTENSION] this database is no server's default, so it opens and closes no database {name}");
             return Err(SqlError::at(Code::Connection, at, msg).with_state(SqlState::CONNECTION_DOES_NOT_EXIST));
         };
-        if open {
-            served.open(name)?
-        } else {
-            served.close(name)?
-        }
+        if open { served.open(name) } else { served.close(name) }?;
         Ok(Completion::Success)
     }
 }
