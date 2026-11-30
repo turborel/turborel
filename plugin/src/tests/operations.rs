@@ -189,10 +189,10 @@ fn database(mut to: std::io::PipeWriter, mut from: std::io::PipeReader) -> Vec<M
     let mut all = Vec::new();
     while let Some(body) = read_frame(&mut from, u64::from(u32::MAX)).unwrap() {
         let m = Message::decode(&body).unwrap();
-        let answer = if let Message::Statistics { call, .. } = &m {
+        let answer = if let Message::Statistics { call: asked, .. } = &m {
             let mut kept = Vec::new();
             put_index(&mut kept, Some(&IndexAnswer { entries: 40.0, distinct: 10.0, pages: 2.0, refresh: 0 }));
-            Some(Message::StatisticsDone { call: *call, payload: kept })
+            Some(Message::StatisticsDone { call: *asked, payload: kept })
         } else if matches!(m, Message::Result { .. } | Message::Error { .. }) {
             Some(Message::Shutdown)
         } else {
