@@ -10,7 +10,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::net::{SocketAddr, TcpListener};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -98,7 +98,7 @@ fn start(server: &Path, dir: &Path, port: u16) -> ([Duration; 4], bool, Duration
 
 /// Times `server`'s starts on the database in `dir`, its page cache let go
 /// before each, then with it kept, and notes the median of each phase.
-pub fn time_server(bench: &Bench, dir: &Path, server: &PathBuf) {
+pub fn time_server(bench: &Bench, dir: &Path, server: &Path) {
     let port = free_port();
     for (cold, case) in [(true, "server start to login, cold"), (false, "server start to login, warm")] {
         let mut runs = Vec::new();

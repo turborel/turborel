@@ -107,7 +107,9 @@ pub fn make(dir: &Path, target: u64, seconds: u64) {
     if done == 0 {
         db.schema(&format!("CREATE SCHEMA AUTHORIZATION {OWNER}")).unwrap();
         let s = db.session(OWNER);
-        DEFINITIONS.iter().for_each(|d| drop(s.run(d).unwrap()));
+        for d in DEFINITIONS {
+            s.run(d).unwrap();
+        }
         s.commit().unwrap();
     }
     let started = Instant::now();
