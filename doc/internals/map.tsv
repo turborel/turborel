@@ -33,7 +33,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	f99b2613e2b56799	
 01-system	tree	server/src	331d5e5eb9c53651	
-01-system	tree	src/db	577acadda8f35525	files added under src/db for the users' limits, the counters, the admission of changes and the count of its bytes, the system it describes unchanged
+01-system	tree	src/db	97f8afaec787de0f	files added under src/db for the users' limits, the counters, the admission of changes and the count of its bytes, the system it describes unchanged
 01-system	tree	turboreld/src	f674d6c3e6fa78bb	
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -415,7 +415,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	1a73f2a6cc08364a	
+09-storage	chapter	-	91a1839849d8f601	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
@@ -423,6 +423,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1480	25e5a14fbbf8b6b3	
 09-storage	decision	D1482	ea8eedfa73a91dd5	
 09-storage	decision	D1483	ab423bc8e712f5b8	
+09-storage	decision	D1487	05ad7fa232c57ca6	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
 09-storage	decision	D19	e3562c4d5bfc3b70	
@@ -495,7 +496,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 10-runtime	tree	jemalloc/src	ca4d4dca003cdb95	
 10-runtime	tree	src/spill	e9014e051e39935d	
 10-runtime	tree	src/threads	767db59b2cc0e4cb	
-11-server	chapter	-	18b1cf3699f5147f	
+11-server	chapter	-	a88c73e8ecc8b5a3	
 11-server	decision	D1147	6ed1fb4021f557c0	
 11-server	decision	D1148	f347aa19b1279bfe	
 11-server	decision	D1235	53271643fc7be744	
@@ -503,6 +504,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	decision	D1415	ea2eff7874d0202a	
 11-server	decision	D1417	0f494bca6e84cfdb	
 11-server	decision	D1427	800c58c872318315	
+11-server	decision	D1487	05ad7fa232c57ca6	
 11-server	decision	D169	138785345f66f3ca	
 11-server	decision	D185	7b0adf629c7bf271	
 11-server	decision	D190	476fd084326d387d	
@@ -540,7 +542,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	331d5e5eb9c53651	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	5d9a9c207c3b2c6e	
+12-replication	chapter	-	a62588ae53c4149f	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -571,7 +573,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	f99b2613e2b56799	
-12-replication	tree	replication/src/driver	a9395495bc738cc8	
+12-replication	tree	replication/src/driver	e5e5a80fa15b9ba0	
 12-replication	tree	replication/src/vr	1b75eefde9780f7a	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 13-plugins	chapter	-	3044ba8b2ee0f32e	
@@ -636,5 +638,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-09-storage	decision	D1487	0000000000000000	
-11-server	decision	D1487	0000000000000000	
