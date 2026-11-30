@@ -353,7 +353,7 @@ pub(super) fn user(r: &mut Reader<'_>) -> Result<Change> {
 }
 
 /// Writes strings, after how many there are.
-pub(super) fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
+fn put_strs(out: &mut Vec<u8>, strs: &[String]) {
     out.put_u32(u32::try_from(strs.len()).unwrap_or(u32::MAX));
     for s in strs {
         out.put_str(s);
