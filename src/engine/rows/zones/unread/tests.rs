@@ -105,17 +105,18 @@ fn a_zone_written_before_its_segment_is_read_holds_both() {
 #[test]
 fn racing_first_asks_read_each_segment_once_and_find_every_row() {
     const WRITERS: usize = 4;
+    const STEP: usize = 997;
     let files = files();
     let (meta, ids) = saved(&files);
     let table = Arc::new(RowTable::open(&files, meta, &TYPES, TableOptions::default()).unwrap());
-    let per = ids.len().checked_div(WRITERS).unwrap();
+    // Every `STEP`th row, each writer taking every `WRITERS`th of them.
+    let written = || (0..ids.len()).step_by(STEP);
     let ids = &ids;
     std::thread::scope(|s| {
         for w in 0..WRITERS {
             let table = &table;
             s.spawn(move || {
-                let span = (w.checked_mul(per).unwrap(), w.checked_add(1).unwrap().checked_mul(per).unwrap());
-                for n in (span.0..span.1).step_by(997) {
+                for n in written().skip(w).step_by(WRITERS) {
                     table.update(NO_TRANSACTION, ids[n], row(negated(n))).unwrap();
                 }
             });
@@ -126,7 +127,7 @@ fn racing_first_asks_read_each_segment_once_and_find_every_row() {
     });
     assert_eq!(unread(&table), 0);
     summed(&table, u64::MAX);
-    for n in (0..WRITERS.checked_mul(per).unwrap()).step_by(997) {
+    for n in written() {
         assert_eq!(found(&table, NO_TRANSACTION, &equal(0, negated(n))), [negated(n).to_string()]);
         assert!(found(&table, NO_TRANSACTION, &equal(0, value(n))).is_empty() || n == 0, "{n} as written");
     }
