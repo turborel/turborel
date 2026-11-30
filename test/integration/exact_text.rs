@@ -73,8 +73,8 @@ fn edges(p: u32) -> Vec<(String, String)> {
 /// [GR8b i].
 ///
 /// Regression test (R-TEST-7). It fails without the fix, where 39 digits
-/// were read through the nearest double: `CAST('1' || REPEAT('0', 38) AS
-/// NUMERIC(38,0))` gave 99999999999999997748809823456034029568.
+/// were read through the nearest double: the cast of a one and 38 zeros,
+/// concatenated, to NUMERIC(38,0) gave 99999999999999997748809823456034029568.
 #[test]
 fn text_is_read_exactly_at_each_precision() {
     let a = session();
@@ -84,8 +84,8 @@ fn text_is_read_exactly_at_each_precision() {
             assert_eq!(cast(&a, &text, &format!("NUMERIC({p},0)")), want, "{text} at {p}");
         }
     }
-    let sql = "SELECT CAST('1' || REPEAT('0', 38) AS NUMERIC(38,0)) FROM ONE";
-    assert_eq!(refused(&a, sql), (-301, "22003".to_owned(), Some("ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii".to_owned())));
+    let sql = format!("SELECT CAST('1' || '{}' AS NUMERIC(38,0)) FROM ONE", digits('0', 38));
+    assert_eq!(refused(&a, &sql), (-301, "22003".to_owned(), Some("ISO/IEC 9075-2:2023 §6.13 GR8b ii, GR8a ii".to_owned())));
     for beyond in [ten_to(39), digits('9', 39), format!("-{}", digits('9', 100)), format!("{}.5", ten_to(38))] {
         assert_eq!(cast(&a, &beyond, "NUMERIC(38,0)"), "22003", "{beyond}");
         assert_eq!(cast(&a, &beyond, "DECIMAL(38,2)"), "22003", "{beyond}");

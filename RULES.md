@@ -30893,7 +30893,7 @@ a value no exact type fits, out of range, 22003 [ISO/IEC 9075-2:2023
 §6.13 GR8b ii, GR8a ii]. The cast did not do so. It read such text as the
 approximate number nearest, as a cast to DOUBLE PRECISION reads it, and
 then cast that number to the exact type. The double nearest 10^38 is less
-than 10^38, so `CAST('1' || REPEAT('0', 38) AS NUMERIC(38,0))` gave
+than 10^38, so the cast of the text of a one and 38 zeros to NUMERIC(38,0) gave
 99999999999999997748809823456034029568. Forty digits were out of range
 only because their double was too.
 
