@@ -21,7 +21,8 @@
 //! replica of a group. It holds its consensus, journal and transport and
 //! the core's `Standby` seam of its database, which writes to the driver's
 //! log ([`GroupLog`]). A job of the thread manager (D55, [`DriverJob`])
-//! runs its turns.
+//! runs its turns. [`seed_member`] seeds a new member's journal from a
+//! backup and the archive before it first starts (D1492).
 //!
 //! # Sources
 //!

@@ -109,6 +109,11 @@ restored B00001795057200000000-000001 into /var/lib/turborel/main, 0 records rep
 
 The restored database is then served as any other.
 
+A restore begins a database of its own, on a new timeline. A new member
+of a replica group is instead seeded from a backup of the group and the
+archive as its server first starts, and keeps the group's history
+([Seeding a new member](09-replication.md#seeding-a-new-member)).
+
 ## The archive of the log
 
 A backup alone restores the database as it was when the backup ended.

@@ -13,7 +13,7 @@ use turborel_replication::{HandOver, Input, Output, ReplicaId, Role};
 use turborel_test_support::replication::sim::{AppendsReport, Report, plans, simulate, simulate_appends};
 use turborel_test_support::replication::{Group, Make};
 
-use crate::common::{committed, make_vr, options, record, run, served, serving};
+use crate::common::{make_vr, options, record, run, served, serving};
 
 const ONE: ReplicaId = ReplicaId(1);
 const TWO: ReplicaId = ReplicaId(2);
@@ -62,8 +62,8 @@ fn a_primary_hands_its_view_to_a_member_caught_up() {
     assert!(assigned(&group.step(THREE, Input::Append(record("b")))));
     group.settle();
     run(&mut group, &ALL, 4, &[]);
-    assert!(committed(&group.node(ONE).outputs).contains(&2), "the new primary's record reaches the old");
     assert_eq!(group.node(THREE).applied, vec![record("a"), record("b")]);
+    assert_eq!(group.node(ONE).applied, vec![record("a"), record("b")], "the new primary's record reaches the old");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1490. A hand-over is refused at once,
