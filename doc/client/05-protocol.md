@@ -803,7 +803,7 @@ Ready 'R'
   authorization  string
   key            key, 16 bytes
   capabilities   strings
-  server         string, as turborel 0.0.0 (alpha)
+  server         string, as turborel 0.1.0
 ```
 
 The client is authenticated. The key cancels the session's statements
@@ -1014,7 +1014,7 @@ TRANSACTION.ISOLATION among them.
 
 | Name | Value | Sent again after a statement |
 |---|---|---|
-| SERVER_VERSION | the server's product, `turborel`, its version and, in parentheses, its codename | never |
+| SERVER_VERSION | the server's product, `turborel`, and its version | never |
 | AUTHORIZATION | the session's current authorization identifier | if the statement changed it, as SET SESSION AUTHORIZATION does |
 | SCHEMA | the session's default schema | if the statement changed it, as SET SCHEMA does |
 | READ_ONLY | YES if the session's transaction is READ ONLY, else NO | if the statement changed it, as SET TRANSACTION or the end of a transaction does |

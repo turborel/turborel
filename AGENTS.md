@@ -172,8 +172,6 @@ cite from memory. The texts sit in the checkout's root as files git
 ignores, and are never committed. Committed documents never say whether a
 standard's text is at hand.
 
-Code never cites TODO.md, and `verify` refuses it (R-DOC-5).
-
 Read a production's BNF in the standard before writing code. A SQL
 extension the standards don't cover needs its BNF written in the standard's
 notation and the maintainer's agreement before it is built.
@@ -184,7 +182,6 @@ A finished feature updates these in the same change:
 
 - RULES.md, if it made a decision, including the row in §1's table
 - CONFORMANCE.md, for a clause implemented or changed (R-TRACE-3)
-- TODO.md, which only holds open work
 - [doc/](doc/README.md), for anything users or operators see (R-DOC-8)
 - README.md, where a new area of capability gets one short line in "What
   it has", and a feature of an area already named gets at most a few words

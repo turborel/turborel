@@ -9,12 +9,30 @@ on every change. What only one platform has is refused elsewhere, with a
 message that says so. Unix sockets are of Linux and macOS alone, and
 named pipes of Windows alone.
 
-## The latest alpha
+## Release 0.1.0
 
-Each change on main that passes every check is built for Linux
-(x86-64), macOS (Apple silicon) and Windows (x86-64), and published as
-the pre-release [nightly](https://github.com/turborel/turborel/releases/tag/nightly).
-Each build replaces the one before, so its files keep their addresses.
+Turborel 0.1.0 is built for Linux (x86-64), macOS (Apple silicon) and
+Windows (x86-64), and published as the release
+[v0.1.0](https://github.com/turborel/turborel/releases/tag/v0.1.0).
+
+| Platform | File |
+|---|---|
+| Linux, x86-64 | [turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-unknown-linux-gnu.tar.gz) |
+| macOS, Apple silicon | [turborel-0.1.0-aarch64-apple-darwin.tar.gz](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-aarch64-apple-darwin.tar.gz) |
+| Windows, x86-64 | [turborel-0.1.0-x86_64-pc-windows-msvc.zip](https://github.com/turborel/turborel/releases/download/v0.1.0/turborel-0.1.0-x86_64-pc-windows-msvc.zip) |
+
+Each archive holds the two programs [What is installed](#what-is-installed)
+describes. Before 1.0.0 a database made by one minor release may not open
+with another ([VERSIONING.md](../../VERSIONING.md#before-100)).
+
+### Nightly builds
+
+The nightly is not a release. It is for trying what main has before the
+next release. Each change on main that passes every check is built for
+the same platforms and published as the pre-release
+[nightly](https://github.com/turborel/turborel/releases/tag/nightly). Each build replaces the one
+before, so its files keep their addresses. A nightly may not open a
+database another build made.
 
 | Platform | File |
 |---|---|
@@ -22,16 +40,13 @@ Each build replaces the one before, so its files keep their addresses.
 | macOS, Apple silicon | [turborel-nightly-aarch64-apple-darwin.tar.gz](https://github.com/turborel/turborel/releases/download/nightly/turborel-nightly-aarch64-apple-darwin.tar.gz) |
 | Windows, x86-64 | [turborel-nightly-x86_64-pc-windows-msvc.zip](https://github.com/turborel/turborel/releases/download/nightly/turborel-nightly-x86_64-pc-windows-msvc.zip) |
 
-Each archive holds the two programs [What is installed](#what-is-installed)
-describes. As an alpha, a build may not open a database another made
-([VERSIONING.md](../../VERSIONING.md#alpha)).
-
 ### The container image
 
-The nightly is also a container image, `ghcr.io/turborel/turborel:nightly`,
-for Linux on x86-64 and arm64. It holds `turboreld`, `turborel` and the
-license, and nothing else. It runs as user 65532. The data lives in
-`/var/lib/turborel`, which should be kept on a volume.
+The release is also a container image, `ghcr.io/turborel/turborel:0.1.0`,
+for Linux on x86-64 and arm64. The tag `latest` names the newest release,
+and `nightly` the newest nightly build. The image holds `turboreld`,
+`turborel` and the license, and nothing else. It runs as user 65532.
+The data lives in `/var/lib/turborel`, which should be kept on a volume.
 
 A new database has no users, so its owner is made first. The image has
 no shell. The password is given on standard input, which `docker run -i`
@@ -39,7 +54,7 @@ passes through.
 
 ```
 printf '%s\n' "$PASSWORD" | docker run -i --rm -v turborel:/var/lib/turborel \
-    ghcr.io/turborel/turborel:nightly --dir /var/lib/turborel/data user add ann --owner
+    ghcr.io/turborel/turborel:0.1.0 --dir /var/lib/turborel/data user add ann --owner
 ```
 
 A client outside the container sends its password only over TLS
@@ -48,7 +63,7 @@ a certificate and its key from a directory mounted read-only.
 
 ```
 docker run -d -p 7422:7422 -v turborel:/var/lib/turborel -v /etc/turborel/tls:/tls:ro \
-    ghcr.io/turborel/turborel:nightly --dir /var/lib/turborel/data --set SERVER.HOST=0.0.0.0 \
+    ghcr.io/turborel/turborel:0.1.0 --dir /var/lib/turborel/data --set SERVER.HOST=0.0.0.0 \
     --set SERVER.TLS=REQUIRED --set SERVER.TLS_CERTIFICATE=/tls/cert.pem --set SERVER.TLS_KEY=/tls/key.pem
 turborel -h localhost -U ann --tls /etc/turborel/tls/ca.pem
 ```
@@ -57,16 +72,16 @@ A client inside the container needs no TLS. It reaches the server over a
 Unix socket.
 
 ```
-docker run -d --name turborel -v turborel:/var/lib/turborel ghcr.io/turborel/turborel:nightly \
+docker run -d --name turborel -v turborel:/var/lib/turborel ghcr.io/turborel/turborel:0.1.0 \
     --dir /var/lib/turborel/data --set SERVER.SOCKET=/var/lib/turborel/socket
 docker exec -it turborel turborel --socket /var/lib/turborel/socket -U ann
 ```
 
 Arguments after the image name go to `turboreld`
 ([Running the Server](02-turboreld.md)), and they replace the image's
-own, so `--dir` is always given. To stay on one build, use its tag
-`sha-<commit>` instead of `nightly`. Each image build on main is started
-and queried before it is published.
+own, so `--dir` is always given. A nightly image is tagged `nightly`, and
+`sha-<commit>` stays on one build of main. Each image is started and
+queried before it is published.
 
 ## Building from source
 
@@ -118,7 +133,7 @@ are kept, as `/usr/local/bin`. Each prints its release.
 
 ```
 $ turboreld --version
-turborel 0.0.0 (alpha)
+turborel 0.1.0
 ```
 
 A program may instead embed the database. The crate `turborel` is the

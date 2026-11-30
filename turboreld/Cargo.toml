@@ -1,6 +1,6 @@
 [package]
 name = "turboreld"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "The turborel server program. It serves one database to many clients at once."
@@ -13,17 +13,17 @@ categories = ["database-implementations", "command-line-utilities"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
-turborel-server = { version = "0.0.0", path = "../server" }
+turborel = { version = "0.1.0", path = ".." }
+turborel-server = { version = "0.1.0", path = "../server" }
 # Compression for the database's files and tables (RULES.md D48).
-turborel-lz4 = { version = "0.0.0", path = "../lz4" }
+turborel-lz4 = { version = "0.1.0", path = "../lz4" }
 # The kernels on vector instructions, XXH3's loops among them (RULES.md
 # D460).
-turborel-simd = { version = "0.0.0", path = "../simd" }
+turborel-simd = { version = "0.1.0", path = "../simd" }
 # Encryption for the database's files and tables, its keys from a
 # directory the operator keeps, and cryptographic checksums (RULES.md D26,
 # D48).
-turborel-aes = { version = "0.0.0", path = "../aes" }
+turborel-aes = { version = "0.1.0", path = "../aes" }
 # A password typed at a terminal without its echo (RULES.md D46), as the
 # command-line client reads one.
 rpassword = "=7.5.4"
@@ -41,7 +41,7 @@ rpmalloc = { version = "=0.2.2", optional = true }
 # vendored in `jemalloc/` (RULES.md D765). Its build refuses Windows' MSVC
 # target, where the program keeps the system's.
 [target.'cfg(not(target_env = "msvc"))'.dependencies]
-turborel-jemalloc = { version = "0.0.0", path = "../jemalloc", optional = true }
+turborel-jemalloc = { version = "0.1.0", path = "../jemalloc", optional = true }
 
 [features]
 # jemalloc wherever it builds. `--no-default-features` builds the program
@@ -55,7 +55,7 @@ snmalloc = ["dep:snmalloc-rs"]
 rpmalloc = ["dep:rpmalloc"]
 
 [dev-dependencies]
-turborel-client = { version = "0.0.0", path = "../client", features = ["tls", "scram"] }
+turborel-client = { version = "0.1.0", path = "../client", features = ["tls", "scram"] }
 turborel-test-support = { path = "../support", features = ["tls"] }
 
 [lints]

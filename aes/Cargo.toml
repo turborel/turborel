@@ -1,6 +1,6 @@
 [package]
 name = "turborel-aes"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Encryption and checksums for turborel. AES-256-GCM and ChaCha20-Poly1305 for files, rows and log records, plus SHA-256 and HMAC checksums."
@@ -12,7 +12,7 @@ categories = ["cryptography", "database"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
+turborel = { version = "0.1.0", path = ".." }
 # AES-256-GCM, ChaCha20-Poly1305, SHA-256, SHA-512, HMAC-SHA-256, HKDF-SHA256 and
 # randomness (RULES.md D26): the same aws-lc-rs as the server's TLS and
 # passwords.

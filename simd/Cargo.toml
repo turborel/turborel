@@ -1,6 +1,6 @@
 [package]
 name = "turborel-simd"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "Vector-instruction kernels for turborel, chosen at run time on x86-64 and ARM."
@@ -12,7 +12,7 @@ categories = ["algorithms", "database"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
+turborel = { version = "0.1.0", path = ".." }
 
 [dev-dependencies]
 turborel-test-support = { path = "../support", features = ["database"] }

@@ -5,12 +5,11 @@
     </picture>
 </p>
 
-> Turborel is in alpha, meaning, version 0.0.0. Anything may change
-> from one build to the next, SQL, API, protocol and files alike. See
-> [VERSIONING.md](VERSIONING.md). The latest alpha is built for Linux,
-> macOS and Windows as the pre-release
-> [nightly](https://github.com/turborel/turborel/releases/tag/nightly),
-> and as the image `ghcr.io/turborel/turborel:nightly`.
+> Turborel 0.1.0 is the first release, built for Linux, macOS and
+> Windows as [v0.1.0](https://github.com/turborel/turborel/releases/tag/v0.1.0)
+> and as the image `ghcr.io/turborel/turborel:0.1.0`. Before 1.0.0 a
+> minor release may change SQL, API, protocol and files alike, as
+> [VERSIONING.md](VERSIONING.md) says.
 
 Turborel (TUR-boh-rel) is a relational database system written in
 Rust. Embed it as a library, or run it as a server, `turboreld`, for
@@ -90,12 +89,11 @@ cargo xtask verify       # every check a change must pass
 
 - [doc/](doc/README.md) holds the manuals, a User's Guide, the SQL
   Reference, an Operator's Guide, the Client Reference and Specialized Data.
-- [VERSIONING.md](VERSIONING.md) covers releases, alpha, and the versions
-  of the file formats and the protocol.
+- [VERSIONING.md](VERSIONING.md) covers releases and the versions of the
+  file formats and the protocol.
 - [CONFORMANCE.md](CONFORMANCE.md) says what is implemented of the
   standards.
 - [RULES.md](RULES.md) says how Turborel is designed, written and verified.
-- [TODO.md](TODO.md) lists open work.
 - [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) cover
   contributing, and reporting an issue or a vulnerability.
 - [LICENSE](LICENSE) and [TRADEMARK.md](TRADEMARK.md). The code is under

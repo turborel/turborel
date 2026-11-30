@@ -104,11 +104,11 @@ once a semicolon ends it. The end of input, Ctrl-D (on Windows Ctrl-Z
 then Enter), quits.
 
 ```
-turborel 0.0.0 (alpha), the command-line client
+turborel 0.1.0, the command-line client
 Copyright 2026, Turborel Inc.
 Distributed under the BSD-2-Clause Plus Patent License.
 
-Connected to turborel 0.0.0 (alpha) at localhost:7422, as ANN.
+Connected to turborel 0.1.0 at localhost:7422, as ANN.
 End each statement with a semicolon; end of input (Ctrl-D) quits.
 
 turborel> SELECT ID, NAME

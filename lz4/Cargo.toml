@@ -1,6 +1,6 @@
 [package]
 name = "turborel-lz4"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 description = "LZ4 compression for turborel's files and rows."
@@ -12,7 +12,7 @@ categories = ["compression", "database"]
 autotests = false
 
 [dependencies]
-turborel = { version = "0.0.0", path = ".." }
+turborel = { version = "0.1.0", path = ".." }
 # LZ4 blocks (RULES.md D48): safe Rust only, for encoding and decoding.
 lz4_flex = { version = "=0.14.0", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
 

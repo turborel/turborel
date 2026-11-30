@@ -1,9 +1,10 @@
-# The latest alpha, built for each platform once a change on main has
-# passed every check (verify.yml), so that it can be tried without a
-# build from source. The builds are published as one pre-release tagged
-# `nightly`, made again at each build, its files at fixed addresses
-# (doc/operator/01-installing.md). The toolchain comes from
-# rust-toolchain.toml (R-CM-1).
+# The programs, built for each platform so that they can be run without a
+# build from source (doc/operator/01-installing.md). A change on main that
+# has passed every check (verify.yml) is published as one pre-release
+# tagged `nightly`, made again at each build, its files at fixed
+# addresses. A pushed tag vX.Y.Z is published as the release of that
+# name, whose version every crate's Cargo.toml must give. The toolchain
+# comes from rust-toolchain.toml (R-CM-1).
 name: nightly
 
 on:
@@ -11,13 +12,16 @@ on:
     workflows: [verify]
     branches: [main]
     types: [completed]
+  push:
+    tags: ['v*']
   workflow_dispatch:
 
 # Builds run one at a time. A build that has started always finishes, so
 # frequent merges cannot cancel each one before it publishes. Of the
-# builds waiting, only the newest is kept.
+# builds waiting, only the newest is kept. A release is a group of its
+# own, so a nightly never displaces it.
 concurrency:
-  group: nightly
+  group: ${{ github.ref_type == 'tag' && github.ref_name || 'nightly' }}
   cancel-in-progress: false
 
 # No token rights unless a job names them. The builds only read the tree,
@@ -26,7 +30,7 @@ permissions: {}
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     strategy:
       fail-fast: true
       matrix:
@@ -45,6 +49,22 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
+      # The archives are named by the release's number, or `nightly`.
+      - name: Name the build
+        shell: bash
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          if [ -n "$TAG" ]; then
+            version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)
+            if [ "v$version" != "$TAG" ]; then
+              echo "The tag $TAG is not the version $version in Cargo.toml."
+              exit 1
+            fi
+            echo "LABEL=$version" >> "$GITHUB_ENV"
+          else
+            echo "LABEL=nightly" >> "$GITHUB_ENV"
+          fi
       - name: Install the pinned toolchain
         run: rustup toolchain install
       - name: Build the server and the client
@@ -52,7 +72,7 @@ jobs:
       - name: Package (Linux, macOS)
         if: runner.os != 'Windows'
         run: |
-          dir=turborel-nightly-${{ matrix.target }}
+          dir=turborel-$LABEL-${{ matrix.target }}
           mkdir "$dir"
           cp target/release/turboreld target/release/turborel LICENSE README.md "$dir"/
           tar -czf "$dir.tar.gz" "$dir"
@@ -60,14 +80,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $dir = "turborel-nightly-${{ matrix.target }}"
+          $dir = "turborel-$env:LABEL-${{ matrix.target }}"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item target/release/turboreld.exe, target/release/turborel.exe, LICENSE, README.md $dir
           Compress-Archive -Path $dir -DestinationPath "$dir.zip"
       - uses: actions/upload-artifact@v4
         with:
-          name: turborel-nightly-${{ matrix.target }}
-          path: turborel-nightly-${{ matrix.target }}.*
+          name: turborel-${{ env.LABEL }}-${{ matrix.target }}
+          path: turborel-${{ env.LABEL }}-${{ matrix.target }}.*
           retention-days: 14
 
   publish:
@@ -81,6 +101,7 @@ jobs:
           path: builds
           merge-multiple: true
       - name: Replace the nightly pre-release
+        if: github.ref_type != 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -98,5 +119,15 @@ jobs:
           fi
           gh release delete nightly --yes --cleanup-tag || true
           gh release create nightly builds/* --prerelease --target "$SHA" \
-            --title "Nightly (alpha)" \
-            --notes "The latest alpha, built from $SHA once it passed every check. Anything may change from one build to the next (VERSIONING.md). Each archive holds turboreld, the server, and turborel, the client."
+            --title "Nightly" \
+            --notes "A build of main at $SHA, which passed every check. It is not a release, and anything may change from one build to the next (VERSIONING.md). Each archive holds turboreld, the server, and turborel, the client."
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" builds/* --verify-tag --latest \
+            --title "Turborel ${TAG#v}" \
+            --notes "Turborel ${TAG#v}. Each archive holds turboreld, the server, and turborel, the client. The image is ghcr.io/turborel/turborel:${TAG#v}."

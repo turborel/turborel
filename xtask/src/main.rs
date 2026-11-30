@@ -8,7 +8,6 @@
 
 mod baseline;
 mod bench;
-mod citations;
 mod cldr;
 mod command;
 mod coverage;
@@ -168,8 +167,6 @@ fn verify(root: &Path, with_coverage: bool) -> Result<()> {
     file_length::check(root)?;
     step("traceability (R-TRACE-1)");
     trace::check(root)?;
-    step("citations (R-DOC-5)");
-    citations::check(root)?;
     step("internals volume (R-DOC-10)");
     internals::check(root)?;
     step("merge markers (R-PROC-1)");

@@ -29,7 +29,7 @@ use turborel_client::settings::Settings;
 let settings = Settings::from_uri("turborel://ann@db1.example:7422,db2.example/?tls_mode=verify-full&tls_roots=/etc/turborel/ca.pem")?;
 let mut conn = settings.connect()?;
 println!("{}, as {}", conn.server(), conn.authorization());
-// turborel 0.0.0 (alpha), as ANN
+// turborel 0.1.0, as ANN
 ```
 
 A password the settings give is proved by SCRAM-SHA-256 with the feature

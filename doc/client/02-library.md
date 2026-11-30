@@ -68,7 +68,7 @@ use turborel_client::connection::{connect, Trust};
 
 let mut conn = connect("127.0.0.1:7422", "ANN", &mut Trust)?;
 println!("{}, as {}", conn.server(), conn.authorization());
-// turborel 0.0.0 (alpha), as ANN
+// turborel 0.1.0, as ANN
 ```
 
 A connection is a session of the server's. `terminate` ends it, its

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check TODO.md first: it may be planned already.
+        Search the open issues first, as it may be planned already.
         SQL starts from the standard's grammar. A feature the standards define is cited by its clause; an extension is proposed as BNF and agreed before it is built.
   - type: textarea
     id: problem
