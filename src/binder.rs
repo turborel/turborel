@@ -456,6 +456,8 @@ struct Binder<'a> {
     /// [ISO/IEC 9075-14:2006 draft §11.3] The `<XML lexically scoped
     /// options>` whose scope what it binds now is in (`binder/xml/scope.rs`).
     xml: xml::Scopes,
+    /// The views and routine bodies it is bound within (`Context::expanded`).
+    expanded: usize,
 }
 
 /// The FROM row a binder sees. It holds its items, the display names of
@@ -506,6 +508,7 @@ impl<'a> Binder<'a> {
             recognizing: None,
             graphing: None,
             xml: xml::Scopes::default(),
+            expanded: cx.expanded,
         }
     }
 
@@ -537,6 +540,7 @@ impl<'a> Binder<'a> {
             drawn: self.drawn,
             hosts: false,
             compile: self.compile,
+            expanded: self.expanded,
         }
     }
 }

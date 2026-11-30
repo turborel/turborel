@@ -42,6 +42,7 @@ mod alloc;
 mod decode;
 mod dirty_frames;
 mod distinct_aggregates;
+mod exact_waits;
 mod exports;
 mod expr;
 mod fetch_path;
@@ -335,7 +336,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
 
 /// The areas run after `last`, in order, in a list of their own as `last`
 /// holds no more.
-fn closing() -> [&'static [Mutation]; 45] {
+fn closing() -> [&'static [Mutation]; 46] {
     [
         &parameter_defaults::PARAMETER_DEFAULTS,
         &call_modes::CALL_MODES,
@@ -404,6 +405,7 @@ fn grouping() -> [&'static [Mutation]; 15] {
         &logins::LOGINS,
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
+        &exact_waits::EXACT_WAITS,
     ]
 }
 
