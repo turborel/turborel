@@ -62,6 +62,15 @@ impl Gate {
             self.stepped = self.stepped.saturating_add(1);
         }
     }
+
+    /// The ticks stepped brought to those taken from the ticker, as a
+    /// consensus made again begins. A journal that failed part way through
+    /// the ticks taken left the rest not stepped, and a lease its new
+    /// consensus tells counts from the ticks taken, or it would lapse
+    /// before it began. The lease last told is kept, already lapsed.
+    pub(super) fn caught_up(&mut self) {
+        self.stepped = self.reads.taken.load(Ordering::Acquire);
+    }
 }
 
 impl Core {
@@ -113,4 +122,29 @@ pub(super) fn unconfirmed() -> SqlError {
         "[DESIGN] RULES.md D1417: this primary has not lately confirmed that a quorum of its group follows its view, so it serves no read",
     )
     .with_state(SqlState::CONNECTION_FAILURE)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D1417, D1429. Ticks taken but not all
+    /// stepped, as a journal failing part way leaves them, are caught up,
+    /// so a lease told after counts from the ticks taken and confirms
+    /// reads until it lapses. Regression test (R-TEST-7). A primary
+    /// started again in place after its journal failed among its ticks
+    /// confirmed no read again, its lease lapsing before it began.
+    #[test]
+    fn a_lease_after_ticks_not_stepped_counts_from_the_ticks_taken() {
+        let reads = Arc::new(Reads::new());
+        let mut gate = Gate::new(Arc::clone(&reads));
+        reads.took(10);
+        for _ in 0..7 {
+            gate.stepping(&Input::Tick);
+        }
+        gate.caught_up();
+        gate.lease = Some(gate.stepped.saturating_add(5));
+        assert_eq!(gate.lease, Some(15), "the lease counts from the ticks taken");
+        assert!(reads.taken.load(Ordering::Acquire) < gate.lease.unwrap(), "it confirms reads now");
+    }
 }

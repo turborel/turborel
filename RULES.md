@@ -29743,6 +29743,12 @@ On a full disk the database's opening again fails too, of I/O, so it is
 tried again with the journal (D57). Meanwhile logins are refused with
 SQLSTATE 08004, as the database is being opened again.
 
+A journal that fails among the ticks a turn took leaves the rest not
+stepped. The ticks a primary's reads count (D1417) are brought to those
+taken as the consensus is made again, or every lease it told after
+would count from fewer ticks than the ticker gave and lapse before it
+began, and the replica, primary again, would confirm no read.
+
 The test makes a replica alone whose journal's appends fail, has a
 commit fail, and finds its job starts it again once they succeed. It
 serves again, holds the commit before and not the one that failed, and
@@ -29762,7 +29768,8 @@ of five real databases so take list appends at SERIALIZABLE. After the
 calm every member serves again and holds what the primary holds, and
 the history is serializable, with no committed append lost, none rolled
 back shown, every read a prefix of its list and no cycle in the order
-the lists and reads give.
+the lists and reads give. A unit test catches up ticks taken and not all
+stepped, a lease then counting from the ticks taken.
 
 #### D1430. A comparison with the empty string of a whole run judges its lane's runs with no length written for a row
 
