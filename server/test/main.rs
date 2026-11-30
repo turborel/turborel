@@ -64,6 +64,7 @@ mod savepoints;
 mod scram;
 mod settings;
 mod shown;
+mod stack;
 mod statements;
 mod targets;
 mod timeouts;

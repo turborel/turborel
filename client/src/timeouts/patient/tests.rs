@@ -28,7 +28,7 @@ const STEP: Duration = Duration::from_millis(300);
 fn an_interrupted_wait_is_given_the_time_left() {
     let (mut given, mut looked) = (Vec::new(), 0_u32);
     let mut elapsed = || {
-        looked += 1;
+        looked = looked.saturating_add(1);
         STEP.saturating_mul(looked)
     };
     let waited = retried_within::<()>(Some(LIMIT), &mut elapsed, |left| {
@@ -45,7 +45,7 @@ fn an_interrupted_wait_is_given_the_time_left() {
         None,
         || Duration::MAX,
         |left| {
-            times += 1;
+            times = times.saturating_add(1);
             assert_eq!(left, None);
             if times < 50 { Err(io::Error::from(ErrorKind::Interrupted)) } else { Ok(times) }
         },
@@ -75,7 +75,7 @@ impl Signalled {
             self.left = self.interrupted;
             return Ok(());
         }
-        self.left -= 1;
+        self.left = self.left.saturating_sub(1);
         Err(io::Error::from(ErrorKind::Interrupted))
     }
 }
@@ -100,6 +100,7 @@ impl Write for Signalled {
 }
 
 /// Bounds `s`, noting the limit.
+#[expect(clippy::unnecessary_wraps, reason = "RULES.md R-TEST-4: it is a connection's `Limit`, which may fail")]
 fn noted(s: &Signalled, within: Option<Duration>) -> Result<()> {
     s.bounds.borrow_mut().push(within);
     Ok(())
