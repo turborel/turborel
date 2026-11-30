@@ -110,7 +110,7 @@ impl BackupTarget for FaultStore {
         }
         let bytes = self.inner.read(name, offset, max)?;
         self.reads.fetch_add(1, Ordering::SeqCst);
-        self.read_bytes.fetch_add(bytes.len() as u64, Ordering::SeqCst);
+        self.read_bytes.fetch_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX), Ordering::SeqCst);
         Ok(bytes)
     }
     fn list(&self, prefix: &str) -> Result<Vec<String>> {
