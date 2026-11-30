@@ -154,7 +154,7 @@ fn explain_names_the_functions_of_structured_values_6_17() {
 #[test]
 fn a_view_invoking_a_constructor_function_binds_again_11_51() {
     let (_db, a) = methods();
-    ok(&a, &["CREATE VIEW MADE (K, C, D) AS SELECT K, PT(), NEW PT() FROM T"]);
+    committed_each(&a, &["CREATE VIEW MADE (K, C, D) AS SELECT K, PT(), NEW PT() FROM T"]);
     assert_eq!(query(&a, "SELECT K, C.X, D.Y FROM MADE"), ["1,NULL,NULL"]);
 }
 
