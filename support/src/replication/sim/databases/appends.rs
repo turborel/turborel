@@ -123,15 +123,18 @@ impl Appends {
     /// serving again, taking logins with its driver unfailed, and the lists
     /// the primary holds serializable with the history.
     fn checked(&mut self) -> Result<AppendsReport, Violation> {
-        let databases = self.replicas.compare()?;
-        let primary = self.replicas.primary().ok_or_else(|| self.replicas.runner.world().fail("no primary at the end"))?;
         for index in (0..self.replicas.replicas()).filter(|&i| self.replicas.runner.world().joined(i)) {
-            let serves = self.replicas.runner.driver(index).is_some_and(|d| d.failed().is_none())
-                && self.replicas.database(index).is_some_and(|db| db.login_service().is_ok());
-            if !serves {
-                return Err(self.replicas.runner.world().fail(&format!("replica {} does not serve again after the calm", index + 1)));
+            let driver = self.replicas.runner.driver(index);
+            let failed = driver.as_ref().map(|d| d.failed());
+            let login = self.replicas.database(index).map(|db| db.login_service().map(|_| ()));
+            if !matches!((&failed, &login), (Some(None), Some(Ok(())))) {
+                let standing = driver.map_or_else(|| "down".to_owned(), |d| d.describe());
+                let why = format!("replica {} does not serve again: failed {failed:?}, login {login:?}; {standing}", index + 1);
+                return Err(self.replicas.runner.world().fail(&why));
             }
         }
+        let databases = self.replicas.compare()?;
+        let primary = self.replicas.primary().ok_or_else(|| self.replicas.runner.world().fail("no primary at the end"))?;
         let db = self.replicas.database(primary).ok_or_else(|| self.replicas.runner.world().fail("the primary's database is gone"))?;
         let finals = finals(&db).map_err(|code| self.replicas.runner.world().fail(&format!("the lists are not read: {code:?}")))?;
         history::check(&self.history, &finals).map_err(|why| self.replicas.runner.world().fail(&why))?;
