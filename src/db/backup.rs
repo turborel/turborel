@@ -108,7 +108,6 @@ impl Floor {
     }
 
     /// Holds back the records from `first` on, the last archived.
-
     pub(crate) fn hold_from(&self, first: Lsn) {
         self.0.store(first.0, Ordering::Release);
     }

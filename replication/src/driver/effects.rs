@@ -255,6 +255,5 @@ impl Core {
             self.measure_lags();
         }
         Ok(())
-
     }
 }

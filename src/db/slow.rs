@@ -62,7 +62,6 @@ impl Session {
         // [EXTENSION] Its counts are summed with the database's from its first statement on (RULES.md D1487).
         self.db.list_counts(activity.counted());
         let kept = st.ran.statements.kept();
-
         let user = self.auth.borrow();
         let tallied = (kept > 0).then(|| {
             let (tallies, first) = activity.tallies();

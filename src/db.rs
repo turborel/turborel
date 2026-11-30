@@ -365,19 +365,8 @@ struct Call<'a> {
     _settings: Option<crate::plugin::settings::Calling>,
 }
 
-/// \[EXTENSION\] A call's end is noted in its session's counts, by the
-/// database's clock, as SERVER's LAST_STATEMENT_ENDED shows it (RULES.md
-/// D1487).
-impl Drop for Call<'_> {
-    fn drop(&mut self) {
-        let utc = crate::value::datetime::utc_of_unix(self.snapshot.clock.now());
-        self.session.stop.activity().ended_at(utc);
-    }
-}
-
 impl Call<'_> {
     fn state(&self) -> &Arc<State> {
-
         &self.snapshot
     }
 

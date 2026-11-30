@@ -20,7 +20,6 @@ use turborel::system::{Seen, SystemTable};
 use turborel::value::Value;
 use turborel_replication::{Driver, Lag, Member, ReplicaId};
 
-
 use crate::shown::{count, counted, counted_or_null, text};
 
 /// \[DESIGN\] The longest address shown.

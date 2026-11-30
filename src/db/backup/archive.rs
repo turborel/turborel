@@ -281,10 +281,8 @@ impl Database {
         // pending begin at the record after it, whatever the log's layout.
         let next = log.read_from(last).filter_map(Result::ok).map(|(at, _)| at).find(|&at| at > last);
         Some(next.map_or(0, |from| log.bytes_between(from, end)))
-
     }
 }
-
 
 /// The position recovery of a completed backup in `entry` reads from.
 fn newest_from(entry: &Entry) -> Option<Lsn> {

@@ -31,7 +31,6 @@ use turborel_protocol::{Failure, HEADER, Reply, Request, broken};
 use crate::shown::Traffic;
 use crate::transport::Transport;
 
-
 /// \[DESIGN\] The bytes a connection holds for what its client sends. The
 /// inbox grows past them for a longer request, by at most `RESERVED` at a
 /// time as its bytes arrive, and shrinks back once it is taken.

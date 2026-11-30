@@ -131,7 +131,6 @@ impl Database {
         }
     }
 
-
     /// \[EXTENSION\] What it counted of its work, as SERVER shows it
     /// (RULES.md D1487). A count it cannot read now, as of a database closed,
     /// is 0.
@@ -160,7 +159,6 @@ impl Database {
     /// known, and SERVER shows BYTES_ON_DISK null.
     #[expect(clippy::unused_self, reason = "R-STYLE-2: the count is the database's, joined here with the storage limit's")]
     pub fn bytes_on_disk(&self) -> Option<u64> {
-
         None
     }
 

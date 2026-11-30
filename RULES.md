@@ -948,6 +948,9 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1487 | A database counts its rows read and written, its pool's and pages' traffic, its log's and archive's bytes, each where its work is, summed as SERVER is read |
+| D1488 | Each connection counts the bytes of its wire, shown in CONNECTIONS, and SERVER sums them of the connections served and closed |
+| D1489 | A primary shows each member's lag in REPLICAS, in positions of the log and in milliseconds from a mark the member has to reach |
 
 ### The project
 
@@ -30883,6 +30886,83 @@ temporary table's instance tells its rows, and a partitioned table
 tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
+
+### Operator counters
+
+#### D1487. A database counts its rows read and written, its pool's and pages' traffic, its log's and archive's bytes, each where its work is, summed as SERVER is read
+
+An operator running a server unattended watches what it does by
+INFORMATION_SCHEMA.SERVER, and a count that every statement adds to
+would cost every statement. So no count of this kind is kept where all
+sessions write. Each is kept where its work is, and the sum is made as
+SERVER is read, `Database::counted` giving it to a program that embeds
+the library.
+
+A session keeps its own block of counts, alone on its cache lines
+(`txn/stop/activity/counts.rs`). ROWS_READ is the rows its scans read,
+as STATEMENT_STATISTICS counts them (D521). ROWS_WRITTEN is the rows
+its data changes inserted, updated or deleted, as each one's ROW_COUNT
+says, a data change a routine runs counting as one of its own.
+The rows a referential action changes are not in a ROW_COUNT, and not
+counted. LAST_STATEMENT_ENDED is when its
+last call ended, a statement, a fetch or a commit, by the database's
+clock (D54). The session's threads write the block by relaxed adds and
+stores, and no lock. It is listed with the database as its first
+statement runs (`db/database/counts.rs`), and once no session holds it
+it is folded into the counts of sessions ended as the list is next read
+or added to, as the tallies of statements are.
+
+POOL_HITS and POOL_MISSES are the data file's buffer pool's own counts,
+the hits counted by thread. PAGES_READ is its pager's pages read from
+disk, those never written left out, and PAGES_WRITTEN its pages
+written. LOG_BYTES is the bytes the log appended since it was set,
+told by its positions (`Log::bytes_between`, D1231) from where they
+were last read to its end and added up as they are read, so no append
+counts them. A log that numbers its records, as a replica's does, may
+let go of records between two reads and loses their bytes from the
+count. ARCHIVE_PENDING_BYTES is the bytes of the records after the
+last one archived through the log's end, null while archiving is off
+or before the archiver has found how far the archive goes. BYTES_ON_DISK
+comes from one function, `Database::bytes_on_disk`, to be the storage
+limit's own count of the database's files, and is null until it is.
+
+These counts begin at 0 as the database is made and go on when it is
+opened again in place, as the counts of transactions ended do (D334).
+None is kept in its files.
+
+#### D1488. Each connection counts the bytes of its wire, shown in CONNECTIONS, and SERVER sums them of the connections served and closed
+
+A connection's wire counts the bytes of the protocol's frames, each
+frame received as it is taken and the replies as they are queued to be
+written, a compressed frame as sent compressed, and TLS's own records
+left out (`shown/traffic.rs`). Only the thread holding the wire writes
+the counts, by relaxed adds on the connection's own block, alone on its
+cache lines. CONNECTIONS shows them as BYTES_RECEIVED and BYTES_SENT.
+As a connection's row goes its bytes are added to those of the
+connections closed, and SERVER shows those added to the bytes of the
+connections served. A connection refused is not counted. The counts
+begin at 0 as the server starts.
+
+#### D1489. A primary shows each member's lag in REPLICAS, in positions of the log and in milliseconds from a mark the member has to reach
+
+A primary in its view's normal status knows from each backup's
+acknowledgements what the backup holds durable, and so its lag. The
+consensus tells it by `Consensus::progress`, whose default tells
+nothing, so a plug-in consensus shows no lag. Viewstamped Replication
+tells its op-number and each backup's highest PREPAREOK of the view, or
+the log the primary took over for a backup not heard from yet.
+
+LAG_LSN is the primary's last position less the member's. LAG_MS is
+measured by the driver at its ticks with one mark a member
+(`driver/lags.rs`). While the member lacks records a measurement
+begins at the primary's last position and the instant it is seen, and
+it ends once the member holds that position, when the next begins. So
+LAG_MS is how long ago the primary had appended a record the member
+still lacks. Of a member that keeps up it is at most about twice the
+true lag, and of one that does not it grows. Keeping a time for every
+record appended would cost each append, and one mark a member costs
+nothing between ticks. The primary shows itself lagging by none, and
+any node that is not such a primary shows both null.
 
 ## 2. Project layout
 

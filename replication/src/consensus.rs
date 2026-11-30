@@ -85,7 +85,6 @@ pub trait Consensus: Send {
     }
 }
 
-
 /// \[EXTENSION\] What a driver tells a consensus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {

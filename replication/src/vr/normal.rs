@@ -127,7 +127,6 @@ impl Vr {
     }
 
     /// "The primary waits for f PREPAREOK messages from different backups;
-
     /// at this point it considers the operation (and all earlier ones) to be
     /// committed" [VRR §4.1 step 5].
     pub(super) fn on_prepare_ok(&mut self, m: PrepareOk, out: &mut Vec<Output>) {

@@ -221,7 +221,6 @@ impl Driver {
             removal_untold: false,
             gate: Gate::new(Arc::clone(&reads)),
             lags: lags::Lags::default(),
-
         };
         let applying = Mutex::new(None);
         Arc::new(Driver {
