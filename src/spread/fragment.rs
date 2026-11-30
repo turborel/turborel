@@ -1,0 +1,216 @@
+//! \[DESIGN\] (RULES.md D1507) A part of a query sent to another member of
+//! a replica group, its fragment, in bytes. It is the part's pipeline,
+//! the tables it reads and the cuts of its morsels, so the member reads
+//! each morsel's rows as the node that cut them (RULES.md D1508). It is a
+//! message of the parts protocol, version 1, the same on every platform.
+//! Its fields are written through `bytes.rs`, its values as
+//! `value/codec.rs` writes them and its data types as the catalog's
+//! (`value/types/tags.rs`).
+//!
+//! ```text
+//! part:   tables (count u32, each: name | generation u32 | degree u32) |
+//!         plan | cuts (count u32, each: kind u8, 1 row ids (count u32,
+//!         each u64) | 2 keys (count u32, each bytes))
+//! name:   auth (str), ident (str)
+//! plan:   tag u8, then by tag (fragment/plan.rs)
+//! expr:   tag u8, then by tag (fragment/expr.rs)
+//! cond:   tag u8, then by tag (fragment/cond.rs)
+//! ```
+//!
+//! A part holds only what a member evaluates alone, the same of the same
+//! rows (RULES.md D1509). That is the operators a pipeline is made of
+//! (`exec/parallel/pipeline.rs`), each built operand broadcast as the rows
+//! the asking node read of it (`built.rs`, RULES.md D1510), and the
+//! expressions and conditions over a row's columns and constants. A
+//! function goes by its name in the registry and its place among those of
+//! its name, a collation and a domain by name, a statement's `?` as its
+//! value, and a quiet subquery as the constant it settled to. Anything
+//! else, an outer reference, a subquery not settled, NEXT VALUE FOR, an
+//! invoked routine, a function not deterministic or a plug-in's, a type
+//! or value a plug-in made, or a large object held elsewhere, keeps the
+//! part home, and `encode` gives none.
+//!
+//! A table is named with its generation and degree. A member whose
+//! catalog holds it otherwise refuses the part, as it reads another table.
+
+mod built;
+mod cond;
+mod expr;
+mod named;
+mod plan;
+
+pub use built::{broadcast, built, settled};
+
+use std::sync::Arc;
+
+use crate::bytes::{Put, Reader};
+use crate::catalog::QualifiedName;
+use crate::catalog::codec::{put_name, qualified};
+use crate::db::State;
+use crate::error::{Code, Result, SqlError};
+use crate::exec::Db;
+use crate::physical::{NodeCount, Plan};
+use crate::storage::Cuts;
+
+/// \[DESIGN\] The deepest a plan, an expression or a condition of a part
+/// nests (RULES.md R-CF-6). One deeper keeps its part home.
+const MAX_DEPTH: usize = 256;
+
+/// The tag of a branch's cuts at row ids.
+const ROW_CUTS: u8 = 1;
+/// The tag of a branch's cuts at an index's keys.
+const KEY_CUTS: u8 = 2;
+
+/// What a fragment's bytes are, for messages.
+const WHAT: &str = "fragment of a query";
+
+/// \[DESIGN\] (RULES.md D1507) A part received, as a member runs it.
+pub struct Fragment {
+    /// The tables it reads, each once, as the member's catalog holds them.
+    pub tables: Vec<Read>,
+    /// Its pipeline.
+    pub plan: Plan,
+    /// The cuts of each branch of its pipeline, in order.
+    pub cuts: Vec<Cuts>,
+    /// The counts of its counted operators, made anew, in the order they
+    /// are written, each operator before its inputs.
+    pub counts: Vec<Arc<NodeCount>>,
+}
+
+/// A table a part reads, its generation and its degree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read {
+    /// Its name.
+    pub name: QualifiedName,
+    /// Its generation (`TableDesc::generation`).
+    pub generation: u32,
+    /// Its columns' count.
+    pub degree: u32,
+}
+
+/// \[DESIGN\] (RULES.md D1507) The bytes of the part `plan`, a pipeline,
+/// of the statement executed in `db`, cut at `cuts`, a branch's each. A
+/// `?` is written as its value in `db`. None if it holds anything a member
+/// cannot evaluate alone (as the module's documentation says), so the
+/// part runs at home.
+pub fn encode(plan: &Plan, db: &Db, cuts: &[Cuts]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let tables = plan::tables(plan, db)?;
+    out.put_u32(u32::try_from(tables.len()).ok()?);
+    for read in &tables {
+        put_name(&mut out, &read.name);
+        out.put_u32(read.generation);
+        out.put_u32(read.degree);
+    }
+    plan::Writer::new(db, &mut out).plan(plan, 0)?;
+    out.put_u32(u32::try_from(cuts.len()).ok()?);
+    for cut in cuts {
+        put_cuts(&mut out, cut)?;
+    }
+    Some(out)
+}
+
+/// The bytes of a branch's cuts.
+fn put_cuts(out: &mut Vec<u8>, cuts: &Cuts) -> Option<()> {
+    match cuts {
+        Cuts::Rows(ids) => {
+            out.put_u8(ROW_CUTS);
+            out.put_u32(u32::try_from(ids.len()).ok()?);
+            for &id in ids {
+                out.put_u64(id);
+            }
+        }
+        Cuts::Keys(keys) => {
+            out.put_u8(KEY_CUTS);
+            out.put_u32(u32::try_from(keys.len()).ok()?);
+            for key in keys {
+                out.put_counted(key).ok()?;
+            }
+        }
+    }
+    Some(())
+}
+
+/// \[DESIGN\] (RULES.md D1507) The part `bytes` hold, as `db`, a member's
+/// state, holds what it names.
+///
+/// # Errors
+///
+/// SQLCODE -919 (SQLSTATE 08006) if the bytes are malformed, and SQLCODE
+/// -910 if a table is not as the part read it, of another generation or
+/// degree, or if the part names a table, index, function, collation or
+/// domain `db` does not hold.
+pub fn decode(bytes: &[u8], db: &State) -> Result<Fragment> {
+    let mut r = Reader::received(bytes, WHAT);
+    let mut tables = Vec::new();
+    for _ in 0..r.u32()? {
+        let read = Read { name: qualified(&mut r)?, generation: r.u32()?, degree: r.u32()? };
+        checked(&read, db)?;
+        tables.push(read);
+    }
+    let mut reading = plan::Reading::new(db, &tables);
+    let plan = reading.plan(&mut r, 0)?;
+    let counts = reading.counts();
+    let mut cuts = Vec::new();
+    for _ in 0..r.u32()? {
+        cuts.push(read_cuts(&mut r)?);
+    }
+    r.finish()?;
+    Ok(Fragment { tables, plan, cuts, counts })
+}
+
+/// A branch's cuts, as `put_cuts` wrote them.
+fn read_cuts(r: &mut Reader<'_>) -> Result<Cuts> {
+    match r.u8()? {
+        ROW_CUTS => {
+            let mut ids = Vec::new();
+            for _ in 0..r.u32()? {
+                ids.push(r.u64()?);
+            }
+            Ok(Cuts::Rows(ids))
+        }
+        KEY_CUTS => {
+            let mut keys = Vec::new();
+            for _ in 0..r.u32()? {
+                keys.push(r.bytes()?.to_vec());
+            }
+            Ok(Cuts::Keys(keys))
+        }
+        tag => Err(r.corrupt(&format!("no kind of cuts has tag {tag}"))),
+    }
+}
+
+/// Whether `db` holds the table `read` as the part read it.
+///
+/// # Errors
+///
+/// SQLCODE -910 if it holds no such table, or one of another generation
+/// or degree.
+fn checked(read: &Read, db: &State) -> Result<()> {
+    let Some(table) = db.catalog.table(&read.name) else { return Err(missing(&format!("table {}", read.name))) };
+    let degree = u32::try_from(table.columns.len()).ok();
+    if table.generation != read.generation || degree != Some(read.degree) {
+        let message = format!(
+            "[DESIGN] (RULES.md D1507) a part reads the table {} of generation {} and degree {}, here of generation {} and {} columns",
+            read.name,
+            read.generation,
+            read.degree,
+            table.generation,
+            table.columns.len()
+        );
+        return Err(SqlError::new(Code::Api, message));
+    }
+    Ok(())
+}
+
+/// \[DESIGN\] (RULES.md D1507) The error of a part that names `what`,
+/// which the member does not hold.
+fn missing(what: &str) -> SqlError {
+    SqlError::new(Code::Api, format!("[DESIGN] (RULES.md D1507) a part names the {what}, which this member does not hold"))
+}
+
+// Unit tests of every node, expression, condition and value kind a part
+// holds written and read back, of what keeps a part home, of malformed
+// bytes and of tables changed (RULES.md R-TEST-1, R-TEST-2).
+#[cfg(test)]
+mod tests;

@@ -32,7 +32,8 @@
 
 use std::sync::Arc;
 
-use super::indexed::{self, Scanned};
+use super::cut::Cutting;
+use super::indexed::Scanned;
 use super::passes::Passes;
 use super::probe::spilled::{Keep, Passed};
 use super::probe::{Built, Table, built_within};
@@ -156,6 +157,15 @@ impl Pipeline {
     /// As building an operand fails.
     pub(super) fn told(plan: &Plan, (db, tx): (&Db, TxId), limit: &Limit, told: &[Told]) -> Result<Held<Pipeline>> {
         let rows = db.settings.count(EXECUTOR_MORSEL_ROWS).max(1);
+        Pipeline::made(plan, (db, tx), (limit, told), Cutting::sized(rows))
+    }
+
+    /// As `told`, its tables split as `rows` says (`parallel/cut.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As building an operand fails.
+    pub(super) fn made(plan: &Plan, (db, tx): (&Db, TxId), (limit, told): (&Limit, &[Told]), rows: Cutting<'_>) -> Result<Held<Pipeline>> {
         let (mut branches, mut passed) = (Vec::new(), None);
         if !branched(plan, (db, tx, rows), (limit, told, &mut passed), &mut branches)? {
             return Ok(Held::GaveWay);
@@ -182,7 +192,7 @@ impl Pipeline {
 fn scan_branch(
     db: &State,
     (table, columns): (&QualifiedName, &[usize]),
-    (tx, rows): (TxId, usize),
+    (tx, rows): (TxId, Cutting<'_>),
     (cond, filters): (Option<&Cond>, &[Told]),
     out: &mut Vec<Branch>,
 ) -> bool {
@@ -192,7 +202,7 @@ fn scan_branch(
     if !ranges.is_empty() {
         told.get_or_insert_with(|| Conjunction(Vec::new())).0.extend(ranges);
     }
-    let Some(split) = split(storage, (tx, columns, told.as_ref(), rows)) else { return false };
+    let Some(split) = rows.split(storage, (tx, columns, told.as_ref()), out.len()) else { return false };
     let scanned = db.catalog.table(table).map(|t| (columns.to_vec(), t.columns.len()));
     let vets = cond.is_some_and(|c| !c.can_raise());
     out.push(Branch { split, steps: cond.map(|c| Step::Filter(c.clone())).into_iter().collect(), scanned, vets });
@@ -203,11 +213,11 @@ fn scan_branch(
 /// of about `rows` rows, its probe placed with its statement's slots
 /// (RULES.md D610), judged by the runtime filters `told`. It returns
 /// whether it could be.
-fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
+fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, Cutting<'_>), told: &[Told], out: &mut Vec<Branch>) -> Result<bool> {
     let Plan::IndexScan { table, index, probe, slots, columns, covering, est, .. } = plan else { return Ok(false) };
     let placed = db.probe(probe, slots)?;
     let scanned = Scanned { table, index, probe: &placed, columns, covering: *covering };
-    let Some(split) = indexed::split(db, tx, &scanned, (crate::physical::parallel_rows(*est), rows))? else { return Ok(false) };
+    let Some(split) = rows.index(db, tx, &scanned, (crate::physical::parallel_rows(*est), out.len()))? else { return Ok(false) };
     out.push(Branch { split, steps: judged(told.to_vec()), scanned: None, vets: false });
     Ok(true)
 }
@@ -215,7 +225,12 @@ fn index_branch(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), told: &[Told], 
 /// Adds the branches of `plan` to `out`, each split into morsels of about
 /// `rows` rows, `told` the runtime filters of its rows' columns taken
 /// down it. It returns whether each could be, and each built operand held.
-fn branched(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), (limit, told, passed): Taking<'_, '_>, out: &mut Vec<Branch>) -> Result<bool> {
+fn branched(
+    plan: &Plan,
+    (db, tx, rows): (&Db, TxId, Cutting<'_>),
+    (limit, told, passed): Taking<'_, '_>,
+    out: &mut Vec<Branch>,
+) -> Result<bool> {
     if let Plan::Append { left, right, .. } = plan {
         return Ok(branched(left, (db, tx, rows), (limit, told, &mut *passed), out)?
             && branched(right, (db, tx, rows), (limit, told, &mut *passed), out)?);
@@ -241,6 +256,11 @@ fn branched(plan: &Plan, (db, tx, rows): (&Db, TxId, usize), (limit, told, passe
     }
     let mut filters = below;
     let Some((steps, input)) = step_of(plan, (db, tx), (limit, &mut *passed), &mut filters)? else { return Ok(false) };
+    // A member's part judges no runtime filter, as its rows are the
+    // morsel's whatever they drop (RULES.md D1509).
+    if rows.cut() {
+        filters.clear();
+    }
     if !branched(input, (db, tx, rows), (limit, &filters, passed), out)? {
         return Ok(false);
     }
@@ -335,7 +355,7 @@ fn joined(
 /// # Errors
 ///
 /// None a quiet subquery raises, and what running one fails of otherwise.
-pub(super) fn settled(cond: &Cond, (db, tx): (&Db, TxId)) -> Result<Cond> {
+pub(crate) fn settled(cond: &Cond, (db, tx): (&Db, TxId)) -> Result<Cond> {
     let (runner, none) = (Runner::new(db, tx), Row::new());
     crate::exec::bound_by(cond, &mut |e| {
         if let Expr::Subquery(s, _) = &e
@@ -398,15 +418,6 @@ pub(super) fn copied(step: &Step) -> Step {
         Step::Count(c) => Step::Count(Arc::clone(c)),
         Step::Kept(k) => Step::Kept(Arc::clone(k)),
     }
-}
-
-/// The split of `storage`'s rows `tx` sees, `columns` read, those
-/// `conditions` may match if given, into morsels of about `rows` rows.
-fn split(
-    storage: &Arc<dyn crate::storage::TableStorage>,
-    (tx, columns, conditions, rows): (TxId, &[usize], Option<&Conjunction>, usize),
-) -> Option<Arc<dyn Split>> {
-    Arc::clone(storage).split(tx, columns, conditions, rows)
 }
 
 // Unit tests of a pipeline's runtime filters (RULES.md R-TEST-1, R-TEST-8).

@@ -326,9 +326,16 @@ pub trait Index: Send + Sync {
     fn pin(&self) -> Option<crate::engine::tree::Pinned<'_>> {
         None
     }
-    /// \[DESIGN\] (RULES.md D297) The entries `search` finds in ascending order, cut by keys
-    /// into up to `most` ranges searched apart, in order. By default, none, the entries uncut.
-    fn ranges(self: Arc<Self>, _probe: &Probe, _most: usize) -> Option<Vec<Entries>> {
+    /// \[DESIGN\] (RULES.md D297) The keys, as it holds them, that cut the entries `search` finds in ascending order into
+    /// up to `most` ranges searched apart, in order. Each is the last key of its range. By default, none, the entries uncut.
+    fn cuts(&self, _probe: &Probe, _most: usize) -> Option<Vec<Vec<u8>>> {
+        None
+    }
+    /// \[DESIGN\] (RULES.md D297, D1508) The entries `search` finds in ascending order, cut at `cuts`, keys `cuts` gave of
+    /// this index or of its copy on another member of its replica group, each range searched apart, in order. Range n holds
+    /// the keys above cut n - 1 up to cut n, including it, the last those above the last cut. None if it cannot cut them so,
+    /// as by default.
+    fn ranges_at(self: Arc<Self>, _probe: &Probe, _cuts: &[Vec<u8>]) -> Option<Vec<Entries>> {
         None
     }
     /// What finds this index again when the database is opened

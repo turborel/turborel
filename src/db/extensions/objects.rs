@@ -41,7 +41,7 @@ impl State {
     pub(super) fn register_extension(&mut self, installed: &Installed) -> Result<()> {
         for (d, b) in &installed.objects {
             match b {
-                Bridged::Scalar(f) => self.functions.add_scalar(Arc::clone(f))?,
+                Bridged::Scalar(f) => self.functions.add_plugin_scalar(Arc::clone(f))?,
                 Bridged::Aggregate(f) => {
                     if self.functions.aggregate(&d.name).is_some() || self.functions.scalar(&d.name).is_some() {
                         return Err(refused(format!("a function {} is there already", d.name)));

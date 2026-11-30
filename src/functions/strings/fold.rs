@@ -129,6 +129,11 @@ impl ScalarFunction for Fold {
         bound.push((s.clone(), f.clone()));
         Some(f)
     }
+    /// \[DESIGN\] (RULES.md D1509) The type of the string it is bound to,
+    /// if it is.
+    fn typed_by(&self) -> Option<Vec<DataType>> {
+        self.declared.clone().map(|t| vec![t])
+    }
     /// \[EXTENSION\] Of a character string not a large object, whose fold
     /// raises no exception condition, cut or not (RULES.md D92).
     fn index_safe(&self, args: &[crate::index::expression::KeyArgument<'_>]) -> bool {
