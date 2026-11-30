@@ -32,7 +32,7 @@ fn the_least_room_of_the_members_linked_is_kept() {
     let own = rooms.report(room(99, 100));
     rooms.heard(ReplicaId(1), &own);
     let cut = other.report(room(99, 100));
-    rooms.heard(ReplicaId(1), cut.get(..cut.len().saturating_sub(1)).unwrap());
+    rooms.heard(ReplicaId(1), &cut[..cut.len() - 1]);
     let mut longer = cut.clone();
     longer.push(0);
     rooms.heard(ReplicaId(1), &longer);

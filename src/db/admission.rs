@@ -179,6 +179,18 @@ impl State {
         }
         tx.growing_bytes().map_or(Ok(()), |bytes| self.files.admit_bytes(bytes))
     }
+
+    /// \[DESIGN\] Admits `bytes` that `tx` is about to write to a table's
+    /// files before its record is held, with what it holds, as a batch of
+    /// rows, a column's records or a chunk of a large object are (RULES.md
+    /// D1482). A transaction not noted growing is admitted at once.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918, SQLSTATE 53100, as `may_change`.
+    pub(crate) fn admit_written(&self, tx: &Txn, bytes: u64) -> Result<()> {
+        tx.growing_bytes().map_or(Ok(()), |held| self.files.admit_bytes(held.saturating_add(bytes)))
+    }
 }
 
 impl Session {

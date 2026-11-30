@@ -8,7 +8,7 @@
 
 use std::path::Path;
 
-use turborel::db::{Database, OpenOptions, Opened, Session};
+use turborel::db::{Database, OpenOptions, Opened, Session, Standby};
 use turborel::error::{Code, SqlError};
 use turborel::params::Params;
 use turborel::value::lob::Lob;
@@ -236,16 +236,18 @@ fn a_large_statement_begun_under_the_limit_stays_within_it() {
     let scratch = Scratch::new("storage-bound");
     let dir = scratch.path("db");
     let db = sourced(&dir, 4);
-    let reserve = reserve(&dir);
-    let limit = db.bytes_on_disk().unwrap() + reserve + 3 * 1024 * 1024;
+    let space = db.space().unwrap();
+    let (before, reserve) = (walked(&dir), space.reserve);
+    let limit = space.used + reserve + 3 * 1024 * 1024;
     db.set_setting("STORAGE.MAX_BYTES", &number(i128::from(limit))).unwrap();
     let s = db.session("APP");
     let e = s.run("INSERT INTO T SELECT K, V FROM S").unwrap_err();
     assert_eq!(e.sqlstate().to_string(), "53100", "{e}");
     let after = walked(&dir);
-    assert!(after <= limit + reserve, "{after} bytes past {limit} and its reserve {reserve}");
-    assert!(after <= limit, "{after} bytes past {limit}");
-    assert!(after > limit - reserve - 3 * 1024 * 1024, "it wrote as it ran");
+    let seen = format!("{before} bytes before, {after} after, the limit {limit}, the reserve {reserve}");
+    assert!(after <= limit + reserve, "past the limit and its reserve: {seen}");
+    assert!(after <= limit, "past the limit: {seen}");
+    assert!(after > before + 1024 * 1024, "it wrote as it ran: {seen}");
     s.rollback().unwrap();
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T"), Ok(vec!["0".to_owned()]), "undone");
     drop((s, db));

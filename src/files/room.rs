@@ -38,14 +38,17 @@
 //!   checkpoint writes only records already admitted. The log so writes
 //!   nothing unadmitted but a new segment begun, of at most
 //!   LOG.SEGMENT_BYTES.
-//! * A large object. Each chunk is admitted before it is written, at most
-//!   `CHUNK_OCTETS`, and its object's page header is within a page.
+//! * Rows written before their record is held. A large object's chunk, a
+//!   batch of rows inserted together and the records of rows given by
+//!   column are admitted for their bytes before they go to the table
+//!   (`State::admit_written`), and a chunk's object header is within a
+//!   page.
 //! * The pages written back. Each goes to a side file, which holds a page
 //!   once however often it is written (`disk/shadow.rs`). Those written
 //!   back between two admissions were dirty in the pool at the first,
-//!   at most STORAGE.POOL_BYTES, or made dirty by the one change between,
-//!   the page of its row and of each index the pages its entry and a split
-//!   write, W.
+//!   at most STORAGE.POOL_BYTES, or made dirty by the one change between
+//!   beyond the bytes admitted for it, the space its rows' pages leave free
+//!   and of each index the pages its entries and a split write, W.
 //!
 //! So the bytes counted pass what the first admission saw by at most
 //! STORAGE.POOL_BYTES, W and a page beside a segment. The admission left

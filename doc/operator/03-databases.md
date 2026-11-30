@@ -398,9 +398,9 @@ files and LOG.SEGMENT_BYTES. A limit below what the files hold with that
 room refuses every change that adds.
 
 That room also bounds how far one statement can write past the limit
-between two of its checks, as its records and large objects are checked
-before they are written and only pages written back from the buffer pool
-are not. Those are at most the pool and the pages of one row, so while
+between two of its checks, as its records, its batches of rows and its
+large objects are checked before they are written and only pages
+written back from the buffer pool are not. Those are at most the pool and the pages of one row, so while
 the pool holds a row's pages, as a pool of any use does, no statement
 takes the files past the limit.
 

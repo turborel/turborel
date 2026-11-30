@@ -34,11 +34,8 @@ impl State {
         let generation = self.generation_of(table);
         let seal = self.seal_of(table)?;
         let mut log = |id: u64, body: &[u8], put: &mut dyn FnMut() -> Result<()>| -> Result<()> {
-            // [DESIGN] RULES.md D1482. A chunk is admitted before it is
-            // written, with what the transaction holds.
-            if let Some(held) = tx.growing_bytes() {
-                self.files.admit_bytes(held.saturating_add(u64::try_from(body.len()).unwrap_or(u64::MAX)))?;
-            }
+            // [DESIGN] RULES.md D1482. A chunk is admitted before it is written.
+            self.admit_written(tx, u64::try_from(body.len()).unwrap_or(u64::MAX))?;
             let _gate = self.tx.gate.enter();
             put()?;
             if logs {

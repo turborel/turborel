@@ -31018,7 +31018,9 @@ an index or a user, and its transaction is noted growing. Each record
 it then holds is admitted for every byte it holds, so each run of its
 records written before its commit is admitted before it is written, and
 so is its commit for the records it still holds. A chunk of a large
-object is admitted before it is written. A refusal is
+object, a batch of rows inserted together and the records of rows given
+by column are admitted for their bytes before they go to the table, as
+they are written before their record is held. A refusal is
 SQLCODE -918 with SQLSTATE 53100. Class 53 begins with a digit, which
 the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1],
 so GET DIAGNOSTICS gives its class origin as Turborel's. A DELETE,
@@ -31032,20 +31034,22 @@ The reserve also bounds what a statement writes past the limit between
 two of its admissions. The log writes nothing not admitted, as its runs
 and its commit are admitted before they are written and a checkpoint
 writes only records held, which were admitted, but for a new segment of
-at most LOG.SEGMENT_BYTES. A large object's chunk is admitted before it
-is written, and its object's header is within a page. Each page written
-back goes to a side file, which holds a page once however often it is
-written (D30). Those written back between two admissions were dirty in
-the pool at the first, at most STORAGE.POOL_BYTES, or made dirty by the
-one change between, the page of its row and, for each index, the pages
-its entry and a split write. Call those W. So the files pass what the
+at most LOG.SEGMENT_BYTES. A large object's chunk and a batch of rows are
+admitted before they are written, and a chunk's object header is within
+a page. Each page written back goes to a side file, which holds a page
+once however often it is written (D30). Those written back between two
+admissions were dirty in the pool at the first, at most
+STORAGE.POOL_BYTES, or made dirty by the one change between beyond the
+bytes admitted for it, the space its rows' pages leave free and, for each
+index, the pages its entries and a split write. Call those W. So the files pass what the
 first admission saw by at most the pool, W, a page and a segment. That
 admission left the reserve below the limit, and the reserve holds the
 pool twice and a segment. One pool and the segment cover their own
 terms, and the second pool covers W and the page. So one statement
 never takes the files past the limit while one row's pages fit in the
 pool, as a pool of any use holds them, and otherwise past it by no more
-than what those pages pass the pool by. Statements running at once
+than what those pages pass the pool by. A batch's rows count as one row
+here. Statements running at once
 are each admitted alone, so each may write its own such bytes.
 
 #### D1483. Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it
