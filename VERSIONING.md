@@ -127,6 +127,7 @@ version, and comes with a major release (see
 | Backup manifest | 1 | the manifest's first byte | `backup/manifest.rs`, `MANIFEST_FORMAT` |
 | Archive layout and timeline history | 1 | the history's first byte | `backup/timeline.rs`, `ARCHIVE_FORMAT` |
 | Backup history entry | 1 | each entry's first byte | `backup/history.rs`, `HISTORY_FORMAT` |
+| Store object (manifest, chunk tree, checkpoint, copy descriptor and branch records, each framed with its kind and an XXH3-64 digest) | 1 | each object's frame | `disk/store/frame.rs`, `STORE_FORMAT` |
 
 A server refuses a Hello of a protocol version it does not speak, saying
 which it does (SQLSTATE 08004).

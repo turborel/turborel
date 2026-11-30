@@ -157,12 +157,12 @@ fn copy_costs(scratch: &Scratch, n: i64) -> (u64, u64, u64) {
     let (opened_changes, _, _) = counted.counts();
     db2.create_copy(&CopyOptions { dir: copy.clone(), target: RecoveryTarget::End }).unwrap();
     let (made, _, _) = counted.counts();
-    let bytes = objects_of(&*inner, &dir).iter().map(|(_, b)| b.len() as u64).sum();
+    let bytes = objects_of(&*inner, &dir).iter().map(|(_, b)| u64::try_from(b.len()).unwrap_or(u64::MAX)).sum();
     let reading = FaultStore::new(Arc::clone(&inner));
     let store: Arc<dyn BackupTarget> = reading.clone();
     let c = opened(&fs_of(&store), &copy);
     let (_, _, read) = reading.counts();
-    assert_eq!(state(&c)[0], format!("{n},{},{}", n * (n - 1) / 2, n - 1));
+    assert_eq!(state(&c)[0], format!("{n},{},{}", (n * (n - 1)).div_euclid(2), n - 1));
     (read, made - opened_changes, bytes)
 }
 
@@ -248,7 +248,7 @@ fn versions_no_copy_reads_are_swept() {
     let last = objects_of(&*store, &dir).len();
     assert!(last <= first * 2 + 8, "{last} objects after the sweeps, {first} after the first");
     assert!(pinned >= last, "{pinned} pinned, {last} after");
-    assert!(objects_of(&*store, &copy).is_empty());
+    assert_eq!(objects_of(&*store, &copy).len(), 0);
 }
 
 /// Verifies: [EXTENSION] RULES.md D1541. Sweeps racing copies made and

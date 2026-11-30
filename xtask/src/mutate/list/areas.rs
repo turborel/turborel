@@ -109,6 +109,7 @@ mod spilled_joins;
 mod split_pairs;
 mod statistics;
 mod steady;
+mod stores;
 mod sub_part_order;
 mod subquery_plans;
 mod text_lanes;
@@ -425,8 +426,8 @@ fn plugins() -> [&'static [Mutation]; 10] {
 }
 
 /// The last areas, in order, from graph compatibility's to those of
-/// RULES.md D330 to D336.
-fn last() -> [&'static [Mutation]; 48] {
+/// RULES.md D330 to D336, and the store's.
+fn last() -> [&'static [Mutation]; 49] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -476,5 +477,6 @@ fn last() -> [&'static [Mutation]; 48] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
+        &stores::STORES,
     ]
 }

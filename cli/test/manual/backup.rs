@@ -19,7 +19,7 @@ const SHOWN_AT: i64 = 1_795_057_200_000_000;
 /// A database kept in `scratch`, its clock fixed at `SHOWN_AT`, whose
 /// owner is ANN, beside the user BOB.
 fn kept(scratch: &Scratch) -> Database {
-    kept_in(scratch, Arc::new(OsFileSystem))
+    kept_in(scratch, &(Arc::new(OsFileSystem) as Arc<dyn FileSystem>))
 }
 
 /// `kept`, its files in a store in `scratch`, a directory target, and its
@@ -28,14 +28,14 @@ fn kept_in_store(scratch: &Scratch) -> Database {
     std::fs::create_dir_all(scratch.path("store")).unwrap();
     let store = Arc::new(DirectoryTarget::new("dir:store", &scratch.path("store")).unwrap());
     let options = StoreOptions { cache_bytes: 16 << 20, local: Arc::new(OsFileSystem), budget: None };
-    kept_in(scratch, Arc::new(StoreFileSystem::new(store, options).unwrap()))
+    kept_in(scratch, &(Arc::new(StoreFileSystem::new(store, options).unwrap()) as Arc<dyn FileSystem>))
 }
 
 /// `kept`, its files in `fs`.
-fn kept_in(scratch: &Scratch, fs: Arc<dyn FileSystem>) -> Database {
+fn kept_in(scratch: &Scratch, fs: &Arc<dyn FileSystem>) -> Database {
     let db = Database::new();
     db.set_clock(Arc::new(FixedClock::at(SHOWN_AT)) as Arc<dyn Clock>).unwrap();
-    db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
+    db.open_files(fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
     db.create_user("ANN", b"x").unwrap();
     db.create_user("BOB", b"x").unwrap();
     db.set_owner("ANN").unwrap();

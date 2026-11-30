@@ -17,6 +17,11 @@ without a schema is of the session's default schema. That is the user's
 own unless [SET SCHEMA](../sql/statements/set-schema.md) sets another
 ([Names and Qualification](../sql/03-names.md)).
 
+A database kept in a *store* may have *copies*, each a database of its
+own made as of a point of the other's log. A copy holds what was
+committed by then, and what either changes after is its own
+([Stores and Copies](../operator/12-stores.md)).
+
 ## Tables and views
 
 A *base table* holds rows, each of a value for every column, of the

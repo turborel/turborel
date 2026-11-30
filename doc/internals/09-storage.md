@@ -312,11 +312,34 @@ reused, so a file is always checked and decoded as its writer wrote it.
 The byte layouts are in the documentation of the modules that write
 them.
 
+## 9.9 Files in a store
+
+A database's files may be kept in a store of objects, by `StoreFileSystem`,
+a file system like any other (9.2) whose store is a backup target (D166,
+D1530). The layers above it do not know it from local files. A store
+puts objects whole and never replaces one, and that is all the file
+system rests on (D1531). So nothing is written in place. A file is a
+tree of chunks of 64 KiB, each an object of its own version, and a
+space's state, one per database directory, is its newest manifest
+(D1532). A sync puts the chunks written and then the next manifest, the
+one commit point, so a commit is durable in the store before it is
+acknowledged and a database whose local disk is lost is recovered from
+the store alone (D1533).
+
+A store tells no opener whether another runs, so the lock of a directory
+claims its space, and a claimant whose next manifest number was taken is
+fenced (D1534). A bounded cache of what was read, reserved of the
+budget, keeps the hot chunks (D1535), and the files never synced stay on
+the local file system (D1536). Because no object is ever changed, a kept
+checkpoint's manifest reads every page as that checkpoint wrote it,
+which is how a copy is made (8.13) and what the sweep keeps (D1541).
+
 ## See also
 
 - Decisions D3, D19, D25, D26, D30, D31, D38, D48, D55, D56, D161, D162,
   D246, D251, D283, D284, D460, D471, D590, D683, D1122, D1136, D1139 and
-  D1146, and rules R-ERR-4 and R-SAFE-1, in RULES.md.
+  D1146, D1530 to D1536 and D1541, and rules R-ERR-4 and R-SAFE-1, in
+  RULES.md.
 - The contracts `FileSystem`, `DiskFile`, `Encoding`, `HashFunction` and
   `Eviction`.
 - The modules `src/disk`, `src/files`, `src/hash` and `src/db`.
@@ -324,7 +347,8 @@ them.
   settings and recovery as an operator sees them.
 - Chapter 2 for the rules of the data file and of formats, chapter 6 for
   the engines and index methods on these layers, 8.8 and 8.10 for
-  checkpoints and torn tails, 10.1 and 10.3 for jobs and the memory
-  budget.
+  checkpoints and torn tails, 8.13 for copies, 10.1 and 10.3 for jobs
+  and the memory budget.
+- Stores and Copies in the Operator's Guide.
 
 Previous, [The Log and Recovery](08-log.md). Next, [Threads, Memory and Time](10-runtime.md).

@@ -176,7 +176,7 @@ fn a_crash_at_each_change_of_a_copy_s_dropping() {
             db.drop_copy(&copy).unwrap();
         }
         assert!(objects_of(&*inner, &copy).is_empty(), "dead at change {n}");
-        assert!(db.copies().unwrap().is_empty());
+        assert_eq!(db.copies().unwrap().len(), 0);
         assert_eq!(state(&db), expected);
         db.close().unwrap();
         if done {

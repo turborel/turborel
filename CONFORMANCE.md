@@ -4450,6 +4450,30 @@ RESCAN BACKUP TARGET 'target'
 BACKUP, INCREMENTAL, LABEL, RESTORE, POINT, RESCAN and TARGET are no key
 words. A backup is canceled as a statement is.
 
+### Files in a store, and copies as of a point
+
+No standard defines these (RULES.md D1530 to D1545). The statements run
+outside a transaction, by the database's owner, of a database kept in a
+store.
+
+```
+CREATE DATABASE COPY 'directory' [AS OF {POSITION n | TIMESTAMP 'time' | RESTORE POINT name}]
+DROP DATABASE COPY 'directory'
+```
+
+| What | Behavior |
+|---|---|
+| Files in a store (D1530, D1531) | STORAGE.STORE names a backup target whose objects keep the database's files, never written in place. The `dir` and `memory` targets serve, and so does a plug-in's. |
+| Durable at commit (D1533) | A sync puts the chunks written and then the space's next manifest, the commit point, so a commit is in the store before it is acknowledged, and a database whose local disk is lost is opened from the store. |
+| Fencing (D1534) | The newest opener of a directory takes it, and the older's next commit is refused, SQLCODE -915. |
+| Cache (D1535, D1536) | STORAGE.CACHE_BYTES of MEMORY.BUDGET_BYTES, unsynced writes put early past it. The files never synced stay local. |
+| Kept checkpoints (D1537, D1542) | Each checkpoint an immutable object, kept while the newest, younger than STORAGE.RETAIN_SECONDS, or a copy's. |
+| Copies (D1538 to D1540) | A copy shares its parent's files as of a kept checkpoint, recovers the log to the point at its first opening on a timeline of its own, and writes only its own pages. A copy may be copied. A point not reached is SQLSTATE TBB02. Also `Database::create_copy`, `drop_copy` and `copies`. |
+| Sweep (D1541) | After each checkpoint the objects no manifest kept names are removed. |
+| View (D1543) | INFORMATION_SCHEMA.DATABASE_COPIES, shown to the owner, and a non-owner sees no rows. |
+
+DATABASE and COPY are no key words here.
+
 ### Settings
 
 These are RULES.md D36. INFORMATION_SCHEMA.SETTINGS lists every setting.

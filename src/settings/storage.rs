@@ -35,7 +35,7 @@ pub(super) fn definitions() -> [Definition; 3] {
         defined(
             ("STORAGE.STORE", Kind::Text { max: MAX_LOCATION }, text("")),
             AT_START,
-            "The backup target whose location keeps the database's files as immutable objects, its log, catalog, data file and loads, with only a cache of them and the files never synced kept locally; empty, the default, keeps them in the database's directory.",
+            "The backup target whose location keeps the database's files as immutable objects, its log, catalog and data file among them, with only a cache of them and the files never synced kept locally; empty, the default, keeps them in the database's directory.",
         ),
         defined(
             ("STORAGE.CACHE_BYTES", at_least(LEAST_CACHE), count(crate::db::POOL_BYTES)),

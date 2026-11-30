@@ -21,6 +21,7 @@
 | command-line client | `turborel`, the program that runs SQL typed or read from files against a server. [The turborel Command](../client/01-turborel.md). |
 | connection setting | A setting of one connection of the client library, as its host, its user or its TLS, and not a setting of the database. [Connection Settings, Pipelines and Pools](../client/04-library-connections.md). |
 | constraint | A rule the rows of tables must keep, as NOT NULL, UNIQUE, PRIMARY KEY, a foreign key, a CHECK, a domain's or an assertion. |
+| copy *(extension)* | A database made in a store as of a point of another's log, sharing that database's files as they were and writing only the pages it changes. [Stores and Copies](../operator/12-stores.md#copies). |
 | correlation name | A name a FROM clause gives a table, as S in `STAFF S`. |
 | cursor | A query read one row at a time, in a program. [DECLARE CURSOR](../sql/statements/declare-cursor.md). |
 | deferred | Of a constraint, checked at COMMIT rather than at the end of each statement. |
@@ -59,6 +60,7 @@
 | signs in | Of a user, proves its name to a server and begins a session. |
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | storage engine *(extension)* | What keeps a table's rows. It is the row store, `rowstore`, by default, the column store, `columnstore`, named by CREATE TABLE ... USING, or one a plug-in registers. On the same page it is called the engine. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
+| store *(extension)* | A backup target that keeps a database's files as objects that are never changed, with only a cache of them in memory, as STORAGE.STORE names it. [Stores and Copies](../operator/12-stores.md). |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | unknown | The truth of a comparison with a null, neither true nor false. |
