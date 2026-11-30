@@ -31142,7 +31142,9 @@ or that is one is not moved or removed.
 A database on a store keeps each checkpoint taken within the last
 STORAGE.RETAIN_SECONDS, counted by the database's clock, and the checkpoint truncates the log only
 from the start of the oldest of them, so a copy may branch from any
-point since. Zero, the default, keeps the newest checkpoint alone, and
+point since. A database on a store that keeps no checkpoint, as one
+just made, takes one as it is opened. Zero, the default, keeps the
+newest checkpoint alone, and
 the copies' pinned ones, and the log as before. The archive's floor
 (D163) holds the log back still, the lower of the two.
 

@@ -168,8 +168,8 @@ impl Manifest {
         let pins = (0..r.u32()?).map(|_| Ok(Pin { copy: PathBuf::from(r.str()?), through: r.u64()? })).collect::<Result<_>>()?;
         let kept = (0..r.u32()?)
             .map(|_| {
-                let (through, start, seq) = (r.u64()?, r.u64()?, r.u64()?);
-                Ok(Kept { through, start, seq, wall: r.u64()?.cast_signed(), taken: r.u64()?.cast_signed() })
+                let (through, start, manifest) = (r.u64()?, r.u64()?, r.u64()?);
+                Ok(Kept { through, start, seq: manifest, wall: r.u64()?.cast_signed(), taken: r.u64()?.cast_signed() })
             })
             .collect::<Result<_>>()?;
         r.finish()?;

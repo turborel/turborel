@@ -235,6 +235,23 @@ impl Database {
         Ok(CopyReport { checkpoint: Lsn(k.through), branch, records: taken.records, timeline: next })
     }
 
+    /// Takes a checkpoint of a database on a store that keeps none yet, as
+    /// one just made, so a copy may be made as of any point since its first
+    /// opening (RULES.md D1542).
+    ///
+    /// # Errors
+    ///
+    /// As `checkpoint`.
+    pub(in crate::db) fn first_kept(&self) -> Result<()> {
+        let files = self.exported_files()?;
+        if let Some(versions) = files.dir.0.versions()
+            && versions.checkpoints(&files.dir.1)?.is_empty()
+        {
+            self.checkpoint()?;
+        }
+        Ok(())
+    }
+
     /// The kept checkpoint of `kept` a copy as of `target` is made from.
     fn copy_checkpoint(&self, kept: &[KeptCheckpoint], target: &RecoveryTarget) -> Result<KeptCheckpoint> {
         let point = match target {
