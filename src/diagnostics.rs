@@ -307,9 +307,8 @@ pub enum Event {
         limit: u64,
     },
     /// \[EXTENSION\] A database a server serves beside its default was
-    /// opened, closed or failed to open (RULES.md D1551). It is told to the
-    /// default database's sink, the operator's, and the database's own
-    /// events go to its own sink alone.
+    /// opened, closed or failed to open (RULES.md D1551), told to the
+    /// default's sink. The database's own events go to its own sink alone.
     Database {
         /// The database's name.
         name: String,
