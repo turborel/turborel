@@ -139,9 +139,9 @@ fn a_server_counts_the_bytes_of_its_connections() {
     assert!(second[0] > first[0] && second[1] > first[1], "{first:?} then {second:?}");
     let summed = "SELECT BYTES_RECEIVED, BYTES_SENT, ROWS_WRITTEN, CASE WHEN ROWS_READ > 0 THEN 1 ELSE 0 END, \
                   CASE WHEN LAST_STATEMENT_ENDED IS NULL THEN 0 ELSE 1 END FROM INFORMATION_SCHEMA.SERVER";
-    let served = numbers(&rows(&owner.query(summed).unwrap()));
-    assert_eq!(served[2..], [2, 1, 1], "two rows written, some read, a call ended");
-    assert!(served[0] >= second[0] && served[1] >= second[1], "the sum holds the connection's {served:?}");
+    let sums = numbers(&rows(&owner.query(summed).unwrap()));
+    assert_eq!(sums[2..], [2, 1, 1], "two rows written, some read, a call ended");
+    assert!(sums[0] >= second[0] && sums[1] >= second[1], "the sum holds the connection's {sums:?}");
     other.terminate().unwrap();
     let others = "SELECT S.BYTES_RECEIVED - C.BYTES_RECEIVED, S.BYTES_SENT - C.BYTES_SENT \
                   FROM INFORMATION_SCHEMA.SERVER S, INFORMATION_SCHEMA.CONNECTIONS C";
