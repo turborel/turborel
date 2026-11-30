@@ -195,3 +195,18 @@ fn the_declared_table_examples_run_as_printed() {
     given(&db, "ANN", &["CREATE TABLE PERS (K INTEGER PRIMARY KEY)"]);
     ann_runs(&db, &["sql/statements/declare-local-temporary-table.md"]);
 }
+
+/// Verifies: [DESIGN] RULES.md R-DOC-8, D85. The examples of CREATE INDEX
+/// run as printed, as ANN, of its table STAFF and a view V of it, with
+/// GEOMETRY registered for its R-tree of locations.
+#[test]
+fn the_create_index_examples_run_as_printed() {
+    let db = super::spatial_database();
+    db.schema(
+        "CREATE SCHEMA AUTHORIZATION ANN \
+         CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(30), DEPT CHAR(3)) \
+         CREATE VIEW V AS SELECT ID FROM STAFF",
+    )
+    .unwrap();
+    assert!(Client::of(&db, "ANN").page("sql/statements/create-index.md") > 0, "it shows its examples' output");
+}

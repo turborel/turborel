@@ -575,21 +575,6 @@ fn the_spatial_network_examples_run_as_printed() {
     assert!(Client::of(&db, "ANN").page("sql/18-spatial-networks.md") > 0, "it shows its examples' output");
 }
 
-/// Verifies: [DESIGN] RULES.md R-DOC-8, D85. The examples of CREATE INDEX
-/// run as printed, as ANN, of its table STAFF and a view V of it, with
-/// GEOMETRY registered for its R-tree of locations.
-#[test]
-fn the_create_index_examples_run_as_printed() {
-    let db = spatial_database();
-    db.schema(
-        "CREATE SCHEMA AUTHORIZATION ANN \
-         CREATE TABLE STAFF (ID INTEGER PRIMARY KEY, NAME VARCHAR(30), DEPT CHAR(3)) \
-         CREATE VIEW V AS SELECT ID FROM STAFF",
-    )
-    .unwrap();
-    assert!(Client::of(&db, "ANN").page("sql/statements/create-index.md") > 0, "it shows its examples' output");
-}
-
 /// Verifies: [DESIGN] RULES.md R-DOC-8. The SQL Reference Manual's
 /// chapters of full-text search and its patterns, and the guide to it,
 /// each in a database of its own, run as printed, as ANN, each file a
