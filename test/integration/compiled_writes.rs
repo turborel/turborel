@@ -390,8 +390,11 @@ fn an_insert_of_a_querys_rows_reads_as_its_level_says() {
 fn logged(compiled: bool, script: &[String]) -> Vec<Vec<u8>> {
     use turborel::log::{Log, Lsn, MemoryLog};
     let (db, a) = database(compiled);
-    // Each record's instants are the fixed clock's, the same of both.
-    db.set_clock(std::sync::Arc::new(turborel::clock::FixedClock::at(86_400_000_000))).unwrap();
+    // Each record's instants are the fixed clock's, the same of both. Its
+    // instant, the first of 2100, is after the real time the database was
+    // made at. A commit's wall time never goes back (RULES.md D164), so an
+    // earlier one would date each commit by that real time instead.
+    db.set_clock(std::sync::Arc::new(turborel::clock::FixedClock::at(4_102_444_800_000_000))).unwrap();
     let log = std::sync::Arc::new(MemoryLog::new());
     db.set_log(std::sync::Arc::clone(&log) as std::sync::Arc<dyn Log>).unwrap();
     for sql in SETUP.iter().chain(&LINES) {
