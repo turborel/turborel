@@ -164,7 +164,7 @@ summed as SERVER is read, so no statement waits on another to count.
 | PAGES_READ, PAGES_WRITTEN | the pages of the data file read from disk and written to it |
 | LOG_BYTES | the bytes the log appended |
 | ARCHIVE_PENDING_BYTES | the bytes of the log's records not yet archived, or NULL while ARCHIVE.MODE is OFF or before the archiver has found how far the archive goes ([Backups](10-backups.md)) |
-| BYTES_ON_DISK | the bytes the database holds on disk, or NULL while that is not known |
+| BYTES_ON_DISK | the bytes the database's files hold, the count STORAGE.MAX_BYTES admits a change against ([A storage limit](03-databases.md#a-storage-limit)), or NULL of a database kept in memory |
 | LAST_STATEMENT_ENDED | when the last call of any session ended, a statement, a fetch or a commit, by the database's clock, or NULL before one |
 
 The counts of rows, pages, the pool and the log begin at 0 as the

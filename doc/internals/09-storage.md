@@ -125,7 +125,7 @@ count is right after a crash. From then on each file it opens shares a
 cell with the count, and a write past the end, a change of size, a
 removal or a rename moves the count by what moved. No statement walks
 the directory, and `Database::bytes_on_disk` reads the count in one
-load. STORAGE.MAX_BYTES is judged against it (D1482). A change is
+load, as the server's table of counts does (D1487). STORAGE.MAX_BYTES is judged against it (D1482). A change is
 admitted while the count, what the change writes and a reserve stay
 within the limit. The reserve is what a checkpoint may write before it
 frees anything, twice the side files and the buffer pool, as its capture

@@ -148,17 +148,8 @@ impl Database {
             pages_written: pager.writes,
             log_bytes: log.as_deref().map_or(0, |log| self.0.counts.log_bytes(log)),
             archive_pending_bytes: log.as_deref().and_then(|log| self.archive_pending(log)),
-            bytes_on_disk: self.bytes_on_disk(),
+            bytes_on_disk: st.as_ref().and_then(|st| st.files.counted_on_disk()),
         }
-    }
-
-    /// \[EXTENSION\] The bytes the database holds on disk, its data, its log
-    /// and its side files, if known. The count is the storage limit's
-    /// (STORAGE.MAX_BYTES, on the branch that brings it), which keeps it as
-    /// files grow and shrink. Until that count is joined here, none is
-    /// known, and SERVER shows BYTES_ON_DISK null.
-    pub fn bytes_on_disk(&self) -> Option<u64> {
-        None
     }
 
     /// \[EXTENSION\] A handle that reads its counts, as SERVER does, and

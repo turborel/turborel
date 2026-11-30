@@ -374,7 +374,8 @@ state transfer a replica is fetching, the plug-ins' files and the lock.
 A backup's target and the archive of the log lie elsewhere and do not.
 The count is kept as the files are written, cut and removed, and found
 again by one walk of the directory as the database opens, so it is right
-after a crash too, and no statement walks the directory.
+after a crash too, and no statement walks the directory. SERVER shows
+the count as BYTES_ON_DISK ([Monitoring](11-monitoring.md#the-servers-counts)).
 
 A change that would leave the files past the limit is refused with
 SQLSTATE 53100, before the disk fills. An INSERT, an UPDATE, a MERGE, a

@@ -146,7 +146,9 @@ closed. The database's own counts, of rows, pages and the log, are kept
 where their work is, and are summed through a handle that keeps the
 database alive only through a read. So no statement and no reply takes a
 lock to be counted, and the sums are made as the server's table of
-counts is read.
+counts is read. The bytes on disk it shows are the file manager's own
+count, the one the storage limit admits a change against (D1487), so
+what the operator watches is what the limit sees.
 
 The server's limits are the database's settings, read as they are
 needed, so a change takes effect without a restart (D36). The program's

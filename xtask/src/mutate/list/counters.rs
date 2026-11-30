@@ -1,6 +1,7 @@
 //! The mutations of the operator's counters (RULES.md D1487, D1488,
 //! D1489): the rows and the ends of the sessions' calls, the log's and the
-//! archive's bytes, the bytes of the connections, and the replicas' lag.
+//! archive's bytes, the bytes on disk, the bytes of the connections, and
+//! the replicas' lag.
 
 use super::{Mutation, Package};
 
@@ -8,11 +9,23 @@ use super::{Mutation, Package};
 const ROWS: &str = "database_counts::a_database_counts_the_rows_of_its_sessions";
 /// The core's test of the counts of the files and the archive.
 const FILES: &str = "database_counts::a_database_counts_its_files_and_its_archive";
+/// The core's test that the bytes on disk shown are the storage limit's.
+const ON_DISK: &str = "storage_limit::the_counted_bytes_on_disk_are_what_the_storage_limit_sees";
 /// The server's test of the bytes of its connections.
 const BYTES: &str = "shown::a_server_counts_the_bytes_of_its_connections";
 
 /// The mutations of the counters, in the order they run.
-pub const COUNTERS: [Mutation; 9] = [
+pub const COUNTERS: [Mutation; 10] = [
+    Mutation {
+        name: "counters-bytes-on-disk-unknown",
+        package: Package::Core,
+        breaks: "the bytes on disk are shown as 0, not the storage limit's count",
+        file: "src/files/meter.rs",
+        original: "        self.meter.rooted().then(|| self.meter.total())\n",
+        replacement: "        self.meter.rooted().then(|| 0)\n",
+        integration: &[ON_DISK],
+        unit: &[],
+    },
     Mutation {
         name: "counters-rows-written-uncounted",
         package: Package::Core,
