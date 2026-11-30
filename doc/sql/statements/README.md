@@ -31,6 +31,7 @@ One reference page for each statement, in alphabetical order.
 - [CREATE ASSERTION](create-assertion.md): define an assertion
 - [CREATE CAST](create-cast.md): define a cast of a user-defined type by a function
 - [CREATE COLLATION](create-collation.md): define a collation
+- [CREATE DATABASE COPY](create-database-copy.md): make a copy of the database as of a point, sharing its files *(extension)*
 - [CREATE DOMAIN](create-domain.md): define a domain
 - [CREATE EMBEDDING MODEL](create-embedding-model.md): define an embedding model of a plug-in *(extension)*
 - [CREATE EXTENSION](create-extension.md): load an extension of an external plug-in *(extension)*
@@ -72,6 +73,7 @@ One reference page for each statement, in alphabetical order.
 - [DROP ASSERTION](drop-assertion.md): drop an assertion
 - [DROP CAST](drop-cast.md): drop a user-defined cast
 - [DROP COLLATION](drop-collation.md): drop a collation
+- [DROP DATABASE COPY](drop-database-copy.md): drop a copy of the database and every file of its own *(extension)*
 - [DROP DOMAIN](drop-domain.md): drop a domain
 - [DROP EMBEDDING MODEL](drop-embedding-model.md): drop an embedding model *(extension)*
 - [DROP EXTENSION](drop-extension.md): drop an extension *(extension)*

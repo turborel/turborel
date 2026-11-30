@@ -274,7 +274,7 @@ impl Versions for StoreFileSystem {
     fn drop_copy(&self, dir: &Path, copy: &Path) -> Result<()> {
         let space = self.locked_space(dir)?;
         if !space.live()?.pins.iter().any(|p| p.copy == copy) {
-            return Err(refused(&format!("{} is no copy of {}", copy.display(), dir.display())));
+            return Err(refused(&format!("{} is no copy of this database", copy.display())));
         }
         if lock(&self.shared.spaces)?.contains_key(copy) {
             return Err(refused(&format!("{} is open", copy.display())));

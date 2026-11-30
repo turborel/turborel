@@ -14,8 +14,9 @@
 //! checkpoint lets the seed go. Then it is marked settled. An opening cut
 //! short puts the copy back as it was made and is begun again.
 //!
-//! The point is a log position and the wall time of the last commit
-//! before it, as a distributed snapshot names one (RULES.md D1545).
+//! The point is a position of the log, the one a distributed read's parts
+//! name too, through which every committed transaction is held (RULES.md
+//! D1545).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -84,11 +85,14 @@ fn no_store() -> SqlError {
 
 /// The refusal of a point the kept checkpoints and log do not reach.
 fn not_reached(target: &RecoveryTarget) -> SqlError {
-    SqlError::new(
-        Code::Api,
-        format!("[EXTENSION] RULES.md D1538: the point {target:?} is not among those the kept checkpoints and the log reach"),
-    )
-    .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
+    let point = match target {
+        RecoveryTarget::End => "the log's end".to_owned(),
+        RecoveryTarget::Position(p) => format!("position {}", p.0),
+        RecoveryTarget::Time(t) => format!("the time {t} microseconds from 1970"),
+        RecoveryTarget::Point(name) => format!("restore point {name}"),
+    };
+    SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D1538: no checkpoint kept and the log after it reach {point}"))
+        .with_state(SqlState::RECOVERY_TARGET_NOT_REACHED)
 }
 
 /// The kept checkpoint a copy as of `target` is made from: the newest at
@@ -197,7 +201,9 @@ impl Database {
             store.remove(&name)?;
         }
         let taken = take_records(&*log, (&*store, &name, &writing), Lsn(k.start), &options.target)?;
-        if !taken.met {
+        // A restore point before the checkpoint taken is not reached from it.
+        let before = matches!(options.target, RecoveryTarget::Point(_)) && taken.last.is_none_or(|at| at.0 < k.through);
+        if !taken.met || before {
             return Err(not_reached(&options.target));
         }
         let branch = taken.last.unwrap_or(Lsn(k.through));

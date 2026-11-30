@@ -198,7 +198,7 @@ mod tests {
     /// above its count, and names end in numbers that sort as they rise.
     #[test]
     fn versions_and_names_sort_as_they_rise() {
-        assert_eq!(version(3, 7), (3 << 32) | 7);
+        assert_eq!(version(3, 7), (3_u64 << 32_u32) | 7);
         assert!(version(2, u32::MAX) < version(3, 0));
         let origin = Origin { space: "s".into(), file: 10 };
         assert_eq!(origin.key(Kind::Chunk, 255, 1), "s/-c/a/ff.0000000000000001");
