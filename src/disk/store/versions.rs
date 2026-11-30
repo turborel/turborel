@@ -213,7 +213,7 @@ impl Versions for StoreFileSystem {
         sweep(&self.shared, &space)?;
         let since = checkpointed.now.saturating_sub(checkpointed.retain);
         let live = space.live()?;
-        Ok(live.kept.iter().filter(|k| k.wall >= since && checkpointed.retain > 0).map(|k| k.start).min())
+        Ok(live.kept.iter().filter(|k| k.taken >= since && checkpointed.retain > 0).map(|k| k.start).min())
     }
 
     fn checkpoints(&self, dir: &Path) -> Result<Vec<KeptCheckpoint>> {
@@ -331,12 +331,12 @@ fn first_manifest(parent: Manifest) -> Manifest {
 }
 
 /// Keeps what `kept` says should stay, of `checkpointed`: the newest, those
-/// younger than the retention, and those pinned.
+/// taken within the retention, and those pinned.
 pub(crate) fn retained(kept: &mut Vec<Kept>, pins: &[Pin], checkpointed: &Checkpointed) {
     let since = checkpointed.now.saturating_sub(checkpointed.retain);
     let newest = kept.iter().map(|k| k.through).max();
     kept.retain(|k| {
-        Some(k.through) == newest || (checkpointed.retain > 0 && k.wall >= since) || pins.iter().any(|p| p.through == k.through)
+        Some(k.through) == newest || (checkpointed.retain > 0 && k.taken >= since) || pins.iter().any(|p| p.through == k.through)
     });
 }
 
@@ -349,11 +349,12 @@ fn apart(parent: &Path, copy: &Path) -> bool {
 mod tests {
     use super::*;
 
-    /// The throughs `retained` keeps of checkpoints at 10, of wall time
-    /// `wall`, and 20, the newest, with retention `retain` at time 100 and
+    /// The throughs `retained` keeps of checkpoints at 10, taken at
+    /// `taken`, and 20, the newest, with retention `retain` at time 100 and
     /// the copies pinned to `pinned`.
-    fn kept_of(wall: i64, retain: i64, pinned: &[u64]) -> Vec<u64> {
-        let mut kept = vec![Kept { through: 10, start: 5, seq: 2, wall }, Kept { through: 20, start: 15, seq: 3, wall: 100 }];
+    fn kept_of(taken: i64, retain: i64, pinned: &[u64]) -> Vec<u64> {
+        let mut kept =
+            vec![Kept { through: 10, start: 5, seq: 2, wall: 0, taken }, Kept { through: 20, start: 15, seq: 3, wall: 100, taken: 100 }];
         let pins: Vec<Pin> = pinned.iter().map(|&through| Pin { copy: PathBuf::from("/c"), through }).collect();
         let checkpointed = Checkpointed { through: 20, start: 15, wall: 100, highest: 0, image: Vec::new(), retain, now: 100 };
         retained(&mut kept, &pins, &checkpointed);

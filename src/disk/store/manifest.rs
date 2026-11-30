@@ -15,7 +15,7 @@
 //!               origin u32 and version u64,
 //!             pins u32, each copy's directory (str), checkpoint u64,
 //!             kept u32, each checkpoint through u64, start u64, its
-//!               manifest u64, wall i64
+//!               manifest u64, wall i64, taken i64
 //! checkpoint: manifest u64, start u64, wall i64, highest u64, image (bytes)
 //! descriptor: parent's directory (str), checkpoint u64, branch u64,
 //!             timeline u32, wall i64, log object (str)
@@ -78,6 +78,8 @@ pub(crate) struct Kept {
     pub(crate) seq: u64,
     /// The wall time of its last commit.
     pub(crate) wall: i64,
+    /// The wall time it was taken, which its retention is counted from.
+    pub(crate) taken: i64,
 }
 
 /// \[DESIGN\] A space's state at one commit, as the module says.
@@ -141,6 +143,7 @@ impl Manifest {
             out.put_u64(kept.start);
             out.put_u64(kept.seq);
             out.put_u64(kept.wall.cast_unsigned());
+            out.put_u64(kept.taken.cast_unsigned());
         }
         frame(Framed::Manifest, &out)
     }
@@ -164,7 +167,10 @@ impl Manifest {
         }
         let pins = (0..r.u32()?).map(|_| Ok(Pin { copy: PathBuf::from(r.str()?), through: r.u64()? })).collect::<Result<_>>()?;
         let kept = (0..r.u32()?)
-            .map(|_| Ok(Kept { through: r.u64()?, start: r.u64()?, seq: r.u64()?, wall: r.u64()?.cast_signed() }))
+            .map(|_| {
+                let (through, start, seq) = (r.u64()?, r.u64()?, r.u64()?);
+                Ok(Kept { through, start, seq, wall: r.u64()?.cast_signed(), taken: r.u64()?.cast_signed() })
+            })
             .collect::<Result<_>>()?;
         r.finish()?;
         Ok(Manifest { seq, epoch, next_file, dirs, files, pins, kept })
@@ -305,7 +311,7 @@ mod tests {
             dirs: [PathBuf::from("log")].into_iter().collect(),
             files,
             pins: vec![Pin { copy: PathBuf::from("/c"), through: 9 }],
-            kept: vec![Kept { through: 9, start: 8, seq: 2, wall: -1 }],
+            kept: vec![Kept { through: 9, start: 8, seq: 2, wall: -1, taken: 7 }],
         }
     }
 

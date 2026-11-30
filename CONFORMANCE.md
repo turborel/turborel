@@ -4467,7 +4467,7 @@ DROP DATABASE COPY 'directory'
 | Durable at commit (D1533) | A sync puts the chunks written and then the space's next manifest, the commit point, so a commit is in the store before it is acknowledged, and a database whose local disk is lost is opened from the store. |
 | Fencing (D1534) | The newest opener of a directory takes it, and the older's next commit is refused, SQLCODE -915. |
 | Cache (D1535, D1536) | STORAGE.CACHE_BYTES of MEMORY.BUDGET_BYTES, unsynced writes put early past it. The files never synced stay local. |
-| Kept checkpoints (D1537, D1542) | Each checkpoint an immutable object, kept while the newest, younger than STORAGE.RETAIN_SECONDS, or a copy's. |
+| Kept checkpoints (D1537, D1542) | Each checkpoint an immutable object, kept while the newest, taken within STORAGE.RETAIN_SECONDS, or a copy's. |
 | Copies (D1538 to D1540) | A copy shares its parent's files as of a kept checkpoint, recovers the log to the point at its first opening on a timeline of its own, and writes only its own pages. A copy may be copied. A point not reached is SQLSTATE TBB02. Also `Database::create_copy`, `drop_copy` and `copies`. |
 | Sweep (D1541) | After each checkpoint the objects no manifest kept names are removed. |
 | View (D1543) | INFORMATION_SCHEMA.DATABASE_COPIES, shown to the owner, and a non-owner sees no rows. |

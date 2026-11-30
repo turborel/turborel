@@ -237,7 +237,8 @@ impl Space {
     pub(crate) fn commit_keeping(&self, shared: &Shared, checkpointed: &super::Checkpointed) -> Result<u64> {
         self.commit_with(shared, |live, seq| {
             live.kept.retain(|k| k.through != checkpointed.through);
-            live.kept.push(Kept { through: checkpointed.through, start: checkpointed.start, seq, wall: checkpointed.wall });
+            let taken = checkpointed.now;
+            live.kept.push(Kept { through: checkpointed.through, start: checkpointed.start, seq, wall: checkpointed.wall, taken });
             super::versions::retained(&mut live.kept, &live.pins, checkpointed);
         })
     }

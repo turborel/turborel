@@ -31097,7 +31097,8 @@ cleared by DROP DATABASE COPY or made again over.
 
 The copy is then a database any opener of the store opens. Its first
 opening finds its descriptor and no settled mark. It puts the copy back
-as it was made, if an opening was cut short, and recovers it through a
+as it was made, by the first manifest its sweep keeps until it is
+settled, if an opening was cut short, and recovers it through a
 seeded log of its records (D164), as after a crash at the branch point.
 It sets ARCHIVE.TIMELINE to its own timeline, whose history the archive
 holds if the parent archives (D165), takes a checkpoint that lets the
@@ -31126,9 +31127,10 @@ or held for a sync under way, is never taken, as the next manifest may
 name it. Only the claimant sweeps, and only its own space, so a copy's
 sweep never takes a parent's object.
 
-A checkpoint is kept while it is the newest, while its last commit is
-younger than STORAGE.RETAIN_SECONDS (D1542), or while a copy is pinned
-to it. Dropping a copy (DROP DATABASE COPY) puts its removal mark,
+A checkpoint is kept while it is the newest, while it was taken within
+STORAGE.RETAIN_SECONDS (D1542), or while a copy is pinned to it. A
+making cut short before the pin leaves objects of the copy's and no
+manifest, which DROP DATABASE COPY removes as well. Dropping a copy (DROP DATABASE COPY) puts its removal mark,
 removes every object of its space, removes the mark and then its pin. A
 removal cut short leaves the mark, so no opener takes the space, and a
 dropping run again finishes it. A copy that has copies of its own is
@@ -31137,8 +31139,8 @@ or that is one is not moved or removed.
 
 #### D1542. STORAGE.RETAIN_SECONDS keeps checkpoints and the log after them for that long
 
-A database on a store keeps each checkpoint whose last commit is younger
-than STORAGE.RETAIN_SECONDS, and the checkpoint truncates the log only
+A database on a store keeps each checkpoint taken within the last
+STORAGE.RETAIN_SECONDS, counted by the database's clock, and the checkpoint truncates the log only
 from the start of the oldest of them, so a copy may branch from any
 point since. Zero, the default, keeps the newest checkpoint alone, and
 the copies' pinned ones, and the log as before. The archive's floor
