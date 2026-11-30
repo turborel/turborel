@@ -14,7 +14,9 @@
 //! database opens, off any statement's time, and the look at whether it
 //! is due reads nothing. Until it is read the table is taken to hold
 //! groups of every row id, so a write marks its row's shadow bit through
-//! the directory, which reads it first. A directory that cannot be read
+//! the directory, which reads it first. Recovery reads it before it settles
+//! the groups of loads open at a crash, which the read finds (`stamped.rs`).
+//! A directory that cannot be read
 //! refuses each call that needs it, as it refused the open before, and is
 //! read again by the next.
 
