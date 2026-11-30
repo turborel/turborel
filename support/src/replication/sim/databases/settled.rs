@@ -1,8 +1,11 @@
-//! The wait, before a run of real databases is compared, for a primary
-//! whose reads are confirmed (RULES.md D1417).
+//! What the end of a run of real databases compares, and the wait before
+//! it for a primary whose reads are confirmed (RULES.md D1417).
+
+use turborel::db::Database;
 
 use super::super::ground::SYNC_GRACE;
-use super::{Replicas, Violation};
+use super::{READERS, Replicas, Violation};
+use crate::database::contents;
 
 impl Replicas {
     /// Moves the group on until one replica alone serves as primary and its
@@ -18,7 +21,7 @@ impl Replicas {
     pub(super) fn settle_reads(&mut self) -> Result<(), Violation> {
         loop {
             let serving: Vec<_> = (0..self.replicas()).filter_map(|i| self.runner.driver(i)).filter(|d| d.serving().is_some()).collect();
-            let settled = matches!(serving.as_slice(), [only] if only.confirms_reads());
+            let settled = serving.len() == 1 && serving.iter().all(|d| d.confirms_reads());
             let late = {
                 let world = self.runner.world();
                 world.now() > world.end() + SYNC_GRACE
@@ -29,4 +32,15 @@ impl Replicas {
             self.moments(1)?;
         }
     }
+}
+
+/// What `db` holds that a run compares, its readers' rows and indexes and
+/// each user's limits, read through the API so no session of a user ends
+/// as its database is opened again (RULES.md D1485).
+pub(super) fn held(db: &Database) -> Vec<String> {
+    let mut found = contents(db, &READERS);
+    for user in db.users().unwrap() {
+        found.push(format!("user {user}: {:?}", db.user_limits(&user).unwrap()));
+    }
+    found
 }

@@ -34,10 +34,11 @@ pub use appends::{AppendsReport, simulate_appends};
 pub use report::DatabaseReport;
 
 use actions::{Action, pick};
+use settled::held;
 
 use super::super::group::Make;
 use super::{Host, Plan, Plug, Rng, Runner, Violation, serving_primary};
-use crate::database::{contents, number, rows};
+use crate::database::{number, rows};
 use crate::full::FullDisk;
 use crate::volatile::VolatileFileSystem;
 
@@ -392,7 +393,9 @@ impl Replicas {
         if rows(&db.session("APP"), "SELECT COUNT(*) FROM T").is_err() {
             // LIMITED is a user whose limits change at random, a
             // definition each replica keeps (RULES.md D1485). No session
-            // is its, so none ends as its database is opened again.
+            // is its, so none ends as its database is opened again. A
+            // change refused, as by a primary no longer serving, is in no
+            // log, and the end compares what the log holds.
             let _ = db.create_user(LIMITED, b"limited");
             let _ = db.schema(SCHEMA);
             return self.runner.world().check();
@@ -409,7 +412,8 @@ impl Replicas {
                 let _ = db.set_setting("OPTIMIZER.MAX_PASSES", &number(key % 5 + 1));
             }
             Action::Limits => {
-                // From 1 to 3, so each change is seen, 0 among none.
+                // From 1 to 3, so each change is seen, 0 among none. One
+                // refused is in no log, as a user not yet made is not.
                 let most = u32::try_from(key % 3).unwrap() + 1;
                 let limits = UserLimits { connections: Some(most), statements: Some(most), workers: key.is_multiple_of(2).then_some(most) };
                 let _ = db.set_user_limits(LIMITED, limits);
@@ -586,15 +590,4 @@ pub fn simulate_databases_plugged(
     let mut replicas = Replicas::plugged(seed, plan, make, plugging.map(|p| Plug::new(p, seed)))?;
     replicas.run()?;
     replicas.compare()
-}
-
-/// What `db` holds that a run compares, its readers' rows and indexes and
-/// each user's limits, read through the API so no session of a user ends
-/// as its database is opened again (RULES.md D1485).
-fn held(db: &Database) -> Vec<String> {
-    let mut found = contents(db, &READERS);
-    for user in db.users().unwrap() {
-        found.push(format!("user {user}: {:?}", db.user_limits(&user).unwrap()));
-    }
-    found
 }
