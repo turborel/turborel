@@ -5,10 +5,11 @@
 A predicate is true, false or unknown. It is unknown where a null makes
 the answer unknown. A WHERE, a HAVING, an ON, a CHECK or a WHEN keeps a
 row only where its condition is true, and a CHECK refuses a row only
-where its condition is false. The examples are of the table STAFF of
-[Value Expressions](04-expressions.md), of the rows (Ada, ENG, 7200),
+where its condition is false. The examples are of the tables of [Value
+Expressions](04-expressions.md), STAFF, of the rows (Ada, ENG, 7200),
 (Grace, ENG, 8100), (Edsger, OPS, 5400), and Barbara, of no department
-or salary.
+or salary, and PURCHASES and ORDERS, of its sections on SQL/JSON and on
+references. They run in the same session, after that chapter's.
 
 ## Comparison
 
@@ -62,7 +63,8 @@ SELECT ID FROM STAFF WHERE SALARY BETWEEN 5000 AND 7500 ORDER BY ID;
 
 `x IN (a, b, ...)` is true if x equals one of the values, and `x IN
 (subquery)` if it equals one of the subquery's. NOT IN is its
-negation, and is unknown if x equals none and one of them is null.
+negation, and is unknown if x equals none and one of them is null. A
+list may hold one value, as `x IN (a)` does.
 
 ```sql
 SELECT ID FROM STAFF WHERE DEPT IN ('OPS', 'HR') ORDER BY ID;
@@ -131,7 +133,7 @@ VALUES (CASE WHEN X'0A250B' LIKE X'0A215F25' ESCAPE X'21' THEN 'yes' ELSE 'no' E
 `s LIKE_REGEX pattern [FLAG flag]` is true if some part of s matches an
 XQuery regular expression, and `NOT LIKE_REGEX` if none does. Unlike
 LIKE, the pattern need not match the whole string, and `^` and `$`
-anchor it at the ends. The flag is letters, each turning an option on:
+anchor it at the ends. The flag is letters, each turning an option on.
 
 - `i` ignores case.
 - `s` lets `.` match a newline.
@@ -166,7 +168,7 @@ A pattern that is no regular expression is SQLSTATE 2201S, a flag of
 any other letter 2201T. Matching takes no account of a collation, so a
 CASE_INSENSITIVE column needs the flag `i`. A newline is any of LF, VT,
 FF, CR, NEL, LINE SEPARATOR, PARAGRAPH SEPARATOR and CRLF, which counts
-as one. [Limits](../appendix/d-limits.md) gives the size a pattern may
+as one. [Appendix D](../appendix/d-limits.md) gives the size a pattern may
 have.
 
 ## SIMILAR
@@ -335,7 +337,7 @@ never unknown, so `IS NOT DISTINCT FROM` is the comparison to use where
 a null should equal a null. Rows are distinct if a pair of their values
 is, and arrays if their cardinalities differ or a pair of elements at
 one place is. The operands must be comparable, as for `=`. A bare NULL
-is no operand, so write `CAST(NULL AS type)`.
+is no operand, so `CAST(NULL AS type)` is written instead.
 
 ```sql
 SELECT ID FROM STAFF WHERE SALARY IS DISTINCT FROM 7200 ORDER BY ID;
@@ -424,7 +426,7 @@ SELECT COUNT(*) FROM STAFF WHERE UNIQUE (SELECT DEPT FROM STAFF WHERE DEPT IS NO
 Two rows have ENG, so it is false of every row.
 
 Barbara's department is null. Two rows of it, each a null, are not
-counted by UNIQUE, but are equal under NULLS NOT DISTINCT:
+counted by UNIQUE, but are equal under NULLS NOT DISTINCT.
 
 ```sql
 SELECT COUNT(*) FROM STAFF
@@ -564,7 +566,7 @@ OK
 `v IS OF (t, ...)` is true if the most specific type of the value of a
 structured type is one of the types or a subtype of one, and `ONLY t`
 names the type alone. IS NOT OF is its negation. Of the orders of
-[Structured values and references](04-expressions.md#structured-values-and-references):
+[Structured values and references](04-expressions.md#structured-values-and-references).
 
 ```sql
 SELECT N, TREAT(DEREF(WHAT) AS GIFT).WRAP FROM ORDERS WHERE DEREF(WHAT) IS OF (GIFT);
@@ -622,7 +624,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): IS DOCUMENT tests an XML value, not a v
 ## Search conditions
 
 Predicates are joined by AND, OR and NOT, NOT binding tightest, then
-AND, and parentheses group. Of true, false and unknown:
+AND, and parentheses group. Of true, false and unknown, the results are these.
 
 | a | b | a AND b | a OR b | NOT a |
 |---|---|---|---|---|
@@ -665,5 +667,17 @@ value of any other type there is refused, SQLCODE -103. A condition is
 also a value ([Value Expressions](04-expressions.md#conditions-as-values)),
 so `(SALARY > 7000) IS NULL` is true where the comparison is unknown.
 
-The standard is ISO/IEC 9075:1992 §8.1 to §8.12, and X3.135-1986 §5.10
-to §5.18. A BOOLEAN value as a condition is ISO/IEC 9075-2:2023 §6.46.
+## Standard
+
+ISO/IEC 9075:1992 §8.1 to §8.12, and X3.135-1986 §5.10 to §5.18. A
+BOOLEAN value as a condition is ISO/IEC 9075-2:2023 §6.46. The rest,
+LIKE_REGEX, the JSON, period, multiset and type predicates and IS
+DOCUMENT among them, is claimed feature by feature in
+[CONFORMANCE.md](../../CONFORMANCE.md#sql2023).
+
+## See also
+
+- [Value Expressions](04-expressions.md#conditions-as-values)
+- [Query Expressions](06-queries.md)
+- [XML Values](19-xml.md)
+- [Full-Text Patterns](09-fulltext-patterns.md)

@@ -129,7 +129,7 @@ kept in the tree, so nothing the build needs can be withdrawn by another
 party. Analytical work allocates and frees many buffers from many
 threads, and an allocator that serves each thread from its own caches
 hands what a thread frees to its next request with no lock. An operator
-may build the program on another allocator or the system's. The library
+may build the program on the system's allocator instead. The library
 crates set none and leave the choice to whoever links them.
 
 That crate is one of two allowed unsafe code, each block one call of

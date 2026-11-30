@@ -1,6 +1,6 @@
 //! Binding the SQL/XML operators that evaluate XQuery [ISO/IEC
 //! 9075-14:2006 draft §6.18, §8.4, §7.1]. Their arguments are bound and
-//! passed [§6.18 SR5, GR1]. Their query is analysed in the static context
+//! passed [§6.18 SR5, GR1]. Their query is analyzed in the static context
 //! of §10.20 as the statement is bound. Each is a call of its function
 //! (`functions/xml/query.rs`).
 
@@ -103,7 +103,7 @@ impl Binder<'_> {
         Ok(Bound { values: context.into_iter().chain(variables).collect(), context: has_context, names, one_node, passed })
     }
 
-    /// The query `text` analysed in the static context §10.20 makes \[SR2\].
+    /// The query `text` analyzed in the static context §10.20 makes \[SR2\].
     /// It holds the namespaces declared in scope, the variables `names` passed, the
     /// database's functions and collations, the in-scope schema
     /// definitions, and the registered XML Schemas and XQuery modules its
@@ -348,7 +348,7 @@ impl Binder<'_> {
 
     /// [§10.21 SR3c] Whether the value of `v` cannot be null. That is a
     /// column reference that references a known not null column
-    /// [X3.135-1986 §5.25 SR10]. Or, by turborel's implementation-defined
+    /// [X3.135-1986 §5.25 SR10]. Or, by Turborel's implementation-defined
     /// rule, it is a literal but UNKNOWN.
     fn known_not_null(&self, v: &ValueExpression, scope: Scope<'_>) -> Result<bool> {
         if let ValueExpression::Value(ValueSpecification::Literal(l)) = v {

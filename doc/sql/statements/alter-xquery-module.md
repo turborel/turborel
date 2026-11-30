@@ -25,7 +25,7 @@ ALTER XQUERY MODULE: replace a registered XQuery module's text *(extension)*
 
 ALTER XQUERY MODULE replaces the text of an XQuery module CREATE XQUERY
 MODULE registered, and its location if LOCATION is written. The new text
-is analysed as CREATE XQUERY MODULE analyses one, and the modules and XML
+is analyzed as CREATE XQUERY MODULE analyzes one, and the modules and XML
 Schemas its imports import are found again and kept, its USAGE grants
 kept too.
 
@@ -36,7 +36,7 @@ XQuery allows such a cycle of imports. A cycle of modules not all of one
 namespace is refused.
 
 What depends on the module must still work with the new text. Each
-module that imports it, at any remove, must still analyse. Each view,
+module that imports it, at any remove, must still analyze. Each view,
 constraint, assertion, generated column, trigger and routine whose
 queries import it, or one of those modules, must still bind. Otherwise
 the statement is refused. So a function or variable they use is not taken
@@ -53,21 +53,24 @@ undoes it.
    string, of no static error, nor any module it imports.
 3. No cycle of imports it closes holds modules of more than one
    namespace.
-4. What depends on it still analyses and binds.
+4. What depends on it still analyzes and binds.
+5. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner. A registered XQuery module or XML Schema it imports
-is found if that owner owns its schema too, or holds USAGE on it.
+The module's schema is its user's. A registered XQuery module or XML
+Schema it imports is found if that user owns its schema too, or holds
+USAGE on it.
 
 ## ERRORS
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -103 | There is none of its name, its target namespace is the empty string, or something depending on it would no longer analyse or bind |
+| 42000 | -103 | There is none of its name, its target namespace is the empty string, or something depending on it would no longer analyze or bind |
 | 42000 | -104 | Its user does not own its schema |
 | 10000 | -301 | The text is no library module, raises a static error of XQuery, or closes a cycle of modules of more than one namespace (`err:XQST0073`) |
 | 0A000 | -900 | Its modules import modules more deeply than Turborel allows |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -92,7 +95,7 @@ OK
 ------------
  true
 (1 row)
-turborel: SQLCODE -103 (SQLSTATE 42000): registered XQuery module ANN.ODD would no longer analyse or bind with registered XQuery module ANN.EVEN altered: XQuery error err:XPST0017: no function {urn:m}even of 1 arguments is in the static context [XQuery §3.1.5] (at character 20)
+turborel: SQLCODE -103 (SQLSTATE 42000): registered XQuery module ANN.ODD would no longer analyze or bind with registered XQuery module ANN.EVEN altered: XQuery error err:XPST0017: no function {urn:m}even of 1 arguments is in the static context [XQuery §3.1.5] (at character 20)
 turborel: SQLCODE -103 (SQLSTATE 42000): registered XQuery module ANN.ODD depends on registered XQuery module ANN.EVEN, so it is dropped only with CASCADE (at character 19)
 ```
 
@@ -111,4 +114,4 @@ modules of one namespace. This statement is Turborel's. See
 ## SEE ALSO
 
 [CREATE XQUERY MODULE](create-xquery-module.md), [DROP XQUERY MODULE](drop-xquery-module.md),
-[XML Values](../19-xml.md#xquery-modules)
+[XML Values](../20-xquery.md#xquery-modules)

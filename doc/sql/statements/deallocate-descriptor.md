@@ -63,4 +63,6 @@ implementation's. SQL-86 has no dynamic SQL.
 
 ## SEE ALSO
 
-[ALLOCATE DESCRIPTOR](allocate-descriptor.md)
+[ALLOCATE DESCRIPTOR](allocate-descriptor.md),
+[GET DESCRIPTOR](get-descriptor.md), [SET DESCRIPTOR](set-descriptor.md),
+[DESCRIBE](describe.md)

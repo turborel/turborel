@@ -183,7 +183,7 @@ fn read(plan: &Plan, width: usize) -> Vec<usize> {
 }
 
 /// The batches of the join `plan`, one of streams (`layout`), each made
-/// only while the statement is not cancelled (RULES.md D44). A join of
+/// only while the statement is not canceled (RULES.md D44). A join of
 /// operands held in memory reads no table as it makes them. The columns of
 /// an inner hash join's left operand `deferred` leaves unread, but its
 /// keys, are given late (RULES.md D361).

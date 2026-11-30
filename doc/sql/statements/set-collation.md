@@ -84,4 +84,5 @@ ISO/IEC 9075-2:2023 §9.15 SR4c, §19.10, Feature F693.
 
 ## SEE ALSO
 
-[CREATE COLLATION](create-collation.md), [SET SCHEMA](set-schema.md)
+[CREATE COLLATION](create-collation.md), [DROP COLLATION](drop-collation.md),
+[SET SCHEMA](set-schema.md)

@@ -1,18 +1,18 @@
-//! What every module of a query declares, as its modules are analysed.
+//! What every module of a query declares, as its modules are analyzed.
 //! There is one list of the variables and one of the functions of them all
 //! [XQuery §4.11, §4.14, §4.15]. So a reference or a call is a place in it,
 //! whichever module declares what it names. This module also keeps the
 //! static context of each module the evaluation reads, and what each
-//! library module analysed exports to those importing it. It keeps the
+//! library module analyzed exports to those importing it. It keeps the
 //! graph of what each initializing expression and function body reads and
 //! calls, of every module. A circularity is found by that graph
 //! \[err:XQST0054\].
 //!
 //! A library module's functions and variables are given their places
-//! before its prolog is analysed (`Reserved`). So a module importing it
-//! while it is analysed, through a cycle of imports of one namespace
+//! before its prolog is analyzed (`Reserved`). So a module importing it
+//! while it is analyzed, through a cycle of imports of one namespace
 //! [XQuery §4.11], finds them. The schema types its declarations are of
-//! are checked once every module is analysed \[err:XQST0036\].
+//! are checked once every module is analyzed \[err:XQST0036\].
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -27,7 +27,7 @@ use crate::xml::schema::{Expanded, Schema};
 
 /// \[DESIGN\] How many module imports lead at most from a query's main
 /// module to a library module it imports (RULES.md R-CF-6, D106). Each is
-/// analysed within the analysis of the module importing it. \[XQuery\]
+/// analyzed within the analysis of the module importing it. \[XQuery\]
 /// sets no limit, so a chain longer is SQLCODE -900 (D18), as the module
 /// importing it is registered. The value is no measurement. It is past
 /// the layers of libraries an application builds, and each level holds
@@ -48,7 +48,7 @@ pub(super) struct Reads {
     pub(super) functions: BTreeSet<usize>,
 }
 
-/// What a library module analysed exports to the modules importing it
+/// What a library module analyzed exports to the modules importing it
 /// [XQuery §4.11]. They are the functions and variables it declares itself,
 /// not those it imports, as imports are not transitive. They are also the
 /// schema types their declarations name \[err:XQST0036\].
@@ -63,7 +63,7 @@ pub(super) struct Exports {
     pub(super) types: Vec<Arc<Defined>>,
 }
 
-/// What the modules of a query analysed so far declare.
+/// What the modules of a query analyzed so far declare.
 #[derive(Default)]
 pub(super) struct Linked {
     /// Every module's variables, those passed in among them.
@@ -79,19 +79,19 @@ pub(super) struct Linked {
     /// Each module's static context, as `Plan::context` numbers them. The
     /// main module's, at 0, is made apart.
     contexts: Vec<ModuleContext>,
-    /// What each library module analysed, or being analysed, exports, by
+    /// What each library module analyzed, or being analyzed, exports, by
     /// its name.
     exported: Vec<(String, Exports)>,
-    /// The library modules being analysed, each importing the next, each
+    /// The library modules being analyzed, each importing the next, each
     /// with its target namespace.
     open: Vec<(String, String)>,
     /// Of each module import, the schemas the importing module imports and
-    /// the name of the module imported, checked once all are analysed.
+    /// the name of the module imported, checked once all are analyzed.
     types: Vec<(Vec<Arc<Schema>>, String)>,
 }
 
 /// The places given a library module's functions and variables before
-/// its prolog is analysed, in the order its prolog declares them; none of
+/// its prolog is analyzed, in the order its prolog declares them; none of
 /// a name that does not resolve, which its analysis refuses.
 #[derive(Default)]
 pub(super) struct Reserved {
@@ -109,7 +109,7 @@ impl Linked {
         at
     }
 
-    /// The static context of the `module`th module, once analysed.
+    /// The static context of the `module`th module, once analyzed.
     pub(super) fn end(&mut self, module: usize, context: ModuleContext) {
         if let Some(slot) = self.contexts.get_mut(module) {
             *slot = context;
@@ -156,8 +156,8 @@ impl Linked {
         }
     }
 
-    /// What the library module `name` exports, if it has been analysed or
-    /// is being analysed.
+    /// What the library module `name` exports, if it has been analyzed or
+    /// is being analyzed.
     pub(super) fn exports(&self, name: &str) -> Option<&Exports> {
         self.exported.iter().find(|(n, _)| n == name).map(|(_, e)| e)
     }
@@ -178,10 +178,10 @@ impl Linked {
         Ok(())
     }
 
-    /// [XQuery §4.11] The error if importing `name`, being analysed, closes
+    /// [XQuery §4.11] The error if importing `name`, being analyzed, closes
     /// a cycle of imports whose modules are not all of one namespace
     /// \[err:XQST0073\]. The cycle is the modules from it to the module
-    /// being analysed. A cycle of one namespace is allowed, the module's
+    /// being analyzed. A cycle of one namespace is allowed, the module's
     /// places reserved.
     pub(super) fn cycle(&self, name: &str) -> Result<()> {
         let Some(at) = self.open.iter().position(|(n, _)| n == name) else { return Ok(()) };
@@ -214,7 +214,7 @@ impl Linked {
     /// or variable of a schema type that is none of the importing module's
     /// in-scope schema types \[err:XQST0036\]. That is when no schema it
     /// imports is that type's, nor defines a type of that name. Checked once
-    /// every module is analysed, as one of a cycle exports its types once it
+    /// every module is analyzed, as one of a cycle exports its types once it
     /// is.
     pub(super) fn checked_types(&self) -> Result<()> {
         for (schemas, name) in &self.types {

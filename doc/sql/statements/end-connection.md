@@ -18,7 +18,7 @@ END CONNECTION: end a connection of the server *(extension)*
 
 END CONNECTION ends the connection of the `<connection identifier>`,
 its ID in INFORMATION_SCHEMA.CONNECTIONS. The statement it runs, if any,
-is cancelled. Then the connection is closed and its session rolled
+is canceled. Then the connection is closed and its session rolled
 back, as one lost is. Its client is told:
 
 ```
@@ -66,7 +66,8 @@ turborel: SQLCODE -919 (SQLSTATE 08003): no connection 9 is served (at character
 
 ## STANDARD
 
-An extension.
+An extension: no standard has a statement that ends another session's
+connection.
 
 ## SEE ALSO
 

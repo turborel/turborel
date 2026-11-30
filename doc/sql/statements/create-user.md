@@ -4,7 +4,7 @@
 
 ## NAME
 
-CREATE USER: make a user of the database *(extension)*
+CREATE USER: define a user of the database *(extension)*
 
 ## SYNOPSIS
 
@@ -24,9 +24,9 @@ A user is a name a client signs in as. What it may do is the privileges
 granted to its authorization identifier, as to any. A session the host
 program of an embedded database starts may be of any identifier, a user
 or not. Every client of a server proves it is a user, unless the
-server's setting SERVER.TRUST_LOCAL is ON, not its default, which trusts a
-client of its own machine as whoever it says it is
-([Users](../../operator/05-users.md)).
+server's setting [SERVER.TRUST_LOCAL](../../appendix/c-settings.md) is
+ON, not its default, which trusts a client of its own machine as whoever
+it says it is ([Users and Authentication](../../operator/05-users.md)).
 
 The authorization identifier is an identifier. A regular one, such as
 `carol`, is folded to upper case, CAROL. A delimited one, such as
@@ -38,7 +38,7 @@ undoes it.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. Its user is the database's owner.
 3. No user has the identifier, and no role ([CREATE ROLE](create-role.md)).
 4. The database has a credentials plug-in to make a verifier. A server
@@ -46,7 +46,7 @@ undoes it.
 
 ## PRIVILEGES
 
-The database's owner's alone.
+The database's owner alone.
 
 ## ERRORS
 
@@ -98,12 +98,13 @@ turborel: SQLCODE -104 (SQLSTATE 42000): only the database's owner runs a user s
 
 ## STANDARD
 
-An extension. Which identifiers are authorization identifiers is
-implementation-defined [ISO/IEC 9075:1992 §5.4]. Neither SQL-86 nor
-SQL-92 has a statement that makes one.
+An extension: neither SQL-86, SQL-92 nor SQL:2023 has a statement that
+makes a user. Which identifiers are authorization identifiers is
+implementation-defined [ISO/IEC 9075:1992 §5.4].
 
 ## SEE ALSO
 
 [ALTER USER](alter-user.md), [DROP USER](drop-user.md),
 [SET SESSION AUTHORIZATION](set-session-authorization.md),
-[GRANT](grant.md), [CONNECT](connect.md)
+[GRANT](grant.md), [CONNECT](connect.md),
+[Users and Authentication](../../operator/05-users.md)

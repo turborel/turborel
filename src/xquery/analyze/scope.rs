@@ -1,4 +1,4 @@
-//! The static context as a query is analysed [XQuery §2.1.1, Appendix
+//! The static context as a query is analyzed [XQuery §2.1.1, Appendix
 //! C.1]. It holds the statically known namespaces and default namespaces.
 //! A direct element constructor's namespace declaration attributes change
 //! them within it [XQuery §3.7.1.2]. It holds the in-scope variables. An
@@ -57,7 +57,7 @@ pub(super) struct Namespaces {
     pub(super) default_element: Option<Box<str>>,
     /// The default function namespace, none for "none".
     pub(super) default_function: Option<Box<str>>,
-    /// The bindings the direct element constructors being analysed make,
+    /// The bindings the direct element constructors being analyzed make,
     /// outermost first [XQuery §3.7.4].
     pub(super) constructed: Vec<Binding>,
 }

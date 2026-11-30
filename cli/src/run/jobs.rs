@@ -8,7 +8,7 @@
 //! is told as the first of them in the file's order that failed of
 //! itself, with the rows every job committed and rolled back. Ctrl-C
 //! cancels each job's statement, and stops each at its next record. The
-//! import is then told once, as cancelled.
+//! import is then told once, as canceled.
 //!
 //! The jobs connect to the server the command line names, each proved as
 //! the first connection was, a password typed for it not asked for again.
@@ -42,7 +42,7 @@ const READ_BYTES: usize = 1024 * 1024;
 /// Why a job stopped that did not fail of itself.
 const STOPPED: &str = "[DESIGN] stopped, as another job of the import failed";
 /// Why a job stopped at Ctrl-C.
-const CANCELLED: &str = "[DESIGN] cancelled, as Ctrl-C was pressed";
+const CANCELLED: &str = "[DESIGN] canceled, as Ctrl-C was pressed";
 
 /// Whether the file's ranges may be read as they are, told once their
 /// quotes are counted, beside the jobs (`counted`), or why not.
@@ -467,7 +467,7 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] RULES.md D46, D1148. A job reads no record once
-    /// Ctrl-C was pressed after it began, failing of itself as cancelled.
+    /// Ctrl-C was pressed after it began, failing of itself as canceled.
     /// Nor does it once another job failed, stopped for that.
     #[test]
     fn a_job_stops_at_ctrl_c_or_another_failing() {
@@ -479,7 +479,7 @@ mod tests {
         assert!(job.record().unwrap().is_some(), "a press before it began");
         interrupts.press();
         assert_eq!(job.record().unwrap_err().message, CANCELLED);
-        assert!(!job.stopped, "cancelled of itself");
+        assert!(!job.stopped, "canceled of itself");
         job.pressed = None;
         stop.store(true, Ordering::Relaxed);
         assert_eq!(job.record().unwrap_err().message, STOPPED);

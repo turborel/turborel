@@ -215,7 +215,8 @@ rows after it equal by every sort key. Both come after ORDER BY. Any
 query expression may have the three clauses, as a subquery, a derived
 table, a view's query, a WITH element's query or body, an INSERT's
 query, ARRAY's query and a query in parentheses. A count is read once,
-as the rows are first asked for
+as the rows are first asked for. A count that is a `?` *(extension)* is
+typed INTEGER, and a percentage DOUBLE PRECISION
 ([OFFSET and FETCH FIRST](../06-queries.md#offset-and-fetch-first)).
 
 A sort of which only the first rows are kept holds only those, and no row
@@ -227,7 +228,8 @@ written as a table is, and by each query after it in the list. WITH
 RECURSIVE lets them read themselves and each other, each evaluated again
 over the rows it gave until it gives no more, as [Query
 Expressions](../06-queries.md#with-and-with-recursive) shows. Past
-EXECUTOR.MAX_ITERATIONS iterations the query is refused. SEARCH adds a
+[EXECUTOR.MAX_ITERATIONS](../../appendix/c-settings.md) iterations the
+query is refused. SEARCH adds a
 column that orders a recursive query's rows depth first or breadth first,
 and CYCLE a column marking each row that closes a cycle and a column of
 the path to it, ending the path there ([SEARCH and
@@ -277,8 +279,7 @@ parameters, is [a statement of a program too](#select-into).
    query, such a key reads grouping columns and columns functionally
    dependent on them alone. Of any other query, a key reads the result's
    columns alone. A count of OFFSET or FETCH FIRST is an exact number of
-   scale 0, and a
-   percentage a number. WITH TIES is of a query expression with an
+   scale 0, and a percentage a number. WITH TIES is of a query expression with an
    ORDER BY. A recursive query of WITH RECURSIVE has no FETCH FIRST, nor does a
    query in it that reads a query of its list.
 4. In a query with GROUP BY or a set function, a column outside a set
@@ -499,9 +500,9 @@ turborel: SQLCODE -103 (SQLSTATE 42000): no table in the FROM clause has a colum
 ```
 
 SELECT ... INTO reads one row into a program's parameters, one target
-for each column. It runs only in a program that embeds Turborel, whose
-procedure declares the parameters. It is not direct SQL, and the
-`turborel` client does not run it. No row sets SQLCODE 100 (SQLSTATE
+for each column. It runs only in a program, through the [embedded library](../../client/06-embedding.md),
+whose procedure declares the parameters. It is not direct SQL, and the
+`turborel` command does not run it. No row sets SQLCODE 100 (SQLSTATE
 02000), the targets unchanged. More than one is SQLSTATE 21000, SQLCODE
 -811. Targets not as many as the columns are SQLSTATE 42000, SQLCODE
 -103. A value is assigned to its target as [FETCH](fetch.md) assigns
@@ -511,59 +512,29 @@ it, so a string cut to fit is a warning, SQLSTATE 01004.
 
 ISO/IEC 9075:1992 §20.1, the `<direct select statement: multiple
 rows>`, and its query expression [§7.10], query specification [§7.9] and
-table expression [§7.3], and X3.135-1986 §5.25 and §8.3. WITH and WITH
-RECURSIVE are the `<with clause>` of ISO/IEC 9075-2:2023 §7.17, Features
-T121, T122, T131 and T132, and SEARCH and CYCLE its `<search or cycle
-clause>` [§7.18], with Feature T133. WITH's XML options are ISO/IEC
-9075-14:2006 draft §7.2, Features X081, X131 and X135.
-
-The fields of a row, `R.*`, are the `<all fields reference>` of ISO/IEC
-9075-2:2023 §7.16, and UNNEST its `<collection derived table>`
-[§7.6]. TABLE ( a polymorphic table function's invocation ) is the `<PTF
-derived table>` of §7.6, Features B200 to B209. PARTITION BY on an
-operand of a join is its `<partitioned join table>` [§7.10], Feature
-F403.
-
-ROLLUP, CUBE, GROUPING SETS and the empty
-grouping set are the `<group by clause>` of §7.13 and GROUPING its
-`<grouping operation>` [§6.9], Features T431, T432 and T433, and GROUP BY
-DISTINCT Feature T434. Window functions are the `<window function>` of
-§6.10 and the WINDOW clause its `<window clause>` [§7.15], Features T611
-and T620, with the window parts of T612. NTILE is Feature T614, LEAD
-and LAG T615, IGNORE NULLS T616, FIRST_VALUE and LAST_VALUE T617,
-NTH_VALUE T618, the `<nested window function>` [§6.11] T619, and
-COUNT(DISTINCT ...) over a window of an ordering or a frame T627.
-
-FOR SYSTEM_TIME is the `<query system time period specification>` of
-§7.6, Feature T180. MATCH_RECOGNIZE is the `<row pattern recognition
-clause>` of §7.7 to §7.9, Feature R010. A window's row pattern is its
-`<row pattern measures>` and `<row pattern common syntax>` [§7.15],
-Feature R020, and its set functions are Feature R030.
+table expression [§7.3], and X3.135-1986 §5.25 and §8.3. Of
+ISO/IEC 9075-2:2023, WITH and WITH RECURSIVE are the `<with clause>` of
+§7.17, with SEARCH and CYCLE [§7.18]. The fields of a row, `R.*`, are
+§7.16, UNNEST and a polymorphic table function's TABLE §7.6, and a
+partitioned join §7.10. Grouping sets are the `<group by clause>` of
+§7.13, window functions §6.10 and §7.15, FOR SYSTEM_TIME §7.6, and
+MATCH_RECOGNIZE §7.7 to §7.9. NULLS FIRST and NULLS LAST and a sort key
+of any value expression are §10.10, and ORDER BY, OFFSET and FETCH
+FIRST of any query expression §7.17. WITH's XML options are
+[ISO/IEC 9075-14:2006 draft §7.2].
 
 SELECT ... INTO is the `<select statement: single row>` of ISO/IEC
 9075:1992 [§13.5] and X3.135-1986 [§8.10]. FOR READ ONLY, of a `<cursor
 specification>` [§13.1], is taken in a direct SELECT too. Where the
 null value sorts is implementation-defined [X3.135-1986 §8.3 GR3b vii],
-and here it sorts as greater than every value.
+and Turborel sorts it as greater than every value. A count of a `?` is
+an extension. A column of no name is one ISO/IEC 9075-2:2023 §7.16 SR17d
+leaves implementation-dependent.
 
-NULLS FIRST and NULLS LAST are the `<null ordering>` of ISO/IEC
-9075-2:2023 §10.10, Feature T611.
-A sort key of any value expression, and of a column the select list
-leaves out, is the `<sort key>` of §10.10 and §7.17 SR26, Features
-E121-02 and E121-03, and of a grouped query Feature F868. ORDER BY,
-OFFSET and FETCH FIRST of any query expression are its `<order by
-clause>`, `<result offset clause>` and `<fetch first clause>` [§7.17],
-Features F850 to F867. ORDER BY in a subquery is F851, in a view F852 and
-in a query in parentheses F855, FETCH FIRST at the top F857, in a
-subquery F858, in a view F859, nested F856 and of a parameter F860, and
-OFFSET at the top F861, in a subquery F862, nested F863, in a view F864
-and of a parameter F865, and PERCENT F866 and WITH TIES F867.
-
-A count of a `?` is an extension, typed INTEGER, and a percentage of one
-DOUBLE PRECISION. A null count raises the exception of a count out of range.
-A column named for an SQL parameter or variable is ISO/IEC 9075-2:2023
-§7.16 SR17c, Feature T285. A column of no name is the one SR17d leaves
-implementation-dependent (UV087).
+The features each part claims are in
+[CONFORMANCE.md](../../../CONFORMANCE.md#sql2023), among them
+[ORDER BY, OFFSET and FETCH FIRST](../../../CONFORMANCE.md#order-by-offset-and-fetch-first)
+and [Window functions](../../../CONFORMANCE.md#window-functions).
 
 ## SEE ALSO
 

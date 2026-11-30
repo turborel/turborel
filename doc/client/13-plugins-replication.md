@@ -2,16 +2,18 @@
 
 [Contents](README.md)
 
-A node's replication is made of four parts. They are the transport that
-carries its group's frames, the journal that keeps its records durable,
-the state transfer that brings a replica far behind up to date, and the
-consensus, the protocol itself. Each may be served by a host plug-in in
+A node's replication ([Replication](../operator/09-replication.md)) is
+made of four parts. They are the transport that carries its group's
+frames, the log that keeps its records durable, the state transfer that
+brings a replica far behind up to date, and the consensus, the protocol
+itself. Each may be served by a host plug-in in
 place of the built-in one, and so may a backup's archive. The built-in
-parts stay. TCP, the journal in the database's files, the differences of
+parts stay. TCP, the log in the database's files, the differences of
 pages, and Viewstamped Replication serve wherever no plug-in is
 declared.
 
-These are host plug-ins, not extensions. They are declared by the host,
+These are host plug-ins ([Host Plug-ins](12-plugins-host.md)), not
+extensions. They are declared by the host,
 started before any database opens, and never installed by SQL, because
 a replica's parts and a restore's archive are needed before there is a
 catalog to install anything in.
@@ -30,7 +32,7 @@ HOST ARCHIVE <identifier>
 ```
 
 The example plug-in's manifest, as the tests write it, serves a
-transport, a journal and a state transfer.
+transport, a log and a state transfer.
 
 ```
 NAME REPL; VERSION '1.0.0'; PROTOCOL 1; EXECUTABLE 'plugin_example';
@@ -54,7 +56,7 @@ and a restore starts them itself.
 Every replication plug-in is fail-stop. Any failure of a call stops the
 part, the replica's driver halts, and the node stops. Every statement
 after fails with SQLSTATE 38T11, and the database recovers from its
-files and journal as it next starts. A failure is an ERROR answered, a
+files and log as it next starts. A failure is an ERROR answered, a
 process that ended, a call that timed out, or an answer too long or not
 of the protocol. A replica that went on after a part that may have half
 acted could diverge from its group, and one stopped cannot. The
@@ -93,10 +95,10 @@ reads whole or refuses, so a program that ends while writing one gives
 no part of a frame. A frame the program loses is as one the network
 loses, which the consensus recovers.
 
-## Journals
+## Logs
 
-A journal keeps a replica's records, the marks of its reconfigurations
-and the consensus's own state.
+A log, an object of the kind JOURNAL, keeps a replica's records, the
+marks of its reconfigurations and the consensus's own state.
 
 ```text
 JOURNAL      1 open         (nothing)                           -> held
@@ -118,7 +120,7 @@ answered, each once, in the order persisted, those truncated since among
 them. The host keeps the positions persisted and not yet named, and a
 position named out of that order, or never given, stops the node. A
 program that ends while appending acknowledges nothing more, and the
-journal opened again must hold only what it named.
+log opened again must hold only what it named.
 
 ## State transfers
 
@@ -145,8 +147,8 @@ A request served costs one call and one more a piece. Fetching, the
 requests BEGIN and TAKE give are sent, and the answers taken, until TAKE
 says the fetch is done. Its files are then copied out by CHUNK, one call
 a chunk. Each chunk carries a digest, XXH3-64 of its bytes, which the
-host checks before it writes the chunk to
-the database's `transfer/` directory. Nothing is installed until every
+host checks before it writes the chunk to the database's `transfer/`
+directory. Nothing is installed until every
 file is staged and made durable, and a program that ends mid-chunk stops
 the node. The replica started again clears `transfer/` and fetches
 anew, so nothing half fetched is ever installed.
@@ -187,10 +189,10 @@ event:  1 view changed view u64, primary u32 | 2 frame refused from u32, why str
 ```
 
 Each tag stands for one of the replication crate's `Input`, `Output` or
-`ReplicaEvent` variants. OPEN gives a replica made again what its journal held and its
-recovery's nonce. Each input costs one call. A step that fails gives no
+`ReplicaEvent` variants. OPEN gives a replica made again what its log
+held and its recovery's nonce. Each input costs one call. A step that fails gives no
 outputs and the node stops before it acts on anything. The consensus
-made again is opened from the journal, which holds everything it made
+made again is opened from the log, which holds everything it made
 durable, so one killed while it changes views recovers as a replica
 that crashed does.
 
@@ -202,11 +204,12 @@ view changes, and the group stays safe and converges.
 ## Archives
 
 An archive serves the backup targets of one scheme, with the calls a
-target of an extension has ([Plug-ins](04-plugins.md)), its kind's code
-36 in place of 8. An archive is an object of its own, apart from a
-kind 8 target of the same name that the same program serves, and each
-keeps its own stores and uploads. A restore starts the host plug-ins before it does
-anything, so a location of an archive's scheme is reached with no
+target of an installed extension has ([Plug-ins](07-plugins.md#the-plug-in-protocol)),
+its kind's code 36 in place of 8. An archive is an object of its own,
+apart from a kind 8 target of the same name that the same program
+serves, and each keeps its own stores and uploads ([Backups and
+Recovery](../operator/10-backups.md)). A restore starts the host
+plug-ins before it does anything, so a location of an archive's scheme is reached with no
 database open. A target the host registered serves its scheme first,
 then a host plug-in's archive, then an extension's target.
 
@@ -244,3 +247,10 @@ fn main() {
     let _ = serve(Plugin::new("1.0.0").replica_transport("LOOP", Loop::default()));
 }
 ```
+
+## See also
+
+[Replication](../operator/09-replication.md) tells how a replica group
+is run, and [Host Plug-ins](12-plugins-host.md) how a host plug-in is
+declared and how it fails. [Plug-ins](07-plugins.md) gives the plug-in
+protocol and the SDK.

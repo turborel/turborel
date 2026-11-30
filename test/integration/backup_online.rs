@@ -1,7 +1,7 @@
 //! Backups while the database serves (RULES.md D160, D166). One taken as
 //! writers commit holds a prefix of their commits. One interrupted by a
 //! crash leaves no backup, and the history shows it interrupted. One
-//! cancelled is removed. Two run at once, and only the owner takes one.
+//! canceled is removed. Two run at once, and only the owner takes one.
 //! The history outlives a reopen and is found again from a target.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -179,7 +179,7 @@ fn a_backup_statement_is_the_owner_s_and_is_cancelled() {
     base(&db, 2_000);
     db.create_user("OWNER", b"x").unwrap();
     db.set_owner("OWNER").unwrap();
-    let statement = "BACKUP DATABASE TO 'pausing:t' LABEL 'cancelled'";
+    let statement = "BACKUP DATABASE TO 'pausing:t' LABEL 'canceled'";
     assert_eq!(exec(&db.session("APP"), statement).unwrap_err(), Code::Privilege);
     let owner = db.session("OWNER");
     let (paused, go) = pausing(&db, &scratch.path("target"), 3);
@@ -191,7 +191,7 @@ fn a_backup_statement_is_the_owner_s_and_is_cancelled() {
     assert_eq!(taking.join().unwrap().unwrap_err(), Code::Cancelled);
     let owner = db.session("OWNER");
     let shown = "SELECT TRIM(STATE), TRIM(LABEL) FROM INFORMATION_SCHEMA.BACKUPS";
-    assert_eq!(rows(&owner, shown).unwrap(), ["CANCELLED,cancelled"]);
+    assert_eq!(rows(&owner, shown).unwrap(), ["CANCELLED,canceled"]);
     assert_eq!(DirectoryTarget::new("t", &scratch.path("target")).unwrap().list("").unwrap(), Vec::<String>::new());
     exec(&db.session("OWNER"), "CREATE RESTORE POINT BEFORE_LOAD").unwrap();
     assert_eq!(exec(&db.session("OWNER"), "CREATE RESTORE POINT BEFORE_LOAD").unwrap_err(), Code::Api);

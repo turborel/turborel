@@ -112,7 +112,7 @@ pub fn options() -> Vec<TableOption> {
 /// DISKANN.PQ_BYTES's description, whose 0 is the built-in PQ's default
 /// of DiskANN, half the dimensions (`index/diskann.rs`).
 const PQ_BYTES_DOC: &str =
-    "Bytes of a quantizer's code of a vector; 0 for the quantizer's default, which for the built-in PQ is half the dimensions.";
+    "Bytes of a quantizer's code of a vector. Zero means the quantizer's default, which for the built-in PQ is half the dimensions.";
 
 /// An option naming a plug-in, which rebuilds the index.
 fn word(name: &str, default: &str, doc: &str) -> TableOption {

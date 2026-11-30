@@ -22,7 +22,7 @@ CREATE ADJACENCY INDEX makes an index of the `adjacency` method on the
 table of an edge table of a property graph, named by its alias in the
 graph. Its key is the source key's columns, then the destination key's,
 then the columns INCLUDE names, so a search follows an edge from either
-end without a join ([Property Graphs](../20-property-graphs.md)). It is
+end without a join ([Property Graphs](../21-property-graphs.md)). It is
 the [CREATE INDEX](create-index.md) of that method with the option
 ADJACENCY.SOURCE_COLUMNS set to the source key's column count.
 
@@ -37,7 +37,7 @@ of DIRECTION BOTH, named so.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. The graph exists, and the alias is that of one of its edge tables
    (GRF-0012).
 3. The edge table is a base table, and its user owns the table's schema.
@@ -87,8 +87,9 @@ OK
 
 ## STANDARD
 
-The property graph implementation standard's §13.2 describes the
-statement. Turborel's form of it is an extension (RULES.md D141).
+An extension: SQL/PGQ [ISO/IEC 9075-16:2023] has no index of a
+property graph's edges. See
+[CONFORMANCE.md](../../../CONFORMANCE.md#property-graphs).
 
 ## SEE ALSO
 

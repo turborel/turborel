@@ -294,7 +294,7 @@ impl Txn {
     /// # Errors
     ///
     /// SQLCODE -911 if locking is no-wait, waiting would deadlock, or lasts
-    /// past `LOCKS.TIMEOUT_MS`. SQLCODE -920 if its statement is cancelled.
+    /// past `LOCKS.TIMEOUT_MS`. SQLCODE -920 if its statement is canceled.
     pub(crate) fn wait_for_row(&self, row: (&QualifiedName, RowId), writer: TxId) -> Result<Option<Turn>> {
         let Some(ending) = self.origin.shared.ends.of(writer) else { return Ok(None) };
         self.wait_in_line(row, (ending, writer)).map(Some)

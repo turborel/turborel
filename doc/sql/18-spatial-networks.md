@@ -198,7 +198,7 @@ curve a link from a node at its start to a node at its end. Curves that
 end at one point share a node, and curves that cross do not meet. Nodes
 and links are numbered from 1 in the order the collection holds them.
 A topology is a schema of views ST_NODE and ST_EDGE, as SQL/MM Spatial's
-topology-geometry defines them, and its edges become links of the same
+topology-geometry defines them ([Topology-Geometry](16-topology.md)), and its edges become links of the same
 identifiers:
 
 ```sql
@@ -365,11 +365,14 @@ of the least weight are refused, not cut short.
 
 The routines, the views and their exceptions are those of ISO/IEC
 13249-3:2016, SQL/MM Spatial, §12 and §13. The base tables under the
-views, and a network as a schema, are this implementation's model of
+views, and a network as a schema, are Turborel's own model of
 §12.2, which says the tables are a model only. The choices made are
 listed in [CONFORMANCE.md](../../CONFORMANCE.md).
 
 ## See also
 
 [Spatial Data](10-spatial.md),
-[Appendix A: SQLSTATE values](../appendix/a-sqlstate.md)
+[Topology-Geometry](16-topology.md),
+[Linear Referencing](17-linear-referencing.md),
+[CALL](statements/call.md),
+[Appendix A: SQLSTATE and SQLCODE](../appendix/a-sqlstate.md)

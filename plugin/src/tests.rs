@@ -17,7 +17,7 @@ use super::*;
 mod operations;
 
 /// A scalar of the tests. It gives twice an integer, or runs a long while
-/// until cancelled and then gives a string repeated.
+/// until canceled and then gives a string repeated.
 struct Twice;
 
 impl Scalar for Twice {

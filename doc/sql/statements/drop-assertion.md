@@ -64,4 +64,5 @@ ISO/IEC 9075:1992 §11.35. SQL-86 has no assertions.
 
 ## SEE ALSO
 
-[CREATE ASSERTION](create-assertion.md)
+[CREATE ASSERTION](create-assertion.md),
+[SET CONSTRAINTS](set-constraints.md), [Constraints](../../user/07-constraints.md)

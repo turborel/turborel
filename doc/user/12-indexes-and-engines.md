@@ -190,7 +190,7 @@ OK
 
 A temporary table names no engine ([Temporary Tables](09-temporary-tables.md)).
 A plug-in may add an engine, which a table names by USING as it names
-a built-in one ([Plug-ins](../client/04-plugins.md)).
+a built-in one ([Plug-ins](../client/07-plugins.md)).
 
 ## Errors
 

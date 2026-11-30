@@ -1,4 +1,4 @@
-//! A prolog analysed [XQuery §4]. Its setters, namespace declarations,
+//! A prolog analyzed [XQuery §4]. Its setters, namespace declarations,
 //! default namespace declarations and imports change the static context
 //! in order [XQuery §4.3 to §4.13]. Then its variables, functions and
 //! options are declared [XQuery §4.14 to §4.16].
@@ -28,7 +28,7 @@ use super::{Analysis, OPTION_NAMESPACE, STATIC_TYPING_OPTION};
 use crate::error::{Code, Result, SqlError};
 use crate::xml::{QName, XML_NAMESPACE, XS_NAMESPACE, XSI_NAMESPACE};
 
-/// [XQuery §4.16] The values of turborel's option `static-typing`.
+/// [XQuery §4.16] The values of Turborel's option `static-typing`.
 const ON: &str = "on";
 /// See [`ON`].
 const OFF: &str = "off";
@@ -77,7 +77,7 @@ impl Analysis<'_> {
             }
             Setter::BaseUri(uri) => self.settings.base_uri = Some(uri.as_str().into()),
             Setter::Construction(mode) => self.settings.preserve = *mode == Construction::Preserve,
-            // [XQuery §3.9] turborel's results are in the order ordered
+            // [XQuery §3.9] Turborel's results are in the order ordered
             // gives in either mode, as unordered allows any.
             Setter::OrderingMode(_) => {}
             Setter::EmptyOrder(order) => self.empty_greatest = *order == EmptyOrder::Greatest,
@@ -91,7 +91,7 @@ impl Analysis<'_> {
 
     /// The second part of a prolog [XQuery §4.14 to §4.16]. The functions
     /// are declared first, as every body and initializing expression sees
-    /// all of them. Then each declaration is analysed in order. Gives what
+    /// all of them. Then each declaration is analyzed in order. Gives what
     /// the module declares itself, which a library module exports [XQuery
     /// §4.11].
     pub(super) fn declarations(&mut self, declarations: &[Declaration]) -> Result<Exports> {
@@ -142,14 +142,14 @@ impl Analysis<'_> {
     }
 
     /// An option declaration [XQuery §4.16], its name resolved. In
-    /// turborel's namespace of options, `static-typing` `on` puts the
+    /// Turborel's namespace of options, `static-typing` `on` puts the
     /// Static Typing Feature in effect for the query. `off` leaves it as
     /// the statement has it, as an option suppresses no static error. An
     /// option of another namespace is ignored.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 of an option of turborel's namespace it does not
+    /// SQLCODE -103 of an option of Turborel's namespace it does not
     /// recognize, or of another value.
     fn option(&mut self, option: &OptionDecl) -> Result<()> {
         let name = self.scope.name(&option.name, Unprefixed::None)?;

@@ -20,10 +20,12 @@ DROP PROPERTY GRAPH: drop a property graph
 DROP PROPERTY GRAPH drops a graph and the privileges on it, and no row
 of its tables changes. RESTRICT, the default, refuses the drop if a view
 or routine reads the graph, and CASCADE drops those too. IF EXISTS
-*(extension)* drops nothing, and raises nothing, if there is no graph of the name.
+*(extension)* drops nothing, and raises nothing, if there is no graph of
+the name.
 
-A graph goes too with a table it reads, when DROP TABLE drops it with
-CASCADE, and with its schema. RESTRICT refuses either.
+A graph goes too with a table it reads, when
+[DROP TABLE](drop-table.md) drops it with CASCADE, and with its schema
+([DROP SCHEMA](drop-schema.md)). RESTRICT refuses either.
 
 DROP PROPERTY GRAPH runs within the session's transaction, so ROLLBACK
 undoes it.
@@ -72,12 +74,12 @@ OK
 
 ## STANDARD
 
-ISO/IEC 9075-16:2023 (SQL/PGQ) defines DROP PROPERTY GRAPH. Turborel
-follows its implementation standard's Mode A (§4.1), whose IF EXISTS
-is an extension, and takes RESTRICT where no `<drop behavior>` is
-written (RULES.md D140).
+[ISO/IEC 9075-16:2023] defines DROP PROPERTY GRAPH. IF EXISTS is an
+extension. RESTRICT is taken where no `<drop behavior>` is written.
 
 ## SEE ALSO
 
 [CREATE PROPERTY GRAPH](create-property-graph.md),
-[ALTER PROPERTY GRAPH](alter-property-graph.md), [DROP TABLE](drop-table.md)
+[ALTER PROPERTY GRAPH](alter-property-graph.md), [DROP TABLE](drop-table.md),
+[DROP GRAPH](drop-graph.md), [Property Graphs](../21-property-graphs.md),
+[Graph Guide](../../data/06-graphs.md)

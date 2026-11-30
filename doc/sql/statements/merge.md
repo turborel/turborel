@@ -29,11 +29,11 @@ MERGE: update, delete and insert rows of a table from one source
 ## DESCRIPTION
 
 MERGE changes a table, or the base table of an updatable view, from the
-rows of a source. The source is a table, a view, a derived table or a table value
-constructor. The ON condition pairs each source row with the target rows
-it matches. Each WHEN clause says what is done, and for each row the first
-clause that applies to it decides, so one statement does what an upsert
-otherwise takes two statements and a retry for.
+rows of a source. The source is a table, a view, a derived table or a
+table value constructor. The ON condition pairs each source row with
+the target rows it matches. Each WHEN clause says what is done, and for
+each row the first clause that applies to it decides, so one statement
+updates the rows that are there and inserts those that are not.
 
 A target row some source row matches is changed by the first WHEN MATCHED
 clause whose condition, if it has one, is true of a pair of it and a
@@ -93,7 +93,7 @@ seen, so an insert of the same key fails its unique constraint.
 
 A query reads the rows the statement changed as a table, written OLD
 TABLE, NEW TABLE or FINAL TABLE around the statement
-([Data Change Delta Tables](../24-delta-tables.md)).
+([Data Change Delta Tables](../25-delta-tables.md)).
 
 Its source may be such a delta table, whose statement runs first.
 
@@ -193,12 +193,13 @@ turborel: SQLCODE -811 (SQLSTATE 21000): a target row is matched by more than on
 
 ISO/IEC 9075-2:2023 §14.12, the `<merge statement>`, Features F312, F313
 and F314. WITH's XML options are ISO/IEC 9075-14:2006 draft §14.5,
-Features X082 and X132. How a row another transaction changed is matched again is this
-implementation's own (RULES.md D29), as is TB911. See
+Features X082 and X132. How a row another transaction changed is
+matched again is Turborel's own, as is TB911 ([SET
+TRANSACTION](set-transaction.md)). See
 [CONFORMANCE.md](../../../CONFORMANCE.md#merge).
 
 ## SEE ALSO
 
 [INSERT](insert.md), [UPDATE](update.md), [DELETE](delete.md),
 [CREATE VIEW](create-view.md), [CREATE TRIGGER](create-trigger.md),
-[Data Change Delta Tables](../24-delta-tables.md)
+[Data Change Delta Tables](../25-delta-tables.md)

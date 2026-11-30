@@ -151,7 +151,7 @@ impl Outgoing<'_> {
     /// \[DESIGN\] A statement that failed with none of its result sent
     /// ahead since `mark` sends none of it (RULES.md D42). Its Description
     /// and Rows gathered are dropped, so its client is told only the
-    /// failure, as a statement cancelled before its first row is. Its
+    /// failure, as a statement canceled before its first row is. Its
     /// notices and status still go.
     pub(super) fn unanswered(&mut self, (sends, from): (usize, usize)) {
         if self.sends != sends {

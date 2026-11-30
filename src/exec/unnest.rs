@@ -8,7 +8,7 @@
 //!
 //! The rows of one input row are made together, at most
 //! `MAX_ARRAY_CARDINALITY` of them, and each is taken only while the
-//! statement is not cancelled (RULES.md D44).
+//! statement is not canceled (RULES.md D44).
 
 use std::sync::Arc;
 

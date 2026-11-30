@@ -22,8 +22,8 @@ at a time. It is valid until its transaction ends. FREE LOCATOR ends
 each locator its parameters give at once, so the session no longer
 keeps its value. Each parameter is an INTEGER.
 
-The client library frees a locator by `free_lob`, and an embedded
-program by `Session::free_locator`.
+The client library frees a locator by `free_lob`, and the embedded
+library by `Session::free_locator`.
 
 ## RULES
 
@@ -60,4 +60,6 @@ so it is a dynamic parameter.
 
 ## SEE ALSO
 
-[HOLD LOCATOR](hold-locator.md), [Large objects](../02-data-types.md#large-objects)
+[HOLD LOCATOR](hold-locator.md), [Large objects](../02-data-types.md#large-objects),
+[The Client Library](../../client/03-library.md),
+[The Embedded Library](../../client/06-embedding.md)

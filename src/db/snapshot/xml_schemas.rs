@@ -61,7 +61,7 @@ pub(in crate::db) fn read_registered(
 /// # Errors
 ///
 /// SQLCODE -916 if one cannot be read again, or uses one that is not
-/// registered or uses it back, which no catalog written by turborel holds.
+/// registered or uses it back, which no catalog written by Turborel holds.
 pub(super) fn read_all(catalog: &mut dyn Catalog) -> Result<()> {
     let mut pending: Vec<XmlSchemaDesc> = catalog.xml_schemas().into_iter().filter(|d| d.schema.is_none()).cloned().collect();
     while !pending.is_empty() {

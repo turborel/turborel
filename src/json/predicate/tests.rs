@@ -104,7 +104,7 @@ fn a_character_large_object_is_read_whole() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.22 Format] the input is a
 /// string: of another type SQLCODE -103; a binary string, a character
-/// large object longer than one chunk and a text nested past turborel's
+/// large object longer than one chunk and a text nested past Turborel's
 /// limit are SQLCODE -900 (RULES.md D18), not False.
 #[test]
 fn errors_that_are_no_answer_are_raised() {
@@ -120,7 +120,7 @@ fn errors_that_are_no_answer_are_raised() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.22 GR3a] [ISO/IEC 9075-2:2023 §9.42
-/// GR3a iii 1] a number no number of turborel's holds is still of RFC
+/// GR3a iii 1] a number no number of Turborel's holds is still of RFC
 /// 8259's grammar, so IS JSON raises its SQLSTATE 22003 rather than
 /// answer False; a text that is none is still False. MC/DC of the STATUS
 /// that is False: 22032, 22037, and 22003 not.

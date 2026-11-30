@@ -271,7 +271,9 @@ Versions are semantic, and requirements are ranges. Resolution chooses
 the newest versions that meet every range among the files given and the
 packages installed, backtracking where a choice fails, and refuses a
 cycle, a conflict or a missing package by naming the file to add
-(D171, D261). A lock records each package file's digest, so the same set
+(D171, D261). A version whose manifest's range of releases leaves out
+this one is passed over, and an update runs its scripts in the order of
+the lowest version each script's range names (D171). A lock records each package file's digest, so the same set
 installs again from the same files, to the byte, on this server or
 another (D262). A license is told, never enforced (D267).
 

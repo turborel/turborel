@@ -27,7 +27,7 @@ fn rule(cited: String) -> SqlError {
 ///
 /// SQLCODE -103 if `written` is of no string type \[§10.13 SR2\], or is a
 /// character string type with ENCODING \[§10.13 SR2a\]. SQLCODE -900 of a
-/// binary string type, whose encodings turborel does not implement.
+/// binary string type, whose encodings Turborel does not implement.
 pub(crate) fn output_type(written: Option<&JsonOutput>, function: &str) -> Result<DataType> {
     let Some((written, format)) = written else { return Ok(IMPLICIT_RETURNING) };
     let TypeName::Data(t) = written else {
@@ -56,7 +56,7 @@ pub(crate) fn output_type(written: Option<&JsonOutput>, function: &str) -> Resul
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if `t` is a binary string type, whose encodings turborel
+/// SQLCODE -900 if `t` is a binary string type, whose encodings Turborel
 /// does not implement. SQLCODE -103 if it is of no string type, or if
 /// ENCODING is written \[SR8\].
 pub(crate) fn json_text(t: &DataType, format: Option<JsonFormat>, cited: &str) -> Result<()> {
@@ -88,7 +88,7 @@ pub(crate) fn json_text(t: &DataType, format: Option<JsonFormat>, cited: &str) -
 /// As `json_text` of FORMAT JSON. Else SQLCODE -103 of a binary string
 /// \[SR7\], or of an array, a multiset, a row or XML, which CAST takes to
 /// no character string \[SR3\]. SQLCODE -900 of a user-defined type, a
-/// reference or a type beyond the standard, whose casts turborel does not
+/// reference or a type beyond the standard, whose casts Turborel does not
 /// apply here.
 pub(crate) fn input_type(t: &DataType, format: Option<JsonFormat>, what: &str) -> Result<()> {
     if format.is_some() {

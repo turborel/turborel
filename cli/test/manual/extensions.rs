@@ -58,9 +58,9 @@ fn install(root: &Path, version: &str, extra: &str) -> PathBuf {
 #[test]
 fn the_extension_examples_run_as_printed() {
     let pages = [
-        "client/04-plugins.md",
-        "client/04-plugins-kinds.md",
-        "client/04-plugins-planner.md",
+        "client/07-plugins.md",
+        "client/10-plugins-kinds.md",
+        "client/11-plugins-planner.md",
         "sql/statements/create-extension.md",
         "sql/statements/alter-extension.md",
         "sql/statements/drop-extension.md",
@@ -120,7 +120,7 @@ fn packaged(scratch: &Scratch) -> Database {
 /// one `cargo build --release` builds, as a test runs no cargo.
 #[test]
 fn the_sdk_walkthrough_runs_as_printed() {
-    let page = "client/04-plugins-sdk.md";
+    let page = "client/08-plugins-sdk.md";
     let scratch = Scratch::new("manual-sdk");
     let db = packaged(&scratch);
     let mut ann = Client::of(&db, "ANN");
@@ -140,7 +140,7 @@ fn the_sdk_walkthrough_runs_as_printed() {
 /// packages are told.
 #[test]
 fn the_package_examples_run_as_printed() {
-    let page = "client/04-plugins-packages.md";
+    let page = "client/09-plugins-packages.md";
     let scratch = Scratch::new("manual-packages");
     let db = packaged(&scratch);
     for dir in ["geo_tools/bin", "geo_tools/upgrade", "units/bin", "packages", "plugins", "replica"] {

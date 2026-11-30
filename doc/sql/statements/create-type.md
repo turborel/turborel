@@ -125,6 +125,7 @@ the functions.
    as [CREATE FUNCTION](create-function.md) tells overloads apart.
 7. A column of a distinct type defaults to NULL alone, or to ARRAY[] if the
    source is an array type, or MULTISET[] if it is a multiset type.
+8. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -141,6 +142,7 @@ function, or a CAST to or from the type, needs EXECUTE on the function.
 | 42000 | -103 | A rule above is broken, or a value of the type meets an operator or a type it is not taken by |
 | 42000 | -104 | Its user does not own the schema, or lacks USAGE on the type or EXECUTE on a function |
 | 0A000 | -900 | A method specification says SELF AS LOCATOR |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

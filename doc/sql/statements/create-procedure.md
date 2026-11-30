@@ -29,8 +29,9 @@ CREATE PROCEDURE: define an SQL-invoked procedure
     | NEW SAVEPOINT LEVEL | OLD SAVEPOINT LEVEL
 ```
 
-PROCEDURE is a key word. INOUT, SPECIFIC, DETERMINISTIC, CONTAINS,
-READS and MODIFIES are read as words, not key words.
+PROCEDURE is a key word. INOUT, SPECIFIC, DETERMINISTIC, CONTAINS, READS
+and MODIFIES are non-reserved words
+([Appendix B](../../appendix/b-key-words.md)).
 
 ## DESCRIPTION
 

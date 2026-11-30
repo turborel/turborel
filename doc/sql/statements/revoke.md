@@ -74,21 +74,20 @@ drops it, then what is abandoned. A revoke that would drop every column
 of a table is refused before it drops any.
 
 USAGE taken on a registered XML Schema abandons the grants the grantee
-made by the grant option it loses, and what names it of a schema whose
-owner it leaves without USAGE. That is each registered XML Schema that includes,
-redefines or imports it, and each view, constraint, assertion, trigger
-and routine that validates by it or is of a type of XMLSCHEMA of it.
-RESTRICT refuses the revoke (SQLSTATE 2B000), and CASCADE drops them as
-DROP XML SCHEMA with CASCADE does. A column, domain or user-defined type
-of an XML type of XMLSCHEMA of it is dropped by nothing, so it refuses
-the revoke even with CASCADE (SQLSTATE 2B000).
+made by the grant option it loses, and, of a schema whose owner it
+leaves without USAGE, what [DROP XML SCHEMA](drop-xml-schema.md) with
+CASCADE would drop. RESTRICT refuses the revoke (SQLSTATE 2B000), and
+CASCADE drops them as DROP XML SCHEMA with CASCADE does. A column,
+domain or user-defined type of an XML type of XMLSCHEMA of it is
+dropped by nothing, so it refuses the revoke even with CASCADE
+(SQLSTATE 2B000).
 
 USAGE taken on a registered XQuery module abandons, as on a registered
 XML Schema, the grants the grantee made by the grant option it loses,
-and, of a schema whose owner it leaves without USAGE, each registered
-XQuery module that imported it and each view, constraint, assertion,
-trigger and routine whose query imported it. RESTRICT refuses the revoke (SQLSTATE
-2B000), and CASCADE drops them as DROP XQUERY MODULE with CASCADE does.
+and, of a schema whose owner it leaves without USAGE, what
+[DROP XQUERY MODULE](drop-xquery-module.md) with CASCADE would drop.
+RESTRICT refuses the revoke (SQLSTATE 2B000), and CASCADE drops them as
+DROP XQUERY MODULE with CASCADE does.
 
 USAGE on the character set SQL_TEXT is never taken. PUBLIC holds it
 without grant option, of the grantor "_SYSTEM", so no user has granted
@@ -263,14 +262,14 @@ PUBLIC's USAGE stays, so every user still uses SQL_TEXT.
 
 ## STANDARD
 
-ISO/IEC 9075:1992 §11.37. Of a collation or a character set it is ISO/IEC 9075-2:2023
-§12.7, as SQL-92 has no rule for a column of one. Of a sequence
-generator, which SQL-92 lacks, it is the same. Of a registered XML
-Schema, whose USAGE ISO/IEC 9075-14:2006 draft leaves to the
-implementation [§4.7.1], it is as of a sequence generator. Of a
-registered XQuery module, Turborel's, it is as of a registered XML
-Schema. SQL-86 has no REVOKE. ISO/IEC 9075-2:2023 §12.7
-GR12h loses a generated column only when its generation expression loses
+ISO/IEC 9075:1992 §11.37. Of a collation or a character set it is
+ISO/IEC 9075-2:2023 §12.7, as SQL-92 has no rule for a column of one.
+Of a sequence generator, which SQL-92 lacks, it is the same. Of a
+registered XML Schema, whose USAGE ISO/IEC 9075-14:2006 draft leaves to
+the implementation [ISO/IEC 9075-14:2006 draft §4.7.1], it is as of a
+sequence generator. Of a registered XQuery module, an extension, it is
+as of a registered XML Schema. SQL-86 has no REVOKE. ISO/IEC
+9075-2:2023 §12.7 GR12h loses a generated column only when its generation expression loses
 EXECUTE on a routine. Losing it over USAGE on a domain or collation is
 Turborel's reading, as the expression would no longer bind. REVOKE of
 roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
@@ -278,4 +277,6 @@ roles is ISO/IEC 9075-2:2023 §12.7 (Feature T331), and GRANTED BY §12.8
 
 ## SEE ALSO
 
-[GRANT](grant.md), [GRANT DEBUG](grant-debug.md), [DROP USER](drop-user.md), [DROP COLLATION](drop-collation.md)
+[GRANT](grant.md), [GRANT DEBUG](grant-debug.md), [DROP USER](drop-user.md),
+[DROP ROLE](drop-role.md), [DROP COLLATION](drop-collation.md),
+[DROP XML SCHEMA](drop-xml-schema.md), [DROP XQUERY MODULE](drop-xquery-module.md)

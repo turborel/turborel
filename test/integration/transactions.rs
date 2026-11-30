@@ -40,7 +40,7 @@ fn committed_changes_survive_a_rollback_8_2() {
     s.run("INSERT INTO T (ID) VALUES (10)").unwrap();
     assert_eq!(exec(&s, "COMMIT WORK"), Ok(Completion::Success));
     exec(&s, "ROLLBACK WORK").unwrap();
-    assert_eq!(count(&s, "SELECT ID FROM T"), 4); // committed changes cannot be cancelled [X3.135-1986 §4.16]
+    assert_eq!(count(&s, "SELECT ID FROM T"), 4); // committed changes cannot be canceled [X3.135-1986 §4.16]
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 Format, §14.4 Format]. WORK, which
@@ -61,7 +61,7 @@ fn commit_and_rollback_take_work_or_not_14_3_14_4() {
 /// Verifies: [X3.135-1986 §8.9 GR1]; [DESIGN] index undo, on the row
 /// store, which undoes its own changes, and on an engine whose changes the
 /// coordinator's undo log undoes (`Undo::Log`). Updates, deletes and inserts
-/// are cancelled, and every index agrees with the table again.
+/// are canceled, and every index agrees with the table again.
 #[test]
 fn rollback_restores_rows_and_indexes() {
     for db in [big(), crate::common::locking_big()] {

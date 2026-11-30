@@ -1,4 +1,4 @@
-//! `turborel`, the command-line client of the turborel server, as
+//! `turborel`, the command-line client of the Turborel server, as
 //! `turborel --help` tells. All it does is in its library, where tests
 //! reach it.
 
@@ -63,7 +63,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Ctrl-C before a statement can be cancelled. The program ends, as it
+/// Ctrl-C before a statement can be canceled. The program ends, as it
 /// would have.
 #[expect(clippy::exit, reason = "Ctrl-C ends the program as its default would (RULES.md D46)")]
 fn interrupted() {

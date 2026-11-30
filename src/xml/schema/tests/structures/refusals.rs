@@ -291,7 +291,7 @@ fn facets_are_checked() {
 }
 
 /// Verifies: [DESIGN] RULES.md D18. A facet's count past what 64 bits
-/// hold is beyond turborel's limits, SQLCODE -900.
+/// hold is beyond Turborel's limits, SQLCODE -900.
 #[test]
 fn a_facet_count_past_64_bits_is_beyond_the_limits() {
     let e = schema(&faceted("xs:string", r#"<xs:length value="99999999999999999999999"/>"#)).unwrap_err();

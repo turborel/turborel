@@ -2,6 +2,10 @@
 
 [Contents](README.md)
 
+How a name is written and what it names, in a schema, a catalog and a
+query. [Concepts](../user/03-concepts.md) introduces schemas and users
+for a new reader.
+
 ## Schema-qualified names
 
 A table, a view, a domain and a constraint are each of a schema, and
@@ -15,7 +19,7 @@ A name written without a schema is of the session's default schema.
 That is the session's authorization identifier as it begins, and then
 the one [SET SCHEMA](statements/set-schema.md) sets.
 
-The examples of this chapter are run by ANN, of these tables:
+The examples of this chapter are run by ANN, of these tables.
 
 ```sql
 CREATE SCHEMA SHOP CREATE TABLE ITEMS (ID INTEGER);
@@ -36,7 +40,7 @@ OK
 ```
 
 SHOP is the default schema once SET SCHEMA sets it, and ANN's again
-once SET SCHEMA USER does:
+once SET SCHEMA USER does.
 
 ```sql
 SET SCHEMA 'SHOP';
@@ -61,14 +65,19 @@ OK
 ```
 
 An index's name is of no schema, and no two indexes of the database have
-one name. A user's name is an authorization identifier.
+one name. The index that enforces a table's first unique constraint is named
+for the table and the constraint's place, as `ANN.STAFF.UNIQUE1`, one
+name that holds periods
+([CREATE INDEX](statements/create-index.md)). A user's name is an
+authorization identifier.
 
 ## Catalog-qualified names
 
-A database is one catalog, named by its setting CATALOG.NAME, TURBOREL
+A database is one catalog, named by its setting
+[CATALOG.NAME](../appendix/c-settings.md), TURBOREL
 unless set. A schema's name may be qualified by it, and so may an
 object's, as `TURBOREL.ANN.STAFF`. A catalog named that is not it is
-refused:
+refused.
 
 ```sql
 SELECT COUNT(*) FROM TURBOREL.ANN.STAFF;
@@ -92,7 +101,7 @@ changes, it reads the same objects it read when it was defined.
 MODULE qualifies the name of a table a session declares
 ([DECLARE LOCAL TEMPORARY TABLE](statements/declare-local-temporary-table.md)),
 so `MODULE.SCRATCH` is the session's own, in no schema. MODULE is a key
-word, and no schema is named MODULE.
+word, and no schema is named MODULE, even delimited.
 
 ## How an unqualified name is resolved
 
@@ -154,6 +163,15 @@ CODE of DEPT, the outer query's.
 In a program, a name in a statement that is a parameter's is the
 parameter ([DECLARE CURSOR](statements/declare-cursor.md)).
 
-The standard is ISO/IEC 9075:1992 §5.4 and §6.4, and X3.135-1986 §5.4
-and §5.7. That only a schema's owner names a constraint in it is stricter
-than SQL-92.
+## Standard
+
+ISO/IEC 9075:1992 §5.4 and §6.4, and X3.135-1986 §5.4 and §5.7. That
+only a schema's owner names a constraint in it is stricter than SQL-92.
+
+## See also
+
+- [Lexical Elements](01-lexical.md#identifiers)
+- [CREATE SCHEMA](statements/create-schema.md)
+- [SET SCHEMA](statements/set-schema.md)
+- [SET CATALOG](statements/set-catalog.md)
+- [DECLARE LOCAL TEMPORARY TABLE](statements/declare-local-temporary-table.md)

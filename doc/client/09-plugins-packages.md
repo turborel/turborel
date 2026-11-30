@@ -10,12 +10,31 @@ package is a file, and its author hands it to operators by whatever means
 they share files. `turborel extension` installs package files into a
 server's plug-in directory, resolving what they require among the files
 given and the packages installed, keeps a lock of exactly what it
-installed, and removes packages. `CREATE EXTENSION` then loads an
-installed package by its name.
+installed, and removes packages.
+[CREATE EXTENSION](../sql/statements/create-extension.md) then loads an
+installed package by its name, as an installed extension.
 
 This chapter is for two readers. An author packs, signs and licenses a
-plug-in ([Writing a Plug-in](04-plugins-sdk.md) starts one). An operator
+plug-in ([Writing a Plug-in](08-plugins-sdk.md) starts one). An operator
 chooses the keys a server trusts, and installs and checks packages.
+
+## The command
+
+`turborel extension COMMAND` works on the server's machine and needs no
+connection ([The turborel Command](01-turborel.md#packages) gives its
+synopsis). It takes these options.
+
+| Option | Meaning |
+|---|---|
+| `--set NAME=VALUE` | a setting of the server, PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS or PLUGINS.REQUIRE_SIGNED ([Settings](#settings)) |
+| `--lock FILE` | the lock `install` reproduces, from the files given ([The lock](#the-lock)) |
+| `--kind KIND` | a kind of object the project of `new` serves, `scalar` if none is given |
+| `--dir DIR` | where `new` writes the project, NAME in lower case by default |
+| `--sdk DIR` | a Turborel source tree the project of `new` depends on by path |
+| `--key FILE` | the signing key of `pack` |
+| `--out FILE` | where `pack` and `keygen` write |
+
+A command that fails writes why to standard error and exits with 1.
 
 ## Versions and ranges
 
@@ -48,7 +67,7 @@ comparator of that range names a prerelease of the same
 ### The manifest of a package
 
 A package's manifest is the plug-in's manifest
-([Plug-ins](04-plugins.md)) with five more items, each ended by a
+([Plug-ins](07-plugins.md)) with five more items, each ended by a
 semicolon.
 
 | Item | Says |
@@ -110,8 +129,9 @@ own reads an installed package's license with the function
 
 `turborel extension keygen --out FILE` writes a new Ed25519 signing key,
 and its public key beside it with `.pub` after the name. It never writes
-over a file. Keep the key file private, as the command writes it with
-the permissions a new file gets, and give operators the public key.
+over a file. The key file is written with the permissions a new file
+gets, so it is the author's to keep private. Operators are given the
+public key.
 
 ```
 turborel extension keygen --out author.key
@@ -242,16 +262,27 @@ $ turborel extension license geo_tools --set PLUGINS.DIRECTORIES=plugins
 GEO_TOOLS is offered under the MIT license.
 ```
 
-A database moves to a new version with `ALTER EXTENSION name UPDATE`,
-which runs the package's upgrade scripts in the statement's transaction.
-`CREATE EXTENSION name` with no `FROM` loads the newest installed version
-that meets every requirement, and `VERSION` names a version or range.
+A database moves to a new version with `ALTER EXTENSION name UPDATE`
+([ALTER EXTENSION](../sql/statements/alter-extension.md)), which runs
+the package's upgrade scripts in the statement's transaction. `CREATE
+EXTENSION name` with no `FROM` loads the newest installed version that
+meets every requirement, and `VERSION` names a version or range. [DROP
+EXTENSION](../sql/statements/drop-extension.md) drops it from a database
+and leaves the package installed.
 
-### Conditions
+### Errors
 
-| SQLSTATE | Condition |
-|---|---|
-| 38T06 | a manifest is malformed, its LICENSE no SPDX expression among them, or a file it names is not in the project |
-| 38T07 | a package or installed file is not what its digest says, or a package file's digest differs from the lock's |
-| 38T08 | a package is unsigned or signed by no trusted key where a signature is required, or a signature does not verify |
-| 38T09 | no versions meet every requirement, a requirement names a package of which no file is given and none installed, or the requirements form a cycle |
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 38T06 | -103 | a manifest is malformed, its LICENSE no SPDX expression among them, or a file it names is not in the project |
+| 38T07 | -301 | a package or installed file is not what its digest says, or a package file's digest differs from the lock's |
+| 38T08 | -104 | a package is unsigned or signed by no trusted key where a signature is required, or a signature does not verify |
+| 38T09 | -301 | no versions meet every requirement, a requirement names a package of which no file is given and none installed, or the requirements form a cycle |
+
+## See also
+
+- [The turborel Command](01-turborel.md), for the synopsis of `turborel extension`.
+- [Plug-ins](07-plugins.md), for the manifest and protocol 1.
+- [Writing a Plug-in](08-plugins-sdk.md), for `new`, `pack` and `keygen` on a project.
+- [CREATE EXTENSION](../sql/statements/create-extension.md), [ALTER EXTENSION](../sql/statements/alter-extension.md) and [DROP EXTENSION](../sql/statements/drop-extension.md).
+- [Appendix A](../appendix/a-sqlstate.md), for the class 38 conditions.

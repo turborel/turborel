@@ -6,14 +6,14 @@
 //! `analyze/flwor.rs`, `analyze/construct.rs`, `analyze/types.rs`). A name
 //! the static context does not have is a static error [err:XPST0008,
 //! err:XPST0017, err:XPST0081]. The library modules a module imports are
-//! analysed, each in a static context of its own, into the one plan
+//! analyzed, each in a static context of its own, into the one plan
 //! (`analyze/modules.rs`, `analyze/linked.rs`) [XQuery §4.11].
 //!
 //! The Static Typing Feature [XQuery §5.2.3] is in effect if the statement
 //! asks for it (`Environment::static_typing`) or the prolog declares the
-//! option `static-typing` of turborel's namespace of options
+//! option `static-typing` of Turborel's namespace of options
 //! (`OPTION_NAMESPACE`) [XQuery §4.16]. The plan is then typed statically
-//! (`xquery/statics.rs`) and every type error raised as it is analysed.
+//! (`xquery/statics.rs`) and every type error raised as it is analyzed.
 //! Else the static types assigned are implementation-dependent, `item()*`
 //! of each expression, and a type error is raised as the query is
 //! evaluated [XQuery §2.2.3.2].
@@ -52,7 +52,7 @@ pub use modules::{Analysed, LibraryModule, library_module};
 use scope::{Namespaces, PREDECLARED, Scope};
 
 /// \[EXTENSION\] Implementation-defined [XQuery §4.16]: the namespace of
-/// turborel's options, the one an option declaration of turborel names.
+/// Turborel's options, the one an option declaration of Turborel names.
 pub const OPTION_NAMESPACE: &str = "urn:turborel:option";
 
 /// \[EXTENSION\] The option of `OPTION_NAMESPACE` that puts the Static
@@ -176,13 +176,13 @@ struct Analysis<'e> {
     own: Own<'e>,
     /// The registered XQuery modules its prolog imports [XQuery §4.11].
     imported_modules: Vec<&'e LibraryModule>,
-    /// What every module of the query declares, as it is analysed.
+    /// What every module of the query declares, as it is analyzed.
     linked: Linked,
     /// Its place among the modules of the query, as `Plan::context`
     /// numbers them.
     module: usize,
     /// The places of its functions and variables, given before its prolog
-    /// is analysed, of a library module.
+    /// is analyzed, of a library module.
     reserved: Reserved,
     /// Whether its prolog puts the Static Typing Feature in effect
     /// [XQuery §4.16].
@@ -194,11 +194,11 @@ struct Analysis<'e> {
 enum Typing {
     /// As it is evaluated.
     Dynamic,
-    /// Statically, as it is analysed.
+    /// Statically, as it is analyzed.
     Static,
 }
 
-/// The plan of `module`, a main module, analysed in the static context
+/// The plan of `module`, a main module, analyzed in the static context
 /// `env` gives [XQuery §2.2.3.1], with the library modules it imports.
 ///
 /// # Errors
@@ -278,7 +278,7 @@ impl<'e> Analysis<'e> {
         }
     }
 
-    /// What the evaluation reads of its static context, once analysed.
+    /// What the evaluation reads of its static context, once analyzed.
     fn context(&self) -> ModuleContext {
         let schemas = if self.validates { self.own.schemas.to_vec() } else { Vec::new() };
         ModuleContext { settings: self.settings.clone(), schemas }

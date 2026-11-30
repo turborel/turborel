@@ -321,8 +321,8 @@ It applies only where no one could see a sum before it is applied, so
 D452 lists its conditions, under TRANSACTION.ESCROW. The transaction is
 at READ COMMITTED and waits for locks. Every SET item adds to or
 subtracts from an exact numeric column, which the condition does not
-read, a value that reads no row or table. The engine keeps versions,
-and no trigger, constraint, index, key or other dependent of the table
+read, a value that reads no row or table. The table's engine controls
+its own concurrency, not the coordinator's locks, and no trigger, constraint, index, key or other dependent of the table
 or column could observe the sum early.
 
 Reservations are kept on the coordinator's object for the table, not in

@@ -17,7 +17,7 @@
 //! order the sort gives them, one for every window of one partitioning and
 //! ordering, as one node computes them all (US035).
 //!
-//! Each row is taken only while the statement is not cancelled (RULES.md
+//! Each row is taken only while the statement is not canceled (RULES.md
 //! D44).
 
 mod aggregate;

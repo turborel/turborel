@@ -1,4 +1,4 @@
-# Connections
+# Connections *(extension)*
 
 [Contents](README.md)
 
@@ -54,7 +54,7 @@ connections over TLS alone. SERVER.TLS_CERTIFICATE names the PEM file of
 the server's certificate chain, and SERVER.TLS_KEY that of its private
 key. A client trusts the certificates of the PEM file it is given by
 `--tls`, and the platform's authorities only if asked by
-`--tls-system-roots` ([The Command-Line Client](../client/01-turborel.md)).
+`--tls-system-roots` ([The turborel Command](../client/01-turborel.md)).
 It checks the server's certificate against the host it names, or against
 `--server-name`.
 
@@ -74,15 +74,14 @@ turborel: SQLCODE -919 (SQLSTATE 08006): the TLS handshake failed: invalid peer 
 
 The server's certificate must be one a certificate authority issued,
 since the client trusts authorities. A self-signed certificate used as
-its own authority is refused. The client trusts the authorities of its file alone, not the
-platform's.
+its own authority is refused.
 
 Over TLS, a password proved by SCRAM is bound to the server's
 certificate, so a server in the middle cannot relay it
 ([Passwords](05-users.md#passwords)).
 
 SERVER.TLS_CLIENT_CA names the PEM file of the authorities whose
-certificates clients may present, each then logging in as the user its
+certificates clients may present, each then signing in as the user its
 common name names ([Certificates](05-users.md#certificates)). When it is
 empty, its default, no client is asked for one.
 
@@ -101,7 +100,7 @@ server takes them again at these times.
   place ([Signals](02-turboreld.md#signals)).
 
 Files that cannot be taken, as a key that does not fit its certificate,
-leave the server with those it had. It tells the diagnostics
+leave the server with those it had. It tells the event log
 `tls_reload_failed` once for each change, and `tls_reloaded` once it
 takes new ones ([Diagnostics](08-diagnostics.md)). So a certificate and
 its key changed by two statements, one after the other, may be refused
@@ -112,18 +111,20 @@ whether TLS is offered at all, takes effect as the server starts.
 
 | Setting | Limit |
 |---|---|
-| SERVER.MAX_CONNECTIONS | connections at once, 100 |
-| SERVER.WORKERS | statements run at once, four per processor |
-| SERVER.MAX_STATEMENTS | prepared statements of a connection, 1,024 |
-| SERVER.MAX_MESSAGE_BYTES | the longest message a client sends, 16 MiB |
-| SERVER.BATCH_BYTES | about the bytes of rows in a batch sent, 64 KiB |
-| SERVER.LOB_INLINE_BYTES | the longest large object a result sends whole, a longer one sent by its locator, 64 KiB |
-| SERVER.LOGIN_TIMEOUT_MS | the milliseconds a client has to begin TLS and authenticate, the two together, from when the connection is taken, 60,000 |
-| SERVER.MAX_LOGINS | logins checked at once, apart from SERVER.WORKERS, 4 |
-| SERVER.LOGIN_DELAY_MS | the longest a login waits after failed ones from its address, 10,000, or 0 for no wait |
+| SERVER.MAX_CONNECTIONS | connections at once |
+| SERVER.WORKERS | statements run at once |
+| SERVER.MAX_STATEMENTS | prepared statements of a connection |
+| SERVER.MAX_MESSAGE_BYTES | the longest message a client sends |
+| SERVER.BATCH_BYTES | about the bytes of rows in a batch sent |
+| SERVER.LOB_INLINE_BYTES | the longest large object a result sends whole, a longer one sent by its locator |
+| SERVER.LOGIN_TIMEOUT_MS | the milliseconds a client has to begin TLS and authenticate, the two together, from when the connection is taken |
+| SERVER.MAX_LOGINS | logins checked at once, apart from SERVER.WORKERS |
+| SERVER.LOGIN_DELAY_MS | the longest a login waits after failed ones from its address, or 0 for no wait |
 | SERVER.IDLE_TIMEOUT_MS | the milliseconds the server waits on a client before closing it, its transaction rolled back, or 0 for no limit |
 | SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS | the milliseconds the server waits for the next request of a client whose transaction is active, before closing it, its transaction rolled back, or 0 for no limit |
-| SERVER.MAX_REFUSALS | refusals of connections past SERVER.MAX_CONNECTIONS made at once, 16 |
+| SERVER.MAX_REFUSALS | refusals of connections past SERVER.MAX_CONNECTIONS made at once |
+
+[Appendix C](../appendix/c-settings.md) gives the default of each.
 
 Each connection's statements run on one thread of the server's, the
 connection's own while its requests keep coming, so what a statement
@@ -141,10 +142,10 @@ its TLS, if any, is begun.
 turborel: SQLCODE -919 (SQLSTATE 08004): the server has as many connections as it takes
 ```
 
-At most SERVER.MAX_REFUSALS (16) such refusals are made at once. A
+At most SERVER.MAX_REFUSALS such refusals are made at once. A
 connection past them too is closed at once and told nothing, so clients
-that flood the server hold no more of it than that. Either way the diagnostics are told, as
-`connections_refused`, at most once a minute
+that flood the server hold no more of it than that. Either way the event
+log tells it, as `connections_refused`, at most once a minute
 ([Diagnostics](08-diagnostics.md)).
 
 A connection, served or refused, gives back its place as the server
@@ -193,13 +194,13 @@ client may update its keys at any time.
 
 ## Logins
 
-A client logging in holds little of the server. Until it is
+A client signing in holds little of the server. Until it is
 authenticated, it may send no message longer than 16 KiB, or
 SERVER.MAX_MESSAGE_BYTES if that is less, and a message's memory is
 taken as its bytes arrive, not as its length says. Its password is
 checked, a slow hash on purpose, on threads of the server's apart from
 those statements run on, at most SERVER.MAX_LOGINS at once. So clients
-that log in, or try to, never keep the statements of those logged in
+that sign in, or try to, never keep the statements of those signed in
 waiting.
 
 After a login fails, the next from the same address waits before it is
@@ -260,26 +261,27 @@ statement it runs, with
 that serves a database does so through `Server::operator`, taken before
 it serves, with `Operator::end(ID)` and `Operator::cancel(ID)`. Ending a
 connection cancels the statement it runs, as a client's cancel does, then
-closes it, its session rolled back. The client is told so.
+closes it, its transaction rolled back. The client is told so.
 
 ```
 turborel: SQLCODE -919 (SQLSTATE 08006): the server's operator ended the connection
 ```
 
 A connection whose user is dropped ends at its next request
-([Users](05-users.md#a-users-sessions)).
+([Users and Authentication](05-users.md#a-users-sessions)).
 
 A client that closes its connection, or whose connection fails, while
 its statement runs does not leave the statement running. The server
 looks at the socket of a connection whose request is still running,
 finds the client gone, and cancels the statement as ending the
-connection does. Its session is rolled back and its locks let go. A
+connection does. Its transaction is rolled back and its locks let go. A
 client that sent its next request ahead, or closed a TLS connection
 with its closing alert, is found as the statement ends instead.
 
 The database's owner sees the connections served, and the server's
 counts, in INFORMATION_SCHEMA.CONNECTIONS and INFORMATION_SCHEMA.SERVER
-([Information Schema](../sql/07-information-schema.md)). Here the
+([The Information Schema](../sql/07-information-schema.md)), and
+[Monitoring](11-monitoring.md) shows what each session does. Here the
 server's one connection is the owner's own, over TCP without TLS, and
 its statement is the one running.
 
@@ -316,3 +318,11 @@ OK
                     2 |                    1
 (1 row)
 ```
+
+## See also
+
+- [END CONNECTION](../sql/statements/end-connection.md)
+- [CANCEL CONNECTION](../sql/statements/cancel-connection.md)
+- [Users and Authentication](05-users.md)
+- [Monitoring](11-monitoring.md)
+- [The Native Protocol](../client/05-protocol.md)

@@ -99,7 +99,9 @@ pub struct PoolCounts {
     /// `BufferPool::ahead_of`, `BufferPool::ahead_pages`).
     pub read_ahead: u64,
     /// Rounds a claim of a frame, or a free of a page, slept waiting for
-    /// frames held for a moment (`claim.rs`).
+    /// frames held for a moment (`claim.rs`). Public as the pool's other
+    /// counts are, not behind `test-hooks`, though tests are what wait on
+    /// it (RULES.md R-DEV-6).
     pub held_waits: u64,
 }
 

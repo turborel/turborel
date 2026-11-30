@@ -151,7 +151,7 @@ EXPLAIN SELECT E.NAME, B.DOOR FROM EMPLOYEES E JOIN BADGES B ON B.EMPLOYEE = E.I
    HashJoin B.EMPLOYEE = E.ID
      SeqScan ANN.BADGES  (rows=3000, cost=2800.0)
      Project EMPLOYEES.ID, EMPLOYEES.NAME, NULL, NULL
-       Filter E.DEPT = 'OPS'  (est. rows=0)
+       Filter E.DEPT = 'OPS'  (est. rows=1)
          SeqScan ANN.EMPLOYEES  (rows=3, cost=2.9)
 (22 rows)
 ```

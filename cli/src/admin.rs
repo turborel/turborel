@@ -185,7 +185,7 @@ pub fn run<S: Statements + ?Sized>(connection: &mut S, invocation: &Invocation, 
         Admin::HostPlugins => show(connection, HOST_PLUGINS, false, console),
         Admin::Kill(id) => done(connection, &format!("END CONNECTION {id}"), &format!("Connection {id} is ended."), console),
         Admin::Cancel(id) => {
-            done(connection, &format!("CANCEL CONNECTION {id}"), &format!("The statement of connection {id} is cancelled."), console)
+            done(connection, &format!("CANCEL CONNECTION {id}"), &format!("The statement of connection {id} is canceled."), console)
         }
         Admin::Variables(pattern) => {
             let filter = pattern

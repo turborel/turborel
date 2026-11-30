@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The package file, format 1 (RULES.md D173,
-//! VERSIONING.md). It is turborel's own archive, little-endian as
+//! VERSIONING.md). It is Turborel's own archive, little-endian as
 //! `bytes.rs` writes it.
 //!
 //! ```text

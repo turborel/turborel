@@ -57,14 +57,15 @@ ALTER TABLE: change a base table
 The `<column definition>`, `<default option>`, `<table constraint
 definition>`, `<table period definition>`, `<partition bound>` and `<table option>` are those of
 [CREATE TABLE](create-table.md). One statement takes one action.
-ATTACH and DETACH are non-reserved words *(extension)*.
+ATTACH and DETACH are non-reserved words *(extension)*
+([Appendix B](../../appendix/b-key-words.md)).
 
 ATTACH PARTITION makes a table a partition of the partitioned table,
 its rows checked against the bound. DETACH PARTITION makes a partition a
 table of its own *(extension)*. No action alters the columns or periods
 of a table of a partitioning tree. A partitioned table is given storage
 options and truncated through its partitions
-([Partitioned Tables](../23-partitioning.md)).
+([Partitioned Tables](../24-partitioning.md)).
 
 ## DESCRIPTION
 
@@ -120,7 +121,7 @@ copied. A period it bounds and a table option that names it, such as
 COLUMNSTORE.ORDER, name it anew. A view, CHECK, assertion, trigger,
 routine or generation expression that reads the table and names the
 column, or its new name, refuses it. So does a view that selects `*` of
-the table. Drop or change those first.
+the table, until each is dropped or changed.
 
 RENAME TO *(extension)* gives the table a new name in its schema. Its
 rows, constraints, indexes, privileges and triggers stay its own, and a
@@ -128,8 +129,8 @@ foreign key of another table references it by the new name. Its rows
 are copied to storage of the new name. Text that names the table is not
 rewritten, so any such text refuses the rename. That is the text of a
 view, CHECK, domain constraint, assertion, trigger action, routine,
-property graph, generation expression or index expression. Drop or
-change those first. An identity column's generator keeps the name it
+property graph, generation expression or index expression, until each
+is dropped or changed. An identity column's generator keeps the name it
 was made with.
 
 DROP COLUMN removes the column and its values, and the columns after it
@@ -215,15 +216,16 @@ the time of the RESEAL. Once the transaction commits and a checkpoint
 follows, nothing of the table is read with a key it named before, and
 that key may then be retired
 ([Encryption](../../operator/07-encryption.md#retiring-a-key)). RESEAL
-is a non-reserved word, and elsewhere an identifier.
+is a non-reserved word ([Appendix B](../../appendix/b-key-words.md)).
 
 A view sees the columns its tables had when it was defined, so a column
-added is not one of its.
+added is not one of its ([CREATE VIEW](create-view.md)).
 
 ALTER TABLE runs within the session's transaction, so ROLLBACK undoes it.
 Until the transaction ends, others read the table as it was. One that
-writes it is refused (SQLSTATE TB911), or, after `SET LOCKS.WAIT =
-'ON'` ([SET](set-setting.md)), waits for it.
+writes it waits for it, or is refused (SQLSTATE TB911), as its
+LOCKS.WAIT says ([Conflicts](../../user/06-transactions.md#conflicts),
+[Appendix C](../../appendix/c-settings.md)).
 
 ## RULES
 
@@ -551,7 +553,7 @@ The other actions are of ISO/IEC 9075-2:2023:
   SR10.
 - ADD and DROP SYSTEM VERSIONING are §11.29 and §11.30, Feature T180.
   The start ADD PERIOD FOR SYSTEM_TIME gives the rows there are is the
-  transaction timestamp (IV181).
+  transaction timestamp [Annex B, IV181].
 - SET NOT NULL and DROP NOT NULL are §11.15 and §11.16, Feature F383,
   and SET DATA TYPE is §11.19, Feature F382.
 - ADD SCOPE and DROP SCOPE are §11.17 and §11.18.
@@ -565,4 +567,5 @@ table.
 [CREATE TABLE](create-table.md), [DROP TABLE](drop-table.md),
 [ALTER DOMAIN](alter-domain.md), [ALTER SEQUENCE](alter-sequence.md), [CREATE VIEW](create-view.md),
 [Temporary Tables](../../user/09-temporary-tables.md),
-[Partitioned Tables](../23-partitioning.md)
+[Appendix G](../../appendix/g-table-options.md),
+[Partitioned Tables](../24-partitioning.md)

@@ -236,13 +236,13 @@ pub fn replication() -> [Definition; 7] {
             REPLICA,
             Kind::Integer { min: 0, max: i128::from(u32::MAX) },
             whole(0),
-            "This node's number among the members of its database's replica group; 0, the database is not replicated.",
+            "This node's number among the members of its database's replica group. Zero means the database is not replicated.",
         ),
         node(
             MEMBERS,
             text.clone(),
             Value::Char(String::new().into()),
-            "The members of the replica group: each its number, =, and the host and port its replica takes frames at, by commas, as 1=db1.example.com:7423,2=db2.example.com:7423.",
+            "The members of the replica group, each its number, =, and the host and port its replica takes frames at, by commas, as 1=db1.example.com:7423,2=db2.example.com:7423.",
         ),
         node(
             LISTEN,
@@ -272,7 +272,7 @@ pub fn replication() -> [Definition; 7] {
             RETAIN_BYTES,
             Kind::Integer { min: 0, max: i128::from(i64::MAX) },
             whole(DEFAULT_RETAIN_BYTES),
-            "The bytes of the group's log the replica keeps before its database's last checkpoint at least: a backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
+            "The bytes of the group's log the replica keeps before its database's last checkpoint at least. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
         ),
     ]
 }
@@ -300,19 +300,19 @@ fn kept_alive() -> [Definition; 3] {
             KEEPALIVE_IDLE_MS,
             (0, MOST_KEEPALIVE_MS),
             0,
-            "The milliseconds a TCP connection is idle before the system probes whether its client is still there, rounded up to whole seconds; 0 for the system's own.",
+            "The milliseconds a TCP connection is idle before the system probes whether its client is still there, rounded up to whole seconds. Zero means the system's own.",
         ),
         connected(
             KEEPALIVE_INTERVAL_MS,
             (0, MOST_KEEPALIVE_MS),
             0,
-            "The milliseconds between the system's probes of a TCP connection's client, unanswered, rounded up to whole seconds; 0 for the system's own.",
+            "The milliseconds between the system's probes of a TCP connection's client, unanswered, rounded up to whole seconds. Zero means the system's own.",
         ),
         connected(
             KEEPALIVE_PROBES,
             (0, MOST_KEEPALIVE_PROBES),
             0,
-            "The probes unanswered after which the system closes a TCP connection, its transaction rolled back; 0 for the system's own.",
+            "The probes unanswered after which the system closes a TCP connection, its transaction rolled back. Zero means the system's own.",
         ),
     ]
 }
@@ -447,31 +447,31 @@ fn waits() -> [Definition; 5] {
             LOGIN_TIMEOUT_MS,
             (0, most),
             DEFAULT_LOGIN_TIMEOUT_MS,
-            "The milliseconds a connection has, from when it is taken, to begin TLS and authenticate, the two together, before it is closed; 0 for no limit.",
+            "The milliseconds a connection has, from when it is taken, to begin TLS and authenticate, the two together, before it is closed. Zero means no limit.",
         ),
         limit(
             IDLE_TIMEOUT_MS,
             (0, most),
             0,
-            "The milliseconds the server waits on a client, for its next request or to take what it is sent, before it closes the connection, its transaction rolled back; 0 for no limit.",
+            "The milliseconds the server waits on a client, for its next request or to take what it is sent, before it closes the connection, its transaction rolled back. Zero means no limit.",
         ),
         limit(
             SHUTDOWN_TIMEOUT_MS,
             (0, most),
             DEFAULT_SHUTDOWN_TIMEOUT_MS,
-            "The milliseconds a server told to stop lets each connection finish its statement, before it cancels the statements and closes the connections, their transactions rolled back; 0 for no limit.",
+            "The milliseconds a server told to stop lets each connection finish its statement, before it cancels the statements and closes the connections, their transactions rolled back. Zero means no limit.",
         ),
         limit(
             IDLE_IN_TRANSACTION_TIMEOUT_MS,
             (0, most),
             0,
-            "The milliseconds the server waits for the next request of a client in a transaction before it closes the connection, the transaction rolled back and its locks let go; 0 for no limit.",
+            "The milliseconds the server waits for the next request of a client in a transaction before it closes the connection, the transaction rolled back and its locks let go. Zero means no limit.",
         ),
         limit(
             LOGIN_DELAY_MS,
             (0, most),
             DEFAULT_LOGIN_DELAY_MS,
-            "The longest, in milliseconds, a login waits after failed ones from its client's address; 0 for no wait.",
+            "The longest, in milliseconds, a login waits after failed ones from its client's address. Zero means no wait.",
         ),
     ]
 }

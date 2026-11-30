@@ -6,7 +6,7 @@
 //! statements. It notes where the undo entries made after it begin, takes
 //! a savepoint of each participant that undoes its own changes, and notes
 //! the place in the log of the first change after it, so that going back
-//! logs that change and those after it cancelled, as a failed statement's
+//! logs that change and those after it canceled, as a failed statement's
 //! are (`Change::StatementUndone`). An engine that undoes its own changes
 //! and joins after it has a savepoint taken as it joins, which going back
 //! returns to.
@@ -85,7 +85,7 @@ impl Savepoints {
     }
 
     /// Forgets the savepoints whose id is `from` or later. They were taken
-    /// within a mark undone, whose changes are cancelled with it.
+    /// within a mark undone, whose changes are canceled with it.
     pub(super) fn cancel_from(&mut self, from: u64) {
         self.open.retain(|s| s.id < from);
     }
@@ -144,7 +144,7 @@ impl Txn {
 
     /// Rolls back in their engines the participants whose storage is one
     /// of `storages`, and drops them as participants. A change of
-    /// definitions that a going back to a savepoint cancelled made those
+    /// definitions that a going back to a savepoint canceled made those
     /// storages. They are discarded and never published.
     pub(crate) fn forget_participants(&self, storages: &[std::sync::Arc<dyn TableStorage>]) {
         let gone: Vec<Joined> = {

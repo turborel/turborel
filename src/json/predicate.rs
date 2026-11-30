@@ -9,9 +9,9 @@
 //! failed parse is False \[GR3a\] only if its STATUS is an exception
 //! condition of §9.42's, SQLSTATE 22032 or 22037.
 //!
-//! \[DESIGN\] A limit of turborel's reached is no answer the rules give, so
+//! \[DESIGN\] A limit of Turborel's reached is no answer the rules give, so
 //! it is raised. That is a text nested deeper than `MAX_NESTING` (SQLCODE
-//! -900, RULES.md D18), or a number no number of turborel's holds exactly
+//! -900, RULES.md D18), or a number no number of Turborel's holds exactly
 //! (SQLSTATE 22003). Such a number is still of RFC 8259's grammar, so its
 //! text is still a JSON text.
 
@@ -53,8 +53,8 @@ const INPUT_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 Format] the input of IS JS
 /// # Errors
 ///
 /// SQLCODE -103 if `value` is no string \[F\]; -900 if it is a binary
-/// string, whose encodings turborel does not implement, a character large
-/// object longer than one chunk, or a text beyond turborel's limits, as
+/// string, whose encodings Turborel does not implement, a character large
+/// object longer than one chunk, or a text beyond Turborel's limits, as
 /// the module's documentation says.
 pub fn is_json(value: &Value, kind: JsonType, keys: Keys) -> Result<Value> {
     // [§8.22 GR2b] A value of the JSON type is no text to parse. Its

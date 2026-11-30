@@ -146,7 +146,9 @@ impl State {
                     per_session: true,
                     node: false,
                     effect: settings::Effect::Statement,
-                    doc: format!("Whether the optimizer's rule {rule} rewrites plans: ON; or OFF, as to compare plans made without it."),
+                    doc: format!(
+                        "Whether the optimizer's rule {rule} rewrites plans, ON, or not, OFF, as to compare plans made without it."
+                    ),
                 })?,
             };
             if self.settings.definition(key).is_none_or(|d| d.kind != Kind::Choice(settings::SWITCHES)) {

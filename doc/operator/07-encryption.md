@@ -1,4 +1,4 @@
-# Encryption
+# Encryption *(extension)*
 
 [Contents](README.md)
 
@@ -25,10 +25,8 @@ turboreld: cannot open db: SQLCODE -910 (SQLSTATE TB910): the keyring (none: giv
 Keep the keys apart from the database, and safe. Without them, the
 database cannot be read by anyone, its operator included.
 
-While anything of the database is encrypted, whether its files, a table
-or its spill areas, the diagnostics tell no statement's text. A slow
-statement is told by who ran it and its time alone
-([Diagnostics](08-diagnostics.md)).
+While anything of the database is encrypted, the event log tells no
+statement's text ([Slow statements](08-diagnostics.md#slow-statements)).
 
 ## Ciphers
 
@@ -47,7 +45,8 @@ One key may serve both, as each derives keys of its own from it.
 ## Table encodings
 
 A table's rows may pass through encodings of their own, compressed or
-encrypted, set as the table is made or altered.
+encrypted, set as the table is made or altered by its table option
+ENCODINGS ([Appendix G](../appendix/g-table-options.md)).
 
 ```sql
 CREATE TABLE SECRET (S VARCHAR(40)) WITH (ENCODINGS = 'AES-256-GCM:MASTER');
@@ -69,11 +68,11 @@ are its values.
 
 A change of a table's ENCODINGS is made in place. Rows written after pass
 through the new encodings, while rows written before keep theirs, and
-their key. To retire a key, first name another key in the table's
+their key. A key is retired by first naming another in the table's
 ENCODINGS.
 
 ```sql
-ALTER TABLE S.SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
+ALTER TABLE SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
 COMMIT;
 ```
 
@@ -86,7 +85,7 @@ Then the table's rows are sealed again by its schema's owner, while the
 server runs.
 
 ```sql
-ALTER TABLE S.SECRET RESEAL;
+ALTER TABLE SECRET RESEAL;
 COMMIT;
 ```
 
@@ -98,8 +97,8 @@ OK
 With the server stopped, `turboreld` seals them instead.
 
 ```
-$ turboreld --dir db --keys keys reseal S.SECRET
-S.SECRET sealed again
+$ turboreld --dir db --keys keys reseal ANN.SECRET
+ANN.SECRET sealed again
 ```
 
 Either copies the table's rows anew through the encodings it names, and
@@ -132,7 +131,7 @@ The job `turborel-rekey` then writes the data file's other pages again,
 from the first to the last. It reads STORAGE.REKEY_BYTES_PER_SECOND of
 the file a second, 8 MiB by default, and 0 pauses it. Once no page is
 left it takes a checkpoint, which drops the log's old segments. Every
-file is then in the new formats, which the diagnostics tell once as
+file is then in the new formats, which the event log tells once as
 `formats_settled` ([Diagnostics](08-diagnostics.md)), and the old key may
 leave the key directory. INFORMATION_SCHEMA.FILE_FORMATS shows the owner
 what is still behind meanwhile.
@@ -165,7 +164,8 @@ the files are written in the encodings LZ4,AES-256-GCM:SPARE, the checksum's own
 
 A table's own encodings (ENCODINGS, above) are the table's, and its rows
 are sealed again by `reseal`, not by the sweep. A plug-in's own files,
-under `plugins/`, and a replica's journal are not written again.
+under `plugins/`, and the log a replica keeps of its group are not
+written again.
 
 ## Checksums
 
@@ -274,3 +274,10 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+## See also
+
+- [Running the Server](02-turboreld.md)
+- [ALTER TABLE](../sql/statements/alter-table.md)
+- [Appendix G: Table Options](../appendix/g-table-options.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

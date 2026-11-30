@@ -9,7 +9,7 @@
 //! the spill area instead, each probe reading its key's rows from the table
 //! as they are joined, never all at once. Every run is read and written in
 //! order, where a probe of a spilled table reads at random. Every run is
-//! read back only while the statement is not cancelled (`exec/work.rs`).
+//! read back only while the statement is not canceled (`exec/work.rs`).
 //!
 //! The joined rows must come in the left operand's order, which the
 //! planner relies on. Each left row is numbered as it is read, each

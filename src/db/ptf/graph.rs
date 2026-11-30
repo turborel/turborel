@@ -2,7 +2,7 @@
 //! it (RULES.md D145). The library's algorithm runs on its table arguments'
 //! rows (`graph/algo/library.rs`). It runs on as many threads as
 //! EXECUTOR.GRAPH_THREADS says, holds its arrays within MEMORY.WORK_BYTES,
-//! and stops when the statement is cancelled. Each run is noted in
+//! and stops when the statement is canceled. Each run is noted in
 //! INFORMATION_SCHEMA.GRAPH_ALGO_RUNS (`system/graph_runs.rs`).
 //!
 //! The rows are the statement's, read in its snapshot, so the graph is a

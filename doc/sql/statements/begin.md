@@ -38,8 +38,9 @@ BEGIN: group statements with their own variables, conditions, cursors and handle
 ```
 
 BEGIN, END, DECLARE, DEFAULT, CURSOR, INSENSITIVE and SCROLL are key
-words. ATOMIC, CONDITION, SENSITIVE and ASENSITIVE are read as words,
-not key words. A label is an identifier.
+words. ATOMIC, CONDITION, SENSITIVE and ASENSITIVE are non-reserved
+words ([Appendix B](../../appendix/b-key-words.md)). A label is an
+identifier.
 
 ## DESCRIPTION
 
@@ -65,7 +66,7 @@ A variable is named in any value, condition or query within, and
 assigned by [SET](set-variable.md), SELECT INTO, FETCH INTO and GET
 DIAGNOSTICS. A variable of an inner compound statement hides one of
 its name outside it. `L.V` names the variable V of the compound
-statement labelled L, hidden or not. In a query, a column of a table
+statement labeled L, hidden or not. In a query, a column of a table
 the query reads hides a variable of its name.
 
 A condition gives a name to an SQLSTATE value, which a handler or
@@ -108,10 +109,30 @@ statement is evaluated where the query that invokes it evaluates it.
 
 The client ends a statement at a semicolon, but not at one between BEGIN
 and its END, nor at one within an IF, CASE, LOOP, REPEAT, WHILE or FOR
-statement run directly.
+statement run directly
+([The turborel Command](../../client/01-turborel.md#typed-sessions)).
 
 A statement that runs without end, such as a WHILE whose condition stays
-true, is cancelled as any statement is, with SQLCODE -920.
+true, is canceled as any statement is, with SQLCODE -920.
+
+### SQL control statements
+
+The SQL control statements are the compound statement and
+[CASE](case-statement.md), [IF](if.md), [LOOP](loop.md),
+[WHILE](while.md), [REPEAT](repeat.md), [FOR](for.md),
+[ITERATE](iterate.md), [LEAVE](leave.md), [SIGNAL](signal.md),
+[RESIGNAL](resignal.md), [SET](set-variable.md) of a variable and
+[RETURN](return.md). Each stands in a compound statement, a routine's
+body or a trigger's action, and its own page says where else it may
+stand. A `<statement list>` is one SQL
+procedure statement or more, each ended by a semicolon.
+
+A compound statement, LOOP, WHILE, REPEAT and FOR may be labeled. A
+label is an identifier. An ending label is the statement's beginning
+label, and a beginning label is not the label of a statement it is in.
+LEAVE ends a labeled statement, and ITERATE begins the next iteration of
+a labeled loop. Of these statements SIGNAL and RESIGNAL alone may be
+prepared.
 
 ## RULES
 
@@ -139,7 +160,7 @@ Those of each statement within, as above.
 | 42000 | -103 | A rule above is broken |
 | 2D000 | -917 | COMMIT or ROLLBACK runs while an ATOMIC compound statement does |
 | 24000 | -501 | A cursor COMMIT or ROLLBACK closed is fetched from |
-| TB920 | -920 | It is cancelled |
+| TB920 | -920 | It is canceled |
 
 An exception a statement within raises, which no handler handles, ends
 the compound statement with that exception.

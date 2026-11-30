@@ -2,13 +2,16 @@
 
 [Contents](README.md)
 
-## Connecting with the Turborel client
+## Connecting with `turborel`
 
 With a server running ([Running the Server](../operator/02-turboreld.md)),
-connect to it with `turborel`, as a user of the database. A password is
-proved only over a Unix socket, a named pipe or TLS, never over plain
-TCP, so a server of this machine is best reached at its socket. Start it
-with one. Here the database is kept in memory and owned by ANN.
+a user of the database connects to it with `turborel`, the command-line
+client. A password is proved only over a Unix socket, a named pipe or
+TLS, never over plain TCP, so a server of this machine is best reached
+at its socket, and here it is started with one. The database is kept in
+memory and owned by ANN. A program may instead embed the database and
+run the same SQL in its own process
+([The Embedded Library](../client/06-embedding.md)).
 
 ```
 $ turboreld --memory --owner ann --set SERVER.SOCKET=/run/turborel/socket
@@ -16,7 +19,7 @@ password:
 turboreld: listening at 127.0.0.1:7422, /run/turborel/socket
 ```
 
-Then connect at that socket.
+The client then connects at that socket.
 
 ```
 $ turborel --socket /run/turborel/socket -U ann -W
@@ -33,14 +36,14 @@ turborel>
 
 On Windows the socket is a named pipe, as `\\.\pipe\turborel`. A server
 of another machine is reached over TLS, with `--tls` ([The turborel
-Command](../client/01-turborel.md), [Connections](../operator/06-network.md)).
-Connecting with a password over plain TCP is refused before the password
-is asked for.
+Command](../client/01-turborel.md),
+[Connections](../operator/06-network.md)). Connecting with a password
+over plain TCP is refused before the password is asked for.
 
 `-W` asks for the password. Each statement runs once a semicolon ends
 it, and it may go over many lines. The examples of this guide show a
-null value as NULL, as the client shows it when run with `--null NULL`.
-By default it shows nothing there.
+null value as NULL, as the client shows it when run with `--null NULL`
+([Conventions](../README.md#conventions)).
 
 ## A first schema
 
@@ -68,9 +71,10 @@ OK
 OK
 ```
 
-The tables say what they hold, and what they refuse. Each employee has
-an ID of its own, a name, a department that exists, and a salary above
-0. COMMIT makes the changes lasting.
+The tables say what they hold, and what they refuse
+([Constraints](07-constraints.md)). Each employee has an ID of its own,
+a name, a department that exists, and a salary above 0. COMMIT makes
+the changes lasting.
 
 ## A first query
 
@@ -120,5 +124,15 @@ what is wrong, and the rule of the standard that says so
 
 The end of input, Ctrl-D, ends the session. A transaction left open is
 committed as the session ends, unless the setting SESSION.COMMIT_AT_END
-is OFF. End it with COMMIT or ROLLBACK to be sure. A commit that fails
-as the session ends is told, as any statement's failure is.
+is OFF ([Appendix C](../appendix/c-settings.md)). A transaction ended by
+COMMIT or ROLLBACK leaves nothing to chance. A commit that fails as the
+session ends is told, as any statement's failure is.
+
+## See also
+
+[The turborel Command](../client/01-turborel.md), [Running the
+Server](../operator/02-turboreld.md), [CREATE
+TABLE](../sql/statements/create-table.md) and
+[SELECT](../sql/statements/select.md).
+
+Next, [Concepts](03-concepts.md).

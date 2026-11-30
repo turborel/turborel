@@ -28,8 +28,9 @@ CREATE GRAPH TYPE: define the node and edge types a typed GQL graph holds
 
 ## DESCRIPTION
 
-CREATE GRAPH TYPE defines a graph type of Mode C of the property graph
-implementation standard. Each node type and each edge type has its
+CREATE GRAPH TYPE defines a graph type, which a typed GQL graph
+([CREATE GRAPH](create-graph.md)) holds to. Each node type and each
+edge type has its
 labels, its type name alone when none is written, and its properties,
 each of a value type. An edge type connects a node type to a node type.
 
@@ -82,11 +83,12 @@ OK
 
 ## STANDARD
 
-ISO/IEC 39075:2024 (GQL) defines graph types. Turborel keeps one as its
-definition's text, of Mode C of its property graph implementation
-standard (§4.3, RULES.md D144).
+ISO/IEC 39075:2024 (GQL) defines graph types. That one is kept as its
+definition's text is this implementation's own. See
+[CONFORMANCE.md](../../../CONFORMANCE.md#gql).
 
 ## SEE ALSO
 
 [CREATE GRAPH](create-graph.md), [DROP GRAPH TYPE](drop-graph-type.md),
-[EXECUTE GQL](execute-gql.md)
+[EXECUTE GQL](execute-gql.md),
+[Property Graphs](../21-property-graphs.md), [Graph Guide](../../data/06-graphs.md)

@@ -7,7 +7,7 @@ use crate::value::Value;
 
 /// A call of `function`, of the values `args`, that reads the statement
 /// `subqueries` runs. It is an XQuery evaluation given the statement, so it is
-/// cancelled as it goes (`ScalarFunction::in_statement`, RULES.md D44), or
+/// canceled as it goes (`ScalarFunction::in_statement`, RULES.md D44), or
 /// one given its context (`ScalarFunction::uses_context`, RULES.md D87).
 ///
 /// # Errors

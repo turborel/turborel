@@ -291,7 +291,7 @@ fn nesting_is_bounded_within_the_stack() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.2, §4.11,
 /// §5.2.5] a library module is parsed as its module declaration and
 /// prolog, a module import as its prefix, target namespace and location
-/// hints, as turborel supports the Module Feature; a main module of no
+/// hints, as Turborel supports the Module Feature; a main module of no
 /// prolog has an empty one.
 #[test]
 fn imports_and_library_modules_are_parsed() {

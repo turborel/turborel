@@ -4,7 +4,7 @@
 
 ## NAME
 
-CREATE FUNCTION: define an SQL-invoked function
+CREATE FUNCTION: define an SQL-invoked function, or a polymorphic table function
 
 ## SYNOPSIS
 
@@ -45,8 +45,9 @@ CREATE FUNCTION: define an SQL-invoked function
 
 FUNCTION, RETURNS, RETURN, SPECIFIC, DETERMINISTIC, CONTAINS, READS,
 MODIFIES, PASS, THROUGH, SEMANTICS, PRUNE, KEEP, EMPTY, PRIVATE, START,
-FULFILL and FINISH are read as words, not key words, so a table or
-column may still be named by one.
+FULFILL and FINISH are non-reserved words
+([Appendix B](../../appendix/b-key-words.md)), so a table or column may
+still be named by one.
 
 ## DESCRIPTION
 
@@ -418,6 +419,6 @@ SQL-86 and SQL-92 have no SQL-invoked routines.
 
 [CREATE PROCEDURE](create-procedure.md), [RETURN](return.md),
 [DROP ROUTINE](drop-routine.md), [GRANT](grant.md),
-[CREATE TYPE](create-type.md), [Information Schema](../07-information-schema.md),
+[CREATE TYPE](create-type.md), [The Information Schema](../07-information-schema.md),
 [BEGIN](begin.md), [PIPE ROW](pipe-row.md), [COPY DESCRIPTOR](copy-descriptor.md),
 [SELECT](select.md)

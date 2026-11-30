@@ -9,42 +9,46 @@ The examples are of the tables of [Getting Started](02-getting-started.md).
 A query says what to select, from which tables, of which rows.
 
 ```sql
-SELECT NAME, SALARY FROM EMPLOYEES WHERE DEPT = 'ENG' ORDER BY SALARY DESC;
+SELECT ID, NAME FROM EMPLOYEES WHERE SALARY BETWEEN 5000 AND 7500 ORDER BY ID;
 ```
 
 ```
- NAME                           |      SALARY
---------------------------------+-------------
- Grace                          |     8100.00
- Ada                            |     7200.00
+           ID | NAME
+--------------+--------------------------------
+            1 | Ada
+            3 | Edsger
 (2 rows)
 ```
 
 SELECT names the columns of the result, or `*` for all. FROM names the
-tables, and WHERE the condition each row kept meets
-([Predicates](../sql/05-predicates.md)). GROUP BY makes a row of each
-group, of set functions such as COUNT and AVG. HAVING keeps the groups
-its condition is true of ([Query Expressions](../sql/06-queries.md)).
+tables, and WHERE the condition each row kept meets ([Predicates and
+Search Conditions](../sql/05-predicates.md)). GROUP BY makes a row of
+each group, of set functions such as COUNT and AVG. HAVING keeps the
+groups its condition is true of ([Query
+Expressions](../sql/06-queries.md)).
 
 ## Joins
 
 A join pairs the rows of two tables. `A JOIN B ON condition` keeps the
 pairs the condition is true of. LEFT, RIGHT and FULL joins also keep the
 rows of one or both tables that pair with none, the other's columns
-null.
+null. Getting Started joined the two tables. Here a LEFT JOIN keeps
+each department, its employees paid more than 6000 beside it, or a null
+where it has none.
 
 ```sql
-SELECT D.NAME, COUNT(*) AS STAFF, AVG(E.SALARY) AS AVERAGE
-  FROM DEPARTMENTS D JOIN EMPLOYEES E ON E.DEPT = D.CODE
- GROUP BY D.NAME ORDER BY D.NAME;
+SELECT D.NAME AS DEPARTMENT, E.NAME AS EMPLOYEE
+  FROM DEPARTMENTS D LEFT JOIN EMPLOYEES E ON E.DEPT = D.CODE AND E.SALARY > 6000
+ ORDER BY D.NAME, E.NAME;
 ```
 
 ```
- NAME                           |                STAFF |                                  AVERAGE
---------------------------------+----------------------+------------------------------------------
- Engineering                    |                    2 |                                7650.0000
- Operations                     |                    1 |                                5400.0000
-(2 rows)
+ DEPARTMENT                     | EMPLOYEE
+--------------------------------+--------------------------------
+ Engineering                    | Ada
+ Engineering                    | Grace
+ Operations                     | NULL
+(3 rows)
 ```
 
 ## Subqueries
@@ -98,7 +102,7 @@ SELECT CODE FROM DEPARTMENTS EXCEPT SELECT DEPT FROM EMPLOYEES WHERE SALARY < 60
 ## Ordering
 
 Without ORDER BY, rows come in no order to count on. ORDER BY sorts by
-columns of the result, each ascending or DESC. Nulls sort after every
+its keys, each ascending or DESC. Nulls sort after every
 value, so last ascending and first descending.
 
 ```sql
@@ -118,3 +122,14 @@ A sort key may also be a column the query does not select, as
 `ORDER BY DEPT` of a query that selects only NAME, or an expression of
 the table's columns. Such a key is computed for the sort and left out of
 the result ([ORDER BY](../sql/06-queries.md#order-by)).
+
+## See also
+
+The [SQL Reference Manual](../sql/README.md) gives the whole of a query
+in [Query Expressions](../sql/06-queries.md), as DISTINCT, WITH, window
+functions and FETCH FIRST, and the expressions it computes in
+[Value Expressions](../sql/04-expressions.md), as CASE. JSON, vectors,
+full text, spatial data, XML and graphs have guides of their own in
+[Specialized Data](../data/README.md).
+
+Next, [Changing Data](05-changing-data.md).

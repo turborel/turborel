@@ -26,9 +26,9 @@ them, at any remove.
 
 A module is dropped too, with CASCADE, when a drop or revoke takes one
 of its routines. That is a drop of a table it reads or of a routine it
-invokes, or a revoke of a privilege its owner needs. Its other routines go with it.
-DROP SCHEMA drops the modules of the schema, and those of other schemas
-whose SCHEMA or PATH names it.
+invokes, or a revoke of a privilege its owner needs. Its other routines
+go with it. [DROP SCHEMA](drop-schema.md) drops the modules of the
+schema, and those of other schemas whose SCHEMA or PATH names it.
 
 DROP MODULE runs within the session's transaction, so ROLLBACK undoes it.
 
@@ -84,7 +84,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): table ANN.SIZES is not defined [X3.135-
 ## STANDARD
 
 ISO/IEC 9075-4:2006 draft §9.22, Feature P001. SQL-86, SQL-92 and
-ISO/IEC 9075-2 have no SQL-server modules.
+SQL:2023 have no SQL-server modules.
 
 ## SEE ALSO
 

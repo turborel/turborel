@@ -1,19 +1,20 @@
-# Vectors *(extension)*
+# Vector Guide *(extension)*
 
-[Specialized Data](README.md)
+[Contents](README.md)
 
 A recipe site keeps an embedding of each recipe, a vector a model made
 of its text, so recipes alike in kind have vectors near each other. It
 needs the recipes nearest one a reader likes, and the nearest a query's
 vector. This guide stores the embeddings in a VECTOR column
 *(extension)*, finds the nearest by distance, compares the metrics,
-works with the vectors' arithmetic, and defines a distance of its own.
+works with the vectors' arithmetic, and defines a distance of the site's
+own.
 The [reference](../sql/14-vectors.md) gives every rule.
 
 ## The recipes
 
 Real embeddings have hundreds of dimensions. These have four, so the
-numbers can be read:
+numbers can be read.
 
 ```sql
 CREATE SCHEMA AUTHORIZATION ANN;
@@ -35,7 +36,7 @@ OK
 ```
 
 The text is made a vector of the column's type as it is stored. Text
-of another dimension count is refused, never cut or padded:
+of another dimension count is refused, never cut or padded.
 
 ```sql
 INSERT INTO RECIPES VALUES (6, 'Bread', '[0.3, 0.3, 0.3]');
@@ -50,7 +51,7 @@ turborel: SQLCODE -301 (SQLSTATE 22000): dimension mismatch: expected 4, got 3
 A reader liked the tomato soup. The recipes nearest it, by the
 Euclidean distance the `<->` operator gives, are the ones to show next.
 ORDER BY the distance and FETCH FIRST read every recipe and keep the
-nearest:
+nearest.
 
 ```sql
 SELECT TITLE, EMBEDDING <-> (SELECT EMBEDDING FROM RECIPES WHERE ID = 1) AS DISTANCE FROM RECIPES
@@ -67,7 +68,7 @@ SELECT TITLE, EMBEDDING <-> (SELECT EMBEDDING FROM RECIPES WHERE ID = 1) AS DIST
 ```
 
 A search box's text is embedded by the model too, and its vector is
-given as a parameter or written as text:
+given as a parameter or written as text.
 
 ```sql
 SELECT TITLE FROM RECIPES ORDER BY EMBEDDING <=> '[0.1, 0.1, 0.9, 0.2]' FETCH FIRST 2 ROWS ONLY;
@@ -87,11 +88,11 @@ A site of millions of recipes cannot read each one for every query. A
 vector index finds the nearest without reading them all. It is
 approximate, and may miss a near row to answer sooner, so a query asks
 for its answer with FETCH APPROX, and ORDER BY the distance the index
-measures by:
+measures by.
 
 ```sql
 COMMIT;
-CREATE VECTOR INDEX RECIPES_V ON RECIPES (EMBEDDING) USING hnsw WITH (METRIC = 'COSINE');
+CREATE VECTOR INDEX RECIPES_V ON RECIPES (EMBEDDING) USING HNSW WITH (METRIC = 'COSINE');
 SELECT TITLE FROM RECIPES ORDER BY VECTOR_DISTANCE(EMBEDDING, '[0.1, 0.1, 0.9, 0.2]', COSINE) FETCH APPROX FIRST 2 ROWS ONLY;
 ```
 
@@ -105,9 +106,14 @@ OK
 (2 rows)
 ```
 
-FETCH FIRST without APPROX is always exact, and reads every row. [CREATE
+FETCH FIRST without APPROX is always exact, and reads every row. An
+index of the method `diskann`, the default, keeps its graph on disk and
+suits more vectors than memory holds. `hnsw`, used here, keeps a graph
+in memory, `ivf` clusters the vectors into partitions, and `inverted`
+keeps sparse vectors. [CREATE
 VECTOR INDEX](../sql/statements/create-vector-index.md) has the methods
-and how they are tuned.
+and how they are tuned. A search by words and by vector at once is
+[Hybrid Search](../sql/15-hybrid-search.md).
 
 ## Choosing a metric
 
@@ -115,7 +121,7 @@ VECTOR_DISTANCE names its metric. COSINE, the default, compares the
 vectors' directions alone, so it suits a model whose vectors' lengths
 mean nothing. EUCLIDEAN compares their positions, and DOT, the negated
 dot product, suits vectors made of length 1. A smaller distance is
-always the nearer:
+always the nearer.
 
 ```sql
 SELECT TITLE, VECTOR_DISTANCE(EMBEDDING, '[0.9, 0.2, 0.0, 0.1]', COSINE) AS COSINE,
@@ -134,7 +140,7 @@ SELECT TITLE, VECTOR_DISTANCE(EMBEDDING, '[0.9, 0.2, 0.0, 0.1]', COSINE) AS COSI
 ```
 
 Vectors have no order and no equality, so a query cannot sort, group
-or compare them directly:
+or compare them directly.
 
 ```sql
 SELECT TITLE FROM RECIPES ORDER BY EMBEDDING;
@@ -146,13 +152,13 @@ turborel: SQLCODE -103 (SQLSTATE 42000): ORDER BY orders, groups, compares or ke
 
 ## Working with vectors
 
-The centre of a group of vectors is their average. The site's "soups"
-are the recipes near the centre of the two soups' vectors:
+The center of a group of vectors is their average. The site's "soups"
+are the recipes near the center of the two soups' vectors.
 
 ```sql
 SELECT FROM_VECTOR(AVG(EMBEDDING)) AS SOUPS FROM RECIPES WHERE ID IN (1, 2);
-SELECT R.TITLE FROM RECIPES AS R, (SELECT AVG(EMBEDDING) FROM RECIPES WHERE ID IN (1, 2)) AS S (CENTRE)
-    ORDER BY R.EMBEDDING <-> S.CENTRE FETCH FIRST 3 ROWS ONLY;
+SELECT R.TITLE FROM RECIPES AS R, (SELECT AVG(EMBEDDING) FROM RECIPES WHERE ID IN (1, 2)) AS S (CENTER)
+    ORDER BY R.EMBEDDING <-> S.CENTER FETCH FIRST 3 ROWS ONLY;
 ```
 
 ```
@@ -186,7 +192,7 @@ SELECT R.TITLE FROM RECIPES AS R, RECIPES AS SOUP WHERE SOUP.ID = 1
 
 A vector of length 1 keeps its direction alone. VECTOR_NORMALIZE makes
 one, and VECTOR_QUANTIZE keeps a vector in a smaller format, here a
-byte of each element:
+byte of each element.
 
 ```sql
 SELECT FROM_VECTOR(VECTOR_NORMALIZE(EMBEDDING)) AS UNIT,
@@ -200,17 +206,17 @@ SELECT FROM_VECTOR(VECTOR_NORMALIZE(EMBEDDING)) AS UNIT,
 (1 row)
 ```
 
-## A distance of one's own
+## A distance the site defines
 
-The site weighs the first dimension, savoury, twice the others. A
+The site weighs the first dimension, savory, twice the others. A
 distance function of SQL measures that way, and VECTOR_DISTANCE names
-it as it names a metric:
+it as it names a metric.
 
 ```sql
-CREATE VECTOR DISTANCE FUNCTION SAVOURY (A VECTOR, B VECTOR) RETURNS FLOAT64 DETERMINISTIC
+CREATE VECTOR DISTANCE FUNCTION SAVORY (A VECTOR, B VECTOR) RETURNS FLOAT64 DETERMINISTIC
     PROPERTIES (SYMMETRIC, NON_NEGATIVE) LANGUAGE SQL
     AS 'VECTOR_NORM((A - B) * ''[2, 1, 1, 1]'')';
-SELECT TITLE, VECTOR_DISTANCE(EMBEDDING, '[0.9, 0.1, 0.0, 0.2]', SAVOURY) AS D FROM RECIPES ORDER BY D, ID;
+SELECT TITLE, VECTOR_DISTANCE(EMBEDDING, '[0.9, 0.1, 0.0, 0.2]', SAVORY) AS D FROM RECIPES ORDER BY D, ID;
 ```
 
 ```
@@ -228,3 +234,12 @@ OK
 [CREATE VECTOR DISTANCE FUNCTION](../sql/statements/create-vector-distance-function.md)
 has every rule. The [reference](../sql/14-vectors.md) has sparse
 vectors, the other formats, every function and the catalog's views.
+
+## See also
+
+[Vectors](../sql/14-vectors.md),
+[Hybrid Search](../sql/15-hybrid-search.md),
+[CREATE VECTOR INDEX](../sql/statements/create-vector-index.md) and
+[CREATE VECTOR DISTANCE FUNCTION](../sql/statements/create-vector-distance-function.md).
+
+Next, [XML Guide](05-xml.md).

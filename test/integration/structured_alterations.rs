@@ -235,7 +235,7 @@ fn an_attribute_is_dropped_while_nothing_needs_it_11_55() {
             "CREATE FUNCTION F (S P) RETURNS INTEGER CONTAINS SQL RETURN S.X",
         ],
     );
-    let derived = "attribute X is one the references of type A.R are derived from (RULES.md D81)";
+    let derived = "attribute X is one the references of type A.R are derived from";
     refused_by(&a, "ALTER TYPE R DROP ATTRIBUTE X RESTRICT", derived);
     let invoked = "§11.55 SR8a] routine A.F_1 invokes the observer or mutator of attribute X";
     refused_by(&a, "ALTER TYPE P DROP ATTRIBUTE X RESTRICT", invoked);

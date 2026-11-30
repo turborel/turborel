@@ -219,7 +219,7 @@ pub trait Subqueries {
         Err(broken(&format!("NEXT VALUE FOR {} where no value is drawn", seq.name)))
     }
 
-    /// Whether the statement has been cancelled, or has run past its time,
+    /// Whether the statement has been canceled, or has run past its time,
     /// checked as each statement of a function's body that iterates
     /// repeats (RULES.md D44). By default it has not, as none runs.
     ///

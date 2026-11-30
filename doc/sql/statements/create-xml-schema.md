@@ -33,11 +33,11 @@ The document is a character string, a binary string or an XML value,
 evaluated once. A character string is the document as written. A binary
 string is read as XMLPARSE DOCUMENT reads one, its encoding found as
 there, and an XML value must be a document. Either is kept as its
-serialization. A `?` written alone takes the type CHARACTER LARGE OBJECT.
-A character string literal holds no line end, so a document written in
-one goes on in quoted parts, one to a line, which are joined as one
-string. A document with line ends is passed as a parameter, or read from
-a column.
+serialization. A `?` written alone takes the type CHARACTER LARGE
+OBJECT. A character string literal holds no line end, so a document
+written in one goes on in quoted parts, one to a line, which are joined
+as one string ([Lexical Elements](../01-lexical.md#literals)). A
+document with line ends is passed as a parameter, or read from a column.
 
 The document's element is an `xs:schema`. Its targetNamespace is the
 registered XML Schema's target namespace, the empty string if it has
@@ -78,12 +78,13 @@ it.
 2. The document is a character string, a binary string or an XML type.
 3. It is one well-formed XML document, whose element is an `xs:schema`,
    of a valid schema.
+4. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-Its schema's owner. A registered XML Schema it includes, redefines or
-imports is found if that owner owns its schema too, or holds USAGE on it
-(see [GRANT](grant.md)).
+The XML Schema's schema is its user's. A registered XML Schema it
+includes, redefines or imports is found if that user owns its schema
+too, or holds USAGE on it (see [GRANT](grant.md)).
 
 ## ERRORS
 
@@ -96,6 +97,7 @@ imports is found if that owner owns its schema too, or holds USAGE on it
 | 2200M | -301 | The document is no well-formed XML document |
 | 22000 | -301 | The document is no schema document, or not of a valid schema |
 | 0A000 | -900 | The schema is past a limit of [XML Values](../19-xml.md#limits) or of reading a schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 

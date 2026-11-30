@@ -34,7 +34,7 @@ pub(super) fn eligible(mut plan: &Plan) -> bool {
 }
 
 /// The rows of `input`, read ahead in groups held of `budget`, no more
-/// than `limit` bytes, and cancelled by `stop`.
+/// than `limit` bytes, and canceled by `stop`.
 pub(super) fn read(input: RowIter, budget: &Arc<MemoryBudget>, limit: usize, stop: Option<Arc<Stop>>) -> RowIter {
     let rows = buffered(input, budget, limit);
     // A cancel while a group fills fails this fetch at once, and every

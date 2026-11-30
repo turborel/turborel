@@ -305,7 +305,7 @@ impl XmlValue {
                     return Err(SqlError::new(
                         Code::Unsupported,
                         format!(
-                            "[DESIGN] the XML value is beyond turborel's limits: its stored form is longer than {MAX_STORED} octets (RULES.md D106)"
+                            "[DESIGN] the XML value is beyond Turborel's limits: its stored form is longer than {MAX_STORED} octets (RULES.md D106)"
                         ),
                     ));
                 }

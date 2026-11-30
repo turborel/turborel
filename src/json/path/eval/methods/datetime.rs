@@ -15,7 +15,7 @@
 //! displacement, as a literal is and as a template's conversion takes it
 //! [§9.51 GR]. \[DESIGN\] That is the displacement as the path was parsed,
 //! which `Path::zone` keeps, as the template's conversion keeps it. Of
-//! more than 6 digits of a second's fraction, turborel's most [§6.1 SR40],
+//! more than 6 digits of a second's fraction, Turborel's most [§6.1 SR40],
 //! a string is SQLCODE -900 (RULES.md D18).
 //!
 //! (UA070) Of several items in error, the first is the exception raised.
@@ -51,7 +51,7 @@ const NOT_A_STRING: &str = "[ISO/IEC 9075-2:2023 §9.46 GR11g ii 6 C VII 1 a] an
 ///
 /// SQLSTATE 22031 if an item is no character string \[VII 1 a\], or one
 /// that writes no datetime of any of the five types \[VII 1 c vi\]; SQLCODE
-/// -900 of one of more digits of a second's fraction than turborel's
+/// -900 of one of more digits of a second's fraction than Turborel's
 /// maximum.
 pub(super) fn datetime(base: &[Cow<'_, Item>], zone: i16) -> Result<Vec<Item>> {
     base.iter()

@@ -24,7 +24,7 @@
 //! by its links. A string or sequence a function would make past
 //! `MAX_STRING` or `MAX_ITEMS` is SQLCODE -900 (D18), so no call holds
 //! more than an XML value may. A function whose work grows faster than
-//! its arguments looks whether the statement was cancelled as it goes
+//! its arguments looks whether the statement was canceled as it goes
 //! (D44).
 
 mod accessors;

@@ -37,7 +37,7 @@ fn deep() -> Vec<(&'static str, Type)> {
     ]
 }
 
-/// Checks `result` is the error past turborel's limits, SQLCODE -900.
+/// Checks `result` is the error past Turborel's limits, SQLCODE -900.
 fn beyond<T: Debug>(what: &str, result: Result<T>) {
     let error = result.expect_err(what);
     assert_eq!(error.sqlcode(), -900_i32, "{what}: {error}");

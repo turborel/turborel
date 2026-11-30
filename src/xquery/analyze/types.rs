@@ -121,7 +121,7 @@ impl Analysis<'_> {
     /// `xs:QName`, or a user-defined type derived from it or `xs:NOTATION`
     /// [XQuery §3.12.3, §3.12.4, §3.12.5] [XQueryFO §5.1, §17.1.1]. The
     /// operand is a string literal alone \[err:XPST0083\]. It is evaluated
-    /// as the query is analysed, a user-defined type's facets checked of the
+    /// as the query is analyzed, a user-defined type's facets checked of the
     /// name. Castable is whether the cast succeeds.
     ///
     /// # Errors

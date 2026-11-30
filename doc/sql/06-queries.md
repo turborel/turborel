@@ -5,8 +5,11 @@
 A query expression gives a table. Its rows are from tables, joined,
 filtered, grouped and selected, or are rows written out, and of those
 combined by set operations. [SELECT](statements/select.md) gives the
-syntax whole, and this chapter its parts. The examples are of STAFF, of [Value
-Expressions](04-expressions.md), and of a table DEPT:
+syntax whole, and this chapter its parts. [Retrieving
+Data](../user/04-queries.md) introduces queries by example. No rewrite
+the planner makes changes the rows a query gives, their order where
+ORDER BY sets it, its warnings or its errors. The examples are of STAFF, of [Value
+Expressions](04-expressions.md), and of a table DEPT.
 
 ```sql
 CREATE TABLE DEPT (DEPT CHAR(3) PRIMARY KEY, TITLE VARCHAR(20));
@@ -27,7 +30,7 @@ name, `STAFF S`, which then names it in the query.
 
 A typed table is read with the rows of its subtables, cut to its own
 columns. `ONLY (t)` reads its own rows alone. Of the tables of
-[Structured values and references](04-expressions.md#structured-values-and-references):
+[Structured values and references](04-expressions.md#structured-values-and-references).
 
 ```sql
 SELECT LABEL FROM ITEMS ORDER BY LABEL;
@@ -49,7 +52,7 @@ SELECT LABEL FROM ONLY (ITEMS);
 A derived table is a query in parentheses, given a correlation name
 and, if written, names for its columns, as `(SELECT ...) AS C (D, N)`.
 
-A joined table joins two tables in the FROM clause:
+A joined table joins two tables in the FROM clause.
 
 | Join | Rows |
 |---|---|
@@ -103,7 +106,7 @@ SELECT * FROM (SELECT DEPT, COUNT(*) FROM STAFF GROUP BY DEPT) AS C (D, N) WHERE
 A system-versioned table ([CREATE TABLE](statements/create-table.md))
 is read as its current rows. Read FOR SYSTEM_TIME, after its name
 and before its correlation name, it is read with its historical rows,
-those whose system-time period the clause names:
+those whose system-time period the clause names.
 
 | Clause | Rows |
 |---|---|
@@ -117,7 +120,7 @@ start column, and reads no column, of the query or one it is in. `AS OF
 CURRENT_TIMESTAMP` reads the current rows, as the name alone does. Read
 any other way, a table is no updatable table, and no constraint reads
 it so. Of a table of fares, the first fare is still read once it is
-updated:
+updated.
 
 ```sql
 CREATE TABLE FARES (ITEM INTEGER PRIMARY KEY, PRICE DECIMAL(9,2),
@@ -157,7 +160,7 @@ OK
 A system-versioned table of an application-time period too, a
 bitemporal table, records both when a fact held and when it was
 recorded. Of a post changed for 2025, both what is held now and every
-row recorded of 2025-06-01:
+row recorded of 2025-06-01.
 
 ```sql
 CREATE TABLE POSTS (ID INTEGER, DEPT CHAR(3),
@@ -243,7 +246,7 @@ result is joined with another's. Inner joins are reordered freely, and
 an outer join where its rows are kept, such as a LEFT join moved below
 an inner join of its preserved side. The search is exact for a query of
 up to 13 tables, or more while their connected subsets number no more
-than PLANNER.DP_BUDGET, and past that it is narrowed to orders near a
+than [PLANNER.DP_BUDGET](../appendix/c-settings.md), and past that it is narrowed to orders near a
 greedy one, so a query of a hundred tables is still planned at once.
 Each join is a hash join, building the smaller side, an index
 nested-loop join probing the other table's index, or a merge join where
@@ -276,11 +279,11 @@ the rows found. A `<period predicate>` of two periods named by their
 tables is read as the comparisons of their bounds, so OVERLAPS, CONTAINS,
 PRECEDES and SUCCEEDS join so, and EQUALS and the IMMEDIATELY ones as
 hash joins on the bounds' equalities. The rows are the nested loop's. A
-table too large for MEMORY.WORK_BYTES is sorted and searched a part at a
+table too large for [MEMORY.WORK_BYTES](../appendix/c-settings.md) is sorted and searched a part at a
 time, the other read again for each part, so the rows come part by part,
 and only ORDER BY sets their order. A
 condition that could raise an error keeps the nested loop. SET
-PLANNER.RANGE_JOINS = 'OFF' turns range joins off.
+[PLANNER.RANGE_JOINS](../appendix/c-settings.md) = 'OFF' turns range joins off.
 
 A hash join tells the table it probes with which keys its built rows
 have, so the probing table's rows no key matches are dropped as they are
@@ -298,18 +301,18 @@ MEMORY.WORK_BYTES, a table past it read again with its filters. The
 rows, and their order, are the same either way. A chain of a condition
 that could raise an error, one under FETCH FIRST without ORDER BY, and
 one run in parallel are joined as planned. SET
-PLANNER.PREDICATE_TRANSFER = 'OFF' turns it off.
+[PLANNER.PREDICATE_TRANSFER](../appendix/c-settings.md) = 'OFF' turns it off.
 
 An equality repeated in each operand of an OR joins its tables as if
 written once, so `(P.K = L.K AND P.B = 'B1') OR (P.K = L.K AND P.B =
 'B2')` is a join on `P.K = L.K`, not a product filtered afterward. Each
 table is also filtered first by the OR of its own conditions, here
-`P.B = 'B1' OR P.B = 'B2'`. OPTIMIZER.FACTOR_DISJUNCTIONS turns this off.
+`P.B = 'B1' OR P.B = 'B2'`. [OPTIMIZER.FACTOR_DISJUNCTIONS](../appendix/c-settings.md) turns this off.
 
 An index nested-loop join is taken only where its probes would stay
 cheap even if the other side gave several times the rows estimated, at
 most as many as the statistics allow, since an estimate too low makes
-its probes far dearer than one hash join. PLANNER.ESTIMATE_MARGIN sets
+its probes far dearer than one hash join. [PLANNER.ESTIMATE_MARGIN](../appendix/c-settings.md) sets
 how many times, and 1 trusts the estimate. Where the other side reads a
 range of an index, its rows are the fewer of the statistics' estimate
 and the index's estimate of the range.
@@ -385,9 +388,9 @@ repeats them. Once its joins are ordered, each join of a table nothing
 above it reads is a semi join, which gives each row once at its first
 match. Joins that would multiply the rows many times make none. EXPLAIN
 shows HashSemiJoin and SemiIndexNestedLoop, and
-OPTIMIZER.SEMI_REDUCTION turns this off.
+[OPTIMIZER.SEMI_REDUCTION](../appendix/c-settings.md) turns this off.
 
-SET PLANNER.JOIN_ENUMERATION = 'GREEDY' plans a session's joins in a
+SET [PLANNER.JOIN_ENUMERATION](../appendix/c-settings.md) = 'GREEDY' plans a session's joins in a
 left-deep order instead, each next join the cheapest, as to compare the
 two. EXPLAIN shows the order and the algorithm chosen
 ([EXPLAIN](statements/explain.md)).
@@ -493,7 +496,7 @@ function ([CREATE FUNCTION](statements/create-function.md)). Each table
 argument is TABLE ( a table's name ), TABLE ( a query ), or an
 invocation of another such function. Its correlation name, else its
 table's name, names its columns in the query. A table argument of a
-parameter of set semantics may be partitioned and ordered:
+parameter of set semantics may be partitioned and ordered.
 
 ```
 <table argument> ::=
@@ -714,7 +717,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): outside a set function, a grouped query
 
 A column is functionally dependent on the grouping columns when their
 values decide its value, so it has one value in each group. The rules of
-the standard say which columns are, and Turborel knows these:
+the standard say which columns are, and Turborel knows these.
 
 - A table's PRIMARY KEY, or a UNIQUE constraint of columns NOT NULL or of
   NULLS NOT DISTINCT, decides each of its columns. A constraint that is
@@ -739,7 +742,7 @@ the standard say which columns are, and Turborel knows these:
 
 A column grouped with COLLATE decides nothing. Of grouping sets, a column
 must be dependent on each set's columns. DEPT is the key of DEPT, so it
-decides TITLE, and the join's condition makes it decide STAFF's DEPT too:
+decides TITLE, and the join's condition makes it decide STAFF's DEPT too.
 
 ```sql
 SELECT S.DEPT, D.TITLE, COUNT(*) AS N FROM STAFF S JOIN DEPT D ON S.DEPT = D.DEPT
@@ -762,7 +765,7 @@ SELECT ID, NAME, SALARY FROM STAFF GROUP BY ID HAVING SALARY > 6000;
 Of a derived table, the title of each row's department, read by a
 subquery, is decided by DEPT, which ID decides. The greatest title is
 not, as MAX of a character string chooses one of strings equal but for
-their trailing spaces:
+their trailing spaces.
 
 ```sql
 SELECT T.ID, T.TITLE FROM (SELECT ID, (SELECT D.TITLE FROM DEPT D WHERE D.DEPT = S.DEPT) AS TITLE FROM STAFF S) AS T
@@ -894,7 +897,8 @@ antijoin. Each outer row is kept at its first matching row, or kept for
 having none, and no row of the subquery is read twice for it. NOT IN
 keeps its exact meaning with nulls, so a row is kept only if no value of
 the subquery equals it or may equal it. EXPLAIN shows HashSemiJoin,
-HashAntiJoin and their kin, and the setting OPTIMIZER.SEMI_JOINS turns
+HashAntiJoin and their kin, and the setting
+[OPTIMIZER.SEMI_JOINS](../appendix/c-settings.md) turns
 the rewrite off. HashRightSemiJoin and HashRightAntiJoin hold the outer
 rows, the fewer, and read the subquery's rows once to mark the outer
 rows they match. A large table under one is then shown as a Parallel
@@ -909,7 +913,7 @@ once, by the values the outer rows are matched on, and no grouping of
 them is made. IN is unknown, never false, when a null among the
 subquery's values or the outer row's own null could have matched, as
 the standard asks. EXPLAIN shows HashMarkJoin or NestedLoopMarkJoin, and
-the setting OPTIMIZER.MARK_JOINS turns the rewrite off.
+the setting [OPTIMIZER.MARK_JOINS](../appendix/c-settings.md) turns the rewrite off.
 
 A subquery stays nested if it invokes a function that is not
 deterministic or that may change data, takes a sequence's next value, is
@@ -917,7 +921,7 @@ of UNIQUE or MATCH, or stands where a CASE may leave it unevaluated and
 can raise an error. [EXPLAIN](statements/explain.md) shows which
 subqueries were unnested, and the settings OPTIMIZER.UNNEST_SUBQUERIES
 and OPTIMIZER.INLINE_FUNCTIONS turn the rewrites off
-([Settings](../appendix/c-settings.md)).
+([Appendix C](../appendix/c-settings.md)).
 
 A subquery that stays nested runs once for each distinct set of its
 outer values. Its first runs plan it with the values as constants, so
@@ -926,7 +930,11 @@ references as parameters. Once a few runs in a row make one plan both
 ways, the plan with parameters is kept, and each later run fills in its
 values and runs it without planning again. A subquery whose values keep
 choosing other plans is planned at each run.
-EXECUTOR.KEEP_SUBQUERY_PLANS OFF plans every run, as to compare the two.
+[EXECUTOR.KEEP_SUBQUERY_PLANS](../appendix/c-settings.md) OFF plans every run, as to compare the two.
+A subquery run for more sets of values than
+[EXECUTOR.DECORRELATE_AFTER_RUNS](../appendix/c-settings.md) is then run once for all
+of them, unless each of its runs is a probe of a whole unique key that
+costs less than that one run would.
 
 ```sql
 SELECT NAME, (SELECT COUNT(*) FROM STAFF T WHERE T.DEPT = S.DEPT) AS PEERS FROM STAFF S
@@ -972,28 +980,7 @@ SELECT NAME AS WHO, SALARY / 12 AS MONTHLY FROM STAFF WHERE ID = 1;
 (1 row)
 ```
 
-ORDER BY sorts by keys. A key is a column of the result, named or by
-position, or any value expression. Of a query specification that is
-not DISTINCT, a key may read a column the query does not select, as
-[SELECT](statements/select.md) rule 3 says. Of any other query
-expression each key is of the result's columns alone.
-
-A key is ascending unless DESC follows it. Nulls sort after every value
-ascending and before every value descending. NULLS FIRST or NULLS LAST
-after a key puts them first or last in either direction.
-
-```sql
-SELECT DISTINCT DEPT FROM STAFF ORDER BY DEPT NULLS FIRST;
-```
-
-```
- DEPT
-------
- NULL
- ENG
- OPS
-(3 rows)
-```
+[ORDER BY](#order-by) sorts the result.
 
 `R.*` of a value R of a row type gives a column of each of its fields,
 named as the fields are, and `R.* AS (A, B)` names them.
@@ -1376,6 +1363,23 @@ SELECT ID, SALARY - 1000 * ID AS SCORE FROM STAFF ORDER BY SALARY - 1000 * ID NU
 (4 rows)
 ```
 
+A key is ascending unless DESC follows it. Nulls sort after every value
+ascending and before every value descending. NULLS FIRST or NULLS LAST
+after a key puts them first or last in either direction.
+
+```sql
+SELECT DISTINCT DEPT FROM STAFF ORDER BY DEPT NULLS FIRST;
+```
+
+```
+ DEPT
+------
+ NULL
+ ENG
+ OPS
+(3 rows)
+```
+
 A window function is a key too, of the rows before the sort. A key holds
 no subquery, set function or NEXT VALUE FOR, so a set function to sort by
 is named in the select list. A query that is DISTINCT, or of a set
@@ -1525,7 +1529,8 @@ query in one that reads it.
 A sort of which FETCH FIRST keeps only the first rows holds only those
 as it reads, with OFFSET's and the peers of WITH TIES, so ORDER BY with
 FETCH FIRST 10 ROWS ONLY over a large table needs little memory. A table
-of the column store read in its COLUMNSTORE.ORDER order sorts no more
+of the column store read in the order of its table option
+[COLUMNSTORE.ORDER](../appendix/g-table-options.md) sorts no more
 than those first rows of the parts of it not yet sorted. No row past
 those kept is read, unless computing one can raise an exception, as a
 division by zero does. Then every row is read, and the exception is
@@ -1591,7 +1596,7 @@ distance ORDER BY sorts on, and lets an approximate index find them. It
 may miss a row an exact search would keep, but never returns one the
 WHERE clause does not, and raises any exception an exact search would.
 APPROXIMATE is the same word. `FETCH EXACT` always reads exactly, and
-so does a FETCH of neither, unless the setting VECTOR.APPROX_DEFAULT is
+so does a FETCH of neither, unless the setting [VECTOR.APPROX_DEFAULT](../appendix/c-settings.md) is
 ON.
 
 ```
@@ -1631,7 +1636,7 @@ COSINE, DOT, EUCLIDEAN and EUCLIDEAN_SQUARED, since on vectors of norm 1
 they order rows alike
 ([CREATE VECTOR INDEX](statements/create-vector-index.md)). A `?` in a
 distance takes the type of the column it is measured against. With no
-such index the query runs exactly, as here:
+such index the query runs exactly, as here.
 
 ```sql
 SELECT NAME, SALARY FROM STAFF WHERE SALARY IS NOT NULL
@@ -1658,7 +1663,7 @@ Each row an index finds is read, checked against the whole WHERE
 clause, and its distance computed again exactly. Rows of equal distance
 come in the order they were inserted. When too few rows are left, the
 index is asked again more widely, up to four times, and then the table
-is read exactly, unless VECTOR.APPROX_FALLBACK is OFF, when the query
+is read exactly, unless [VECTOR.APPROX_FALLBACK](../appendix/c-settings.md) is OFF, when the query
 fails with SQLSTATE 0A000 (SQLCODE -900). A condition that the distance
 is below a constant tells the index how far to search.
 
@@ -1668,11 +1673,15 @@ exactly. Up to half, the index skips rows that fail it as it searches.
 Above half, the index finds more rows than asked and the clause filters
 them. VECTOR_PREFILTER, VECTOR_INFILTER and VECTOR_POSTFILTER choose one
 of these, VECTOR_INDEX names the index of a table, and NO_VECTOR_INDEX
-keeps a table from its approximate indexes. VECTOR_WAIT_FRESH changes
-nothing, as each index is changed with its table. EXPLAIN shows which
-was chosen ([EXPLAIN](statements/explain.md)).
+keeps a table from its approximate indexes. VECTOR_WAIT_FRESH in this
+clause changes nothing, as each index is changed with its table. The
+comment hint of the name, which begins a statement, waits for the
+embedding queue instead ([Comments](01-lexical.md#comments)). EXPLAIN
+shows which was chosen ([EXPLAIN](statements/explain.md)).
 
-The table function VECTOR_SEARCH writes such a query in a FROM clause.
+The table function VECTOR_SEARCH writes such a query in a FROM clause
+([Vectors](14-vectors.md), and the [Vector Guide](../data/04-vectors.md)
+by example).
 `VECTOR_SEARCH(TABLE = t AS a, COLUMN = c, SIMILAR_TO = q, METRIC =
 'cosine', TOP_N = n) AS s` is the table of the n rows of `t` nearest
 `q` by `VECTOR_DISTANCE(c, q, 'cosine')`, found with FETCH APPROX. Each
@@ -1782,7 +1791,7 @@ in its FROM clause or a derived table there, beside no set function, not
 on the side of an outer join that nulls give, under no INTERSECT ALL or
 EXCEPT ALL and not after EXCEPT. Each cycle of queries reading each
 other passes through an anchor. A query that never stops growing is
-refused once it has taken EXECUTOR.MAX_ITERATIONS iterations, a million
+refused once it has taken [EXECUTOR.MAX_ITERATIONS](../appendix/c-settings.md) iterations, a million
 unless the session sets another number, and 0 sets no limit.
 
 ```sql
@@ -1857,6 +1866,20 @@ SELECT ID, SEQ FROM UNDER ORDER BY SEQ;
 (4 rows)
 ```
 
-The standard is ISO/IEC 9075:1992 §7.1 to §7.11, and X3.135-1986 §5.19
-to §5.25. WITH is ISO/IEC 9075-2:2023 §7.17, and SEARCH and CYCLE are
-§7.18.
+## Standard
+
+ISO/IEC 9075:1992 §7.1 to §7.11, and X3.135-1986 §5.19 to §5.25. WITH
+is ISO/IEC 9075-2:2023 §7.17, and SEARCH and CYCLE are §7.18. Windows,
+row pattern recognition, polymorphic table functions, LATERAL, UNNEST
+and system-versioned reads are claimed feature by feature in
+[CONFORMANCE.md](../../CONFORMANCE.md#sql2023), after SQL-92's
+[queries and expressions](../../CONFORMANCE.md#queries-and-expressions).
+
+## See also
+
+- [SELECT](statements/select.md)
+- [EXPLAIN](statements/explain.md)
+- [Value Expressions](04-expressions.md)
+- [Predicates and Search Conditions](05-predicates.md)
+- [Retrieving Data](../user/04-queries.md)
+- [Appendix C: Settings](../appendix/c-settings.md)

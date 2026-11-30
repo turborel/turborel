@@ -57,6 +57,7 @@ as the core of its verification approach (§8).
 | D17 | `unnested_or_patterns` is allowed |
 | D20 | Lint baselines are counted |
 | D21 | `verify` runs in a pre-commit hook and in CI |
+| D241 | The server ships as a container image, built by CI from the Dockerfile |
 | D22 | No instrumented MC/DC |
 | D24 | Format errors name tokens, not clauses |
 | **SQL semantics** | |
@@ -64,6 +65,30 @@ as the core of its verification approach (§8).
 | D18 | A limit the standard does not set is not a syntax error |
 | D19 | A failed undo damages its table |
 | D32 | SQL-86, SQL-92 and SQL:2023 are one language |
+| D60 | Collations are sort keys, and a collation never changes |
+| D61 | Regular expressions are XQuery's, by a matcher of our own |
+| D62 | A sequence generator's place is logged apart from transactions |
+| D63 | Identity and generated columns are given their values as rows are written |
+| D64 | TRUNCATE TABLE replaces a table's storage |
+| D65 | LIKE and AS are found again from what they read |
+| D66 | A key of NULLS NOT DISTINCT holds its nulls in its index |
+| D67 | A recursive query is iterated over held work tables, bounded by a setting |
+| D68 | Arrays and rows are values of shared parts, nested to a bound |
+| D69 | A distinct type's value is its source's, untagged |
+| D70 | SEARCH and CYCLE are their expansion, its growing columns widened |
+| D71 | Triggered actions run inside their statement, nested to a bound |
+| D73 | SQL-invoked routines are bound as their owner, a function's body a subquery of its parameters |
+| D74 | Overloads are chosen by one place per kind of number |
+| D75 | Roles: one authorization cell, applicable roles by fixed point |
+| D76 | Routine bodies: one program, two hosts |
+| D77 | SQL-server modules: catalog routines of a module, its tables in a schema of its own |
+| D78 | Polymorphic table functions: compiled as bound, run whole as the cursor opens |
+| D79 | Large objects stream: chunked, logged by chunk, read by range, reached by locators |
+| D80 | Multisets are unordered values, paired by classes and a matching |
+| D81 | Structured types: values name their type, typed tables keep their own rows, references are octets |
+| D82 | System-versioned tables keep their historical rows in a hidden table of their own |
+| D83 | A column is renamed in place, refused while a text names it |
+| D84 | SQL/JSON items hold SQL values, and a path is parsed once, apart from SQL |
 | D33 | Schema changes are transactional |
 | D47 | Schema statements on their own |
 | D49 | Temporary tables, an instance per session |
@@ -77,9 +102,9 @@ as the core of its verification approach (§8).
 | D175 | Delta tables stand in WITH list elements, INSERT queries and MERGE sources, of views through their base table |
 | **Architecture** | |
 | D25 | One log, owned by the database |
-| D26 | Cryptography only from vetted crates, in plug-ins |
+| D26 | Cryptography only from vetted crates, outside the core |
 | D48 | Compression and encryption as encodings, per file or per table |
-| D55 | One thread manager, with each thread labelled and shown |
+| D55 | One thread manager, with each thread labeled and shown |
 | D56 | One file manager a database, with open files limited and shown |
 | D57 | Replicated state is the log, the catalog and the durable files, as opaque bytes |
 | D27 | A thread-safe core over snapshots of the definitions |
@@ -97,37 +122,13 @@ as the core of its verification approach (§8).
 | D41 | Table settings are options an engine declares for its tables |
 | D42 | The server has three modes over one core |
 | D43 | Users, passwords and the database's owner |
-| D44 | A running statement is cancelled from another thread |
+| D44 | A running statement is canceled from another thread |
 | D45 | Protocol version 1, and prepared statements |
 | D46 | The command-line client |
-| D765 | The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator |
+| D765 | The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, or else through the system's allocator |
 | D59 | Import is rows from a pluggable source, over a connection |
-| D60 | Collations are sort keys, and a collation never changes |
-| D61 | Regular expressions are XQuery's, by a matcher of our own |
-| D62 | A sequence generator's place is logged apart from transactions |
-| D63 | Identity and generated columns are given their values as rows are written |
-| D64 | TRUNCATE TABLE replaces a table's storage |
-| D65 | LIKE and AS are found again from what they read |
-| D66 | A key of NULLS NOT DISTINCT holds its nulls in its index |
-| D67 | A recursive query is iterated over held work tables, bounded by a setting |
-| D68 | Arrays and rows are values of shared parts, nested to a bound |
-| D69 | A distinct type's value is its source's, untagged |
-| D70 | SEARCH and CYCLE are their expansion, its growing columns widened |
-| D71 | Triggered actions run inside their statement, nested to a bound |
 | D72 | Spatial pages use R-link split stamps and R* partitioning |
-| D73 | SQL-invoked routines are bound as their owner, a function's body a subquery of its parameters |
-| D74 | Overloads are chosen by one place per kind of number |
-| D75 | Roles: one authorization cell, applicable roles by fixed point |
-| D76 | Routine bodies: one program, two hosts |
-| D77 | SQL-server modules: catalog routines of a module, its tables in a schema of its own |
-| D78 | Polymorphic table functions: compiled as bound, run whole as the cursor opens |
-| D79 | Large objects stream: chunked, logged by chunk, read by range, reached by locators |
-| D80 | Multisets are unordered values, paired by classes and a matching |
-| D81 | Structured types: values name their type, typed tables keep their own rows, references are octets |
-| D82 | System-versioned tables keep their historical rows in a hidden table of their own |
-| D83 | A column is renamed in place, refused while a text names it |
-| D84 | SQL/JSON items hold SQL values, and a path is parsed once, apart from SQL |
-| D85 | Geometry is a type through SqlType, indexed by its envelopes, its calls specialized for constant operands |
+| D85 | Geometry is a type through SqlType, indexed by keys projected to its envelopes and rechecked, its calls specialized for constant operands |
 | D86 | An inverted index keeps terms, places and counts in one B-link tree |
 | D87 | SQL/MM Full-Text is built in, its methods calls of registered functions |
 | D88 | Savepoints reuse the undo marks, and cancel staged definitions |
@@ -259,7 +260,6 @@ as the core of its verification approach (§8).
 | D235 | A server stopping sends the replies in flight whole, and runs no request pipelined behind them |
 | D236 | The network benchmark is an example of the server's crate, on the shared harness |
 | D240 | A completion carries the server's time for its statement, and the waits it can measure for free |
-| D241 | The server ships as a container image, built by CI from the Dockerfile |
 | D245 | The plug-in SDK is a crate of its own |
 | D246 | A host plug-in's encodings and checksums take every page through the program |
 | D247 | A host plug-in's clock pushes its time, and the database reads its own copy |
@@ -325,14 +325,7 @@ as the core of its verification approach (§8).
 | D317 | EXPLAIN shows the unnested plan, and both rules have their own settings |
 | D318 | Side effects, non-deterministic functions, UNIQUE, MATCH and a few operators keep a subquery nested |
 | D319 | A binding is a value with its trailing spaces, of a plain type, and bindings match as not distinct |
-| D540 | A semi join and an antijoin are join kinds of their own, enumerated with the others under CD-C's conflict rules |
-| D541 | A subquery of existence that is a conjunct of WHERE or HAVING is made a semi join or an antijoin before it is unnested otherwise |
-| D542 | Under MIN and MAX alone, a join whose right operand nothing above reads is a semi join |
-| D640 | A mark join gives each left row once with its mark, the OR of the truth values of the right rows that count for it |
-| D641 | EXISTS and quantified comparisons of correlated subqueries that no semi join takes are made mark joins, ALL as NOT of the negated SOME |
-| D642 | A mark join is hashed on its keys and on the equalities it marks by, a right row of a null value kept on its keys' null list |
-| D643 | By batches a mark join gives each left batch on whole with a vector of marks, and runtime filters of its left pass it |
-| D644 | A mark join is not reordered with the joins around it, and its rows are estimated as its left's |
+| **Full-text languages** | |
 | D320 | A language stems by Snowball's own program, run by an interpreter of the Snowball language |
 | D321 | A language is a built-in profile of normalization, stems, stop words and cutting, named in English |
 | D322 | French, Italian, Catalan and Irish take elisions off their words, and Catalan joins a middle dot |
@@ -406,6 +399,7 @@ as the core of its verification approach (§8).
 | D400 | DROP NOT NULL drops the column's own NOT NULL constraints, cascading, and leaves a domain's |
 | D401 | SET DATA TYPE widens only, copies the rows to a new storage generation and makes the indexes again |
 | D402 | A table is renamed into a new generation, refused while a text names it, and its trigger's ON clause and generator follow |
+| **OLTP paths** | |
 | D403 | A B-tree index that is not unique holds keys with a null |
 | D404 | Columns of two tables equal to one value are equated for a join |
 | D405 | A statement planned asks the system nothing |
@@ -414,6 +408,10 @@ as the core of its verification approach (§8).
 | D408 | A kept procedure body keeps the plans of its point reads |
 | D409 | A shadowed file is read outside its lock, each run of the file's granules at once |
 | D410 | A log's sync tells how far the log is durable |
+| D470 | A transaction's log records are held until its commit and written with its commit record in one write |
+| D471 | A side file holds each page written back whole as one block, read back unchecked, checked where a crash leaves it |
+| D472 | A page written back again is written over its side-file block with no lock held |
+| **Kept plans, commits and collection** | |
 | D413 | MIN or MAX of a column known not null, or whose nulls the filter rejects, is read from the first row in order |
 | D414 | Every query of a kept procedure body over its variables learns its plan with slots |
 | D415 | A statement's end looks for foreign keys and reading CHECKs only where a table has one, and reads a row once for its checks |
@@ -427,6 +425,17 @@ as the core of its verification approach (§8).
 | D440 | A commit is one store in a status table, and its versions are stamped after its locks are released |
 | D441 | A commit releases its locks before its sync, snapshots read at the durable timestamp, and replies wait for what they rest on |
 | D442 | Row waits queue on the writer's own end in order, and shared table locks are held in stripes |
+| D590 | A checkpoint captures its pages copy on write, writers held only while it notes them |
+| D591 | A page read or written shares no lock or counter with every other I/O of its file |
+| D473 | The maintenance job gathers a table's statistics only once a plan has read them since its last pass |
+| D474 | A page read into a frame takes the buffer of the page it replaces |
+| D475 | An update's log record holds the row after whole and of the row before only the columns changed |
+| D476 | A value on a zone's bound changed to one past it leaves the zone not stale |
+| D770 | A zone is stale per column, and summed up from its rows' newest versions alone, once the horizon has passed them |
+| D771 | A zone due again soon after it was looked at waits twice as long each time, to a limit |
+| D772 | A table's maintenance sums up no zone while its zones rest, unless asked to now |
+| D460 | Every hash is xxHash's XXH3 or XXH64, ported bit for bit, its loops vectorized in `turborel-simd`, and XXH3-64 is the default checksum |
+| D510 | A frozen group keeps shadow bits of the rows the tree may have entries for, and a column store table keeps zones of its tree's rows |
 | D443 | An update shares the index entries of the version it replaced where it keeps every column the key reads |
 | D444 | A validated transaction's images are decoded only when a reader's conditions are checked against them |
 | D445 | One transaction's end collects a table at a time, and the others pass it over |
@@ -441,35 +450,22 @@ as the core of its verification approach (§8).
 | D454 | A READ COMMITTED write waits for a row in demand as long as it takes, and a procedure's statement reads at a snapshot of its own |
 | D455 | A row a transaction wrote is no read of another's change at its validation |
 | D456 | A row waited for is claimed for the first in its line |
-| D460 | Every hash is xxHash's XXH3 or XXH64, ported bit for bit, its loops vectorized in `turborel-simd`, and XXH3-64 is the default checksum |
-| D470 | A transaction's log records are held until its commit and written with its commit record in one write |
-| D471 | A side file holds each page written back whole as one block, read back unchecked, checked where a crash leaves it |
-| D472 | A page written back again is written over its side-file block with no lock held |
-| D473 | The maintenance job gathers a table's statistics only once a plan has read them since its last pass |
-| D474 | A page read into a frame takes the buffer of the page it replaces |
-| D475 | An update's log record holds the row after whole and of the row before only the columns changed |
-| D476 | A value on a zone's bound changed to one past it leaves the zone not stale |
-| D770 | A zone is stale per column, and summed up from its rows' newest versions alone, once the horizon has passed them |
-| D771 | A zone due again soon after it was looked at waits twice as long each time, to a limit |
-| D772 | A table's maintenance sums up no zone while its zones rest, unless asked to now |
-| D500 | B-link nodes keep a prefix, key heads and hints, and index entries carry a hint to their row's table leaf |
-| D501 | An index fetch checks a row's key in place, and a search decodes a key once for its entries |
-| D502 | Each frame keeps a version word, and descents read inner nodes from per-thread copies it validates |
-| D503 | A writer owns a node through its frame, keys in order go to the rightmost leaf with no descent, and a leaf writers wait for splits early |
-| D510 | A frozen group keeps shadow bits of the rows the tree may have entries for, and a column store table keeps zones of its tree's rows |
 | D511 | A frozen group keeps column imprints of 64 rows, and a scan judges its conjuncts narrowest first |
 | D512 | A chunk's dictionary of texts keeps its entries in order, and a scan judges a condition of it by codes |
 | D520 | CONNECTIONS shows what each session runs and waits on, and the role MONITOR sees every session |
 | D521 | Statements are tallied by normalized text and user, each session in its own tallies |
 | D522 | Tables show their rows, bytes, last change and compaction, and indexes their searches, counted in stripes |
-| D525 | A frozen group keeps column sketches of the texts COLUMNSTORE.SKETCH names, and a scan keeps or leaves a row by its code |
 | D530 | The rows of an INSERT and of a bulk copy go in together, a batch at a time, one log record each |
 | D531 | Rows inserted together are read where their statement holds them, and each batch takes one undo entry an index |
 | D532 | A load into a table builds each empty index but a unique one whole from its sorted entries as it ends, under the table's lock held alone |
 | D533 | A load into a column store table holding no row past its groups writes its batches straight as frozen groups, stamped with who made them |
+| D540 | A semi join and an antijoin are join kinds of their own, enumerated with the others under CD-C's conflict rules |
+| D541 | A subquery of existence that is a conjunct of WHERE or HAVING is made a semi join or an antijoin before it is unnested otherwise |
+| D542 | Under MIN and MAX alone, a join whose right operand nothing above reads is a semi join |
 | D550 | A grouping or DISTINCT is streamed over rows in its keys' order when its input gives that order, a sort of it costs less than hashing, or a table's kept order or an index gives it for less |
 | D551 | A streamed grouping makes one group at a time and keeps no set function's state between two asks for rows |
 | D552 | A FETCH FIRST's row goal passes through filters, projections, joins that keep their left order, UNION ALL and streamed groupings to an ordered read |
+| D525 | A frozen group keeps column sketches of the texts COLUMNSTORE.SKETCH names, and a scan keeps or leaves a row by its code |
 | D560 | Window functions run over batches, partitions and peers found by a kernel over the sort's keys, giving way to the rows' form for errors and the work area |
 | D570 | Each kernel has a body for every vector set, chosen once by the set detected, and the column store decodes and judges on the registered set |
 | D571 | A vector distance is summed by the registered kernels in 16 lanes, the portable order, no fused multiply |
@@ -478,8 +474,6 @@ as the core of its verification approach (§8).
 | D580 | A join on comparisons by order is a range join, one operand sorted and searched by each row of the other |
 | D581 | A period predicate of two period references is the comparisons of its bounds |
 | D582 | PLANNER.RANGE_JOINS turns range joins on and off |
-| D590 | A checkpoint captures its pages copy on write, writers held only while it notes them |
-| D591 | A page read or written shares no lock or counter with every other I/O of its file |
 | D600 | A hash join's runtime filter goes down both operands of an inner hash join below it by their keys, and below index scans, index and merge joins and groupings of COUNT, MIN and MAX, and a build of few keys is judged as a set and told the scan as spans |
 | D601 | A hash join of one key of whole numbers dense in their span finds a probe's rows at its key's place, and its runtime filter is a bitmap of the span |
 | D610 | A kept plan is shared and never filled, its slots read where they are, and statements prepared alike share what they keep |
@@ -487,13 +481,22 @@ as the core of its verification approach (§8).
 | D620 | EXPLAIN ANALYZE shows what an operator spilled, by notes a pull makes the thread's and a spill area takes as it is made |
 | D621 | EXPLAIN ANALYZE shows an operator's batches and mean rows, and of an index read its entries, leaf pages, fetches and rechecks |
 | D622 | EXPLAIN ANALYZE runs INSERT, UPDATE, DELETE and MERGE in the session's transaction and counts the plan of the rows they read |
+| D640 | A mark join gives each left row once with its mark, the OR of the truth values of the right rows that count for it |
+| D641 | EXISTS and quantified comparisons of correlated subqueries that no semi join takes are made mark joins, ALL as NOT of the negated SOME |
+| D642 | A mark join is hashed on its keys and on the equalities it marks by, a right row of a null value kept on its keys' null list |
+| D643 | By batches a mark join gives each left batch on whole with a vector of marks, and runtime filters of its left pass it |
+| D644 | A mark join is not reordered with the joins around it, and its rows are estimated as its left's |
 | D650 | A filter judges its conjuncts in ascending order of rank, and the planner's weights are measured |
-| D651 | Costs count what an operator spills past its grant, at its rows' width |
-| D652 | A join's method is chosen seeing the degree its part will run at |
-| D653 | A hash join's cost counts the probing rows its runtime filter leaves |
 | D675 | A correlated subquery learns its plan with its outer references as slots, keeps it once its runs agree, and fills it at each later run |
 | D682 | The system's threads are asked once, by the thread starting the first database |
 | D683 | Work grants share half of what the buffer pools leave of the budget |
+| D651 | Costs count what an operator spills past its grant, at its rows' width |
+| D652 | A join's method is chosen seeing the degree its part will run at |
+| D653 | A hash join's cost counts the probing rows its runtime filter leaves |
+| D500 | B-link nodes keep a prefix, key heads and hints, and index entries carry a hint to their row's table leaf |
+| D501 | An index fetch checks a row's key in place, and a search decodes a key once for its entries |
+| D502 | Each frame keeps a version word, and descents read inner nodes from per-thread copies it validates |
+| D503 | A writer owns a node through its frame, keys in order go to the rightmost leaf with no descent, and a leaf writers wait for splits early |
 | D695 | Exact numbers hold 38 digits, and BIGINT, counts and a column of 18 or fewer keep 64 bits |
 | D696 | The precision of an exact sum, difference or product is the digits its operands' types give, up to 38 |
 | D697 | A quotient keeps integer room, scale max(6, s1 + p2 + 1), by long division of 128-bit units |
@@ -525,10 +528,6 @@ as the core of its verification approach (§8).
 | D787 | A projection of columns each named once, in ascending order, is made in the row it is given |
 | D821 | An index scan compares each row's key with its entry's as the bytes the index holds |
 | D805 | A pool finds its files with no lock and no reference count moved |
-| D806 | A read by key that keeps its leaf reads a copy of it while the leaf's frame is unchanged |
-| D807 | A thread keeps 256 inner node copies across its trees, the one to give way chosen by a clock bit |
-| D808 | A leaf's copy is parsed once, and a read of it steps to the slot after the last found |
-| D809 | A scan keeps the entries it took from a leaf in one buffer, and lends them |
 | D790 | A correlated subquery probed by a unique key is decorrelated only once its probes cost what its build would |
 | D791 | A probe of a unique key is weighed as the rows of a build it costs as much as, measured |
 | D780 | A session keeps its own copy of the definitions' snapshot, taken again only once one is published |
@@ -536,22 +535,26 @@ as the core of its verification approach (§8).
 | D782 | What every transaction writes is alone on its cache lines, apart from what others read |
 | D783 | A transaction that changed nothing in a table takes nothing its store's transactions share as it begins or commits there |
 | D784 | A table's open transactions are kept in shards, by id, each alone on its cache lines |
+| D815 | A fast client's request takes nothing every worker shares, the permit kept while none waits, the stage and the user read with no lock |
 | D795 | A transaction's end writes the shared collection state only when it changes, what every transaction reads never shares a line with what every one writes, and the checkpoint's gate is striped by thread |
 | D796 | A log appender whose block is written before those ahead of it files it, and whoever publishes up to it publishes every filed block that follows and wakes their appenders at once |
-| D815 | A fast client's request takes nothing every worker shares, the permit kept while none waits, the stage and the user read with no lock |
+| D806 | A read by key that keeps its leaf reads a copy of it while the leaf's frame is unchanged |
+| D807 | A thread keeps 256 inner node copies across its trees, the one to give way chosen by a clock bit |
+| D808 | A leaf's copy is parsed once, and a read of it steps to the slot after the last found |
+| D809 | A scan keeps the entries it took from a leaf in one buffer, and lends them |
 | D792 | A SELECT ... INTO of a kept program keeps the plan of the change its delta table reads |
 | D793 | A kept SELECT ... INTO keeps its query over a delta table, a kept INSERT its query's plan, and a kept write probes by an array's element |
 | D810 | A checkpoint tells how long it took, how long writers waited for it, and the pages it wrote |
 | D811 | A commit closes its side file and writes its file in runs of granules |
 | D812 | A checkpoint's commits are made at once, not spread over the time between checkpoints |
-| D813 | A pool's test reading a page fails first if a frame is left latched exclusively |
-| D814 | A leaf a delete leaves sparse merges into its right neighbour when the two fit in three quarters of a page |
-| D822 | An update's log record writes the columns it changed in place, and a scan's batch has room for its rows before it gathers them |
-| D835 | A write decodes the row it replaced once, for its caller and the zone it widens alike |
 | D665 | A chain of inner hash joins may read its leaves first, each filtered by Bloom filters of the others' keys, before its joins |
 | D666 | Predicate transfer goes along a maximum spanning tree of the chain's leaves rooted at the largest, up and back |
 | D667 | A transfer step is kept where its keys are at most half the values it judges, and the phase is planned where it pays |
 | D668 | A phase holds its leaves within its work area, reads a leaf past it again with its filters, and stops a filter that keeps most rows |
+| D813 | A pool's test reading a page fails first if a frame is left latched exclusively |
+| D814 | A leaf a delete leaves sparse merges into its right neighbor when the two fit in three quarters of a page |
+| D822 | An update's log record writes the columns it changed in place, and a scan's batch has room for its rows before it gathers them |
+| D835 | A write decodes the row it replaced once, for its caller and the zone it widens alike |
 | D836 | A routine's variable in a subquery of a change is the subquery's slot, not an outer reference, so the subquery probes a key |
 | D837 | A scan takes back the index entries of rows gone for every reader as it meets them |
 | D838 | A scan priced by a sample of its zones reads at least one zone of the sample |
@@ -631,22 +634,27 @@ as the core of its verification approach (§8).
 | D956 | An integer of an integer column is written as its key with no anchor made of it |
 | D960 | A character string of at most 32 octets is held in its value, a longer one in a buffer its clones share |
 | D961 | A binary string of at most 22 octets is held in its value, a longer one in a buffer its clones share |
+| **Conditions** | |
 | D970 | A numeric literal no number type holds breaks a Syntax Rule, and text of such a number cast or given is out of range |
 | D971 | A statement that breaks a Format, Syntax Rule or Access Rule is SQLSTATE 42000, prepared or run directly |
 | D972 | The check of threads finds scoped threads, imports of what starts them, and passes over the files of modules of tests |
+| **The client** | |
 | D975 | An export writes each large object as its value, read by its locator a chunk at a time between a cursor's fetches |
 | D976 | An import reads a binary string column's field as its octets' hexits, as an export writes them |
 | D977 | Each `?` of a prepared CALL is described with its parameter's mode and ordinal position and the procedure's specific name |
 | D978 | With `parameter-modes`, a Prepared of a CALL carries its procedure and each `?` with its parameter's mode, tag 20 |
 | D979 | A procedure's IN and INOUT parameters take their defaults by DEFAULT, by an argument left out, or by a name not named |
+| **Plans** | |
 | D980 | EXPLAIN without ANALYZE shows a data change's plan as EXPLAIN ANALYZE shows it, running nothing |
 | D981 | EXPLAIN of a data change needs the privileges preparing it needs |
 | D982 | EXPLAIN of a data change reads, locks and writes nothing, so no trigger fires |
 | D983 | EXPLAIN of a data change names the indexes it maintains, the actions that cascade and the triggers that fire |
 | D984 | EXPLAIN of a data change says whether a point path runs it when prepared or in a procedure |
+| **Statistics views** | |
 | D990 | COLUMN_STATISTICS shows what the planner's statistics hold of each column, its values as text, to those holding a privilege on the column |
 | D991 | A table's lock stamps when its statistics were last gathered, as a pass the engine counts is seen |
 | D992 | INDEX_STATISTICS shows the distinct keys an index counts, as the planner reads them |
+| **The routine debugger** | |
 | D1000 | DEBUG is a routine's privilege of its own, granted and revoked as EXECUTE is |
 | D1001 | The owner of a routine holds DEBUG on it by owning it, as the owner of a domain holds USAGE |
 | D1002 | ALL PRIVILEGES on a routine stays EXECUTE alone |
@@ -670,6 +678,7 @@ as the core of its verification approach (§8).
 | D1034 | A connection learns its own ID by a Debug request, so Ready keeps its first form |
 | D1035 | The client's debugger is methods of its connection, the events kept in it until read |
 | D1036 | The command-line client drives the debugger by `\debug` and a word, one call each |
+| **Defects a review of comments found** | |
 | D1040 | An index join is read direct as nested point reads only by a unique index |
 | D1041 | A filter goes below a projection only if each of its expressions is deterministic |
 | D1042 | COPY DESCRIPTOR with TYPE copies a reference type's SCOPE components, each a character string |
@@ -678,10 +687,12 @@ as the core of its verification approach (§8).
 | D1045 | A range join is costed as a plan of no order |
 | D1046 | A correlated subquery stays probed past its runs only if its kept plan is one probe of a whole unique key |
 | D1047 | A read, a write, an accept or a connect a signal interrupts is made again, and is no failure of a connection |
+| **Parallel joins** | |
 | D1050 | A hash join of a part builds an operand that gives batches of its vectors, not of rows made one by one |
 | D1051 | A hash join's built operand reading the column store is a part of its own |
 | D1052 | A column store's split judges its table's zones once for all its morsels |
 | D1053 | A join's built operand keeps datetimes and truth values as vectors, and is joined of its parts' words |
+| **Subquery plans** | |
 | D1060 | SUM and AVG of exact values whose sum the declared types keep within 38 digits raise nothing, so their subqueries are unnested as COUNT's are |
 | D1061 | A WHERE conjunct over both operands of an outer join that is never true of a null operand makes the join the join it is |
 | D1062 | A runtime filter goes below a projection and into a grouping that the declared types prove raise nothing, and to the grouping's scan when its arguments hold no null |
@@ -705,7 +716,9 @@ as the core of its verification approach (§8).
 | D1084 | Integers known as runs are judged by walking their runs and the rows asked of together |
 | D1086 | An equality of an expression of each operand's columns is a hash join on the keys computed once a row |
 | D1087 | A probe of a join table past a thread's share of the cache is screened by its key's Bloom filter, and a semi join of many held keys filters its right |
+| **Planning statistics** | |
 | D1089 | A statement's planning reads each table's statistics, rows and index keys once, and every step of it reads them so |
+| **Column store reads** | |
 | D1090 | A group's header is held by its entry of the directory and read with no lock of the cache, whose bound is a share of the memory budget |
 | D1091 | A frozen row read by its id reads the one chunk of each column asked for |
 | D1092 | A table opened gathers its first statistics on the thread of the plan that asks, and a sampled pass costs its sample |
@@ -923,6 +936,12 @@ as the core of its verification approach (§8).
 | D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
 | D1448 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
 | D1449 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
+| D1450 | FROM_VECTOR's RETURNING chooses a character string or a character large object, and its FORMAT the layout written |
+| D1451 | ALTER DATABASE REPLICATION MEMBERS names the whole group in one literal, run by the owner on the primary outside a transaction |
+| D1452 | A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them |
+| D1453 | The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins |
+| D1454 | CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts |
+| D1455 | `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
 | D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
 | D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
@@ -960,11 +979,10 @@ crates below are the only exceptions, each listed as its crate's
 | `turborel-protocol` | aws-lc-rs, with the feature `scram` | SCRAM-SHA-256 (D26, D43) |
 | `turborel-server` | tokio, socket2 | network I/O and TCP keepalive (D42) |
 | `turborel-server` | rustls, tokio-rustls, aws-lc-rs | TLS and passwords (D26, D43) |
-| `turborel-cli` | tokio, with its signals alone | cancelling a statement on Ctrl-C (D46) |
+| `turborel-cli` | tokio, with its signals alone | canceling a statement on Ctrl-C (D46) |
 | `turborel-cli` | rpassword | a password read without its echo (D46) |
 | `turboreld` | tokio | the program's runtime and its signals (D42) |
 | `turboreld` | rpassword | a password read without its echo (D46) |
-| `turboreld` | mimalloc, snmalloc-rs, rpmalloc, each optional | an allocator an operator picks (D765) |
 | `turborel-test-support` | tokio, with the features `client` or `server` | a server for tests to connect to |
 | `turborel-test-support` | rcgen, with the feature `tls` | certificates made for each test run |
 
@@ -1006,6 +1024,9 @@ Three crates have an `examples/` directory, and none holds a demonstration.
 - `server/examples/network` measures the server's transport and protocol.
   It is a benchmark, kept apart from `bench/` because the core crate that
   holds `bench/` cannot depend on the server.
+- `server/examples/oltp` runs the transactional workloads of `bench/`
+  through the protocol, a connection for each terminal. It is kept
+  apart for the same reason.
 - `simd/examples` measures the vector kernels and the queries they run in
   (D570).
 
@@ -1303,7 +1324,7 @@ symbols, length marks and a few Cyrillic letters. `[reorder]` moves CLDR's
 script groups, laid over UNICODE's primaries as UTS #35 describes for
 allkeys.txt (`value/collation/reorder.rs`).
 
-A collation's name fixes its behaviour. An index goes wrong when a library
+A collation's name fixes its behavior. An index goes wrong when a library
 changes its order underneath it. So the table is in the tree, a new
 Unicode version is a new collation, and a database whose collation has
 another version does not open. Case folds come from that table, not from
@@ -1550,7 +1571,7 @@ as the rules say. A recursive operand's column takes its anchor's type
 A recursion may have no finite fixpoint [NOTE 322]. So the session
 setting EXECUTOR.MAX_ITERATIONS refuses one past its count of iterations
 (SQLCODE -918), and a work table is read only while its statement is not
-cancelled (D44). SEARCH and CYCLE [§7.18] are their expansion (D70).
+canceled (D44). SEARCH and CYCLE [§7.18] are their expansion (D70).
 
 #### D68. Arrays and rows are values of shared parts, nested to a bound
 
@@ -1771,7 +1792,7 @@ DIAGNOSTICS and a nested CALL assign an OUT or INOUT parameter, and CALL
 then assigns each to its target.
 
 A routine runs with its owner's privileges. SQL SECURITY DEFINER is the
-only behaviour, since Feature T324 is not claimed. A schema may hold
+only behavior, since Feature T324 is not claimed. A schema may hold
 procedures of one name if each has another number of parameters, and
 functions of one name if the types of their parameters tell them apart
 [§11.60 SR20] (Feature T341, D74).
@@ -2847,12 +2868,13 @@ One commit point makes transactions atomic across engines without
 two-phase commit. Logical records keep engines independent, and a
 pluggable log allows replicated or remote ones.
 
-#### D26. Cryptography only from vetted crates, in plug-ins
+#### D26. Cryptography only from vetted crates, outside the core
 
 Password hashing, TLS, encryption at rest and cryptographic hashes may
-use vetted crates. They do so only in plug-ins and in the crates beside
-the core that D3 lists, the server, the client, the protocol and the test
-support crate. The core stays free of dependencies (D3). Cryptography
+use vetted crates. They do so only in the crates beside the core, the
+server, the client, the protocol, `turborel-aes` and the test support
+crate, and in a plug-in's own program. The core stays free of
+dependencies (D3). Cryptography
 written here would be unreviewed and likely wrong, and a server needs it.
 
 All cryptography comes from aws-lc-rs. It is maintained by AWS, it is
@@ -2924,9 +2946,11 @@ no readiness for production. It was taken on its wide use and its
 fuzzing. `turborel-aes` uses the aws-lc-rs of D26.
 
 Keys come from a `Keyring` that the host supplies, never from database
-files, or encrypting would hide nothing. The place of storage and the
-name of the key are authenticated. So data that was changed, moved or
-sealed under another key is refused (SQLCODE -916).
+files, or encrypting would hide nothing. The name of the key is
+authenticated, and of a page so is its place in its file. So a page that
+was changed, moved or sealed under another key is refused (SQLCODE
+-916), and other data that was changed or sealed under another key is
+refused the same way. Only a page's place is authenticated.
 
 Tables share one data file whose pages keep their slots whatever their
 encoded length, so the engine seals table data, not the pager. Sealed
@@ -2955,7 +2979,7 @@ A name that is not registered is refused when it is set (SQLCODE -103).
 A database that lacks an encoding a table names still opens, and that
 table's rows are refused (SQLCODE -910).
 
-#### D55. One thread manager, with each thread labelled and shown
+#### D55. One thread manager, with each thread labeled and shown
 
 All threads of the database, the server and the command-line client, and
 all background work, start through `src/threads.rs`, never through
@@ -2963,7 +2987,7 @@ all background work, start through `src/threads.rs`, never through
 operators, outlives its purpose, swallows errors and makes tests depend
 on timing.
 
-Threads are labelled `turborel-<kind>[-<n>]`. Background work runs as
+Threads are labeled `turborel-<kind>[-<n>]`. Background work runs as
 jobs under a policy for each database, which is automatic, manual
 (`Database::run_due`) or paused. So tests and operators choose when it
 runs. Errors become events (D40), and a panic is caught, reported and
@@ -2971,11 +2995,16 @@ restarted as the policy says. Plug-ins add jobs through
 `Database::add_job`, and a layer that knows no database asks through a
 weak `JobAsker`.
 
-A database's threads are all joined before its files and lock are
-released. No job drops its database last, so the lock is free when the
+A database's threads are joined before its files and lock are
+released, but for two kinds that hold nothing of it. A thread reading a
+plug-in process's pipe, or handing its events on, is never joined, so
+one blocked by a pipe a process's own child holds open never holds up
+the database (`threads/pipes.rs`). An executor worker numbered past
+EXECUTOR.WORKERS, once the setting is lowered, drops its own handle and
+ends detached, holding the pool's board alone (`threads/pool.rs`). No job drops its database last, so the lock is free when the
 program's last handle drops. A job's turn refuses a thread that already
-holds one (R-ERR-4). INFORMATION_SCHEMA.JOBS shows threads and jobs to
-the database's owner.
+holds one (R-ERR-4). INFORMATION_SCHEMA.JOBS shows the database's owner
+each job, whether a thread of its own runs it, and how often it ran.
 
 #### D56. One file manager a database, with open files limited and shown
 
@@ -3127,8 +3156,14 @@ a change copies, edits and publishes the snapshot. So schema changes and
 queries never wait for each other, and no lock cycle can form through the
 definitions.
 
-A writer whose snapshot predates a change to its table is refused
-(SQLCODE -911). A plug-in that calls into its own session is refused
+A change that gives a table new storage, ALTER TABLE or TRUNCATE
+TABLE, refuses a statement that reads or writes the table after it
+(SQLCODE -911). A statement begun under the older storage is refused
+and undone. A transaction whose snapshot predates the change is refused
+too, reader or writer, since its snapshot does not see the rows copied
+there. A transaction that wrote a table to which an index is then
+added can neither go on nor commit, and is refused at its next
+statement or its commit. A plug-in that calls into its own session is refused
 (SQLCODE -910). `Database::create_index` on a versioned table waits for
 no transaction.
 
@@ -3154,7 +3189,9 @@ and writers never block each other, and writers meet only on the same
 row. A row's second writer waits for the first to end (D28), and goes on
 if the first rolled back. If the first committed, a transaction that
 reads at one snapshot is refused (SQLCODE -911), and its commit checks
-that nothing it read has changed.
+that nothing it read has changed. That check is the validation phase of
+Kung and Robinson, "On Optimistic Methods for Concurrency Control", ACM
+TODS 6(2), 1981, made at the commit timestamp.
 
 Commit is atomic across engines. Each engine validates at the commit
 timestamp and then commits at it. The built-in engines commit with one
@@ -3163,13 +3200,16 @@ released (D440). The locks go before the commit record's sync, and
 snapshots read only commits made durable (D441). A commit returns only
 once every commit up to it is durable, so its session's next snapshot
 counts it. A transaction that wrote nothing commits at its snapshot,
-unchecked. Its end collects only the tables whose versions await
-collection, since it leaves no garbage of its own.
+unchecked. Its end collects nothing and notes no table for
+maintenance, since it leaves no garbage of its own. A read that makes
+maintenance wanted is told of by the table's engine (D1212).
 
 Below SERIALIZABLE [ISO/IEC 9075:1992 §4.28, §14.1 GR5], a transaction
 reads at one snapshot (REPEATABLE READ), or at a new one for each
 statement (READ COMMITTED, and READ UNCOMMITTED, which reads nothing
-uncommitted). Write skew commits, and constraint checks stay
+uncommitted). A statement takes no new snapshot while a cursor of its
+session is open, and reads at the one the cursor reads at (D454,
+`txn.rs`). Write skew commits, and constraint checks stay
 serializable. An update that one statement bases on what it read is
 never lost.
 
@@ -3207,7 +3247,13 @@ Below every engine, log and index sit these:
 - a buffer pool with pluggable eviction;
 - an encoding pipeline;
 - pluggable hash functions, XXH3 for checksums and hash tables and the
-  CRCs for checksums (D460).
+  CRCs for checksums (D460);
+- shadow files, whose writes reach the file only a batch at a time, at
+  a commit, so after a crash a file holds what the last commit left
+  (`disk/shadow.rs`). Each write goes to a side file of checksummed
+  blocks beside it, a page written back whole held as one block (D471),
+  and the row store's file is shadowed so the log can be truncated
+  behind a checkpoint (D25).
 
 None knows what is above it, so each layer can be tested, fault-injected
 and benchmarked alone. Turborel never maps a file into memory, since that
@@ -3382,11 +3428,17 @@ default is the honest no, so a method a program registers, or a plug-in's
 through the shared contract tests with the parts its capabilities say it
 serves (`test/integration/index_contracts.rs`).
 
-Streams of a search, of nearest neighbours and of key rows keep their
+Streams of a search, of nearest neighbors and of key rows keep their
 index until they close. Dropping an index removes it from new snapshots
 of the catalog, and its pages are taken back only after the readers that
 have it let it go. A stream keeps this ownership itself, and does not
 rely on a plan or a snapshot of the catalog around it to keep the index.
+
+Every change to an index is recorded in the transaction coordinator's
+undo log (`txn/undo.rs`), whatever its table's engine does, so a method
+needs no transactions of its own. A statement or a transaction that
+fails takes its entries back through that log, and an undo that fails
+marks the table damaged (D19).
 
 A comparison probe finds exactly what SQL compares. A probe value of
 another type is placed by its anchor and each entry is checked, and a
@@ -3540,9 +3592,15 @@ These joins use the same fetch of indexed rows and the same tracking of
 serializable reads as other index reads.
 
 Chains of three or more relations are ordered by join enumeration, which
-chooses each join's method with its order (D300 to D309). The greedy
-left-deep order described here plans the rest, and plans every chain
-while PLANNER.JOIN_ENUMERATION is GREEDY.
+chooses each join's method with its order (D300 to D309). A greedy
+left-deep order plans the rest, and plans every chain while
+PLANNER.JOIN_ENUMERATION is GREEDY (`physical/order.rs`). An order is
+built from each relation in turn, the relation joined next the one that
+costs least and yields fewest rows, by a hash join or by probes of an
+index of its table. Each conjunct goes over the first product that has
+all its columns. The cheapest of these orders is taken if it is
+estimated cheaper than the FROM clause's by PLANNER.REORDER_GAIN, and
+the relation of the first key of an order asked for stays first.
 
 The rule factor_disjunctions takes a conjunct out of a disjunction when
 each of its operands holds it, an equality matched in either order. So
@@ -3560,7 +3618,7 @@ down. Neither change applies to a condition that can raise an error
 
 #### D36. Settings
 
-A server's behaviour must be visible, and changeable without rebuilding
+A server's behavior must be visible, and changeable without rebuilding
 it, by the people entitled to change it. Each setting is declared once in
 a registry, with its kind, its default, whether a session may set it, and
 when a change takes effect. Plug-ins and the server declare theirs the
@@ -3760,7 +3818,7 @@ workers, and authentication on at most SERVER.MAX_LOGINS other threads.
 A worker writes the replies of the request it runs, a batch of
 SERVER.BATCH_BYTES at a time, each within SERVER.IDLE_TIMEOUT_MS. So a
 slow client holds its worker and a batch of memory, and no more. A
-statement that fails, or is cancelled, before a batch of its result is
+statement that fails, or is canceled, before a batch of its result is
 sent sends only its failure, with its notices and status. So a client
 never shows the columns of a result it never had
 (`Outgoing::unanswered`).
@@ -3808,7 +3866,8 @@ since the end can land between the wait for it and the read
 
 The core reaches the server through the extension point
 `ServedConnections`. The other extension points are
-`auth::Authenticator`, `transport::Listener` and `server::Protocol`.
+`auth::Authenticator`, `transport::Listener`, the `transport::Transport`
+each connection a listener accepts is, and `server::Protocol`.
 
 TLS (D26) runs on one port with cleartext, and the first byte tells them
 apart (RFC 8446 §5.1). SERVER.TLS is OFF, ON or REQUIRED. Certificates
@@ -3832,7 +3891,7 @@ is refused elsewhere. Pipes keep the default security, since narrower
 security needs `unsafe` system calls (R-SAFE-1), and remote clients are
 refused. On stopping, each connection finishes its statement and closes.
 Past SERVER.SHUTDOWN_TIMEOUT_MS, or on a second stop, statements are
-cancelled.
+canceled.
 
 #### D43. Users, passwords and the database's owner
 
@@ -3890,17 +3949,21 @@ command line, only typed, from standard input or from a file (D1449).
 SET SESSION AUTHORIZATION follows [§16.4 GR4, GR5]. User and
 owner changes go to diagnostics, never with a verifier.
 
-#### D44. A running statement is cancelled from another thread
+#### D44. A running statement is canceled from another thread
 
 A server must stop a statement that its client gives up on, without
 ending its session, and must never stop the wrong one. Statements are
-cancelled through the session's `Stop` (`Session::canceller`), which any
+canceled through the session's `Stop` (`Session::canceller`), which any
 thread may hold. Each call and each cursor fetch is a window with its own
 generation, so a cancel that arrives as a statement ends never stops the
 next.
 
-A statement checks before and after reading each row, as a spilled
-operator reads back each record or batch, and while it waits for a lock.
+A statement read a row at a time checks before and after reading each
+row, as a spilled operator reads back each record or batch, and while it
+waits for a lock. A stream read by batch checks once a batch, not once a
+row, and each morsel of a part
+run in parallel checks before it starts, so none past a cancel is taken
+(`exec/parallel/run.rs`).
 It fails with SQLCODE -920 (SQLSTATE TB920), and is undone as any failed
 statement is [X3.135-1986 §7.3 GR3b i], and its transaction goes on. A
 cursor cut short stays failed. STATEMENT.TIMEOUT_MS cancels a statement
@@ -4041,7 +4104,7 @@ server's, here with the features rt and signal alone. rpassword 7.5.4
 (Apache-2.0) reads terminal input without its echo on Unix and Windows.
 It is small enough to review, and has been maintained since 2015.
 
-#### D765. The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, and an operator may build it on mimalloc, snmalloc, rpmalloc or the system's allocator
+#### D765. The server program allocates through jemalloc wherever it builds, by a binding of its own over jemalloc's vendored source, or else through the system's allocator
 
 `turboreld` allocates through jemalloc by default, by its feature
 `jemalloc`, on every target where jemalloc builds. An analytical server
@@ -4120,39 +4183,27 @@ It has that crate's lints, which are the workspace's but for allowing
 unsafe code, and for denying an unsafe operation outside a block or a
 block without its comment.
 
-An operator may build the program on another allocator, with one of the
-features `mimalloc`, `snmalloc` or `rpmalloc`, which takes jemalloc's
-place. Or the operator may build it on the system's allocator with
-`--no-default-features`. The three exclude each other, and `main.rs`
-refuses to compile with two.
+An operator may build the program on the system's allocator instead,
+with `--no-default-features`. No other allocator is offered, as each
+would be one more C or C++ build to keep working on every platform.
 
 Only the program's binary sets an allocator. The library crates,
 `turborel` and `turborel-server` among them, leave the choice to whoever
 links them. The test binaries run on the system's allocator, though the
 program they start runs as it was built. `cargo xtask verify` builds the
-program once for each feature an operator may pick. So CI shows each one
-building on Linux, macOS and Windows, and none is found broken only when
-an operator picks it.
+program on jemalloc and on the system's allocator. So CI shows each
+building on Linux, macOS and Windows, and neither is found broken only
+when an operator picks it.
 
 An allocator only makes allocation cheaper. The core cuts its own
 allocations in the paths that make them, and every build gains from that
 work.
 
-R-SAFE-4 records four dependencies, each in `turboreld` alone and none in
-a library crate.
-
-- jemalloc 5.4.0 (BSD-2-Clause) is the default. It is vendored and
-  reviewed as the source in the tree, and bound by Turborel's own code.
-- mimalloc 0.1.52 (MIT), with libmimalloc-sys 0.1.49, builds mimalloc's C
-  sources with cc.
-- snmalloc-rs 0.7.6 (MIT), with snmalloc-sys 0.7.6, builds snmalloc's C++
-  with cc, without CMake (its feature `build_cc`).
-- rpmalloc 0.2.2 (MIT or Apache-2.0), with rpmalloc-sys 0.2.3, builds
-  rpmalloc's C with cc.
-
-The last three are optional, and each declares its `GlobalAlloc` once in
-its own crate. So does `turborel-jemalloc`, and the program's
-`#[global_allocator]` static is safe code whichever is chosen.
+R-SAFE-4 records one dependency, in `turboreld` alone and in no library
+crate. jemalloc 5.4.0 (BSD-2-Clause) is vendored and reviewed as the
+source in the tree, and bound by Turborel's own code. Its `GlobalAlloc`
+is declared once in `turborel-jemalloc`, so the program's
+`#[global_allocator]` static is safe code.
 
 #### D59. Import is rows from a pluggable source, over a connection
 
@@ -4225,7 +4276,7 @@ loads. The implementation is an R-link tree with R* heuristics, not the
 whole insertion algorithm of the R*-tree. The formats of nodes and of
 metadata are versioned apart, and refuse unknown versions.
 
-A search of nearest neighbours expands next the branch with the lowest
+A search of nearest neighbors expands next the branch with the lowest
 bound of distance. Each arithmetic step of a branch's bound rounds
 downward, so rounding cannot hide a nearer entry. The distances of leaf
 rectangles, and then row identifiers, order the results, and every branch
@@ -4269,7 +4320,7 @@ groups is not visited twice. The pending pairs, and two decoded leaf
 pages, reserve memory (D38). The index never collects the pairs of the
 result.
 
-#### D85. Geometry is a type through SqlType, indexed by its envelopes, its calls specialized for constant operands
+#### D85. Geometry is a type through SqlType, indexed by keys projected to its envelopes and rechecked, its calls specialized for constant operands
 
 `geometry::GeometryType` registers GEOMETRY through D53. It is one type
 whose values tell apart Point, LineString, Polygon, MultiPoint,
@@ -4320,6 +4371,12 @@ but the order of rings and the direction of lines are kept. Large values
 stay subject to the ordinary limits of index keys. An `rtree` on one
 `GEOMETRY(srid)` column stores envelopes instead, and the row keeps the
 original geometry.
+
+That is the projected-key contract, which other index methods declare too
+(`Index::key_projection`). An index whose keys are projections of the
+row's values counts and returns projected keys, and gives as candidates
+the rows whose projections are equal. Every reader rechecks the row's own
+values, so such an index gives no SQL key order and no covering read.
 
 Readers accept at most 16 MiB of WKT or WKB (`MAX_REPRESENTATION`),
 100,000 components, rings and coordinates in all, and 16 nested levels of
@@ -4524,7 +4581,7 @@ the table instead of repeated probes (`exec/join/indexed/adaptive.rs`).
   price does not assume that the hierarchy's pruning will succeed. The
   choice affects work only.
 
-The buffered envelopes are partitioned by alternating coordinate centres
+The buffered envelopes are partitioned by alternating coordinate centers
 into a balanced hierarchy (`spatial/packed.rs`). Each leaf holds at most
 `ROWS` (64) rows, in four sorted arrays of boundaries with inclusive
 prefix masks, one bit for each row (`spatial/masks.rs`). A scan skips
@@ -4665,7 +4722,7 @@ side effects. State it keeps reserves memory from the database's budget
 - Filling a kept physical plan also folds and prepares its calls with
   that execution's values. It does not change access paths, or raise
   errors that would be skipped.
-- Both paths honour the presence and the setting of the rule of constant
+- Both paths honor the presence and the setting of the rule of constant
   folding.
 - An indexed join on a function also prepares calls for each outer row,
   whose columns stay fixed for one probe. It changes only the scalar
@@ -4710,7 +4767,7 @@ a join never pays for them.
   about `CELLS_PER_EDGE` (64) cells for each edge and at most `MAX_SIDE`
   (1,024) along an axis. Their bounds lie 2^-8 of a cell past multiples
   of the side, so round coordinates rarely fall on one.
-- Cell bounds and row centres are exact. A point's cell is found by an
+- Cell bounds and row centers are exact. A point's cell is found by an
   exact multiplication and a floor, checked against the cell's exact
   lower bound, since subtracting the shift from a negative coordinate can
   round.
@@ -4720,30 +4777,30 @@ a join never pays for them.
   a bound on that computation's error.
 - The grid is swept a row at a time from the edges that may touch that
   row, so only one row's crossings are held.
-- Every other cell holds no boundary point. It is labelled interior or
-  exterior from the exact half-open crossings of its row's centre line.
+- Every other cell holds no boundary point. It is labeled interior or
+  exterior from the exact half-open crossings of its row's center line.
   Each crossing is placed in its column by exact orientation, by its
   slope where it meets a column's side, and so wholly left or right of
   the cell.
 - Each ring's parity is kept, and shells, holes and parts combine as
   point location combines them. So a label never differs from location,
-  whether the topology is valid or not. A point in a labelled cell is
+  whether the topology is valid or not. A point in a labeled cell is
   decided by one lookup.
 
 A boundary cell that only one ring's edges may touch keeps that ring's
-side where the cell's right side meets the centre line, unless another
+side where the cell's right side meets the center line, unless another
 part holds the cell whole or a hole's shell leaves it outside. A point in
 it is located from the edges whose envelopes meet the closed cell. They
 are found in a hierarchy of the operand's edges (`prepared/tree.rs`),
 split at the median along the axis whose halves' envelopes overlap
-least, then whose halves are smaller, with edges of equal centres ordered
+least, then whose halves are smaller, with edges of equal centers ordered
 along the other axis. The hierarchy is reserved from the budget the
 first time a point needs it.
 
 The point's half-open ray is replaced by a run right to the cell's side
-and a rise along that side to the centre line. These cross a ring as
+and a rise along that side to the center line. These cross a ring as
 often as the ray does, modulo two. The rise lies just left of the side,
-nearer to it than the run and the centre line lie above their heights. So
+nearer to it than the run and the center line lie above their heights. So
 no vertex lies on the path, and an edge through one of its corners is
 placed by its slope.
 
@@ -4923,7 +4980,7 @@ option FULLTEXT.RANKING, checked at CREATE and ALTER INDEX.
   index reads it.
 
 A function that scores (`ranks`) is ordered greatest first through the
-path of nearest neighbours (D85), its bounds negated so that the stream
+path of nearest neighbors (D85), its bounds negated so that the stream
 still ascends. `ORDER BY RANK(doc, p) DESC FETCH FIRST n ROWS ONLY` reads
 the index when a WHERE lookup of the same column leaves out null
 documents, which DESC sorts first. The executor computes each candidate's
@@ -4951,7 +5008,7 @@ ROLLBACK TO SAVEPOINT applies the undo entries after it, returns each
 engine to its savepoint, and logs the changes since as undone, with the
 record that a failed statement logs (`StatementUndone`). So no new log
 record, undo entry or wire message is needed. Recovery and a standby
-leave out what was cancelled as they leave out a failed statement's
+leave out what was canceled as they leave out a failed statement's
 changes. Going back may cross the start of the statement running, as a
 procedure's body goes back to its caller's savepoint. So that statement's
 own bookkeeping is clamped to the savepoint.
@@ -4959,9 +5016,9 @@ own bookkeeping is clamped to the savepoint.
 Changes of definitions are staged on a copy until the transaction
 commits (D33). A savepoint notes how many are staged. Going back cancels
 those after it, makes the copy again from the rest, and discards the
-storage that the cancelled ones made, which no other transaction saw.
+storage that the canceled ones made, which no other transaction saw.
 Recovery and a standby drop a pending definition logged after the place
-that a `StatementUndone` names, so a cancelled one is never made at
+that a `StatementUndone` names, so a canceled one is never made at
 commit. In a routine's body, going back is refused if it would cancel a
 change staged before the statement that invoked the routine began, since
 that statement runs on those definitions. The locks taken since stay
@@ -5552,7 +5609,7 @@ A back edge's reselection never removes a node's last incoming edge on
 layer 0, the layer that holds every node (`Graph::shelter`). The graph
 counts how many of layer 0's lists hold each node. The count is derived
 from the lists as they change, and counted again when an image is read,
-never stored. An edge from one of the node's own neighbours does not
+never stored. An edge from one of the node's own neighbors does not
 count, so a pair that holds only each other is not cut off.
 
 - A candidate that the heuristic lets go of, and that has no other edge,
@@ -5560,13 +5617,13 @@ count, so a pair that holds only each other is not cut off.
   one. If none has, the new node links to it instead.
 - Maintenance's repair keeps such nodes the same way. Its compacted graph
   links each node that no path from the entry reaches from one of its
-  reached neighbours, or from the entry (`Graph::reattach`).
+  reached neighbors, or from the entry (`Graph::reattach`).
 
 Beside each node's vector or code, the graph keeps the squared norm of
 the vector that a search reads. It is worked out as a node is added, and
 again when maintenance codes the store (`Graph::recode`). The image keeps
 no norms, since a load adds its nodes one by one. A hop gives its
-callback each neighbour's vector with its norm. A search, or an insert's
+callback each neighbor's vector with its norm. A search, or an insert's
 search, measures by those and by a norm of its query worked out once.
 
 #### D98. An IVF index writes its lists through, its centroids and directory held in budgeted memory
@@ -5845,7 +5902,7 @@ D63's computing of generated columns is the same for SYNC.
 rows of a whole batch at once. If the batched call fails, it falls back
 to a row at a time, so an error is raised at the row that causes it
 (D15). The projection calls `call_many_in`, which ends as the statement
-does, so a plug-in's call is cancelled with it (D44). EMBED of a model of
+does, so a plug-in's call is canceled with it (D44). EMBED of a model of
 the catalog batches, and asks the plug-in for BATCH_SIZE texts at a time
 (R12.3). A function with a body over vectors evaluates a batch by
 `eval_batch` instead (D363).
@@ -6008,7 +6065,7 @@ one node, so a long chain makes no deep tree. The parser raises what the
 text alone shows, as SQLSTATE 10000, XQuery error, naming the XQuery
 error code. These are syntax errors (err:XPST0003), and the static errors
 of the prolog and of direct constructors' attributes that need no static
-context. Imports are analysed with the static context, a schema import in
+context. Imports are analyzed with the static context, a schema import in
 `xquery/analyze/import.rs` and a module import in
 `xquery/analyze/modules.rs`.
 
@@ -6021,7 +6078,7 @@ through hold only what it needs. So the deepest query of each shape
 parses, is written back and is dropped within half of a thread's default
 stack, as a test checks.
 
-A query is analysed once, as its statement is bound (`xquery::Query`),
+A query is analyzed once, as its statement is bound (`xquery::Query`),
 into a plan (`xquery/plan.rs`) that its evaluations share and none
 changes. The analysis makes the static context of [XQuery] Appendix C.1
 and of §10.20, with the namespaces that the binder holds in scope among
@@ -6101,7 +6158,7 @@ SQLCODE -900 past `xquery::MAX_DEPTH`. Each walk of a type is bounded by
 `MAX_TYPE_DEPTH`, 256, and an axis's closure by `MAX_CLOSURE`, 4,096 item
 types. The analysis sends each expression to a function of its own, so a
 level of nesting takes one small frame. So the deepest query of each
-shape is analysed, and typed, within half of a thread's default stack, as
+shape is analyzed, and typed, within half of a thread's default stack, as
 a test checks in a child process.
 
 The library (`xquery::Library`) is the built-in functions and those that
@@ -6145,7 +6202,7 @@ half of a thread's default stack.
 - Each past its bound is SQLCODE -900.
 - Each item of a FLWOR expression, a path step, a predicate and a
   quantified expression, and each call, checks whether the statement was
-  cancelled (D44). It does so through `ScalarFunction::call_in_statement`,
+  canceled (D44). It does so through `ScalarFunction::call_in_statement`,
   which a statement calls for a function that is `in_statement`.
 
 XMLQUERY and XMLEXISTS are each a call of a function that holds the
@@ -6194,7 +6251,7 @@ infinity. No function recurses on a tree, and fn:deep-equal compares
 trees from a list of the pairs of nodes left. A string or sequence that a
 function would make past `MAX_TEXT` or `MAX_NODES` is SQLCODE -900.
 fn:distinct-values, whose work grows as the square of its values, checks
-whether the statement was cancelled at each value (D44).
+whether the statement was canceled at each value (D44).
 
 A collation is one of the evaluation's (`xquery::Collator`). It is named
 by the code point collation's URI, or by `urn:turborel:collation:` and
@@ -6260,7 +6317,7 @@ Each content model is compiled to a deterministic automaton
 (`Automaton`). It is Glushkov's construction, with numeric ranges of
 occurrence unfolded into copies, nested so that they add no more follow
 edges than a sequence does. Then comes the subset construction with
-transitions labelled by particle, which is how Unique Particle
+transitions labeled by particle, which is how Unique Particle
 Attribution is checked, as [Schema1] Appendix H describes. An all group
 is its particles, each taken at most once.
 
@@ -6479,14 +6536,14 @@ imports one module of its target namespace, from the set of modules that
   current user may use.
 - For a library module, it is those that it imported as it was
   registered (`LibraryModule::modules`). So a library module imports what
-  it was analysed with, whoever imports it.
+  it was analyzed with, whoever imports it.
 - Of these, the import takes the one whose location, or whose name alone
   or qualified by its schema's, is a location hint, else the one of the
   least name.
 - A library module that imports its own target namespace imports another
   module of it.
 
-Each module is analysed in its own static context [§4.11]. The
+Each module is analyzed in its own static context [§4.11]. The
 statement's namespaces and variables are the main module's alone. A
 library module's schema imports and in-scope schema definitions are those
 it kept as it was registered (`LibraryModule::importable`, `schemas`).
@@ -6494,7 +6551,7 @@ it kept as it was registered (`LibraryModule::importable`, `schemas`).
 The functions and variables of every module of a query are one list each
 in its plan (`xquery/analyze/linked.rs`). So a call or a reference is a
 place in it, whichever module declares what it names, and a module
-imported by several is analysed once. Each declaration keeps its module,
+imported by several is analyzed once. Each declaration keeps its module,
 whose construction and copy-namespaces modes, default collation, base URI
 and in-scope schema definitions its evaluation reads
 (`plan::ModuleContext`). A module imports a library module's own
@@ -6511,17 +6568,17 @@ These are the static errors of modules:
 - an imported declaration of a schema type, a user-defined atomic type,
   or an element's or attribute's type, of no schema that the importing
   module imports, by that schema or by a type of that name, is
-  err:XQST0036, checked once every module is analysed;
+  err:XQST0036, checked once every module is analyzed;
 - a circularity through any module's declarations is err:XQST0054.
 
 A library module's functions and variables are given their places in the
-plan before its prolog is analysed (`Analysis::reserve`). So a module it
+plan before its prolog is analyzed (`Analysis::reserve`). So a module it
 imports that imports it back finds them. The cycles of imports of modules
-of one namespace that §4.11 allows are analysed, each module once. Their
+of one namespace that §4.11 allows are analyzed, each module once. Their
 functions call across the cycle as far as the evaluation's depth bounds
 (`MAX_DEPTH`). A cycle of modules not all of one namespace is
 err:XQST0073 (`Linked::cycle`). Imports nest at most `MAX_IMPORT_DEPTH`,
-16, modules deep, each analysed within the one importing it (R-CF-6), and
+16, modules deep, each analyzed within the one importing it (R-CF-6), and
 a deeper chain is SQLCODE -900 (D18). A library module given as a query,
 or a main module registered as a library module, is err:XPST0003, since a
 query is a main module and a library module is not a query [§4].
@@ -6567,7 +6624,7 @@ standard's notation:
 XQUERY is not a key word. XQUERY MODULE is read as two words where these
 statements take them, so a table may still be named XQUERY.
 
-- The text is a library module, analysed as it is registered
+- The text is a library module, analyzed as it is registered
   (`xquery::library_module`) in a static context of its own. Its schema
   imports and module imports import among the registered XML Schemas and
   XQuery modules that its schema's owner may use, as a registered XML
@@ -6592,19 +6649,19 @@ that imported it the same way. DROP SCHEMA CASCADE drops the schema's
 modules.
 
 A module imports only modules registered. ALTER XQUERY MODULE replaces a
-module's text, and its location if written. The text is analysed again,
+module's text, and its location if written. The text is analyzed again,
 its imports are found again and recorded, and its USAGE is kept
 (`definitions/xquery_modules/alter.rs`). So a module altered can import
 one registered after it, and modules of one namespace can import one
 another, each recorded as depending on the next. A cycle of modules not
 all of one namespace is err:XQST0073 as the ALTER that closes it is
-analysed. The module altered takes its new text wherever the cycle
+analyzed. The module altered takes its new text wherever the cycle
 reaches it back.
 
-What depends on the module must still analyse and bind with the new
+What depends on the module must still analyze and bind with the new
 text, as an ALTER of another object is refused that would break what
-depends on it. Each module that imports it, at any remove, is analysed as
-a query importing it analyses it. Each view, constraint, assertion,
+depends on it. Each module that imports it, at any remove, is analyzed as
+a query importing it analyzes it. Each view, constraint, assertion,
 generated column, trigger and routine that keeps it, or one of those, is
 bound again. A failure is SQLCODE -103. So a function or variable they
 use is not taken away, and a target namespace changes only if nothing
@@ -7376,10 +7433,20 @@ systems a user defines.
 The engine solves geodesics on the ellipsoid by Karney's algorithms
 (`srs::geodesic`, after Karney, "Algorithms for geodesics", J. Geodesy
 87, 2013), so none of its results rests on a spherical approximation.
-The geometry routines measure in the plane alone. A unit form of
-ST_Distance, ST_Length, ST_Area or ST_Perimeter on a geographic system,
-which has no linear unit, raises unsupported unit specified [§5.1.41
-Description 4c].
+A unit form of ST_Distance, ST_Length, ST_Area or ST_Perimeter on a
+geographic system, whose coordinates are angles, measures on the
+system's ellipsoid by those geodesics, in meters converted to the unit
+named [§5.1.41 Description 4] (`geometry/routines/geodetic.rs`). A
+segment is the shortest geodesic between its points. A form without a
+unit measures in the coordinates, as the indexes bound them.
+
+Two tolerances are [DESIGN]. ST_DistanceToPoint takes a point within 1
+mm of a curve on the ellipsoid to lie on it (`ON_CURVE_METRES`), far
+below any survey's precision and far above the rounding of the geodesic
+problems. A latitude up to 1e-9 degrees past a pole is read as the pole
+(`POLE_SLACK`, `spatial/srs/geodetic.rs`), since an angular unit's factor
+is rounded and 90 stored degrees can read a few units in the last place
+past 90.
 
 #### D123. SQL/MM Spatial's types beside the geometry types are built-in kinds, ordered as their clauses declare
 
@@ -7520,9 +7587,9 @@ No stage uses a tolerance.
 Both operands are noded together by snap rounding to the binary64 grid
 (Hobby, 1999). Every input vertex and every proper crossing, rounded to
 the nearest representable position, is a hot pixel. A hot pixel is the
-box of reals nearer its centre than any other representable position,
+box of reals nearer its center than any other representable position,
 so pixels tile the plane. Each input segment is routed through the
-centre of every pixel it meets.
+center of every pixel it meets.
 
 Monotone chains, swept by their envelopes, find candidate pairs. If
 routed segments still cross, the new crossings join the pixels and
@@ -7853,7 +7920,7 @@ converted bound stays a bound of the measure, and a candidate tied with
 the last row kept is still read. A unit converts as the statement is
 planned or the read is a scan's. So is one that makes the greatest
 distance of the certified domain, half of the largest finite number,
-infinite, as FOOT does of a metre column, so that no converted bound or
+infinite, as FOOT does of a meter column, so that no converted bound or
 measure overflows where the scan's would not.
 
 The nearest read takes the rest of the orderings an incremental search
@@ -7945,21 +8012,21 @@ they are. They hold three things.
 
 1. A grid of 16 × 16 cells (`GRID_SIDE`) over the envelope of every value
    seen. Each cell keeps the share of a sample of the envelopes whose
-   centres fall in it, and their mean width and height. The sample keeps
+   centers fall in it, and their mean width and height. The sample keeps
    envelopes alone, at most STATISTICS.SAMPLE of them, chosen as
    Algorithm R chooses. A geometry is not sampled whole for the column's
    histogram, since it has no order to place it by, and one of many
    vertices would take the sample's memory.
 2. The mean count of coordinates a value holds.
 3. The clustering. It is one less the ratio of the mean distance between
-   the centres of rows read one after another to that between random
+   the centers of rows read one after another to that between random
    pairs of the sample, held to 0 to 1. A table laid out in space
    measures near 1, and one in no spatial order near 0. A sampled pass
-   reads runs of 128 row ids, so its steps are mostly between neighbours
+   reads runs of 128 row ids, so its steps are mostly between neighbors
    too.
 
 A window's rows are the grid's estimate (`physical/access/geometric.rs`).
-Each cell's centres are taken as spread evenly over it, and those within
+Each cell's centers are taken as spread evenly over it, and those within
 the window grown by half the cell's mean extent meet it. The share is
 scaled by the rows not null and not empty. A distance window is its
 value's envelope grown by the radius. A window the grid puts at no more
@@ -8079,7 +8146,7 @@ An `rtree` index built whole is packed by Sort-Tile-Recursive
 (Leutenegger, Lopez and Edgington, "STR: A Simple and Efficient
 Algorithm for R-Tree Packing", ICDE 1997), applied from the root down as
 Lee and Lee's OMT loading is (CAiSE 2003). Entries are sorted by the
-centre of their X extent through the sorted spill
+center of their X extent through the sorted spill
 (`spill::sorted_records`) and cut into about the square root of the
 root's children of vertical slabs. Each slab is sorted by Y and cut into
 runs of as many entries as one child spans, and each run is tiled the
@@ -8456,7 +8523,7 @@ over edge tables that each have an adjacency index, is matched by
 generic join unless the hint NO_WCOJ is written (`graph/wcoj.rs`). Its
 vertex variables are bound one at a time, each next the one tied to
 most bound ones, its candidates the intersection of their sorted
-neighbour lists. The edges are bound last, and each path's bindings are
+neighbor lists. The edges are bound last, and each path's bindings are
 joined by the executor as searched ones are.
 
 A quantifier of at most three iterations (`MOST_UNROLLED`), of a body
@@ -8831,8 +8898,8 @@ backup, of at most 10,000 backups (`chain::MAX_CHAIN`). A digest is no proof, so
 chain checks each chunk read against the manifest that holds it.
 
 The manifest is written last. A backup without one is none, so a backup
-that fails, is cancelled or is cut short by a crash leaves nothing a
-restore would take. One that fails or is cancelled removes what it
+that fails, is canceled or is cut short by a crash leaves nothing a
+restore would take. One that fails or is canceled removes what it
 wrote. Cancellation is checked before each chunk and record, and once
 more before the manifest. Backups may run at once, each its own export
 and id, `B` and the start time's microseconds and a counter.
@@ -8982,7 +9049,7 @@ already has (`plugin/bridge/`). It is of one of twenty-one kinds
 (`manifest::ObjectKind`), whose code is a byte of CALL.
 
 - A function is a `ScalarFunction`, batching BATCH rows a call and
-  cancelled with its statement (D44).
+  canceled with its statement (D44).
 - An aggregate is an `AggregateFunction`, its state the program's bytes,
   which the database keeps.
 - A table function is a `TableFunction`, the queries it reads run by the
@@ -9028,7 +9095,7 @@ another thread starts at that moment still holds it open for writing.
 A process is stopped and its call fails if it ends, breaks the
 protocol, runs past PLUGINS.CALL_TIMEOUT_MS, or sends more than
 PLUGINS.MAX_MESSAGE_BYTES in a message or PLUGINS.MAX_CALL_BYTES in a
-call. The next call starts another. A statement cancelled sends CANCEL
+call. The next call starts another. A statement canceled sends CANCEL
 and gives the program PLUGINS.CANCEL_GRACE_MS to answer before its
 process is stopped.
 
@@ -9062,6 +9129,18 @@ given, each digest checked (D262). ALTER EXTENSION ... UPDATE runs the
 scripts of SQL the new manifest names for the version it had, in the
 transaction, after each extension requiring it is checked to accept the
 new version.
+
+A manifest's TURBOREL item is a range of the database's releases, in
+the same notation. Resolution passes over a version whose range leaves
+out this release, as if it were not installed, and takes the newest
+version that runs on it (`this_release` and the candidates' filter in
+`plugin/package/resolve.rs`). A manifest without the item runs on every
+release. An update's scripts are those of each UPGRADE FROM whose range
+holds the version the database had, run in the order of the lowest
+version each range names, and those of one lowest version as written
+(`upgrade_scripts` in `plugin/package/install.rs`). So a script written
+for an older version runs before one written for a newer, whatever order
+the manifest lists them in.
 
 #### D172. What a plug-in does is shown, and its errors keep their class
 
@@ -9173,7 +9252,7 @@ Hello names the capabilities a client asks for, as strings, and Ready
 grants a subset of them as a set of bits (`turborel_protocol::capability`).
 A server grants what it serves of what was asked and nothing else, a name
 it does not know ignored, so a client and a server of different releases
-agree on what both know. Each behaviour version 1 gained after its first
+agree on what both know. Each behavior version 1 gained after its first
 form has a capability, and a peer never sends what was not granted, so a
 client that asks for none speaks the first form byte for byte. A request
 of a capability not granted is a connection failure (SQLSTATE 08006),
@@ -9769,8 +9848,11 @@ no call (`bridge/quantizer.rs`, D95).
 
 A collation's KEYS gives the sort
 keys of many strings at once (`bridge/collation.rs`). The database
-compares the keys as bytes (D60), so a sort, a grouping or an index key
-asks once per batch of values and no comparison crosses the pipe. Its
+compares the keys as bytes (D60), so a sort or a grouping asks once per
+batch of values and no comparison crosses the pipe. An index is never
+keyed by a plug-in collation, as keys are made under the index's locks,
+where no plug-in is called (R-ERR-4). An index of a column of one is
+refused as it is defined, with SQLCODE -103 (`db/collations.rs`). Its
 VERSION is the manifest's, checked as a built-in collation's is. LIKE,
 TRIM, an XQuery collation and a key made character by character need
 the collation's characters, which a sort key does not give, so a
@@ -10052,11 +10134,7 @@ on nothing (D3). A benchmark that needs the server and the client cannot
 be among them without a dependency the core must not have. So the
 network benchmark is an example of the server's crate,
 `server/examples/network/`, on `bench/harness.rs` like every other
-(R-BENCH-1). `cargo xtask bench network` runs it optimized, and keeps and
-compares its results as it does the others' (`xtask/src/bench.rs`,
-`SERVED`). It runs over loopback TCP, a Unix socket and TLS, against
-servers in its own process on runtimes of their own, over in-memory
-databases.
+(R-BENCH-1).
 
 #### D240. A completion carries the server's time for its statement, and the waits it can measure for free
 
@@ -10197,7 +10275,7 @@ program does not answer is no verification.
 
 #### D253. A host plug-in's jobs run as the database's own
 
-A HOST BACKGROUND JOB is a job of the database labelled
+A HOST BACKGROUND JOB is a job of the database labeled
 `turborel-<name>`, shown among its jobs, and run as JOBS.POLICY says.
 Each run is one call, whose answer says how many milliseconds after to
 run again, or to wait to be asked. A run that fails stops the node.
@@ -10655,7 +10733,10 @@ whichever thread is free, so the work balances itself without a
 partitioning chosen ahead. Turborel does the same. The thread manager
 owns one pool of workers per database (`threads/pool.rs`), named
 `turborel-exec-<n>` and sized by EXECUTOR.WORKERS, 0 being the
-machine's available parallelism. No query starts a thread.
+machine's available parallelism. No relational query starts a thread.
+The graph algorithms and path searches alone run their morsels on
+threads scoped to the statement's call, at most EXECUTOR.GRAPH_THREADS,
+named and joined before it returns (`graph/algo/parallel.rs`).
 
 A part run
 in parallel offers its morsels to the pool and its own thread claims
@@ -10803,8 +10884,9 @@ An operator takes a grant of the memory budget as it starts
 (`spill::DEFAULT_WORK_MEMORY`), reserved until it ends. So a large
 operator uses the budget there is before it spills.
 
-Grants share half the budget, and the other
-half is kept for what reserves beside them, spill areas' pools first,
+Grants share half of what the buffer pools' standing reservations leave
+of the budget (D683), and the other half is kept for what reserves
+beside them, spill areas' pools first,
 so a statement holding hundreds of operators at once, as an XMLMAP of
 the catalog does, still finds room to spill. A grant is half of the
 grants' share left free. Each grant after takes half of what is left, so
@@ -10848,7 +10930,7 @@ Trees without Cross Products", 2006. It enumerates each csg-cmp pair once
 and no pair that cannot join. Of a hypergraph, where a conjunct reads
 more than two relations or an outer join's predicate does, it is DPhyp,
 after Moerkotte and Neumann, "Dynamic Programming Strikes Back", 2008,
-whose neighbourhood takes a hyperedge's least relation as its
+whose neighborhood takes a hyperedge's least relation as its
 representative (`enumerate/dphyp.rs`).
 
 Both are one algorithm here, run
@@ -11046,14 +11128,17 @@ follows Thomas Neumann and Alfons Kemper, "Unnesting Arbitrary Queries"
 Leis and Alfons Kemper, "The Complete Story of Joins (in HyPer)" (BTW
 2017), shape how a scalar subquery and EXISTS read their join (D313).
 
-The rule runs first among the built-in rules, after the inlining of
-functions (D316), so the others then move the conditions it makes as
-they move any. It takes one subquery at a time and leaves the subqueries
+The rule runs before the other built-in rules but three. The inlining of
+functions comes first (D316), then the semi joins and the mark joins take
+the subqueries they serve (D541, D641), and unnesting takes the rest, so
+the others then move the conditions it makes as they move any. It takes one subquery at a time and leaves the subqueries
 of that subquery to its next pass, which unnests them top down as the
 2025 paper's §3 asks. A domain is then never pushed across another's
 dependent join, which would need the cross product the paper warns of.
-The runtime decorrelation of D35 stays for the subqueries left nested
-(D318).
+The decorrelation at run time stays for the subqueries left nested
+(D318). A subquery run EXECUTOR.DECORRELATE_AFTER_RUNS times is run once
+more without its correlated equalities, its rows kept by those columns
+(D790, `exec/subquery.rs`).
 
 #### D311. Unnesting takes the subqueries of a WHERE, a HAVING or a select list that are always evaluated, or that cannot raise
 
@@ -11469,7 +11554,7 @@ cut into pairs again in the pattern's language.
 SQL:2023 reserves LOCALTIME and LOCALTIMESTAMP (§5.2), and SQL-92 does
 not, so a column of either name may exist. Each is read as a regular
 identifier that is the datetime value function where it stands alone or
-before its precision in parentheses, as CURRENT_ROLE is
+before its precision in parentheses, as CURRENT_ROLE is (D75)
 (`parser/literal.rs`). Followed
 by a period it is a qualifier, and delimited it is a column's name. Each
 is CURRENT_TIME or CURRENT_TIMESTAMP cast to the type without time zone
@@ -11539,7 +11624,7 @@ runtime and never read.
 While a request is lent out, the connection's task peeks at the copy's
 next byte every `LOOK_AGAIN`, 100 ms, on a thread of the blocking pool,
 as the copy shares the socket's mode and may wait a moment. No byte to
-read, or an error, is the client gone, and what runs is cancelled as an
+read, or an error, is the client gone, and what runs is canceled as an
 operator's ending cancels it (D44). The connection then ends and its
 session rolls back.
 
@@ -11803,8 +11888,8 @@ branch-free.
 
 The encoder sets bit 0x80 of the chunk's first byte (`alp::FACTORED`),
 which is above every exponent, and writes f after it. The chunk's format
-is version 1. A chunk without the bit is read by division by 10^e, so
-every chunk of format 1 reads as it was written.
+is version 1. Every chunk is written with the bit, so a chunk without
+it is malformed and refused (SQLCODE -916, `engine/columns/alp.rs`).
 
 #### D354. A batch keeps nulls as bitmaps, rows as selections, datetimes and truth values as vectors, its primitives in kernels
 
@@ -11849,14 +11934,15 @@ runs on the integers. An OR of conjuncts each judged over vectors ORs
 their masks.
 
 The morsels of a pipeline run in parallel (D290) are read by batch when
-every step of it is a filter or a projection the serial stream reads by
-batch (`exec/parallel/batched.rs`). A morsel's rows are read as the
+every branch is a scan whose engine reads by batch and every step is a
+filter, a projection or a hash join's probe the serial stream reads by
+batch (`exec/parallel/batched.rs`). Any other, as an index scan's, is
+read row by row. A morsel's rows are read as the
 serial scan by batch reads its range (`Split::morsel_batches`) and taken
 through the same functions, so a worker costs a row what the statement's
 thread alone costs it. A grouping or DISTINCT over such a pipeline groups
 each morsel's batches as a grouping by batch groups them, and hands its
-groups to the partitions that merge them (D293, D356). A hash join's
-probe keeps its pipeline on rows.
+groups to the partitions that merge them (D293, D356).
 
 #### D355. A grouping of so many groups that its morsels barely shrink stays serial, by the cost of its exchange
 
@@ -12012,11 +12098,11 @@ splits by another hash. Two runs of a statement alike in one database
 draw the same seeds, so a spilled operator gives its rows in the same
 order each time.
 
-A hash join's partition mixes its keys' hash, SipHash
-keyed by the database's seed, with the drawn word by MurmurHash3's
-finalizer (`crate::hash::murmur::fmix64`). The seed is the database's,
-drawn at random as it opens, so no client knows which keys share a
-partition.
+A hash join's partition is of bits of its keys' hash, XXH3-64 by the
+database's seed as the join's table hashes them (D389), hashed again by
+XXH3's path for one word, seeded by the word drawn
+(`exec/join/partitioned.rs`). The seed is the database's, drawn at
+random as it opens, so no client knows which keys share a partition.
 
 #### D358. A grouping or DISTINCT of the column store runs in parallel by morsels of its frozen groups
 
@@ -12198,6 +12284,13 @@ gives none is judged whole by rows.
 A vector path is pure. It writes nothing but its result, so evaluating
 a batch twice changes nothing, and a filter of a conjunct whose program
 gives none of a batch judges that conjunct by rows of the rows kept.
+
+The tree is interpreted, not compiled to machine code. Code generated at
+run time would need a compiler the core cannot depend on (D3), and an
+interpreted node's cost is once a vector, which a batch already shares
+out over its rows. A batch evaluated again by rows needs the same
+semantics as a row's evaluation, which an interpreter of the same rules
+gives by construction.
 
 #### D363. CASE evaluates each branch over the rows its WHEN keeps, and a function may give a body over vectors
 
@@ -12601,6 +12694,16 @@ least 1, WITH TIES, which takes the peers of the last row [§10.10 GR1h,
 GR1i], PERCENT and an approximate FETCH are left, as is UNION, whose
 rows not distinct would be taken as one after the operands' limits.
 
+A HAVING conjunct over grouping columns alone keeps exactly the groups
+whose rows it would keep before the grouping, so rule
+`push_having_into_where` (`optimizer.rs`) applies it to the rows first,
+as if it were in WHERE, and fewer rows are grouped. It reads at least one
+grouping column, since without GROUP BY there is always one group
+[X3.135-1986 §5.23 GR1]. It is left above a grouping by a collation,
+whose group's value is not its rows', and above one that makes groups
+before any row, of each empty grouping set [ISO/IEC 9075-2:2023 §7.13
+GR2a].
+
 #### D375. A join is removed when it gives each row of the other operand once and nothing above reads it, by a unique key or a referential constraint not deferrable
 
 A LEFT join gives each row of its left operand once when at most one row
@@ -12755,7 +12858,12 @@ instructions write them too (D354). The contract tests hold it to the
 portable loop. Any other column is written a value at a time (D364).
 
 A sort held in memory looks for a cancel (D44) before it sorts, and
-every `SORT_RUN_ROWS` rows or each batch as it gives them. It looks too
+every `SORT_RUN_ROWS` rows or each batch as it gives them. That count,
+1,024, is derived from the two costs it weighs. A look is a few atomic
+reads, about as dear as giving one held row, so looks once in 1,024 rows
+add under a thousandth to the rows' cost. A cancel then waits at most
+for 1,024 rows given, a few microseconds. Neither cost depends on the
+workload, so it is no setting. It looks too
 at the first row each window of its statement asks for, so a cursor
 fetching a row at a time is looked at in every fetch. A cancel counts
 within the fetch it lands in alone, and one landing in a fetch that did
@@ -13829,7 +13937,10 @@ The semantics hold for these reasons.
 - The stamping ends before the gate opens. So a checkpoint's image
   holds stamps, or the versions of open transactions, which recovery
   resolves by the log. A version that cannot be stamped is stamped by a
-  later collection, and its slot is kept until then.
+  later collection, and its slot is kept until then. A commit whose
+  changes could not be read back, its list of rows lost, is never
+  stamped, and its slot is kept for good, so its versions read as
+  committed through it (`engine/rows/mvcc/stamps.rs`).
 - Constraints, triggers, history tables, replication, DDL and recovery
   read versions only through who made them, so the slots do not touch
   them.
@@ -13842,7 +13953,9 @@ row would take one commit per sync.
 
 So a commit writes its commit record, makes its changes committed in
 every engine, releases its locks and stamps its versions, and only then
-syncs the record (`txn/end.rs`). The clock keeps a second watermark
+syncs the record (`txn/end.rs`), as DeWitt and others release locks
+early in "Implementation Techniques for Main Memory Database Systems"
+(SIGMOD 1984). The clock keeps a second watermark
 beside the stable timestamp, the durable timestamp, below which every
 commit has ended and has its record synced or needs no sync
 (`txn/clock.rs`). Snapshots are taken at it, and the horizon is bounded
@@ -13925,7 +14038,7 @@ The semantics hold for these reasons.
   either the shared request takes the slow path, or the exclusive
   request sees its hold and waits for it. No shared and exclusive hold
   are ever granted together.
-- A waiter that gives up, cancelled or timed out, gives up its ticket,
+- A waiter that gives up, canceled or timed out, gives up its ticket,
   so the waiters behind it are not held.
 
 #### D590. A checkpoint captures its pages copy on write, writers held only while it notes them
@@ -14468,6 +14581,9 @@ transaction adding to that row wait the whole of it.
 
 So such an UPDATE reserves its increment instead (`db/escrow.rs`,
 `txn/escrow.rs`), where TRANSACTION.ESCROW is ON, as it is by default.
+This is the escrow method of O'Neil, "The Escrow Transactional Method",
+ACM TODS 11(4), 1986, whose reservation keeps a sum within its bounds
+whatever order the transactions holding it end in.
 Its transaction applies its reservations as it commits, before its
 commit record, each row's as one ordinary write of the row over its
 newest version. A crash before then loses only what was never
@@ -14479,7 +14595,8 @@ It applies only where nothing could see a sum before it is applied:
 - Every SET item adds to or subtracts from an exact numeric column a
   value that reads no row, table, routine or sequence.
 - The condition reads no table and none of those columns.
-- The table's engine keeps versions. It is not typed or partitioned and
+- The table's engine controls its own concurrency, as multi-versioning
+  does, not the coordinator's table locks. It is not typed or partitioned and
   has no trigger, delta table, view check, portion, generated column,
   CHECK or assertion.
 - No key, index or domain names the column.
@@ -14926,8 +15043,10 @@ once committed before every snapshot (D31). A load through the tree
 writes each row twice, and reads it back between. So a load (D532) into
 a column store table that holds no row past its last group as it begins
 may write each batch straight as a group, sorted, with its filters and
-sketches, as a freeze writes one (`engine/rows/frozen/stamped.rs`). Its
-rows are logged as any others (D530). A batch is of
+sketches, as a freeze writes one (`engine/rows/frozen/stamped.rs`). A
+group written to a segment is logged as one record, GROUP_LOADED, in
+place of its rows (D1146). One too large for a block of the log goes to
+pages, and its rows are logged as any others (D530). A batch is of
 COLUMNSTORE.GROUP_ROWS rows, of an INSERT, or a copy's execution. A copy
 takes its executions a group's rows at a time once its load writes
 groups, so each group is whole (`Session::load_rows`).
@@ -16140,7 +16259,7 @@ D31's, bottom to top and left to right, so they never deadlock.
 The tree remembers the rightmost leaf when an entry goes past its end.
 It writes the next key there with no descent if the leaf may be trusted
 as a noted leaf is (D500). A frame holds it, it is a leaf of the tree,
-not deleted, with no right neighbour, and its first key is at or below
+not deleted, with no right neighbor, and its first key is at or below
 the key. A leaf the tree's epochs have not freed while the write runs is
 one the write may lock and move right from, as from a leaf its descent
 found. A split of it finds its parent again from the root, as a split
@@ -16508,7 +16627,7 @@ idle. The connection's task reads a slow client's request, takes a
 permit of SERVER.WORKERS for it, and waits for the loan back
 (`server/src/native/lent.rs`). It then hands the request to the home
 instead of the pool, and the home parks between requests holding no
-permit. Statements are bounded, queued, cancelled and timed out as any
+permit. Statements are bounded, queued, canceled and timed out as any
 are, and a fast client's next request is read by the worker itself.
 
 There is a home per connection, not a fixed set of threads each serving
@@ -17387,7 +17506,7 @@ that never waits, before each read, and fail if any is
 order that could make it wait so, since such a wait comes only of a
 test's own order of holding and reading.
 
-#### D814. A leaf a delete leaves sparse merges into its right neighbour when the two fit in three quarters of a page
+#### D814. A leaf a delete leaves sparse merges into its right neighbor when the two fit in three quarters of a page
 
 A table's rows take new ids at the right edge of its tree, so a row
 deleted and inserted again never returns to its leaf. If only the leaves
@@ -17397,13 +17516,13 @@ spread over several times the pages, and every checkpoint would write
 all of them.
 
 So a delete that leaves its leaf at most three eighths full tries to
-merge it into its right neighbour (`engine/tree/merge.rs`). If the
-entries of both fit in three quarters of a page, the neighbour is
+merge it into its right neighbor (`engine/tree/merge.rs`). If the
+entries of both fit in three quarters of a page, the neighbor is
 written with all of them, and the leaf is taken out as an emptied one
-is (D31, `engine/tree/reclaim.rs`), its range given to the neighbour.
-The leaf on its left, the leaf, the neighbour and their parent are
+is (D31, `engine/tree/reclaim.rs`), its range given to the neighbor.
+The leaf on its left, the leaf, the neighbor and their parent are
 locked in that order, bottom to top and left to right, as every writer
-locks. So no writer changes either leaf between the neighbour written
+locks. So no writer changes either leaf between the neighbor written
 and the leaf marked deleted. Keys move only right, as in a split, so a
 scan or read that reaches the leaf afterwards follows its link to where
 its keys went, and a scan returns no key twice. A leaf first or last
@@ -17415,7 +17534,7 @@ takes any entry next without splitting. Two halves of a split together
 fill more than three quarters, so a split is not undone. A larger share
 could leave a merged leaf to split at the next insert, and a smaller one
 only leaves more pages. A leaf is tried at half that share, three
-eighths, because one fuller can only merge with a smaller neighbour,
+eighths, because one fuller can only merge with a smaller neighbor,
 which tries its own right one.
 
 A tree's pages reach the file through the shadowed data file, as a
@@ -18109,7 +18228,7 @@ A descent reads inner nodes from the thread's copies (D502), and a scan
 of rows side by side keeps a copy of its leaf (D806). Every other read
 of a leaf that took its frame's latch would make two writes of a word
 every reader of the leaf shares. The leaves all threads read and few
-write, a small table's, an index's of rows never changed, a catalogue
+write, a small table's, an index's of rows never changed, a catalog
 of items, would move one cache line between every thread at every read.
 
 So a thread keeps copies of such leaves (`engine/tree/leaves.rs`). A
@@ -18402,7 +18521,7 @@ SERIALIZABLE take the lock of the table's validated transactions and be
 kept among them. Yet with no change and no read recorded nothing can be
 ordered against it (D448). It would take the lock of the queue of
 commits to stamp too, and copy it into two new lists to find it had
-none. A table every transaction reads, as a catalogue of items is, would
+none. A table every transaction reads, as a catalog of items is, would
 have every commit queue on those two locks. In a table it wrote, it
 would take the store's work areas three more times (D783 covers the
 first), for the list of rows to stamp, for the garbage of each segment
@@ -19056,7 +19175,7 @@ element [§9.2 GR3b xxii]. Done as written, each step copies every
 element twice, so a loop that gathers a value at each turn would copy
 all it has gathered at every turn.
 
-The compiled program recognises the assignment as it is compiled
+The compiled program recognizes the assignment as it is compiled
 (`compiled/append.rs`). Its one target is an SQL variable or parameter
 of an array type as a whole. Its source is the concatenation of two
 operands. The first is that same variable, as it is or cast to an array
@@ -20449,7 +20568,7 @@ Nothing a debugger does may leave its target stuck.
   attach.
 - The target session's end tells its debugger (`Event::Ended`), whose
   waits then return at once.
-- A paused statement cancelled fails as cancelled (SQLCODE -920), as a
+- A paused statement canceled fails as canceled (SQLCODE -920), as a
   lock wait does. The pause looks at its Stop as a lock wait does,
   every 20 ms (`PAUSE_POLL`), and the debugger is told
   (`Event::Cancelled`).
@@ -21531,7 +21650,10 @@ at a 64th of MEMORY.BUDGET_BYTES (`BUDGET_SHARE`). That is 16 MiB of the
 default budget of 1 GiB (`HEADER_CACHE_BYTES`), and a database given
 more memory holds the headers of as much more data. A value of 0 or
 more is the bound in bytes. What the cache holds is reserved of the
-budget (D38).
+budget (D38). A header is counted by the bytes it takes in memory, its
+structures, its zones' bounds, its columns' lengths lanes, its imprint
+edges' values, its sketches and its tables of symbols, each table once
+(`Group::bytes`).
 
 #### D1091. A frozen row read by its id reads the one chunk of each column asked for
 
@@ -21597,12 +21719,6 @@ truncated is a new table with no such page.
 Statistics are advice, so no failure of them fails a table. A page that
 is empty, that cannot be opened, or that is not what was saved is read
 as no statistics, and the table gathers them again.
-
-The statistics page is one word of the meta page. A meta page that ends
-at the large objects' tree is read as naming none, and has its
-statistics saved at its next checkpoint. A build that knows only that
-shorter meta page refuses the longer one as not a table's of its format
-(SQLCODE -916), and does not misread it. Formats stay 1.
 
 #### D1094. A chunk whose page passed through no encoding is read in the pool by each run, and is not copied out of it
 
@@ -22764,8 +22880,9 @@ qualifies if all of these hold:
   (D1148);
 - it has no column of a large object.
 
-A table a trigger, a foreign key or an assertion reads takes no load
-at all (D532). Any other table, and every write that is no load, a
+A table a trigger, a foreign key or an assertion reads never takes the
+load path (D532), so its rows go in through the tree one at a time. Any
+other table, and every write that is no load, a
 single row's INSERT or a few rows', goes to the tree. TREE sends every
 load through the table's tree, to be written again as it freezes and
 then by the checkpoints. GROUPS sends a load to groups whether or not
@@ -22846,7 +22963,7 @@ split into N contiguous ranges of bytes of about equal size, each
 beginning just after a line break, the first after the header. Each
 job imports its range on a connection of its own. Contiguous ranges
 keep each job's records a run of the file's, so its groups hold
-neighbouring rows, as rows striped across jobs would not. Splitting
+neighboring rows, as rows striped across jobs would not. Splitting
 reads only the header and, from each range's share of the bytes, up to
 the next line break. So the jobs begin at once. A pass over the file
 before them, even on a thread a range, would delay every job by a read
@@ -23054,7 +23171,7 @@ and EXPLAIN shows the plan the statement runs. The executor takes what
 is free when an operator starts (`spill/grant.rs`), and spills or gives
 way as it must. So beside other statements an operator may spill more
 than it was costed for. That is chosen over a plan that changes with
-its neighbours.
+its neighbors.
 
 #### D1160. A prepared cursor's values are cast to their types as it opens, whether its plan is kept or made with them
 
@@ -23599,7 +23716,7 @@ such column the key's own place moves it. The projection is then one of
 columns, so it makes no value, the columns the keys do not read are
 read late, and EXPLAIN shows NULL where the key was.
 
-Every way a sort runs honours the mark, as all compare through the same
+Every way a sort runs honors the mark, as all compare through the same
 two functions and one layout.
 
 - The normal key (D364) of a string of such a key is a binary string's
@@ -25395,15 +25512,15 @@ A window split by row stops at a cancel in each of its phases as a scan
 does. Its rows are split as the scans' morsels are read, which look for
 a cancel. Each partition's thread reads its rows through the statement's
 stop and looks again at each chunk of a run its sort writes (D44).
-Cancelled wherever it lands, it leaves nothing of its lists held.
+Canceled wherever it lands, it leaves nothing of its lists held.
 
 A run of morsels whose reader drops it (D290) takes no more morsels and
 wakes the idle workers. The drop then waits for the morsels running,
-which a cancelled statement's do at their next row, as each reads
+which a canceled statement's do at their next row, as each reads
 through the statement's stop. It lets go of the work and of the unread
 results on the reader's thread before it returns
 (`exec/parallel/run.rs`). Left to the pool's last hold on the run, as a
-worker next looked at it, a statement could return, cancelled or ended
+worker next looked at it, a statement could return, canceled or ended
 early, with its partitions' lists and their spill areas still held, seen
 by the next statement's grant and by MEMORY_RESERVATIONS. A statement
 that ends early with no cancel, as a FETCH FIRST met does, waits for at
@@ -26511,7 +26628,7 @@ The third is what the choice does where the two forms price near each
 other. The two do not answer alike to a count that is wrong. A count of
 groups errs high. The values of several columns, or of an expression of
 one, are taken as independent of each other and as likely each as the
-next (D370, D1082), and what they share or favour only makes the groups
+next (D370, D1082), and what they share or favor only makes the groups
 fewer. Of fewer groups than counted the hashed grouping costs less, as
 it makes and sorts fewer, and the sort of the rows costs the same, every
 row still sorted.
@@ -26795,7 +26912,7 @@ one they pass.
 
 The lead says how many partitions may be taken past the reader's, not
 how many are merged at once, which is the degree (D1246). A statement
-cancelled or ended while the partitions run drops the run. The drop
+canceled or ended while the partitions run drops the run. The drop
 waits for the partitions its workers are in, one a worker, and lets go
 of its work and of every result not read. That wait is of the same
 length at any lead. The partitions read back from the spill a few at a
@@ -26880,7 +26997,7 @@ keys in one hash.
 
 Hashing every number by its nearest `f64` would crowd wide keys. An
 `f64` keeps 53 bits. Whole numbers past 2^53 share their nearest `f64`
-with their neighbours, 1,024 of them near 2^63. Keys one after another
+with their neighbors, 1,024 of them near 2^63. Keys one after another
 there, as identifiers of 19 digits are, would fall 1,024 to a hash, and
 each probe would compare its key with every row of its hash.
 
@@ -28800,10 +28917,10 @@ column's chunks (`Zone::table`), one table shared by them. Whatever
 opens a chunk holds its zone and parses the chunk by it
 (`Chunk::parse_of`). A chunk that says its group holds its table, in a
 group that holds none, is refused with SQLCODE -916 and never decoded
-by another table. No writer makes a chunk with a table of its own, but a
-reader reads one by its own table though its group holds one, so a group
-may mix the two. A table that no
-chunk is coded by is read and never used.
+by another table. Every chunk coded by symbols is coded by its group's
+table and says so, and one whose first byte does not is refused with
+SQLCODE -916 too (`engine/columns/fsst.rs`). A table that no chunk is
+coded by is read and never used.
 
 A group holds a column's table only if one of the column's chunks ended
 coded by it. The writer asks that of the column's fields after their
@@ -28849,11 +28966,8 @@ hybrid, and the table counted once in memory and once in a column's
 bytes. A header cut anywhere in its tables, or with a bit of no
 section, a table of a column it has not or a table not the bytes it
 says, is refused. A LIKE, comparisons and whole reads give the same rows
-of a group coded by its table, of a group whose chunks each hold their
-own table, and of a group with no table in its header. Formats change
-in place while their numbers stay 1, so chunks and headers with tables
-of their own are made by a writer that tests alone compile
-(`engine/columns/group/before.rs`). Integration tests freeze a table,
+of a group coded by its table and of a group with no table in its
+header. Integration tests freeze a table,
 back it up and restore it, and end a database without a checkpoint and
 recover it. After each they judge a LIKE and a comparison on codes and
 compare the rows with a row store's.
@@ -30464,6 +30578,137 @@ which changes nothing and is logged once. They give `user add` and
 empty, of a line end alone, not UTF-8 and readable by others. The unit
 tests read where `--password-file` is taken and where refused.
 
+#### D1450. FROM_VECTOR's RETURNING chooses a character string or a character large object, and its FORMAT the layout written
+
+FROM_VECTOR writes a vector's text. Its argument may be followed by
+RETURNING and FORMAT, as `FROM_VECTOR(v RETURNING CLOB FORMAT SPARSE)`
+(`parser/vectors.rs`). The parser reads both clauses into a call of a
+built-in function, so the binder and the executor know only functions of
+arguments (`vector/functions/convert.rs`).
+
+- RETURNING takes VARCHAR alone or a character string type. A large
+  object type makes the call FROM_VECTOR_CLOB, whose result is a CLOB of
+  the longest length. Any other character type leaves it FROM_VECTOR,
+  whose result is CHARACTER VARYING(32767), the length written not
+  taken. A type that is no character string is refused, SQLCODE -103.
+- FORMAT takes DENSE or SPARSE, and is passed as the layout argument
+  both functions take. A word that names no layout is refused, SQLCODE
+  -103. Without FORMAT the text is in the vector's own layout.
+- A text past 32,767 characters returned as a string is SQLSTATE 22001,
+  its message naming FROM_VECTOR_CLOB.
+
+The clauses are read only of FROM_VECTOR written without a schema, so a
+function of the name in a schema takes its arguments as any routine
+does.
+
+#### D1451. ALTER DATABASE REPLICATION MEMBERS names the whole group in one literal, run by the owner on the primary outside a transaction
+
+ALTER DATABASE REPLICATION MEMBERS changes the members of the group of
+replicas keeping the database (D57, D1421). One `<character string
+literal>` names every member of the group from then on, each as its
+number, `=` and the `host:port` its replica listens at, separated by
+commas, as the node setting REPLICATION.MEMBERS names them. A list is
+the whole next configuration, not a change to the one before, so the
+record of it replays alone (`db/users.rs`).
+
+- The statement is refused within a transaction (SQLCODE -917), and run
+  by any user but the database's owner (SQLCODE -104), as ALTER
+  DATABASE OWNER TO is.
+- A member of number 0, named twice, or of an address with no port is
+  refused before anything is written (SQLCODE -103, `parse_members`).
+- A database kept by no group is refused (SQLCODE -910, `Log::reconfigure`
+  by default). The group's replica refuses it unless it serves as the
+  primary and no reconfiguration is pending, and refuses a member added
+  numbered no higher than every number the group gave (D1421,
+  `vr/reconfigure.rs`).
+- The record of it is appended as the last of the epoch and synced, so
+  the statement returns once the group has committed it. It is made at
+  once, apart from any transaction, and told to the event log as
+  `reconfigured`.
+
+#### D1452. A connection past SERVER.MAX_CONNECTIONS is refused, told why, while SERVER.MAX_REFUSALS refusals are in flight, and closed untold past them
+
+A server takes at most SERVER.MAX_CONNECTIONS connections at once (D42).
+A client past them is owed a reason, so it can tell a full server from a
+broken one, but telling it costs a task, a handshake if the endpoint has
+TLS, and a frame. A flood of clients would so hold the server's memory
+and time however full it was.
+
+So a connection taken past the limit gets a place among the refusals in
+flight, of which there are at most SERVER.MAX_REFUSALS, 16 by default
+(`place`, `server/src/server.rs`). One with a place is secured as any
+connection is, then told SQLSTATE 08004, "the server has as many
+connections as it takes", and held at most 500 ms for its client to
+close it (`REFUSED_WITHIN`, `server/src/native.rs`). One past them all
+is closed at once and told nothing. 0 tells none. Each place is given
+back as its stream shuts down. INFORMATION_SCHEMA.SERVER counts those
+told as REFUSED and those closed untold as CLOSED_UNTOLD, and the event
+log is told of both, at most once a minute (`told.rs`).
+
+#### D1453. The server has one I/O thread for every two processors, and a blocking pool for its workers, the waits of connections and its logins
+
+The server's tasks only move requests and replies, and statements run
+on blocking threads (D42). So the runtime has one I/O thread for every
+two processors, rounded up, and leaves the processors to the workers
+(`server/src/runtime.rs`). A program that makes the runtime may name
+another count, as the tests do. Its blocking pool may grow to twice
+MAX_WORKERS, 1,024, with MOST_LOGINS, 64, for the checks of logins, and
+4 spare threads for the steps of a session that are neither, such as its
+end. Half of the twice is for connections that wait on a slow client or
+on a connection's home (`native/lent.rs`, `native/home.rs`), and half
+runs statements. The bound is the pool's shape, fixed as the runtime is
+made, so it is no setting (D36). Threads are made as they are needed,
+and no more than SERVER.WORKERS statements and SERVER.MAX_LOGINS checks
+run at once (`limit.rs`, `logins.rs`). Each thread is named
+`turborel-server-<n>` and the diagnostics' writer `turborel-server-log`
+(D55).
+
+#### D1454. CONNECTIONS has a row for each connection served, and SERVER one row of the server's counts
+
+An operator watching a server needs to see who is connected and how the
+server copes, through SQL and with no tool of its own. So the server
+registers its own system tables with the database it serves
+(`server/src/shown.rs`).
+
+- INFORMATION_SCHEMA.CONNECTIONS has a row for each connection the
+  server serves, by its number, ID. USER_NAME is null until the
+  connection is authenticated. PEER says where it came from, SECURE
+  whether it is under TLS or local, and STATE whether it is logging in,
+  idle or running a statement, as LOGIN, IDLE or RUNNING. APPLICATION is
+  the name its client gave. The columns of what its session does follow
+  (D520). A connection refused (D1452) has no row.
+- INFORMATION_SCHEMA.SERVER has one row. WORKERS_BUSY counts the workers
+  running a statement, STATEMENTS_WAITING the statements waiting for
+  one, and CONNECTIONS the rows of CONNECTIONS. REFUSED and
+  CLOSED_UNTOLD count the connections refused (D1452), and COMMITTED and
+  ROLLED_BACK the database's transactions ended (D334).
+
+Who sees which rows is D520's. A server not serving shows no connection
+and counts of none. An operator ends a connection by its ID
+(`Operator::end`), which cancels what it runs as a client's cancel does
+(D44), and closes it once that has stopped, its session rolled back.
+
+#### D1455. `turborel extension` manages the packages of a plug-in directory on the server's machine, and connects to no server
+
+Packages are files (D260), resolved together and locked (D171, D261,
+D262), and checked by digest and signature (D173). Something must put
+them in the plug-in directory, on the machine the server runs on. A
+statement could not, as installing writes files the server's process
+then runs, and the operator alone chooses what runs (D173).
+
+So `turborel extension` is a mode of the command-line client that
+connects to no server (`cli/src/extension.rs`). Its command, the first
+word after `extension`, is install, remove, autoremove, list, info,
+license, verify, why or lock export, of the packages installed, or new,
+pack or keygen, of a plug-in's author (D263, D264). It reads
+PLUGINS.DIRECTORIES, PLUGINS.TRUSTED_KEYS and PLUGINS.REQUIRE_SIGNED
+from `--set NAME=VALUE`, else from the environment, as
+TURBOREL_PLUGINS_DIRECTORIES, and installs into the first directory.
+What a command reports goes to standard output. A failure is written
+to standard error after `turborel extension: `, and the program exits
+with status 1. CREATE EXTENSION then makes the objects of a package
+installed the database's (D171).
+
 #### D1460. A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes
 
 A freeze (D31) reads the rows past a table's last group that were
@@ -30717,7 +30962,7 @@ file under a target's directory is a module of that target.
 | R-DOC-1 | Every public item **shall** have a doc comment, with `# Errors` if it returns `Result` and `# Panics` if it can panic. | `missing_docs`, `missing_errors_doc`, `missing_panics_doc` |
 | R-DOC-2 | Comments **shall** say *why*. They name the rule implemented, the choice made or the invariant relied on. | review |
 | R-DOC-3 | Documentation **shall** build without warnings. | `cargo doc` with `-D warnings` |
-| R-DOC-4 | Behaviour the standard governs **shall** cite it as printed, as in `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]` or `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. An implementation-defined choice says so and states the choice. Behaviour beyond the standards is tagged `[EXTENSION]`, and internals no standard governs are tagged `[DESIGN]`. BNF in doc comments goes in backticks. | review |
+| R-DOC-4 | Behavior the standard governs **shall** cite it as printed, as in `[X3.135-1986 §8.6 GR2]`, `[ISO/IEC 9075:1992 §11.19 SR13]` or `[ISO/IEC 9075-2:2023 §9.15 SR4e]`. An implementation-defined choice says so and states the choice. Behavior beyond the standards is tagged `[EXTENSION]`, and internals no standard governs are tagged `[DESIGN]`. BNF in doc comments goes in backticks. | review |
 | R-DOC-5 | No code is commented out, and no comment says `TODO` or `FIXME`. Open work goes in TODO.md, and code never cites TODO.md. | review; `cargo xtask verify` |
 | R-DOC-6 | Every file **shall** start with a `//!` doc giving its responsibility and the clauses it implements. | review |
 | R-DOC-7 | Each implementation-defined choice **shall** be listed in CONFORMANCE.md with its implementing file. | review |
@@ -30739,9 +30984,9 @@ file under a target's directory is a module of that target.
 | ID | Rule | Checked by |
 |---|---|---|
 | R-ERR-1 | Production code **shall not** panic. It uses no `unwrap`, `expect`, `panic!`, `unreachable!`, `todo!`, `unimplemented!`, indexing, slicing or `process::exit`. | clippy restriction lints |
-| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. Format errors name tokens instead (D24). | review; `error.rs` tests |
+| R-ERR-2 | Every failure **shall** be a `SqlError` with a SQLCODE and a message in plain words. In source a message begins with the rule it breaks, as `"[X3.135-1986 §8.3 SR6] ..."`, and the error keeps that rule apart as its `rule`. Where no standard governs, the message begins with `[DESIGN]` or `[EXTENSION]`, which the error drops. A decision the source cites, as `RULES.md D57: ` before the text or ` (RULES.md D18)` within it, is for the source's reader, and the error drops it too, so no message shows one (`error::without_decisions`). Format errors name tokens instead (D24). | review; `error.rs` tests |
 | R-ERR-3 | No `Result` **shall** be silently discarded. A `let _ = fallible()` needs a comment on why the error cannot matter. | `unused_must_use`; review |
-| R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. | review |
+| R-ERR-4 | A `RefCell` borrow or a lock guard **shall** be scoped to the block that needs it, and never held across a plug-in call or any call that could take it again. A poisoned lock is reported as SQLCODE -910, never unwrapped. There are two exceptions. The replication driver calls a replication or archive host plug-in's parts under its core lock, as it calls its built-in parts, the call's timeout bounding the time the lock is held and the plug-in's death stopping the node (D270). `sync::lock_builtin` takes a mutex no plug-in code runs under, so no plug-in's panic can poison it, and uses the data of one poisoned anyway, for methods whose signature cannot report an error. | review |
 | R-ERR-5 | A failed statement **shall** leave no effect [X3.135-1986 §3.3]. Its writes go through the transaction coordinator's undo. | tests |
 
 ### R-NUM: arithmetic and conversions
@@ -30786,9 +31031,9 @@ file under a target's directory is a module of that target.
 |---|---|---|
 | R-TEST-1 | Each test **shall** sit at the lowest level that shows its requirement. A unit test (`#[cfg(test)] mod tests`) shows private logic. An integration test, in a crate's test binary (D5), uses the public API only. A doc test is an example in a `///` doc. | review |
 | R-TEST-2 | Tests **shall** derive from requirements, not from code. They cover the normal range, boundaries included, and robustness, with invalid inputs and the exact SQLCODE expected. | review |
-| R-TEST-3 | A test's name **shall** say the behaviour checked. An integration test's name may end in its clause, as `fetch_targets_8_6`. | review |
+| R-TEST-3 | A test's name **shall** say the behavior checked. An integration test's name may end in its clause, as `fetch_targets_8_6`. | review |
 | R-TEST-4 | Tests may `unwrap`, index and panic, since a panic is a failure. Every other rule applies. | lints |
-| R-TEST-5 | Tests **shall** be deterministic and independent. No test reads a clock, uses randomness, reaches a network beyond loopback (the server's tests, D42) or depends on the order tests run in, and each builds its own `Database`. A case generator uses a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). | review |
+| R-TEST-5 | Tests **shall** be deterministic and independent. No test reads a clock, uses randomness, reaches a network beyond loopback (the server's tests, D42) or depends on the order tests run in, and each builds its own `Database`. A case generator uses a fixed seed, so every run makes the same cases (`test/integration/random_queries.rs`). A test that shows a call does not block may run it on a thread of its own and wait a bounded time for its answer, as by `recv_timeout`. The bound only turns a hang into a failure, so whether the test passes never depends on the clock. | review |
 | R-TEST-7 | Every fixed defect **shall** get a regression test that fails without the fix, and its doc comment says so. | review |
 | R-TEST-8 | New decisions of two or more conditions **shall** have tests showing MC/DC, naming the condition pairs in doc comments. | review |
 | R-TEST-9 | Tests **should** be mutation-checked periodically. `cargo xtask mutate [NAME]` applies in turn each mutation in `xtask/src/mutate/list.rs` and its submodules, which names its package, its file, a snippet occurring once there, the replacement and the tests that must fail. It runs those tests, restores the file, and reports each mutation not caught and each named test that passed. Run it when changing a mechanism the list breaks, and add a mutation for a new mechanism. | `cargo xtask mutate`, periodically; `verify` checks that each mutation still applies |
@@ -30840,6 +31085,7 @@ matters for Rust's short-circuit `&&` and `||`.
 | R-DEV-3 | These deviations are permanent, each with its reason in code: printing in the command-line programs (`xtask`, `turboreld`, `turborel` and the test support crate's tools in `support/src/bin/`); the allowances of test code (R-TEST-4) and of benchmark code (`bench/` and the benchmarks in `server/examples/` and `simd/examples/`); `as` in the two float roundings std lacks (`value::round_to_single`, `value::decimal::nearest_f64`); and `Code::sqlcode`, an enum whose discriminant is its SQLCODE. | lints |
 | R-DEV-4 | Production code **should** use `#[expect]`, not `#[allow]`, so that an unneeded deviation fails the build. | review |
 | R-DEV-5 | A condition may consume input if it is one call, alone or under `!`, whose only effect is to consume the input decided on. The calls are the parser's `accept_*`, `pop_front`, `pop` and `Option::take` (D16). Such a call never stands inside `&&`, `\|\|` or a match guard. | review |
+| R-DEV-6 | The core crate's feature `test-hooks` **shall** add only what a test waits on in place of a background thread, as `Database::flush_events` and the condition a plug-in's sink of events tells as it ends a batch (`plugin/bridge/process.rs`). Only `turborel-test-support` turns it on, and no program's build does, so it changes nothing the database does. A counter the database keeps among others of its kind stays public with them, though tests are what read it, as `PoolCounts::held_waits` does among the buffer pool's counts, since a feature over one field of a public struct would split its type between builds. | review |
 
 ---
 
@@ -30847,7 +31093,7 @@ matters for Rust's short-circuit `&&` and `||`.
 
 | ID | Rule | Checked by |
 |---|---|---|
-| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, citations of TODO.md, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the server program on each allocator an operator may choose (D765), and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
+| R-PROC-1 | `cargo xtask verify` **shall** pass before every commit. It checks the format, the lints and their baselines, the docs, file length, traceability, the Internals volume's map and seals, merge conflict markers in sources and documents, threads, and the features SQL_FEATURES claims. It builds the example plug-in and runs every test. `--coverage` adds coverage. | pre-commit hook; CI |
 | R-PROC-2 | Every change **shall** be reviewed against the checklist below. | review |
 | R-PROC-3 | Commits **should** be small and single-purpose, in CONTRIBUTING.md's form (`area: summary`, then why), citing the rules applied or changed. | review |
 | R-PROC-4 | A change of a threshold **shall** change RULES.md, `clippy.toml` and `xtask` together. | review |
@@ -30900,7 +31146,7 @@ These items are outside the rules.
 3. Data and control coupling analysis is not done.
 4. Source to object code traceability (Level A) is not done.
 5. The compiler and the coverage tools are not qualified (R-COV-5).
-6. Independence of verification needs an organisation, not a rule.
+6. Independence of verification needs an organization, not a rule.
 7. The engine allocates on the heap throughout, a vulnerability area of
    DO-332, so airborne use needs bounded allocation or an analysis of it.
 
@@ -30921,9 +31167,13 @@ R-DOC-4 says.
 - ISO/IEC 9075-4 (*SQL/PSM*) and ISO/IEC 9075-11 (*Information and
   Definition Schemas*), written from their 2006 drafts.
 - ISO/IEC 9075-14, *SQL/XML*, written from its 2006 draft, and the W3C
-  texts it names. These are XML 1.0 (third edition) and 1.1, Namespaces
-  in XML 1.0 and 1.1, the XML Information Set, the XQuery 1.0 and XPath
-  2.0 data model and Formal Semantics, and XSLT 2.0 and XQuery 1.0
+  texts it names, at the editions it names. These are XML 1.0 (third
+  edition) and 1.1, Namespaces in XML 1.0 and 1.1, the XML Information
+  Set, XQuery 1.0 [XQuery], XQuery 1.0 and XPath 2.0 Functions and
+  Operators [XQueryFO], the XQuery 1.0 and XPath 2.0 Data Model
+  [XQueryDM] and Formal Semantics [XQueryFS], the Candidate
+  Recommendations of 3 November 2005, XML Schema Part 1, Structures
+  [Schema1], and Part 2, Datatypes [Schema2], and XSLT 2.0 and XQuery 1.0
   Serialization.
 - ISO/IEC 13249-2:2002, *SQL/MM Part 2, Full-Text*, written from its
   committee draft, SC32 N0640.
@@ -30965,8 +31215,10 @@ The decisions draw on these papers, among others they name.
   on B-Trees", ACM TODS 6(4), 1981, for the B-link tree.
 - W. Litwin, "Linear Hashing: A New Tool for File and Table Addressing",
   VLDB 1980, for the hash table.
+- B. Liskov and J. Cowling, "Viewstamped Replication Revisited",
+  MIT-CSAIL-TR-2012-021, 2012 [VRR], for the consensus of replicas (D57).
 - R. N. Williams, *A Painless Guide to CRC Error Detection Algorithms*
-  (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalogue/all.htm);
+  (1993); G. Cook, [CRC RevEng catalogue](https://reveng.sourceforge.io/crc-catalog/all.htm);
   M. E. Kounavis and F. L. Berry, *A Systematic Approach to Building High
   Performance Software-based CRC Generators* (2005); D. V. Sarwate,
   *Computation of Cyclic Redundancy Checks via Table Look-Up* (1988). These

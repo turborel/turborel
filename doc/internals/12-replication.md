@@ -265,7 +265,9 @@ halts the driver, since the consensus counted on what failed. For a
 failure of I/O, the replica's job starts it again in place from its
 files, the journal opened as a crash would leave it and the consensus
 made again from that, waiting longer between tries while the disk still
-fails (D1429). A defect stays a halt. A node being stopped first lets the
+fails (D1429). Each try deposes the database and opens it again, so a
+replica that fails again before it moves on serves nothing meanwhile. A
+defect stays a halt. A node being stopped first lets the
 driver's turn in flight end, so nothing the driver does changes the
 database after the stop (D1225).
 

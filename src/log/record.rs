@@ -173,7 +173,7 @@ pub enum Change {
     Abort,
     /// A statement of the transaction failed and was undone
     /// [X3.135-1986 §7.3 GR3b i]. Its changes logged at and after `from`
-    /// are cancelled.
+    /// are canceled.
     StatementUndone {
         /// The position of the statement's first change.
         from: Lsn,

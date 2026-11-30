@@ -43,7 +43,7 @@ pub struct Candidate {
     /// Its `<registered XML Schema name>`, for messages.
     pub name: String,
     /// Its schema. None of a permanently registered one, whose components
-    /// turborel does not hold.
+    /// Turborel does not hold.
     pub schema: Option<Arc<Schema>>,
 }
 

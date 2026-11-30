@@ -1,4 +1,4 @@
-//! An external plug-in of turborel, whole, as `doc/client/04-plugins.md`
+//! An external plug-in of Turborel, whole, as `doc/client/07-plugins.md`
 //! shows it. It is a program built on the plug-in SDK (`turborel_plugin`)
 //! that serves an object of every kind a manifest declares, speaking
 //! protocol 1 on its standard input and output. Its manifest,

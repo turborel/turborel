@@ -75,7 +75,7 @@ pub trait Keys: Send {
 pub trait Connections: Send {
     /// Whether the connection `id` was ended.
     fn end(&mut self, id: u64) -> bool;
-    /// Whether what the connection `id` runs was cancelled.
+    /// Whether what the connection `id` runs was canceled.
     fn cancel(&mut self, id: u64) -> bool;
 }
 

@@ -170,4 +170,5 @@ Feature P008. SQL-86 and SQL-92 have no such statement.
 
 ## SEE ALSO
 
-[IF](if.md), [BEGIN](begin.md), [SELECT](select.md)
+[IF](if.md), [BEGIN](begin.md), [SELECT](select.md),
+[CASE, NULLIF and COALESCE](../04-expressions.md#case-nullif-and-coalesce)

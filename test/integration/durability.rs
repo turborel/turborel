@@ -57,7 +57,7 @@ fn rollbacks_and_reads_are_logged_as_needed() {
 
 /// Verifies: [X3.135-1986 §7.3 GR3b i]; [DESIGN] RULES.md D25. A statement
 /// that fails after changing rows is undone, and logged as undone from its
-/// first change, so recovery does not replay what it cancelled; the
+/// first change, so recovery does not replay what it canceled; the
 /// transaction goes on and commits.
 #[test]
 fn a_failed_statement_is_logged_undone() {

@@ -4,7 +4,7 @@
 
 ## NAME
 
-DECLARE LOCAL TEMPORARY TABLE: declare a table of the session's own
+DECLARE LOCAL TEMPORARY TABLE: declare a session's own temporary table
 
 ## SYNOPSIS
 

@@ -73,7 +73,7 @@ pub fn call_in(focus: &Focus, local: &str, args: &[Sequence]) -> Result<Sequence
 }
 
 /// The value of `f` of the dynamic context of `focus`. No statement is
-/// ever cancelled there.
+/// ever canceled there.
 pub fn in_context<T>(focus: &Focus, f: impl FnOnce(&Context<'_>) -> T) -> T {
     let never = || Ok(());
     let query = QueryContext {

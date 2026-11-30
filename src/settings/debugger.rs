@@ -18,6 +18,6 @@ pub(super) fn pause_timeout() -> Definition {
     defined(
         ("DEBUGGER.PAUSE_TIMEOUT_MS", at_least(0), whole(FIVE_MINUTES_MS)),
         DATABASE,
-        "The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever; 0 to go on at once.",
+        "The milliseconds a session paused by a debugger waits for the debugger to tell it to go on, after which it goes on by itself to its next breakpoint and the debugger is told it timed out, so no lock it holds is held for ever. Zero means it goes on at once.",
     )
 }

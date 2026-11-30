@@ -105,7 +105,7 @@ by the same grants.
 INSERT, UPDATE or REFERENCES without columns is the privilege on the
 table and on each of its columns, and on each column added to it later.
 ALL PRIVILEGES is every privilege its user may grant on the object, of
-a routine EXECUTE alone, not DEBUG.
+a routine EXECUTE alone ([GRANT DEBUG](grant-debug.md)).
 PUBLIC is every authorization identifier, present and to come.
 
 The privileges granted are those its user holds with grant option. The
@@ -342,7 +342,7 @@ OK
 ISO/IEC 9075:1992 §11.36, and X3.135-1986 §6.6 (the `<privilege
 definition>` of a `<schema>`), whose privileges are on tables, with
 UPDATE alone of a column list. Outside a `<schema definition>`, GRANT is
-SQL-92's `<SQL schema statement>` [§20.1]. Of a collation, a character
+SQL-92's `<SQL schema statement>` [ISO/IEC 9075:1992 §20.1]. Of a collation, a character
 set or a sequence generator, ISO/IEC 9075-2:2023 §12.2 and §12.3.
 PUBLIC's USAGE on SQL_TEXT is not grantable, as ISO/IEC 9075-2:2023
 §10.5 SR2 has it. ISO/IEC 9075:1992 §10.4 SR2 granted it WITH GRANT
@@ -352,10 +352,10 @@ implementation [§4.7.1]. XML SCHEMA is Turborel's, granted as on a
 sequence generator, and so is XQUERY MODULE, of the XQuery modules
 Turborel registers. GRANT of roles is
 ISO/IEC 9075-2:2023 §12.5 (Feature T331), and GRANTED BY §12.8 (T332).
-DEBUG is Turborel's *(extension)*.
+DEBUG is an extension ([GRANT DEBUG](grant-debug.md)).
 
 ## SEE ALSO
 
 [REVOKE](revoke.md), [GRANT DEBUG](grant-debug.md), [CREATE SCHEMA](create-schema.md),
 [CREATE USER](create-user.md), [CREATE ROLE](create-role.md),
-[SET ROLE](set-role.md)
+[SET ROLE](set-role.md), [Users and Authentication](../../operator/05-users.md)

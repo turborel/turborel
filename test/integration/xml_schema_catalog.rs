@@ -1,5 +1,5 @@
 //! Registered XML Schemas in the catalog [ISO/IEC 9075-14:2006 draft
-//! §4.2.6, §4.7.1]. USAGE on them granted and revoked, as turborel does
+//! §4.2.6, §4.7.1]. USAGE on them granted and revoked, as Turborel does
 //! it, and the Information Schema's views of them [§20.12 to §20.14,
 //! §21.4 to §21.7].
 

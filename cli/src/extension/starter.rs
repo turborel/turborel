@@ -3,7 +3,7 @@
 //! of its own that builds as it is written. It serves an object of each
 //! kind asked for, tests them by the SDK's harness, and packs with
 //! `turborel extension pack`. It depends on this release's crates by
-//! version, or on a turborel source tree by path with `--sdk`.
+//! version, or on a Turborel source tree by path with `--sdk`.
 
 mod host;
 mod kinds;
@@ -26,7 +26,7 @@ const FIRST_VERSION: &str = "0.1.0";
 const PLACEHOLDER_LICENSE: &str = "LicenseRef-Proprietary";
 /// The file of its text.
 const LICENSE_FILE: &str = "LICENSE";
-/// The directory of the SDK's crate in a turborel source tree.
+/// The directory of the SDK's crate in a Turborel source tree.
 const SDK_CRATE: &str = "plugin";
 
 /// A project being written, its name, its crate's, and its objects.
@@ -91,14 +91,14 @@ fn starting<'a>(typed: &str, words: &[String]) -> Result<Starting<'a>, String> {
         kinds.push(starter);
     }
     if kinds.iter().any(|k| is_host(k)) && !kinds.iter().all(|k| is_host(k)) {
-        return Err("a host plug-in serves host kinds alone, and an extension none (RULES.md D229); ask for one or the other".into());
+        return Err("a host plug-in serves host kinds alone, and an extension none; ask for one or the other".into());
     }
     kinds.sort_by_key(|k| k.code);
     kinds.dedup_by_key(|k| k.code);
     Ok(Starting { name: typed.to_ascii_uppercase(), krate: typed.to_ascii_lowercase(), kinds })
 }
 
-/// The project's dependencies on turborel and its SDK. They are by path
+/// The project's dependencies on Turborel and its SDK. They are by path
 /// into the source tree of `--sdk`, else by this release's version.
 fn dependencies(inv: &Invocation) -> Result<String, String> {
     let Some(sdk) = &inv.sdk else {

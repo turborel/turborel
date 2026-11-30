@@ -164,7 +164,7 @@ fn compound_bodies_are_kept_across_reopening_14_1() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44; [ISO/IEC 9075-4:2006 draft §14.11]
-/// A WHILE loop that never ends is cancelled as a statement is. It fails
+/// A WHILE loop that never ends is canceled as a statement is. It fails
 /// with SQLCODE -920, its changes undone, and the session goes on.
 #[test]
 fn an_endless_loop_is_cancelled_14_11() {
@@ -172,7 +172,7 @@ fn an_endless_loop_is_cancelled_14_11() {
     let a = db.session("A");
     let canceller = a.canceller();
     let (done, finished) = std::sync::mpsc::channel::<()>();
-    // Cancelled again and again, so a cancel before the loop begins is
+    // Canceled again and again, so a cancel before the loop begins is
     // not the only one.
     let cancelling = std::thread::spawn(move || {
         while finished.recv_timeout(std::time::Duration::from_millis(10)).is_err() {

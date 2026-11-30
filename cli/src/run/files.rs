@@ -75,7 +75,7 @@ impl<S: Statements + ?Sized, C: FnMut() -> Duration> Shell<'_, S, C> {
 
     /// Says what an import of the file `shown` did, `done`. That is the
     /// rows imported and skipped, a row skipped being a failure. Or it is
-    /// why it stopped, the run then going on unless it was cancelled, the
+    /// why it stopped, the run then going on unless it was canceled, the
     /// connection was lost or STOP_ON_ERROR ends it.
     pub(super) fn imported(&mut self, shown: &str, done: Result<Imported, ImportError>) -> Next {
         match done {

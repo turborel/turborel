@@ -41,12 +41,10 @@ parameter's type, as CAST does.
 A query prepared that is a single SELECT, with no ORDER BY, UNION or FOR
 clause, is run as SELECT ... INTO runs one. Its one row is put where the
 INTO clause says. That is into the targets, as FETCH assigns them, or
-into the items of a descriptor area. There each value is cast to its
-item's type, with INDICATOR 0 and DATA the value, or INDICATOR -1 of
-the null value, and RETURNED_LENGTH and RETURNED_OCTET_LENGTH of a
-CHARACTER VARYING or BINARY VARYING value. No row is no data, SQLSTATE
-02000, and more than one is an exception. Any other query is read by a cursor
-([ALLOCATE CURSOR](allocate-cursor.md)), not executed.
+into the items of a descriptor area, as
+[GET DESCRIPTOR](get-descriptor.md) tells. No row is no data, SQLSTATE
+02000, and more than one is an exception. Any other query is read by a
+cursor ([ALLOCATE CURSOR](allocate-cursor.md)), not executed.
 
 A CALL whose `?`s are arguments of OUT or INOUT parameters
 ([CALL](call.md)) puts their values, once it has run, where the INTO
@@ -58,7 +56,7 @@ statement prepared as its DYNAMIC_FUNCTION, `DYNAMIC UPDATE CURSOR` and
 `DYNAMIC DELETE CURSOR` of a positioned UPDATE and DELETE. It begins a
 transaction if the statement prepared does.
 
-EXECUTE runs only in a program that embeds Turborel, as
+EXECUTE runs only in a program, through the [embedded library](../../client/06-embedding.md), as
 [PREPARE](prepare.md) does.
 
 ## RULES
@@ -116,12 +114,18 @@ Refused, MANY prepared of `SELECT NAME FROM STAFF WHERE ID >= ?`,
 ORDERED of `SELECT NAME FROM STAFF ORDER BY NAME`, and MY_ID 1:
 
 ```
-EXECUTE GONE                                               -921 (26000): no statement GONE is prepared [ISO/IEC 9075:1992 §17.10 GR1]
-EXECUTE RAISE_ONE                                          -921 (07004): the statement has dynamic parameters, and no <using clause> [ISO/IEC 9075:1992 §17.10 GR4]
-EXECUTE RAISE_ONE USING RAISE                              -921 (07001): 1 values for 2 <dynamic parameter specification>s [ISO/IEC 9075:1992 §17.9 GR5a]
-EXECUTE GLOBAL STMT USING MY_ID                            -921 (07007): a <dynamic single row select statement> needs a <result using clause> [ISO/IEC 9075:1992 §17.10 GR5]
-EXECUTE MANY INTO MY_NAME INDICATOR NAME_IND USING MY_ID   -811 (21000): the result has more than one row [ISO/IEC 9075:1992 §13.5 GR2a]
-EXECUTE ORDERED INTO MY_NAME INDICATOR NAME_IND            -921 (07003): a <cursor specification> of more than a <query specification> is opened, not executed [ISO/IEC 9075:1992 §17.10 GR2]
+EXECUTE GONE
+turborel: SQLCODE -921 (SQLSTATE 26000): no statement GONE is prepared [ISO/IEC 9075:1992 §17.10 GR1]
+EXECUTE RAISE_ONE
+turborel: SQLCODE -921 (SQLSTATE 07004): the statement has dynamic parameters, and no <using clause> [ISO/IEC 9075:1992 §17.10 GR4]
+EXECUTE RAISE_ONE USING RAISE
+turborel: SQLCODE -921 (SQLSTATE 07001): 1 values for 2 <dynamic parameter specification>s [ISO/IEC 9075:1992 §17.9 GR5a]
+EXECUTE GLOBAL STMT USING MY_ID
+turborel: SQLCODE -921 (SQLSTATE 07007): a <dynamic single row select statement> needs a <result using clause> [ISO/IEC 9075:1992 §17.10 GR5]
+EXECUTE MANY INTO MY_NAME INDICATOR NAME_IND USING MY_ID
+turborel: SQLCODE -811 (SQLSTATE 21000): the result has more than one row [ISO/IEC 9075:1992 §13.5 GR2a]
+EXECUTE ORDERED INTO MY_NAME INDICATOR NAME_IND
+turborel: SQLCODE -921 (SQLSTATE 07003): a <cursor specification> of more than a <query specification> is opened, not executed [ISO/IEC 9075:1992 §17.10 GR2]
 ```
 
 Of a descriptor area, see [DESCRIBE](describe.md).
@@ -129,11 +133,12 @@ Of a descriptor area, see [DESCRIBE](describe.md).
 ## STANDARD
 
 ISO/IEC 9075:1992 §17.10, of the `<using clause>` of §17.9. SQL-92 makes
-it no `<directly executable statement>` [§20.1]. SQL-86 has no dynamic
-SQL.
+it no `<directly executable statement>` [ISO/IEC 9075:1992 §20.1].
+SQL-86 has no dynamic SQL.
 
 ## SEE ALSO
 
 [PREPARE](prepare.md), [EXECUTE IMMEDIATE](execute-immediate.md),
 [DESCRIBE](describe.md), [GET DESCRIPTOR](get-descriptor.md),
-[SET DESCRIPTOR](set-descriptor.md), [SELECT](select.md)
+[SET DESCRIPTOR](set-descriptor.md), [SELECT](select.md),
+[The Embedded Library](../../client/06-embedding.md)

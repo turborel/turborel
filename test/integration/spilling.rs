@@ -302,7 +302,7 @@ fn a_session_sets_its_own_work_memory() {
 }
 
 /// Verifies: [DESIGN] RULES.md D38, D44. With MEMORY.WORK_BYTES at its least, a
-/// statement cancelled as a spilled operator begins to read back what it
+/// statement canceled as a spilled operator begins to read back what it
 /// wrote, after every row of its tables is read, fails (SQLCODE -920)
 /// there. It does so in grouping, of set functions and of DISTINCT ones, EXCEPT and
 /// INTERSECT, a hash join and an outer join on keys reading their
@@ -548,7 +548,7 @@ impl Cancelling {
         *self.0.lock().unwrap() = Some(s.canceller());
     }
 
-    /// Whether it cancelled since it was armed.
+    /// Whether it canceled since it was armed.
     pub fn fired(&self) -> bool {
         self.0.lock().unwrap().is_none()
     }

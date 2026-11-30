@@ -20,8 +20,8 @@ FOR: run statements for each row of a query
 ```
 
 FOR, AS, INSENSITIVE, CURSOR and END are key words. DO, SENSITIVE and
-ASENSITIVE are read as words, not key words. A label and a loop
-variable name are identifiers.
+ASENSITIVE are [non-reserved words](../../appendix/b-key-words.md).
+A label and a loop variable name are identifiers.
 
 ## DESCRIPTION
 
@@ -61,7 +61,6 @@ SELECT on what the query reads, and those of the statements.
 |---|---|---|
 | 42000 | -102 | It is not well formed |
 | 42000 | -103 | A rule above is broken |
-| TB920 | -920 | It is cancelled |
 
 ## EXAMPLES
 
@@ -93,7 +92,7 @@ OK
 (2 rows)
 ```
 
-A labelled FOR left part way, its cursor named:
+A labeled FOR left part way, its cursor named:
 
 ```sql
 BEGIN

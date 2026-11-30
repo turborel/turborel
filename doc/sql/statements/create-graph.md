@@ -82,11 +82,12 @@ OK
 
 ## STANDARD
 
-ISO/IEC 39075:2024 (GQL) defines CREATE GRAPH. Turborel holds a GQL
-graph in tables it generates, Mode C of its property graph
-implementation standard (§4.3, RULES.md D144).
+ISO/IEC 39075:2024 (GQL) defines CREATE GRAPH. That a GQL graph is
+held in tables Turborel generates is this implementation's own. See
+[CONFORMANCE.md](../../../CONFORMANCE.md#gql).
 
 ## SEE ALSO
 
 [CREATE GRAPH TYPE](create-graph-type.md), [DROP GRAPH](drop-graph.md),
-[EXECUTE GQL](execute-gql.md), [CREATE PROPERTY GRAPH](create-property-graph.md)
+[EXECUTE GQL](execute-gql.md), [CREATE PROPERTY GRAPH](create-property-graph.md),
+[Property Graphs](../21-property-graphs.md), [Graph Guide](../../data/06-graphs.md)

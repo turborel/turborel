@@ -71,9 +71,9 @@ transaction, or when SET TRANSACTION has made the next one READ ONLY.
 
 ## RULES
 
-1. No schema of the name exists, and the name is not MODULE, which names
-   a session's declared temporary tables. A key word, MODULE is a name
-   only delimited, `"MODULE"`.
+1. No schema of the name exists, and the name is not MODULE, even
+   delimited, as MODULE names a session's declared temporary tables
+   ([Names and Qualification](../03-names.md#module)).
 2. A catalog named is the one catalog.
 3. Run by a session, its AUTHORIZATION, if written, is the session's
    authorization identifier, its current role, or a role applicable for

@@ -21,8 +21,8 @@ a `?`.
 SET SCHEMA sets the session's default schema. That is the schema of each
 name written without one in the statements the session runs or prepares
 after it. Its value is a schema's name as it is written in SQL. It is
-trimmed of spaces, and an undelimited name is taken in upper case. It
-may name the catalog too, `CATALOG.SCHEMA`.
+trimmed of spaces, and an undelimited name is taken in upper case
+([Names and Qualification](../03-names.md)). It may name the catalog too, `CATALOG.SCHEMA`.
 
 A session's default schema is first its authorization identifier.
 
@@ -100,8 +100,8 @@ turborel: SQLCODE -301 (SQLSTATE 3F000): 'SALES ORDERS' is not a <schema name> [
 ## STANDARD
 
 ISO/IEC 9075:1992 §16.2, and §4.30, by which the default schema is first
-implementation-defined. Here it is the session's authorization identifier.
-SQL-86 has no SET SCHEMA.
+implementation-defined. In Turborel it is the session's authorization
+identifier. SQL-86 has no SET SCHEMA.
 
 ## SEE ALSO
 

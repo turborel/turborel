@@ -28,7 +28,8 @@ GRANT DEBUG: let a user debug a routine *(extension)*
 ```
 
 DEBUG is one `<action>` of [GRANT](grant.md) and [REVOKE](revoke.md),
-written beside EXECUTE or alone. It is a word, not a reserved one.
+written beside EXECUTE or alone. It is a
+[non-reserved word](../../appendix/b-key-words.md).
 
 ## DESCRIPTION
 
@@ -72,9 +73,9 @@ DEBUG on the routine, with grant option to grant it.
 
 | SQLSTATE | SQLCODE | When |
 |---|---|---|
-| 42000 | -103 | the routine is not of its routine type, is of a module, or the object is not a routine |
-| 42000 | -104 | the grantor holds no DEBUG on the routine |
-| 01007 | 0 | the grantor holds DEBUG without grant option: nothing is granted, a warning |
+| 42000 | -103 | The routine is not of its routine type, is of a module, or the object is not a routine |
+| 42000 | -104 | The grantor holds no DEBUG on the routine |
+| 01007 | 0 | The grantor holds DEBUG without grant option: nothing is granted, a warning |
 | 2B000 | -103 | REVOKE with RESTRICT takes a grant option another grant was made by |
 | 01006 | 0 | REVOKE of a grant the grantor did not make: a warning |
 
@@ -133,7 +134,8 @@ OK
 
 ## STANDARD
 
-DEBUG is Turborel's *(extension)*. ISO/IEC 9075-2:2023 §12.3 defines
+An extension: no standard has a privilege to debug a routine.
+ISO/IEC 9075-2:2023 §12.3 defines
 EXECUTE alone of a routine [SR4d]. It is granted and revoked by the
 rules of §12.2 and §12.7 that EXECUTE is.
 
@@ -141,4 +143,5 @@ rules of §12.2 and §12.7 that EXECUTE is.
 
 [GRANT](grant.md), [REVOKE](revoke.md),
 [CREATE PROCEDURE](create-procedure.md),
-[CREATE FUNCTION](create-function.md)
+[CREATE FUNCTION](create-function.md),
+[Debugging Routines](../../user/11-debugging.md)

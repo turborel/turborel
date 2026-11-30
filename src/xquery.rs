@@ -24,15 +24,15 @@
 //! The parser raises what the text alone shows. That is syntax errors
 //! \[err:XPST0003\], and the static errors of the prolog and the direct
 //! constructors that need no static context (`ErrorCode`). A module is then
-//! analysed in its static context (`xquery/analyze.rs`) [XQuery §2.2.3.1]
+//! analyzed in its static context (`xquery/analyze.rs`) [XQuery §2.2.3.1]
 //! into a plan (`xquery/plan.rs`). The plan is typed statically if the
 //! Static Typing Feature is in effect (`xquery/statics.rs`) [XQuery §5.2.3],
 //! and then evaluated (`xquery/eval.rs`) [XQuery §2.2.3.2]. Its types are
 //! `xquery/types.rs`'s and its collations `xquery/collation.rs`'s. The
 //! functions it calls are a library of `XQueryFunction`s
-//! (`xquery/functions.rs`). A compiled query is a `Query`. turborel
+//! (`xquery/functions.rs`). A compiled query is a `Query`. Turborel
 //! supports the Module Feature [XQuery §5.2.5]. A library module is a
-//! registered XQuery module, analysed as it is registered
+//! registered XQuery module, analyzed as it is registered
 //! (`library_module`) and with each query that imports it.
 
 mod analyze;
@@ -91,7 +91,7 @@ pub const MAX_NESTING: usize = 64;
 /// [XQuery Appendix A.2]. Its names are `NCName`s of that version's
 /// Namespaces in XML, its characters that version's `Char`s, and its line
 /// ends normalized as that version normalizes them. XMLQUERY reads by
-/// XML 1.1's rules, as turborel supports Feature X211 [ISO/IEC
+/// XML 1.1's rules, as Turborel supports Feature X211 [ISO/IEC
 /// 9075-14:2006 draft §6.18 GR2a].
 ///
 /// # Errors
@@ -105,7 +105,7 @@ pub fn parse(text: &str, version: Version) -> Result<Module> {
     parser::module(text, version)
 }
 
-/// A query, parsed and analysed in its static context [XQuery §2.2.3.1],
+/// A query, parsed and analyzed in its static context [XQuery §2.2.3.1],
 /// to be evaluated as often as it is given input [XQuery §2.2.3.2]. It is
 /// shared by every evaluation of a statement, and changes in none.
 #[derive(Debug)]
@@ -113,14 +113,14 @@ pub struct Query(plan::Plan);
 
 impl Query {
     /// The query `text`, parsed by XML 1.1's lexical rules [ISO/IEC
-    /// 9075-14:2006 draft §6.18 GR2a] and analysed in the static context
+    /// 9075-14:2006 draft §6.18 GR2a] and analyzed in the static context
     /// `env` gives [§10.20].
     ///
     /// # Errors
     ///
     /// SQLSTATE 10000, XQuery error, of a static error \[XQuery\] raises
     /// [§6.18 GR3]; SQLCODE -900 of a query nested deeper than
-    /// `MAX_NESTING`, or of one past turborel's other limits.
+    /// `MAX_NESTING`, or of one past Turborel's other limits.
     pub fn compile(text: &str, env: &Environment<'_>) -> Result<Query> {
         let module = parse(text, Version::V11)?;
         analyze::compile(&module, env).map(Query)
@@ -162,8 +162,8 @@ impl Query {
     /// # Errors
     ///
     /// SQLSTATE 10000, XQuery error, of a dynamic or type error \[XQuery\]
-    /// raises [§6.18 GR3]; SQLCODE -900 of an evaluation past turborel's
-    /// limits; SQLCODE -920 if the statement is cancelled.
+    /// raises [§6.18 GR3]; SQLCODE -900 of an evaluation past Turborel's
+    /// limits; SQLCODE -920 if the statement is canceled.
     pub fn evaluate(&self, input: Input<'_>) -> Result<crate::xml::Sequence> {
         eval::evaluate(&self.0, input)
     }

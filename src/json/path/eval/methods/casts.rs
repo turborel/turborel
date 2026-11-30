@@ -11,7 +11,7 @@
 //! of a character string the type of the `<signed numeric literal>` it is,
 //! exact or approximate, as CAST reads one [ISO/IEC 9075:1992 §6.10
 //! GR3b, GR4b]; (IL006) the
-//! maximum length of `string()`'s CHARACTER VARYING is turborel's, 32 767
+//! maximum length of `string()`'s CHARACTER VARYING is Turborel's, 32 767
 //! characters. A string cast by `time_tz()` or `timestamp_tz()` that
 //! writes no displacement is of the SQL-session's [ISO/IEC 9075:1992
 //! §6.10 GR10a, GR11a], which is \[DESIGN\] the displacement as the path

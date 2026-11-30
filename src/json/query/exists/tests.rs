@@ -44,7 +44,7 @@ fn an_exception_is_replaced_as_on_error_says() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.46 SR4] an error not an
 /// exception condition is raised whatever ON ERROR says: a variable no
-/// argument names, SQLCODE -103; a context item nested past turborel's
+/// argument names, SQLCODE -103; a context item nested past Turborel's
 /// limit, SQLCODE -900.
 #[test]
 fn an_error_not_an_exception_is_raised() {

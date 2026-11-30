@@ -20,15 +20,13 @@ any release until 1.0.0 ([Versions](../appendix/f-versions.md)).
 
 ## The SQL it speaks
 
-Turborel's SQL is the language of the standards, ANSI X3.135-1986
-(SQL-86), ISO/IEC 9075:1992 (SQL-92) and ISO/IEC 9075-2:2023 (SQL:2023),
-read as one language, the newer prevailing where they differ. SQL-86 is
-implemented in full and SQL-92 nearly so, and SQL:2023's features are
-added as they are implemented ([CONFORMANCE.md](../../CONFORMANCE.md)).
-Where Turborel adds to the standards, this manual marks it
-*(extension)*, as for storage engines and indexes, users and passwords,
-and settings. What it does not process of the standards, as character
-sets other than SQL_TEXT, it refuses, saying so.
+Turborel's SQL is the language of the SQL standards, read as one
+language ([Turborel Documentation](../README.md),
+[CONFORMANCE.md](../../CONFORMANCE.md)). Where Turborel adds to the
+standards, this manual marks it *(extension)*, as for storage engines
+and indexes, users and passwords, and settings. What it does not process
+of the standards, as character sets other than SQL_TEXT, it refuses,
+saying so.
 
 ## How this guide is organized
 
@@ -36,9 +34,14 @@ sets other than SQL_TEXT, it refuses, saying so.
 queries it. [Concepts](03-concepts.md) gives the ideas the rest rests
 on, which are schemas, tables and privileges. Then comes a chapter each
 of querying, changing data, transactions, constraints, dates and times,
-temporary tables, errors, and debugging routines.
+temporary tables, errors, and debugging routines. The last four chapters
+are of indexes and storage engines, of EXPLAIN, of routines and of
+roles.
 
 Each chapter shows SQL as typed to the client, and what it gives back.
-The [SQL Reference](../sql/README.md) gives each statement whole. Text
-searched by its words, shapes on a map, JSON, vectors, XML and graphs
-have guides of their own in [Specialized Data](../data/README.md).
+The [SQL Reference Manual](../sql/README.md) gives each statement whole.
+Text searched by its words, shapes on a map, JSON, vectors, XML and
+graphs have guides of their own in [Specialized
+Data](../data/README.md).
+
+Next, [Getting Started](02-getting-started.md).

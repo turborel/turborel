@@ -89,7 +89,7 @@ fn a_cursor_left_open_keeps_the_transaction_its_request_would_end() {
 /// gathered before it, of a request pipelined ahead, still goes, and so do
 /// its own notices. One that failed after a batch was sent ahead keeps the
 /// rows gathered since, as its Description went with that batch.
-/// Regression test (R-TEST-7). A statement cancelled at its first fetch
+/// Regression test (R-TEST-7). A statement canceled at its first fetch
 /// sent its Description before its Error, so a client printed the columns
 /// of a result it never had.
 #[test]

@@ -17,13 +17,13 @@ use super::project::{Place, computed, place_of};
 use super::runtime::{Told, applied};
 use super::stream::{Batches, filtered};
 use super::vetted::Said;
-use crate::error::Result;
 use crate::exec::Db;
 use crate::exec::Runner;
+use crate::exec::parallel::KeptParts;
 use crate::logical::{Cond, Expr};
 use crate::noted::Noted;
 use crate::physical::NodeCount;
-use crate::storage::{Batch, Sel};
+use crate::storage::Sel;
 use crate::txn::TxId;
 
 /// A step of a pipeline over its batches.
@@ -54,19 +54,7 @@ pub(in crate::exec) enum Shaped {
     Count(Arc<NodeCount>),
     /// \[DESIGN\] (RULES.md D1240) the rows a pass of a hash join built
     /// in parts keeps, those whose keys fall in its parts.
-    Kept(Arc<dyn Keeps>),
-}
-
-/// \[DESIGN\] (RULES.md D1240) What keeps some of a batch's rows by
-/// their values, as a pass of a hash join built in parts keeps the rows
-/// whose keys fall in its parts (`parallel/passes.rs`).
-pub(in crate::exec) trait Keeps: Send + Sync {
-    /// Of `batch`'s rows `rows`, or all, those it keeps, in order.
-    ///
-    /// # Errors
-    ///
-    /// As judging a row fails.
-    fn keeps(&self, batch: &Batch, rows: Option<Sel>) -> Result<Sel>;
+    Kept(Arc<KeptParts>),
 }
 
 /// The step of `told`, runtime filters, over batches of `layout`.
@@ -172,7 +160,7 @@ pub(in crate::exec) fn through(batches: Batches, steps: &[Shaped], said: Option<
             let keeps = Arc::clone(keeps);
             Box::new(inner.map(move |kept| {
                 let (batch, rows) = kept?;
-                let rows = keeps.keeps(&batch, rows)?;
+                let rows = keeps.kept(&batch, rows)?;
                 Ok((batch, Some(rows)))
             }))
         }

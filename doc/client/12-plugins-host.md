@@ -5,8 +5,8 @@
 A host plug-in serves a point beneath the database. The pages it
 writes, the log it commits to, its clock, its files, its keys and the
 connections a server takes can all come from a program of another
-party. It speaks protocol 1, as an extension does, and is written with
-the same SDK ([Plug-ins](04-plugins.md)). The node declares it, never
+party. It speaks the plug-in protocol, as an installed extension does,
+and is written with the same SDK ([Plug-ins](07-plugins.md)). The node declares it, never
 SQL, and starts it before the database is opened from its files. Each
 object it serves is used as the host's own.
 
@@ -71,7 +71,7 @@ $ turborel admin -U ann host-plugins
 ## Settings of a host plug-in
 
 A host plug-in's manifest may declare settings as an extension's does
-([Plug-ins](04-plugins.md)), named after the plug-in. They are NODE
+([Plug-ins](07-plugins.md)), named after the plug-in. They are NODE
 settings, which no other scope is allowed for, declared as the plug-in
 starts. Like PLUGINS.HOST they are the host's to give, in the
 configuration file, with `--set` or by `Database::set_setting`, and SQL
@@ -125,7 +125,9 @@ one ENCODE call and a page read one DECODE call, made with no latch
 held. A page that does not decode fails its read and the node goes on.
 A checksum is named by STORAGE.CHECKSUM and gives digests of its LENGTH,
 1 to 64 bytes, one call a digest. The SDK's traits are `PageEncoding`
-and `Checksum`.
+and `Checksum`. [SET DATABASE](../sql/statements/set-database.md) names
+the encoding, and [Encryption](../operator/07-encryption.md) tells of
+encodings and checksums.
 
 ```sql
 SET DATABASE STORAGE.ENCODINGS = 'XOR';
@@ -167,8 +169,8 @@ SDK's traits are `LogStore` and `CatalogKeeper`.
 HOST SPILL <name>
 ```
 
-A sort, a hash join or a grouping past its grant of MEMORY.WORK_BYTES spills to the
-program. Each spill area keeps one process while it lives. A run is
+A sort, a hash join or a grouping past its grant of MEMORY.WORK_BYTES
+spills to the program. Each spill area keeps one process while it lives. A run is
 pushed a batch at a time and read back 1024 records a call, and a
 table's read of a key is one call. The SDK's trait is `SpillStore`.
 
@@ -191,8 +193,8 @@ HOST PACKAGE CRYPTO <name>
 ```
 
 A keyring gives a 256-bit key by name, one call each, which encryption
-keeps while it reads with it. `turboreld` takes keys from the first
-keyring started, else from `--keys`. Package cryptography digests and
+keeps while it reads with it ([Encryption](../operator/07-encryption.md#keys)).
+`turboreld` takes keys from the first keyring started, else from `--keys`. Package cryptography digests and
 verifies packages. Its program's digest must be pinned in PLUGINS.HOST,
 and the host's own cryptography checks it before each process starts.
 The SDK's traits are `Keys` and `Crypto`.
@@ -207,8 +209,9 @@ turboreld --dir /srv/db --set "PLUGINS.HOST=SIGNER=/opt/signer@3f8a...c41e"
 HOST BACKGROUND JOB <name>
 ```
 
-A job runs as the database's own, labelled `turborel-<name>` and shown
-in INFORMATION_SCHEMA.JOBS. Each run is one call, whose answer says when
+A job runs as the database's own work does
+([Databases](../operator/03-databases.md#background-work)), labeled
+`turborel-<name>` and shown in INFORMATION_SCHEMA.JOBS. Each run is one call, whose answer says when
 to run again. The SDK's trait is `Job`.
 
 ```sql
@@ -228,7 +231,7 @@ SELECT LABEL FROM INFORMATION_SCHEMA.JOBS WHERE LABEL = 'turborel-tick' AND RUNS
 HOST BUFFER EVICTION <name> [ ( EVERY = <milliseconds>, SAMPLE = <frames> ) ]
 ```
 
-The pool chooses a page to evict on every miss, so it never calls the
+The buffer pool chooses a page to evict on every miss, so it never calls the
 program to choose. The program instead sets the policy the pool's own
 evictor follows, which the pool reads with no lock. The evictor keeps,
 for each frame, its page, the intervals of its last two uses and its
@@ -267,7 +270,8 @@ HOST LISTENER <name>
 HOST SERVED CONNECTIONS <name>
 ```
 
-A listener takes connections beside SERVER.HOST and SERVER.SOCKET. Each
+A listener takes connections beside SERVER.HOST and SERVER.SOCKET
+([Connections](../operator/06-network.md)). Each
 connection keeps one process while it is open, so PLUGINS.PROCESSES
 bounds them. ACCEPT waits up to 50 milliseconds for a client and is
 asked again until one comes. The bytes pass in RELAY calls, one an
@@ -280,8 +284,16 @@ connections by id, one call each. The SDK's traits are `Accept` and
 ## What is no kind
 
 The optimizer's rules are an extension's kind, over a plan form of
-their own ([Optimizer Rules and Statistics](04-plugins-planner.md)). A
+their own ([Optimizer Rules and Statistics](11-plugins-planner.md)). A
 wire protocol is a listener's to translate. Settings give the policies
 and the cost model, and the buffer pool's eviction is programmed by a
-BUFFER EVICTION object, not called. [RULES.md D255](../../RULES.md)
-argues each.
+BUFFER EVICTION object, not called. [Plug-ins](../internals/13-plugins.md)
+in the Internals volume tells why.
+
+## See also
+
+[Plug-ins](07-plugins.md) gives the protocol and the SDK these objects
+are written with, and [Replication and Archive
+Plug-ins](13-plugins-replication.md) the host kinds of replication. The
+settings PLUGINS.HOST and PLUGINS.CALL_TIMEOUT_MS are in [Appendix
+C](../appendix/c-settings.md).

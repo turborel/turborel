@@ -4,6 +4,9 @@
 
 ## Catalogs and schemas
 
+The words set in italics here are defined again in the
+[Glossary](../appendix/glossary.md).
+
 A database is one *catalog*, made of *schemas*. A schema is a named set
 of tables, views, domains, assertions, sequences, routines, types and
 other objects, of one owner. Each user's own schema is named as the
@@ -12,7 +15,7 @@ user, by `CREATE SCHEMA AUTHORIZATION ANN`, and a user may have others.
 An object is named in its schema, as `ANN.EMPLOYEES`. A name written
 without a schema is of the session's default schema. That is the user's
 own unless [SET SCHEMA](../sql/statements/set-schema.md) sets another
-([Names](../sql/03-names.md)).
+([Names and Qualification](../sql/03-names.md)).
 
 ## Tables and views
 
@@ -50,8 +53,15 @@ its default, and keeps its constraints
 
 Every session acts as an *authorization identifier*. A server's client
 acts as the user it connected as. A schema belongs to one authorization
-identifier, and privileges are granted to them. One user is the database's owner, who manages the
-users ([Users](../operator/05-users.md)).
+identifier, and privileges are granted to them. One user is the
+database's owner, who manages the users
+([Users and Authentication](../operator/05-users.md)).
+
+A *role* is a name privileges are granted to, which is then granted to
+users or to other roles. A session whose user holds a role acts with
+the role's privileges as well as its user's once SET ROLE sets it
+([CREATE ROLE](../sql/statements/create-role.md),
+[SET ROLE](../sql/statements/set-role.md), [Roles](15-roles.md)).
 
 ## Privileges
 
@@ -60,8 +70,12 @@ do only what they are granted. SELECT reads a table, and INSERT, UPDATE
 and DELETE change it. REFERENCES names it in a constraint, and TRIGGER
 defines a trigger on it. USAGE uses a domain, a sequence or a type, and
 EXECUTE runs a routine. A privilege granted WITH GRANT OPTION may be
-granted on, and REVOKE takes it back, with what it allowed ([GRANT](../sql/statements/grant.md),
+granted on, and REVOKE takes it back, with what it allowed
+([GRANT](../sql/statements/grant.md),
 [REVOKE](../sql/statements/revoke.md)).
+
+BOB is a user the database's owner made
+([CREATE USER](../sql/statements/create-user.md)).
 
 ```sql
 GRANT SELECT ON ENGINEERS TO BOB;
@@ -73,3 +87,12 @@ OK
 
 After the grant BOB may read ENGINEERS, and so the engineers' names, but
 not EMPLOYEES itself, nor anyone's salary.
+
+## See also
+
+[Names and Qualification](../sql/03-names.md), [CREATE
+SCHEMA](../sql/statements/create-schema.md),
+[GRANT](../sql/statements/grant.md) and [Users and
+Authentication](../operator/05-users.md).
+
+Next, [Retrieving Data](04-queries.md).

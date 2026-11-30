@@ -15,13 +15,14 @@ DROP SEQUENCE: drop a sequence generator
 
 ## DESCRIPTION
 
-DROP SEQUENCE drops a generator, and every USAGE granted on it. No view,
-constraint or default can name a generator, but a trigger's action and a
-procedure's body can draw from one with NEXT VALUE FOR. With RESTRICT, the
-generator is not dropped while one of them does. With CASCADE, each trigger
-and routine that draws from it is dropped with it, and what depends on
-those goes too, as DROP ROUTINE ... CASCADE takes it. DROP SCHEMA with
-CASCADE drops the schema's generators too, as CASCADE does.
+DROP SEQUENCE drops a generator, and every USAGE granted on it. No
+view, constraint or default can name a generator, but a trigger's action
+and a procedure's body can draw from one with NEXT VALUE FOR. With
+RESTRICT, the generator is not dropped while one of them does. With
+CASCADE, each trigger and routine that draws from it is dropped with
+it, and what depends on those goes too, as
+[DROP ROUTINE](drop-routine.md) ... CASCADE takes it. A schema's
+generators go with it ([DROP SCHEMA](drop-schema.md)).
 
 A generator made again with the same name starts afresh.
 
@@ -32,10 +33,11 @@ DROP SEQUENCE runs within the session's transaction, so ROLLBACK undoes it.
 1. The generator exists.
 2. With RESTRICT, no trigger's action and no routine's body draws from
    it.
+3. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
-The owner of the generator's schema.
+The generator's schema is its user's.
 
 ## ERRORS
 
@@ -43,6 +45,7 @@ The owner of the generator's schema.
 |---|---|---|
 | 42000 | -103 | No such generator; or, with RESTRICT, a trigger or routine draws from it |
 | 42000 | -104 | Its user does not own the generator's schema |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -95,7 +98,8 @@ OK
 
 ## STANDARD
 
-ISO/IEC 9075-2:2023 §11.74, Feature T176. See
+ISO/IEC 9075-2:2023 §11.74, Feature T176. SQL-86 and SQL-92 have no
+sequence generators. See
 [CONFORMANCE.md](../../../CONFORMANCE.md#sequence-generators).
 
 ## SEE ALSO

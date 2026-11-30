@@ -4,7 +4,7 @@
 //!
 //! \[DESIGN\] A value of a distinct type is its source type's value, since
 //! the implementation-dependent representation [§11.51 GR2b] (UV103) is
-//! left to turborel (RULES.md D69). `Value` carries no type. The binder
+//! left to Turborel (RULES.md D69). `Value` carries no type. The binder
 //! alone tells a distinct type's values from its source's, as their
 //! declared types differ. Its bytes in a record and a key, its hash and its
 //! order are its source's, as ORDER FULL BY MAP of its cast to the source

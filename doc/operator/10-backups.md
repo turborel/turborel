@@ -13,7 +13,7 @@ moment. A backup is taken in three ways, all alike.
 - By SQL, [BACKUP DATABASE](../sql/statements/backup-database.md), run
   by the database's owner.
 - By a program that embeds the database, with `Database::backup`
-  ([Embedding](../client/03-embedding.md#backups)).
+  ([The Embedded Library](../client/06-embedding.md#backups)).
 - By a client of the server, which runs the statement.
 
 A backup goes to a target, named by its location. A location of no
@@ -31,7 +31,7 @@ it is restored, it takes the other chunks from the backups before it,
 back to a full one.
 
 A backup is in its target once its manifest is, and the manifest is
-written last. So a backup that fails, is cancelled or is cut short by a
+written last. So a backup that fails, is canceled or is cut short by a
 crash leaves nothing a restore would take for a backup. What it wrote is
 removed as it fails, and after a crash its objects stay until removed by
 hand.
@@ -67,7 +67,7 @@ OK
 ```
 
 Two backups may run at once, to one target or two. A backup is
-cancelled as any statement is, by the client or by CANCEL CONNECTION,
+canceled as any statement is, by the client or by CANCEL CONNECTION,
 and recorded CANCELLED.
 
 A backup of an encrypted database is encrypted as its files are,
@@ -96,7 +96,8 @@ that failed, and the program exits with a failure.
 
 A backup is restored into a directory not there yet, with no server
 running, by `turboreld --dir PATH --restore TARGET`, or by
-`Database::restore`. The files are put together in `PATH.restoring`,
+`Database::restore`
+([The Embedded Library](../client/06-embedding.md#backups)). The files are put together in `PATH.restoring`,
 the database is recovered there, and the directory is renamed to PATH
 once it is whole. So a restore cut short leaves no database at PATH, and
 the next restore removes what it left.
@@ -116,17 +117,20 @@ the archive holds. These settings govern the archive.
 
 | Setting | Meaning |
 |---|---|
-| ARCHIVE.MODE | ON archives the log. OFF, the default, does not |
+| ARCHIVE.MODE | ON archives the log, and OFF does not |
 | ARCHIVE.TARGET | the target the log is archived to |
-| ARCHIVE.SEGMENT_BYTES | the bytes of records gathered into one segment, 16 MiB by default |
-| ARCHIVE.TIMEOUT_MS | how long records wait for a segment to fill before they are archived anyway, a minute by default |
-| ARCHIVE.RETENTION_SECONDS | how long a segment is kept, for ever by default |
-| ARCHIVE.TIMELINE | the timeline archived to, 1 by default, which a restore sets |
+| ARCHIVE.SEGMENT_BYTES | the bytes of records gathered into one segment |
+| ARCHIVE.TIMEOUT_MS | how long records wait for a segment to fill before they are archived anyway |
+| ARCHIVE.RETENTION_SECONDS | how long a segment is kept, or 0 for ever |
+| ARCHIVE.TIMELINE | the timeline archived to, which a restore sets |
+
+[Appendix C](../appendix/c-settings.md) gives the default of each, and the
+example below shows them.
 
 The job `turborel-archive` archives the records as they are made
 durable, a segment an object. While ARCHIVE.MODE is ON, a checkpoint
 keeps every record the archive lacks, so a target out of reach holds
-the log back rather than losing it. Set ARCHIVE.MODE OFF to let it go.
+the log back rather than losing it. ARCHIVE.MODE OFF lets it go.
 A segment older than ARCHIVE.RETENTION_SECONDS is removed once the
 newest backup in the archive's target does not need its records.
 
@@ -156,18 +160,21 @@ OK
 
 `--archive TARGET` restores the backup and then recovers it through the
 archive's records, to their end, or to the point one of these options
-names. A commit's time is never before the one ahead of it. If the
+names. A log position, or LSN, is the place of a record in the log, as
+the backup history shows the positions where each backup starts and
+stops.
+A commit's time is never before the one ahead of it. If the
 system's clock steps back, a commit is dated a microsecond after the
 last. This holds across a restart, a crash and a promotion too.
 
 | Option | Stops |
 |---|---|
 | `--until-time 'YYYY-MM-DD HH:MM:SS'` | before the first commit after that time, UTC |
-| `--until-lsn N` | after the record at position N |
+| `--until-lsn N` | after the record at log position N |
 | `--until-point NAME` | at the restore point NAME, made by [CREATE RESTORE POINT](../sql/statements/create-restore-point.md) |
 
 ```sql
-CREATE RESTORE POINT before_cleanup;
+CREATE RESTORE POINT BEFORE_CLEANUP;
 SELECT POINT_NAME FROM INFORMATION_SCHEMA.RESTORE_POINTS;
 ```
 
@@ -180,7 +187,7 @@ OK
 ```
 
 ```
-$ turboreld --dir /var/lib/turborel/before --restore /var/backups/main --archive /var/backups/archive --until-point before_cleanup
+$ turboreld --dir /var/lib/turborel/before --restore /var/backups/main --archive /var/backups/archive --until-point BEFORE_CLEANUP
 restored B00001795057200000000-000001 into /var/lib/turborel/before, 212 records replayed through 20118, as timeline 2
 ```
 
@@ -191,7 +198,8 @@ Each restore through the archive begins a new timeline, numbered past
 every timeline the archive holds, and writes its history there. The
 restored database archives to its timeline and never over the old one,
 which the first database, still running, may go on writing. A later
-restore follows the newest timeline, or the one `Database::restore` is
+restore follows the newest timeline, or the one `Database::restore`
+([The Embedded Library](../client/06-embedding.md#backups)) is
 given, through the timelines it branched from.
 
 ## The backup history
@@ -221,11 +229,11 @@ A target is a store of named objects, and a target provider opens the
 targets of one scheme from their locations. A program that embeds the
 database registers a provider with `Database::register_target_provider`
 before it takes a backup, and the scheme then names its targets in SQL
-and settings alike ([Embedding](../client/03-embedding.md#backups)). A
+and settings alike ([The Embedded Library](../client/06-embedding.md#backups)). A
 provider of object storage, a tape library or a remote service is
-written in this way. An extension whose manifest declares a TARGET serves the
+written in this way. An installed extension whose manifest declares a TARGET serves the
 scheme it names the same way, from its own process, when no registered
-provider has that scheme ([Plug-ins](../client/04-plugins.md)).
+provider has that scheme ([Plug-ins](../client/07-plugins.md)).
 
 The target's methods are few, each of strings, integers and chunks of
 bytes, so a plug-in may serve them from another process. An object is
@@ -241,3 +249,10 @@ archive's under `archive/<timeline>/`, each timeline's history beside
 them as `archive/<timeline>.history`. A directory target writes each
 object as a file of that name, written first under a name of its own
 and renamed once synced.
+
+## See also
+
+- [BACKUP DATABASE](../sql/statements/backup-database.md)
+- [CREATE RESTORE POINT](../sql/statements/create-restore-point.md)
+- [RESCAN BACKUP TARGET](../sql/statements/rescan-backup-target.md)
+- [Replication and Archive Plug-ins](../client/13-plugins-replication.md)

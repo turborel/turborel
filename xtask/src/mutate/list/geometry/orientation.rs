@@ -15,7 +15,7 @@ pub const ORIENTATION: [Mutation; 3] = [
     Mutation {
         name: "geometry-expansion-largest-term",
         package: Package::Core,
-        breaks: "an orientation expansion takes its sign from its leading term even when that term cancelled to zero",
+        breaks: "an orientation expansion takes its sign from its leading term even when that term canceled to zero",
         file: EXPANSION,
         original: "let largest = [x3, x2, x1, x0].into_iter().find(|x| x.abs() > 0.0_f64);",
         replacement: "let largest = Some(x3);",

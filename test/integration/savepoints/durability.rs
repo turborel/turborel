@@ -1,4 +1,4 @@
-//! Changes of definitions staged after a savepoint and cancelled by
+//! Changes of definitions staged after a savepoint and canceled by
 //! ROLLBACK TO SAVEPOINT [ISO/IEC 9075-2:2023 §17.8 GR3d]. Gone for the
 //! transaction at once, never published as it commits, and left out by
 //! recovery after a crash and by a standby following the log, as the
@@ -40,7 +40,7 @@ fn cancelled_after_a_savepoint(db: &Database) {
     a.run("DROP TABLE W CASCADE").unwrap();
     a.run("INSERT INTO T VALUES (2, 'two', 2)").unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
-    assert_eq!(a.run("INSERT INTO V VALUES (2)").err().map(|e| e.code), Some(turborel::error::Code::SyntaxRule), "V cancelled");
+    assert_eq!(a.run("INSERT INTO V VALUES (2)").err().map(|e| e.code), Some(turborel::error::Code::SyntaxRule), "V canceled");
     a.run("INSERT INTO T VALUES (3, 'tri')").unwrap();
     a.run("INSERT INTO W VALUES (3)").unwrap();
     a.commit().unwrap();
@@ -58,10 +58,10 @@ fn holds(db: &Database) -> (Vec<String>, Vec<String>, Vec<String>, usize) {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d]; [DESIGN] RULES.md D88,
 /// D25. A table defined, a column added and a table dropped after a
-/// savepoint are cancelled by going back to it, with the rows written
+/// savepoint are canceled by going back to it, with the rows written
 /// since; the transaction commits the rest, and a database recovered from
 /// the log after a crash holds what the primary holds, none of what was
-/// cancelled.
+/// canceled.
 #[test]
 fn recovery_leaves_out_definitions_cancelled_by_a_savepoint() {
     let log = Arc::new(MemoryLog::new());
@@ -82,7 +82,7 @@ fn recovery_leaves_out_definitions_cancelled_by_a_savepoint() {
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d]; [DESIGN] RULES.md D88,
 /// D57. A standby following the log, given it whole or one record per
 /// call, leaves out the definitions and rows a savepoint's rollback
-/// cancelled, and holds what its primary holds.
+/// canceled, and holds what its primary holds.
 #[test]
 fn a_standby_leaves_out_definitions_cancelled_by_a_savepoint() {
     let log = Arc::new(MemoryLog::new());

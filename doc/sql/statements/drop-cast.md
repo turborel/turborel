@@ -28,6 +28,7 @@ DROP CAST runs within the session's transaction, so ROLLBACK undoes it.
 
 1. The cast exists, and its user owns the cast's user-defined type.
 2. With RESTRICT, nothing invokes the cast.
+3. The transaction is not READ ONLY.
 
 ## PRIVILEGES
 
@@ -39,6 +40,7 @@ The owner of the cast's user-defined type.
 |---|---|---|
 | 42000 | -103 | A rule above is broken |
 | 42000 | -104 | Its user does not own the type |
+| 25000 | -917 | The transaction is READ ONLY |
 
 ## EXAMPLES
 
@@ -75,4 +77,5 @@ ISO/IEC 9075-2:2023 §11.64, Feature S211. See
 
 ## SEE ALSO
 
-[CREATE CAST](create-cast.md)
+[CREATE CAST](create-cast.md),
+[CREATE TYPE](create-type.md), [CREATE FUNCTION](create-function.md)

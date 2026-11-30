@@ -144,7 +144,7 @@ pub enum Event {
     /// The target, paused, went on by itself past
     /// DEBUGGER.PAUSE_TIMEOUT_MS.
     TimedOut,
-    /// The target, paused, went on as its statement was cancelled.
+    /// The target, paused, went on as its statement was canceled.
     Cancelled,
     /// The target session ended, so the debugger is detached.
     Ended,

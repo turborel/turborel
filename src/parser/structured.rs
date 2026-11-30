@@ -222,7 +222,7 @@ impl Parser {
 
     /// \[SELF AS RESULT\] \[SELF AS LOCATOR\], whether the former. SELF AS
     /// LOCATOR is refused, as locators of user-defined types are Feature
-    /// S231's, which turborel does not support.
+    /// S231's, which Turborel does not support.
     fn self_as(&mut self) -> Result<bool> {
         let mut result = false;
         while self.is_word(SELF) && self.next_is_kw(kw::AS) {

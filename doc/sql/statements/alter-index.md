@@ -28,10 +28,8 @@ place. It is made at once, apart from any transaction, so no ROLLBACK
 undoes it.
 
 The options are those the index's method declares and those plug-ins
-declare for every index. Of the built-in methods, `btree`, `hash`,
-`rtree`, `xml_path`, `xml_value`, `xml_property` and `xml_primary`
-declare none, and `fulltext` declares those of
-[Full-Text Search](../08-fulltext.md).
+declare for every index ([CREATE INDEX](create-index.md),
+[CREATE VECTOR INDEX](create-vector-index.md)).
 INFORMATION_SCHEMA.INDEX_OPTIONS shows an index's options.
 
 Of a `fulltext` index, FULLTEXT.K1, FULLTEXT.B and FULLTEXT.RANKING
@@ -45,7 +43,7 @@ described with [CREATE VECTOR INDEX](create-vector-index.md).
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. The index exists, and its user owns the schema of its table.
 3. Each option is declared, given once, of a value it accepts.
 
@@ -76,8 +74,10 @@ turborel: SQLCODE -103 (SQLSTATE 42000): hash takes no option FILL (at character
 
 ## STANDARD
 
-An extension. Neither SQL-86 nor SQL-92 has indexes.
+An extension: neither SQL-86, SQL-92 nor SQL:2023 has indexes.
 
 ## SEE ALSO
 
-[CREATE INDEX](create-index.md), [CREATE VECTOR INDEX](create-vector-index.md), [DROP INDEX](drop-index.md)
+[CREATE INDEX](create-index.md), [CREATE VECTOR INDEX](create-vector-index.md),
+[CREATE HYBRID VECTOR INDEX](create-hybrid-vector-index.md), [DROP INDEX](drop-index.md),
+[Full-Text Search](../08-fulltext.md)

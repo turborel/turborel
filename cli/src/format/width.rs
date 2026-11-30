@@ -1,5 +1,5 @@
 //! \[DESIGN\] How many columns of a terminal text takes (RULES.md D213),
-//! measured from the Unicode 13.0 data turborel's regular expressions read
+//! measured from the Unicode 13.0 data Turborel's regular expressions read
 //! (`turborel::regex`, RULES.md D61). A character of a nonspacing or
 //! enclosing mark, a format character or a control takes none. One of the
 //! blocks of East Asian ideographs, syllables and pictographs takes two,

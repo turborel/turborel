@@ -12,7 +12,7 @@
 //! connection finishes the statement it runs and is closed, and `serve`
 //! returns once every one is. The database is then the caller's to close.
 //! Past SERVER.SHUTDOWN_TIMEOUT_MS, or told to stop again, it hurries. The
-//! statements its sessions run are cancelled (RULES.md D44), and every wait
+//! statements its sessions run are canceled (RULES.md D44), and every wait
 //! on a client ends, so each connection is closed, its session rolled back.
 //!
 //! It tells what it does (`told.rs`). It tells where it listens, that it
@@ -65,7 +65,7 @@ use crate::transport::{Listener, Transport};
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 
 /// \[DESIGN\] How often a server hurrying cancels its sessions' statements
-/// again, so one begun as it hurried is cancelled too.
+/// again, so one begun as it hurried is canceled too.
 const RECANCEL: Duration = Duration::from_millis(100);
 
 /// A connection's place. Under SERVER.MAX_CONNECTIONS it is served, and

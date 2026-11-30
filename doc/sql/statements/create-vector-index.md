@@ -4,8 +4,7 @@
 
 ## NAME
 
-CREATE VECTOR INDEX: make an approximate nearest-neighbour index on a
-column *(extension)*
+CREATE VECTOR INDEX: define an approximate nearest-neighbor index on a column *(extension)*
 
 ## SYNOPSIS
 
@@ -74,7 +73,8 @@ open to other transactions, as CREATE INDEX's is.
 `DISTANCE s.f` names a distance function registered to the database
 under the name `S.F` as the metric. The index measures by it, and
 `VECTOR_DISTANCE(v, q, 'S.F')` is served by it. A program registers one
-with `Database::register_metric`.
+with `Database::register_metric`
+([The Embedded Library](../../client/06-embedding.md#storage-engines-and-other-plug-ins)).
 
 Each of `diskann`, `hnsw` and `ivf` declares TARGET_ACCURACY, PQ_BYTES
 and NORMALIZED in its own group. TARGET_ACCURACY, 90 by default, is the
@@ -94,7 +94,7 @@ order rows alike, so an index whose NORMALIZED is ON serves any of them,
 whichever is its own. A graph of `diskann` or `hnsw` needs a metric that
 is never negative, so its DOT or COSINE is measured by EUCLIDEAN when
 NORMALIZED is ON, and refused when it is OFF. The setting
-VECTOR.BUILD_MEMORY_BYTES bounds the memory a build takes.
+[VECTOR.BUILD_MEMORY_BYTES](../../appendix/c-settings.md) bounds the memory a build takes.
 
 A vector method makes no UNIQUE index, as vectors are compared by no
 `=`. There is no CREATE UNIQUE INDEX, and a UNIQUE constraint of a
@@ -114,7 +114,7 @@ transaction.
 
 ## RULES
 
-1. The session has no transaction open. COMMIT or ROLLBACK first.
+1. The session has no transaction open.
 2. The table is a base table, and its user owns the table's schema.
 3. The column is the table's, of a type the method indexes.
 4. No index has the name.
@@ -148,7 +148,7 @@ CREATE VECTOR INDEX DOCS_HNSW ON DOCS (EMBEDDING)
     ORGANIZATION INMEMORY NEIGHBOR GRAPH DISTANCE COSINE WITH TARGET ACCURACY 95
     PARAMETERS (TYPE HNSW, NEIGHBORS 32, EFCONSTRUCTION 300);
 CREATE VECTOR INDEX DOCS_DISK ON DOCS (EMBEDDING)
-    WITH (TYPE = 'DiskANN', METRIC = 'euclidean', QUANTIZATION = 'PQ');
+    WITH (TYPE = 'DISKANN', METRIC = 'EUCLIDEAN', QUANTIZATION = 'PQ');
 SELECT INDEX_NAME, METHOD_NAME, OPTION_NAME, OPTION_VALUE FROM INFORMATION_SCHEMA.INDEX_OPTIONS
     WHERE TABLE_NAME = 'DOCS' AND VALUE_SOURCE <> 'DEFAULT' ORDER BY INDEX_NAME, OPTION_NAME;
 ```
@@ -167,7 +167,7 @@ OK
 (6 rows)
 ```
 
-Build the graph again with more neighbours, and take it into memory:
+Build the graph again with more neighbors, and take it into memory:
 
 ```sql
 COMMIT;
@@ -230,7 +230,7 @@ of another norm:
 
 ```sql
 COMMIT;
-CREATE VECTOR INDEX UNIT_V ON UNIT (V) USING hnsw WITH (METRIC = 'DOT', HNSW.NORMALIZED = 'ON');
+CREATE VECTOR INDEX UNIT_V ON UNIT (V) USING HNSW WITH (METRIC = 'DOT', HNSW.NORMALIZED = 'ON');
 SELECT ID FROM UNIT ORDER BY COSINE_DISTANCE(V, '[0.8,0.6]') FETCH APPROX FIRST 2 ROWS ONLY;
 INSERT INTO UNIT VALUES (4, '[3,4]');
 ```
@@ -259,10 +259,14 @@ turborel: SQLCODE -103 (SQLSTATE 42000): the index is of one type: ivf or hnsw (
 
 ## STANDARD
 
-An extension. Neither SQL-86 nor SQL-92 has indexes.
+An extension: neither SQL-86, SQL-92 nor SQL:2023 has indexes or
+vectors.
 
 ## SEE ALSO
 
 [CREATE INDEX](create-index.md), [ALTER INDEX](alter-index.md),
 [DROP INDEX](drop-index.md),
-[FETCH APPROX](../06-queries.md#fetch-approx-and-fetch-exact-extension)
+[FETCH APPROX](../06-queries.md#fetch-approx-and-fetch-exact-extension),
+[CREATE HYBRID VECTOR INDEX](create-hybrid-vector-index.md),
+[CREATE VECTOR DISTANCE FUNCTION](create-vector-distance-function.md),
+[Vectors](../14-vectors.md), [Vector Guide](../../data/04-vectors.md)

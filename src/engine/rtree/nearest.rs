@@ -2,7 +2,7 @@
 //! are rounded downward; leaf priorities are rectangle distances. A
 //! branch is expanded before an equally distant entry, so rows tied on
 //! distance can be returned by row id. The frontier reserves its memory
-//! before growing; a cancelled caller drops it without reading the rest.
+//! before growing; a canceled caller drops it without reading the rest.
 //!
 //! The frontier holds each expanded node's items as one run (`runs.rs`).
 //! A run is a heap built in place in linear time, ordered with the other

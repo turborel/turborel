@@ -37,6 +37,8 @@ SQLSTATE 0A000, unless its row below names another condition.
 | A VECTOR's dimension count | 1 to 65,535; of a sparse vector 2,147,483,647; of BINARY 8 to 65,528, a multiple of 8 |
 | A vector's text in a character large object | 16,777,216 octets; past it, SQLSTATE 22003 |
 | The text EMBED and the chunking functions read of a character large object | 16,777,216 octets; past it, SQLSTATE 22000 |
+| The SQL descriptor areas a session holds | 64 at once; another is SQLSTATE 0A000 |
+| The occurrences of an SQL descriptor area | 1 to 1,000; others are SQLSTATE 07009, SQLCODE -921 |
 
 ## Nesting
 
@@ -44,8 +46,10 @@ A statement is at most 64 levels deep as it is read. That is about 30 nested
 parentheses, 60 `AND`, `OR`, `+` or `UNION` in a row, or 60 tables in a
 FROM clause. A deeper one is refused rather than run out of stack.
 
-Triggers run within triggers at most 16 deep. A trigger whose action
-runs a 17th fails its statement with SQLSTATE 09000, SQLCODE -900.
+Triggered actions and SQL-invoked procedures nest at most 16 deep,
+counted together. A 17th is refused with SQLCODE -900. Within a
+trigger's action the statement that fires the trigger then fails with
+SQLSTATE 09000, the triggered action exception, and keeps SQLCODE -900.
 
 A full-text search pattern nests at most 100 deep, and a deeper one is
 SQLSTATE 2FF01.

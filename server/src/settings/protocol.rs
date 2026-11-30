@@ -30,14 +30,14 @@ pub(super) fn definitions() -> [Definition; 2] {
         per_session: true,
         node: false,
         effect: Effect::Statement,
-        doc: "The log position, as a commit's Complete gave it, that a session's statements wait for the database to have applied before they run, within STATEMENT.TIMEOUT_MS; 0 for none.".into(),
+        doc: "The log position, as a commit's Complete gave it, that a session's statements wait for the database to have applied before they run, within STATEMENT.TIMEOUT_MS. Zero means none.".into(),
     };
     [
         connected(
             COMPRESSION_MIN_BYTES,
             (0, i128::from(MAX_BODY)),
             DEFAULT_THRESHOLD,
-            "The bytes of the shortest frame sent compressed to a client that asked for compression, read as it connects; 0 for no compression.",
+            "The bytes of the shortest frame sent compressed to a client that asked for compression, read as it connects. Zero means no compression.",
         ),
         read_after,
     ]

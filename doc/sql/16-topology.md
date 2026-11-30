@@ -8,7 +8,8 @@ the edges bound, and the universal face, face 0, is everything outside
 them. The graph stays consistent. No two nodes coincide, no edge crosses
 another or passes through a node, and each edge knows its faces and the
 next edge round each of them. The routines of SQL/MM Spatial §11 build a
-topology and edit it, keeping it so.
+topology and edit it, keeping it so. Read [Spatial Data](10-spatial.md)
+first for the geometry types the routines take.
 
 The examples on this page are run in order, by the user ANN. ANN has a
 table R that takes the values of the functions that change a topology:
@@ -269,27 +270,27 @@ turborel: SQLCODE -301 (SQLSTATE 2FF56): schema "Field" exists [ISO/IEC 13249-3:
 turborel: SQLCODE -301 (SQLSTATE 2FF62): table Nowhere.ST_NODE is not defined [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19 Description 2b] (at character 14)
 ```
 
-| SQLSTATE | When |
-|---|---|
-| 2FF03 | An argument is NULL |
-| 2FF62 | The name is empty, longer than 128 characters, or names no topology |
-| 2FF63 | The user may not SELECT from the topology's ST_NODE |
-| 2FF56 | ST_INITTOPOGEO names a schema that exists |
-| 2FF47, 2FF48 | ST_CREATETOPOGEO names no schema, or a schema without one of the views |
-| 2FF42, 2FF61 | ST_CREATETOPOGEO's topology is not empty, or its one face is not face 0 |
-| 2FF43, 2FF44, 2FF46 | An edge, face or node does not exist |
-| 2FF27, 2FF28 | An edge or node would coincide with another |
-| 2FF29 | A curve is not simple |
-| 2FF30, 2FF34, 2FF35, 2FF36 | A curve or point would cross an edge or node, or meet an edge |
-| 2FF33, 2FF57 | A curve does not end or start at its node |
-| 2FF37, 2FF51 | A curve or point is not within the face |
-| 2FF39 | ST_ADDISOEDGE's nodes are in different faces |
-| 2FF40, 2FF52 | Two edges to heal share no node, or another edge ends at it |
-| 2FF50 | A node or edge to remove or move is not isolated |
-| 2FF54 | The point to split at is not on the edge |
-| 2FF60 | ST_GETFACEGEOMETRY is given face 0 |
-| 2FF32 | ST_VALIDATETOPOGEO's topology is empty |
-| 2FF10, 2FF25 | Geometries of different SRIDs or coordinate dimensions are mixed |
+| SQLSTATE | SQLCODE | When |
+|---|---|---|
+| 2FF03 | -301 | An argument is NULL |
+| 2FF62 | -301 | The name is empty, longer than 128 characters, or names no topology |
+| 2FF63 | -301 | The user may not SELECT from the topology's ST_NODE |
+| 2FF56 | -301 | ST_INITTOPOGEO names a schema that exists |
+| 2FF47, 2FF48 | -301 | ST_CREATETOPOGEO names no schema, or a schema without one of the views |
+| 2FF42, 2FF61 | -301 | ST_CREATETOPOGEO's topology is not empty, or its one face is not face 0 |
+| 2FF43, 2FF44, 2FF46 | -301 | An edge, face or node does not exist |
+| 2FF27, 2FF28 | -301 | An edge or node would coincide with another |
+| 2FF29 | -301 | A curve is not simple |
+| 2FF30, 2FF34, 2FF35, 2FF36 | -301 | A curve or point would cross an edge or node, or meet an edge |
+| 2FF33, 2FF57 | -301 | A curve does not end or start at its node |
+| 2FF37, 2FF51 | -301 | A curve or point is not within the face |
+| 2FF39 | -301 | ST_ADDISOEDGE's nodes are in different faces |
+| 2FF40, 2FF52 | -301 | Two edges to heal share no node, or another edge ends at it |
+| 2FF50 | -301 | A node or edge to remove or move is not isolated |
+| 2FF54 | -301 | The point to split at is not on the edge |
+| 2FF60 | -301 | ST_GETFACEGEOMETRY is given face 0 |
+| 2FF32 | -301 | ST_VALIDATETOPOGEO's topology is empty |
+| 2FF10, 2FF25 | -301 | Geometries of different SRIDs or coordinate dimensions are mixed |
 
 ## Standard
 
@@ -301,4 +302,7 @@ readings taken of the text are listed in
 
 ## See also
 
-[Spatial Data](10-spatial.md), [CALL](statements/call.md)
+[Spatial Data](10-spatial.md),
+[Linear Referencing](17-linear-referencing.md),
+[Spatial Networks](18-spatial-networks.md),
+[CALL](statements/call.md)

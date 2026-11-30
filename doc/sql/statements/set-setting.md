@@ -91,7 +91,7 @@ turborel: SQLCODE -103 (SQLSTATE 42000): there is no setting NO_SUCH
 
 ## STANDARD
 
-An extension. The standards define no settings. SET TIME ZONE
+An extension: the standards define no settings. SET TIME ZONE
 [ISO/IEC 9075:1992 §16.5] sets the session's value of the setting
 SESSION.TIME_ZONE.
 

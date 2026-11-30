@@ -38,31 +38,31 @@ ALTER TABLE ... USING does.
 | TRANSACTIONS.HELD_BYTES | 1048576 | INTEGER FROM 4096 TO 1099511627776 | in place |
 | TRANSACTIONS.TRACKED_ROWS | 65536 | INTEGER FROM 1 TO 9223372036854775807 | in place |
 
-Each in a sentence:
+Each is described in a sentence.
 
-- **COLUMNSTORE.BLOOM**: The columns, by commas, of which a table of the column store keeps a Bloom filter of each 1024 rows of each group it freezes, so an equality or IN on one skips the rows that cannot hold its values, groups frozen before written again so in the background; none if empty.
-- **COLUMNSTORE.COMPRESSION**: Whether a table of the column store compresses the chunks of the groups it freezes from then on: AUTO, each in the encoding that takes fewest bytes; NONE, its values as they are.
-- **COLUMNSTORE.FREEZE_DELAY**: The seconds a row of a table of the column store stays as it was written after its commit before it may be frozen, so rows changed soon after are not.
-- **COLUMNSTORE.FREEZE_ROWS**: The rows committed past the last group after which a table of the column store freezes them; 0 for COLUMNSTORE.GROUP_ROWS.
-- **COLUMNSTORE.GROUP_ROWS**: The rows of each group a table of the column store freezes; groups frozen before keep theirs.
-- **COLUMNSTORE.IMPRINTS**: Whether a table of the column store keeps, of the groups it freezes from then on, imprints of each column of exact numbers, datetimes or character strings: of each 64 rows, the bins of the group's values they fall in, so a comparison, IN or LIKE prefix skips stretches of rows that cannot match within 1024; ON or OFF.
-- **COLUMNSTORE.LAYOUT**: How a table of the column store lays out the groups it freezes: COLUMNS, each column's values on pages of their own, so a scan of a few columns reads only theirs; PAX, each page a range of rows, a chunk of each column on it, so a row read whole reads one page. Groups frozen before are written again so in the background.
-- **COLUMNSTORE.LOAD**: How a load into a table of the column store holding no row past its groups writes its rows: TREE, through the table's tree, frozen into groups in the background as any rows; GROUPS, each batch straight as a frozen group, seen by others once its transaction commits, on the load's own time; DEFAULT, as GROUPS if the table has no index, no constraint but NOT NULL and no large object column, else as TREE.
-- **COLUMNSTORE.ORDER**: The columns, by commas, by which a table of the column store sorts the rows of each group it freezes, ascending, so a condition on the first skips more of them, groups frozen before sorted again in the background; none, in the order they were written.
-- **COLUMNSTORE.REWRITE_FRACTION**: The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them; 0 for never.
-- **COLUMNSTORE.SKETCH**: The columns, by commas, of which a table of the column store keeps a sketch of each group it freezes, a byte of each row ordered as its value, if the column is VARCHAR and its values are compressed by a table of symbols, so a comparison, IN or LIKE prefix compares the texts of few rows, groups frozen before written again so in the background; none if empty.
-- **ENCODINGS**: The registered encodings, by commas, such as a compression or an encryption with its key (AES-256-GCM:KEY, ChaCha20-Poly1305:KEY), that the table's rows pass through as they are written, in its storage and the log; rows written before a change are read through their own, until the table is sealed again (`turboreld ... reseal`). See [Encryption](../operator/07-encryption.md).
-- **OUT_OF_LINE**: Values of varying width longer than this, in bytes, are kept out of their row's record; 0 for a quarter of a page.
-- **STATISTICS.BUCKETS**: The buckets of each column's histogram.
-- **STATISTICS.REFRESH_FRACTION**: The share of the table's rows changed, and STATISTICS.REFRESH_ROWS more, after which its statistics are gathered again, once a plan has read them since.
-- **STATISTICS.REFRESH_ROWS**: The changes past STATISTICS.REFRESH_FRACTION of the rows after which the statistics are gathered again.
-- **STATISTICS.SAMPLE**: The most values of each column the statistics sample, a character string by its first 64 characters, a binary string its first 64 octets, a geometry by its envelope.
-- **TRANSACTIONS.HELD_BYTES**: The bytes of a transaction's changes to the table held in memory, to undo them and check others' reads by; past them, changes are written to a spill area, and a committed one's rows kept as each column's least and greatest value.
-- **TRANSACTIONS.TRACKED_ROWS**: The rows of a transaction's reads, or writes, of the table tracked one by one to check its commit, and its spatial windows; past them, every row is counted, or the windows one rectangle holding them all, which may refuse a commit that need not be.
+- COLUMNSTORE.BLOOM. The columns, by commas, of which a table of the column store keeps a Bloom filter of each 1024 rows of each group it freezes, so an equality or IN on one skips the rows that cannot hold its values, groups frozen before written again so in the background; none if empty.
+- COLUMNSTORE.COMPRESSION. Whether a table of the column store compresses the chunks of the groups it freezes from then on, each in the encoding that takes fewest bytes by AUTO, or its values as they are by NONE.
+- COLUMNSTORE.FREEZE_DELAY. The seconds a row of a table of the column store stays as it was written after its commit before it may be frozen, so rows changed soon after are not.
+- COLUMNSTORE.FREEZE_ROWS. The rows committed past the last group after which a table of the column store freezes them. Zero means COLUMNSTORE.GROUP_ROWS.
+- COLUMNSTORE.GROUP_ROWS. The rows of each group a table of the column store freezes; groups frozen before keep theirs.
+- COLUMNSTORE.IMPRINTS. Whether a table of the column store keeps, of the groups it freezes from then on, imprints of each column of exact numbers, datetimes or character strings, of each 64 rows the bins of the group's values they fall in, so a comparison, IN or LIKE prefix skips stretches of rows that cannot match within 1024; ON or OFF.
+- COLUMNSTORE.LAYOUT. How a table of the column store lays out the groups it freezes. COLUMNS puts each column's values on pages of their own, so a scan of a few columns reads only theirs. PAX makes each page a range of rows, a chunk of each column on it, so a row read whole reads one page. Groups frozen before are written again so in the background.
+- COLUMNSTORE.LOAD. How a load into a table of the column store holding no row past its groups writes its rows. TREE writes them through the table's tree, frozen into groups in the background as any rows. GROUPS writes each batch straight as a frozen group, seen by others once its transaction commits, on the load's own time. DEFAULT writes as GROUPS if the table has no index, no constraint but NOT NULL and no large object column, else as TREE.
+- COLUMNSTORE.ORDER. The columns, by commas, by which a table of the column store sorts the rows of each group it freezes, ascending, so a condition on the first skips more of them, groups frozen before sorted again in the background; none, in the order they were written.
+- COLUMNSTORE.REWRITE_FRACTION. The share of a frozen group's rows changed, deleted or added to, past which a table of the column store writes the group again with them. Zero means never.
+- COLUMNSTORE.SKETCH. The columns, by commas, of which a table of the column store keeps a sketch of each group it freezes, a byte of each row ordered as its value, if the column is VARCHAR and its values are compressed by a table of symbols, so a comparison, IN or LIKE prefix compares the texts of few rows, groups frozen before written again so in the background; none if empty.
+- ENCODINGS. The registered encodings, by commas, such as a compression or an encryption with its key (AES-256-GCM:KEY, ChaCha20-Poly1305:KEY), that the table's rows pass through as they are written, in its storage and the log; rows written before a change are read through their own, until the table is sealed again (`turboreld ... reseal`). See [Encryption](../operator/07-encryption.md).
+- OUT_OF_LINE. Values of varying width longer than this, in bytes, are kept out of their row's record. Zero means a quarter of a page.
+- STATISTICS.BUCKETS. The buckets of each column's histogram.
+- STATISTICS.REFRESH_FRACTION. The share of the table's rows changed, and STATISTICS.REFRESH_ROWS more, after which its statistics are gathered again, once a plan has read them since.
+- STATISTICS.REFRESH_ROWS. The changes past STATISTICS.REFRESH_FRACTION of the rows after which the statistics are gathered again.
+- STATISTICS.SAMPLE. The most values of each column the statistics sample, a character string by its first 64 characters, a binary string its first 64 octets, a geometry by its envelope.
+- TRANSACTIONS.HELD_BYTES. The bytes of a transaction's changes to the table held in memory, to undo them and check others' reads by; past them, changes are written to a spill area, and a committed one's rows kept as each column's least and greatest value.
+- TRANSACTIONS.TRACKED_ROWS. The rows of a transaction's reads, or writes, of the table tracked one by one to check its commit, and its spatial windows; past them, every row is counted, or the windows one rectangle holding them all, which may refuse a commit that need not be.
 
 ## The column store
 
-A table of the column store, `CREATE TABLE ... USING columnstore`, keeps
+A table of the column store, `CREATE TABLE ... USING COLUMNSTORE`, keeps
 the rows written to it as a table of the row store does, each row's
 values together. So writing a row and fetching one by its key cost what
 they cost there.
@@ -196,7 +196,7 @@ written again in the background, as for COLUMNSTORE.ORDER, and it names
 columns as that option does.
 
 ```sql
-CREATE TABLE HITS (K BIGINT, URL VARCHAR(100)) USING columnstore
+CREATE TABLE HITS (K BIGINT, URL VARCHAR(100)) USING COLUMNSTORE
   WITH (COLUMNSTORE.SKETCH = 'URL');
 SELECT COUNT(*) FROM HITS WHERE URL LIKE 'http://site7.example/%';
 ```
@@ -258,7 +258,8 @@ says no row of it can match, without reading more of it. The rest of
 what describes a group, of each 1,024 rows of each column, is read as a
 query needs it. Some of it is kept for the queries after, reserved of
 MEMORY.BUDGET_BYTES. COLUMNSTORE.HEADER_CACHE_BYTES bounds how much, by
-default a 64th of the budget, which is 16 MiB of the default budget. INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the headers of
+default a 64th of the budget, which is 16 MiB of the default budget.
+INFORMATION_SCHEMA.MEMORY_RESERVATIONS lists it as the headers of
 frozen row groups, a MiB at a time. What was read longest ago is given up
 first, and read again when it is needed.
 

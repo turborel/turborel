@@ -225,7 +225,7 @@ fn core_functions() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44, D106 an evaluation looks whether its
-/// statement was cancelled as each tuple of a FLWOR expression is made,
+/// statement was canceled as each tuple of a FLWOR expression is made,
 /// and fails with the cancellation's error.
 #[test]
 fn cancellation_stops_an_evaluation() {
@@ -233,7 +233,7 @@ fn cancellation_stops_an_evaluation() {
     let looks = std::cell::Cell::new(0_usize);
     let interrupted = || {
         looks.set(looks.get() + 1);
-        if looks.get() > 10 { Err(crate::error::SqlError::new(Code::Cancelled, "[DESIGN] cancelled")) } else { Ok(()) }
+        if looks.get() > 10 { Err(crate::error::SqlError::new(Code::Cancelled, "[DESIGN] canceled")) } else { Ok(()) }
     };
     let now = super::super::testing::now();
     let input = super::Input { context_item: None, variables: Vec::new(), now, timezone: 0, interrupted: &interrupted };

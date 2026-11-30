@@ -66,7 +66,12 @@ programs the pool's own evictor (D229, D283). It is kept by 13.2, 13.5,
 
 No lock guard or borrow is held across a call into a plug-in, or into
 anything that may take it again (R-ERR-4). A lock poisoned by a panic is
-an SQL error, never unwrapped.
+an SQL error, never unwrapped. Two exceptions are named there. The
+replication driver calls a replication or archive host plug-in under
+its core lock, as it calls its built-in parts, since the call makes no
+SQL and its timeout bounds the hold (D270). A built-in lock no plug-in
+code runs under uses its data even if poisoned, for the methods that
+cannot report an error.
 
 A plug-in may call back into the database, and a lock its own thread
 holds would hang it. So work that must not run twice takes a turn that

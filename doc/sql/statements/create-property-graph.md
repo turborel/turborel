@@ -175,14 +175,17 @@ OK
 
 ## STANDARD
 
-ISO/IEC 9075-16:2023 (SQL/PGQ) defines the property graph over tables.
-Turborel follows its implementation standard's Mode A (§4.1, rules
-R4.1 to R4.7, conditions of §22), whose OR REPLACE, IF NOT EXISTS,
-OPTIONS, UNDIRECTED and WITH INVOKER RIGHTS are extensions (RULES.md
-D140).
+ISO/IEC 9075-16:2023 (SQL/PGQ) defines the property graph over
+tables. OR REPLACE, IF NOT EXISTS, OPTIONS, UNDIRECTED and WITH INVOKER
+RIGHTS are extensions. See [CONFORMANCE.md](../../../CONFORMANCE.md#property-graphs).
 
 ## SEE ALSO
 
 [ALTER PROPERTY GRAPH](alter-property-graph.md),
 [DROP PROPERTY GRAPH](drop-property-graph.md), [GRANT](grant.md),
-[CREATE VIEW](create-view.md)
+[CREATE VIEW](create-view.md),
+[CREATE GRAPH](create-graph.md),
+[CREATE ADJACENCY INDEX](create-adjacency-index.md),
+[CREATE LABEL INDEX](create-label-index.md),
+[CREATE REACHABILITY INDEX](create-reachability-index.md),
+[Property Graphs](../21-property-graphs.md), [Graph Guide](../../data/06-graphs.md)

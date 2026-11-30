@@ -7,7 +7,11 @@
 //!
 //! The job folds each table noted, in a transaction of its own. Of the rows
 //! its snapshot holds, one of each form is left holding what they held
-//! together, and the others are deleted. Every snapshot reads the same
+//! together, and the others are deleted. A form of zero totals leaves no
+//! row. If every form holds one row already, the fold writes nothing. Else
+//! a form of one row is written again with the others, not skipped, as
+//! its one delete and insert are few beside the rows folded, and one of
+//! zero totals is then taken out. Every snapshot reads the same
 //! totals before and after, so its writes are marked as keeping them
 //! (`TableStorage::preserving`). No other transaction's commit is refused
 //! for reading what it rewrites, and it is checked against none. Rows

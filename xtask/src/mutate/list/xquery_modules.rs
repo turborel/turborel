@@ -54,7 +54,7 @@ pub const XQUERY_MODULES: [Mutation; 26] = [
     Mutation {
         name: "xquery-module-analysed-once",
         package: Package::Core,
-        breaks: "a module imported by two others is analysed into the query twice",
+        breaks: "a module imported by two others is analyzed into the query twice",
         file: "src/xquery/analyze/modules.rs",
         original: "        if let Some(exports) = self.linked.exports(&found.name) {",
         replacement: "        if let Some(exports) = self.linked.exports(&found.name).filter(|_| false) {",

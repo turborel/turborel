@@ -3,14 +3,14 @@
 //! §4.16]. An engine says how changes are undone, who isolates
 //! transactions, and how data survives a crash (RULES.md D25, D29).
 
-/// How an engine's changes are cancelled on ROLLBACK or statement failure.
+/// How an engine's changes are canceled on ROLLBACK or statement failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Undo {
     /// The coordinator's undo log calls `delete`, `restore` and `update`.
     Log,
     /// The engine keeps its own undo, through the transaction methods of `TableStorage`.
     Native,
-    /// Changes cannot be cancelled (an append-only file, a remote API).
+    /// Changes cannot be canceled (an append-only file, a remote API).
     Unsupported,
 }
 
@@ -69,7 +69,7 @@ impl Persistence {
 /// coordinator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TxCapabilities {
-    /// How the engine's changes are cancelled.
+    /// How the engine's changes are canceled.
     pub undo: Undo,
     /// Who isolates concurrent transactions on the engine's tables.
     pub concurrency: Concurrency,

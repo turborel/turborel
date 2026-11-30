@@ -38,7 +38,9 @@ build one on the same points.
 
 The server has extension points of its own (D39). An `Authenticator` is
 how a client proves who it is. A `Listener` is where connections come
-from, and TCP, local sockets and named pipes are built in. A `Protocol`
+from, and TCP, local sockets and named pipes are built in. Each
+connection a listener accepts is a `Transport`, a stream read and
+written, which may say how a thread reads it directly. A `Protocol`
 is how a connection is spoken to, and the native protocol is the one
 built in. A program that wants another protocol serves it through a
 host plug-in's listener, which takes connections however it likes and
