@@ -14,7 +14,7 @@ use turborel::error::Code;
 use turborel_test_support::database::rows;
 
 use super::group::Group;
-use super::{analyzed, reader, spread};
+use super::{PARTS, analyzed, reader, spread};
 use crate::replication::eventually;
 
 /// The accounts, and the amount each begins with.
@@ -100,18 +100,39 @@ impl Reads {
     }
 }
 
+/// A session of Y on `db` reading in parts spread over two members, if
+/// `db` takes one now. One being opened again refuses it.
+fn reading(db: &Database) -> Option<turborel::db::Session> {
+    let s = db.session("Y");
+    for set in PARTS {
+        s.run(set).ok()?;
+    }
+    s.run("SET EXECUTOR.SPREAD_MEMBERS = 2").ok()?;
+    Some(s)
+}
+
 /// Reads the sum spread from `db` until `done`, failing the test on any
 /// sum but the one kept, and counts the reads in `read`. A read refused
-/// as a view changes is not counted.
+/// as a view changes, or as the database is opened again, is not counted.
 fn summer(db: Database, done: Arc<AtomicBool>, read: Arc<Reads>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
-        let s = reader(&db, "Y", 2);
+        let mut session = None;
         while !done.load(Ordering::SeqCst) {
-            let got = rows(&s, SUM);
+            let Some(s) = &session else {
+                session = reading(&db);
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            };
+            let got = rows(s, SUM);
             drop(s.rollback());
-            // A view changing may refuse a read, never give another sum.
+            // A view changing may refuse a read, never give another sum. A
+            // database opened again from another member's state refuses its
+            // sessions begun before, so the reader connects again.
             if let Err(code @ (Code::TransactionState | Code::Connection)) = got {
                 *read.refused.lock().unwrap() = Some(code);
+                if code == Code::Connection {
+                    session = None;
+                }
                 continue;
             }
             assert_eq!(got, Ok(vec![kept()]), "a spread read keeps the sum");

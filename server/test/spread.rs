@@ -12,6 +12,7 @@ pub(crate) mod group;
 
 use turborel::db::{Database, Direct};
 use turborel::error::Code;
+use turborel::value::Value;
 use turborel_test_support::database::rows;
 
 use self::group::Group;
@@ -111,9 +112,18 @@ fn shown(s: &turborel::db::Session, explain: &str) -> Result<String, Code> {
 }
 
 /// The rows of `sql` in `s`, sorted, as a query with no ORDER BY gives
-/// them in any order.
+/// them in any order. A large object is shown by its text, whether it is
+/// held whole, as one a member sent is, or read from its table.
 fn ordered(s: &turborel::db::Session, sql: &str) -> Vec<String> {
-    let mut found = rows(s, sql).unwrap();
+    let shown = |v: &Value| match v {
+        Value::Lob(l) => String::from_utf8(l.bounded(u64::MAX).unwrap().unwrap()).unwrap(),
+        other => other.to_string(),
+    };
+    let mut c = s.open_cursor(sql).unwrap();
+    let mut found = Vec::new();
+    while let Some(r) = c.fetch().unwrap() {
+        found.push(r.iter().map(shown).collect::<Vec<_>>().join(","));
+    }
     found.sort();
     found
 }
