@@ -231,18 +231,38 @@ impl<W: Write> Link for Pipes<W> {
 
 impl<W: Write> Pipes<W> {
     /// `asked` sent, and its answer, SQL_DONE or STATISTICS_DONE, waited for.
+    /// An answer already read, as a look for a cancel reads ahead and keeps
+    /// what it finds in the backlog, is taken from there first.
     fn asked(&mut self, asked: &Message) -> Answer<Message> {
         self.send(asked).map_err(|e| PluginError::external(&e.to_string()))?;
+        let ahead = self.backlog.iter().position(is_answer).and_then(|at| self.backlog.remove(at));
+        if let Some(answer) = ahead {
+            return answered(answer);
+        }
         loop {
-            match self.read() {
-                Some(m @ (Message::SqlDone { .. } | Message::StatisticsDone { .. })) => return Ok(m),
-                Some(Message::Error { state, message, .. }) => return Err(PluginError { state, message }),
-                Some(Message::Cancel { call: other }) => self.cancelled.push(other),
-                Some(other) => self.backlog.push_back(other),
-                None => return Err(PluginError::external("the database closed the pipe")),
+            let Some(m) = self.read() else {
+                return Err(PluginError::external("the database closed the pipe"));
+            };
+            if is_answer(&m) {
+                return answered(m);
+            }
+            if let Message::Cancel { call: other } = m {
+                self.cancelled.push(other);
+            } else {
+                self.backlog.push_back(m);
             }
         }
     }
+}
+
+/// Whether `m` answers what a call asked: SQL_DONE, STATISTICS_DONE or ERROR.
+fn is_answer(m: &Message) -> bool {
+    matches!(m, Message::SqlDone { .. } | Message::StatisticsDone { .. } | Message::Error { .. })
+}
+
+/// `m`, an answer, as what the call that asked is given.
+fn answered(m: Message) -> Answer<Message> {
+    if let Message::Error { state, message, .. } = m { Err(PluginError { state, message }) } else { Ok(m) }
 }
 
 /// Serves `plugin` on the process's standard input and output, until the
@@ -325,5 +345,27 @@ pub(super) fn called(plugin: &mut Plugin, link: &mut dyn Link, limits: Limits, c
             }
         }
         Err(e) => refused(e.state, e.message),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [EXTENSION] RULES.md D279. An answer a look for a cancel
+    /// read ahead, and kept in the backlog behind another message, is the
+    /// answer the call that asks next is given, not lost while the call
+    /// waits on a pipe that has nothing more.
+    #[test]
+    fn an_answer_read_ahead_is_taken_from_the_backlog() {
+        let (send, from) = std::sync::mpsc::channel();
+        send.send(Ok(Message::StatisticsDone { call: 1, payload: vec![7] })).unwrap();
+        send.send(Ok(Message::Shutdown)).unwrap();
+        drop(send);
+        let mut pipes = Pipes { from, to: Vec::new(), backlog: VecDeque::new(), cancelled: Vec::new(), failed: None };
+        assert!(!pipes.cancelled(1), "no cancel was read");
+        assert_eq!(pipes.backlog.len(), 2, "both read ahead");
+        assert_eq!(pipes.statistics(1, &Asked::Index("S.I".into())).unwrap(), vec![7]);
+        assert!(matches!(pipes.next(), Some(Message::Shutdown)), "the rest of the backlog stays in order");
     }
 }
