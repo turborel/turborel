@@ -92,11 +92,11 @@ SELECT MEMBER, ADDRESS, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED, LAST_HE
 ```
 
 ```
- MEMBER | ADDRESS              | IS_SELF | ROLE    | EPOCH | VIEW_NUMBER | IS_CONNECTED | LAST_HEARD_MS
---------+----------------------+---------+---------+-------+-------------+--------------+---------------
-      1 | db1.example.com:7423 | YES     | PRIMARY |     0 |           0 | YES          |          NULL
-      2 | db2.example.com:7423 | NO      | BACKUP  |     0 |           0 | YES          |            18
-      3 | db3.example.com:7423 | NO      | BACKUP  |     0 |           0 | YES          |            22
+               MEMBER | ADDRESS                                                      | IS_SELF | ROLE    |                EPOCH |          VIEW_NUMBER | IS_CONNECTED |        LAST_HEARD_MS
+----------------------+--------------------------------------------------------------+---------+---------+----------------------+----------------------+--------------+----------------------
+                    1 | db1.example.com:7423                                         | YES     | PRIMARY |                    0 |                    0 | YES          |                 NULL
+                    2 | db2.example.com:7423                                         | NO      | BACKUP  |                    0 |                    0 | YES          |                   18
+                    3 | db3.example.com:7423                                         | NO      | BACKUP  |                    0 |                    0 | YES          |                   22
 (3 rows)
 ```
 

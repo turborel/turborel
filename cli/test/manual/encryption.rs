@@ -18,11 +18,15 @@ use crate::common::Scratch;
 
 /// The page.
 const PAGE: &str = "operator/07-encryption.md";
+/// The rows of a table of the database's own, so its data file has pages
+/// the job of rewriting the files has yet to look at.
+const FILLED: u32 = 2_000;
 /// What the query of INFORMATION_SCHEMA.FILE_FORMATS asks.
 const FORMATS: &str = "FILE_FORMATS";
 
 /// The database ANN owns in `scratch`, encrypted and checksummed as the
-/// page says, its keys MASTER and SPARE in the key directory there.
+/// page says, its keys MASTER and SPARE in the key directory there, and
+/// holding `FILLED` rows, checkpointed.
 fn encrypted(scratch: &Scratch) -> Database {
     let keys = scratch.path("keys");
     std::fs::create_dir_all(&keys).unwrap();
@@ -42,7 +46,14 @@ fn encrypted(scratch: &Scratch) -> Database {
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
     db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
     db.create_user("ANN", b"x").unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE FILLER (K INTEGER, S VARCHAR(100))").unwrap();
+    let ann = db.session("ANN");
+    for k in 0..FILLED {
+        ann.run(&format!("INSERT INTO FILLER VALUES ({k}, '{}')", "x".repeat(100))).unwrap();
+    }
+    ann.commit().unwrap();
+    drop(ann);
+    db.checkpoint().unwrap();
     db
 }
 

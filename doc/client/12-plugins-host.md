@@ -104,7 +104,7 @@ SELECT COUNT(*) FROM T;
 ```
 
 ```
-turborel: SQLCODE -301 (SQLSTATE 38T11): the host plug-in VAULT failed, so the node stopped until it starts again: the plug-in process ended: its output ended
+turborel: SQLCODE -301 (SQLSTATE 38T11): the host plug-in of PLUGINS.HOST failed, so the node stopped until it starts again: VAULT.TICK: the plug-in process ended: its output ended
 ```
 
 `turboreld` stops serving and exits with the reason. At its next start

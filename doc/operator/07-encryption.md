@@ -141,11 +141,11 @@ SELECT KIND, IS_SETTLED, BEHIND FROM INFORMATION_SCHEMA.FILE_FORMATS;
 ```
 
 ```
- KIND    | IS_SETTLED | BEHIND
----------+------------+--------
- DATA    | NO         |  41822
- LOG     | NO         |      2
- CATALOG | YES        |      0
+ KIND    | IS_SETTLED |               BEHIND
+---------+------------+----------------------
+ DATA    | NO         |                41822
+ LOG     | NO         |                    2
+ CATALOG | YES        |                    0
 (3 rows)
 ```
 
