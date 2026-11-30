@@ -319,7 +319,7 @@ a file system like any other (9.2) whose store is a backup target (D166,
 D1530). The layers above it do not know it from local files. A store
 puts objects whole and never replaces one, and that is all the file
 system rests on (D1531). So nothing is written in place. A file is a
-tree of chunks of 64 KiB, each an object of its own version, and a
+tree of chunks the size of a backup's, each an object of its own version, and a
 space's state, one per database directory, is its newest manifest
 (D1532). A sync puts the chunks written and then the next manifest, the
 one commit point, so a commit is durable in the store before it is
