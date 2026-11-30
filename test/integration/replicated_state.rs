@@ -247,7 +247,7 @@ fn kinds_logged(dir: &Path) -> Vec<u8> {
 /// and a database crashed after it and recovered, by the replay of its
 /// log, holds what it held before the crash, as each table's rows, each
 /// index's entries, and the Information Schema, its definitions, settings
-/// and users among them; the statements listed cover every kind.
+/// and users and their limits among them; the statements listed cover every kind.
 #[test]
 fn every_kind_of_record_is_written_and_replayed() {
     let mut covered: Vec<u8> = WRITERS.iter().map(|w| w.kind).chain(REPLICATED).collect();
