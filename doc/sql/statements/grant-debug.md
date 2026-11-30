@@ -144,7 +144,10 @@ SELECT ROUTINE_NAME, CHAR_LENGTH(ROUTINE_TEXT) AS LENGTH FROM INFORMATION_SCHEMA
 ```
 
 ```
-x
+ ROUTINE_NAME                                                 |               LENGTH
+--------------------------------------------------------------+----------------------
+ ADD_STAFF                                                    |                  193
+(1 row)
 ```
 
 ## STANDARD

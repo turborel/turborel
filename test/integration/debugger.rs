@@ -4,6 +4,8 @@
 //! stack and their frames' values, and lets the target go on as it
 //! detaches, its connection drops, the target ends, or a pause times out.
 
+use std::sync::mpsc::channel;
+
 use turborel::debugger::{Action, Event, Kind, Reason};
 use turborel::error::{Code, SqlState};
 
