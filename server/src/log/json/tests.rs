@@ -140,6 +140,11 @@ fn a_replicas_events_are_lines_of_json() {
             r#""level":"warning","event":"replica","change":"connection_refused","peer":"10.0.0.9:4000","why":"no hello"}"#,
         ),
         (ReplicaChange::StateInstalled { position: 40 }, r#""level":"info","event":"replica","change":"state_installed","position":40}"#),
+        (
+            ReplicaChange::Seeded { backup: "B1".into(), position: 41 },
+            r#""level":"info","event":"replica","change":"seeded","backup":"B1","position":41}"#,
+        ),
+        (ReplicaChange::Foreign { position: 42 }, r#""level":"error","event":"replica","change":"foreign","position":42}"#),
     ];
     for (change, rest) in cases {
         assert_eq!(shown(change), format!("{head}{rest}"));

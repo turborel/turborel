@@ -158,19 +158,32 @@ impl Vr {
     }
 
     /// Recovers from the primary of `view`'s log, as the module's
-    /// documentation says. A log ending before what the database holds is
-    /// no state to recover from, so the recovery waits, for the operator.
+    /// documentation says. \[DESIGN\] A log that holds otherwise a record
+    /// this replica's database holds committed is another group's history,
+    /// and the replica is refused (`foreign`, RULES.md D1493). So is a log
+    /// ending before what the database holds. The database holds only
+    /// records committed, and the primary of the latest view holds every
+    /// record committed [VRR §4.2], so records past its log's end are of no
+    /// history of this group's.
     fn recover_from(&mut self, view: u64, taken: PrimaryLog, out: &mut Vec<Output>) {
         let held = self.applied;
+        if let Some(at) = self.disagreeing(&taken) {
+            return self.foreign(at, out);
+        }
         if held > taken.op {
-            return;
+            return self.foreign(taken.op.saturating_add(1), out);
         }
         self.view = view;
         self.lead = Lead::default();
         self.change = Change::default();
         self.timers.heard = 0;
         self.asked = None;
-        if held < taken.after {
+        // \[DESIGN\] Where its own log holds the last record its database
+        // holds and the primary's no longer does, the two cannot be
+        // compared. It takes the state then, as one behind does (RULES.md
+        // D1493).
+        let unchecked = held == taken.after && self.record(held).is_some();
+        if held < taken.after || unchecked {
             // Recovering still, it takes part in nothing. It recovers again,
             // from the primary's log, once the state is installed.
             self.fetch_state(out);
@@ -205,6 +218,32 @@ impl Vr {
         out.push(Output::Event(ReplicaEvent::Recovered { view, from: self.primary_of(view) }));
         self.acknowledge(out);
         self.after_commit(out);
+    }
+
+    /// \[DESIGN\] The first position at which this replica's log and
+    /// `taken` hold different records, among those both hold through where
+    /// its database holds the log (RULES.md D1493). Those are committed
+    /// here, as the database holds only records committed, and a committed
+    /// record is the same in every log of the group [VRR §4.2]. A replica
+    /// seeded from a backup and the archive holds the records they held.
+    fn disagreeing(&self, taken: &PrimaryLog) -> Option<u64> {
+        let from = self.log.first().max(taken.after).saturating_add(1);
+        let to = self.applied.min(self.op()).min(taken.op);
+        (from..=to).find(|&at| {
+            let index = at.saturating_sub(taken.after).checked_sub(1).and_then(|i| usize::try_from(i).ok());
+            self.record(at) != index.and_then(|i| taken.log.get(i))
+        })
+    }
+
+    /// \[DESIGN\] This replica refused, its log of another group's history
+    /// from `at` (RULES.md D1493). It takes no further part, as one removed,
+    /// and its database is retired, so it serves nothing of that history.
+    fn foreign(&mut self, at: u64, out: &mut Vec<Output>) {
+        self.status = Status::Removed;
+        self.recovering = Recovering::default();
+        self.persist_state(out);
+        out.push(Output::Retire);
+        out.push(Output::Event(ReplicaEvent::Foreign { at: Lsn(at) }));
     }
 
     /// A replica alone, the group's one member. It is normal in view 0, its

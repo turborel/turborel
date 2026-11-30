@@ -99,7 +99,7 @@ impl Session {
             // [EXTENSION] RULES.md D1014. With no debugger this costs one look
             // at a flag.
             let stepped = self.stop.debugged().on() && !matches!(stmt, SqlStatement::Control(_));
-            let _framed = if stepped { self.trigger_step(cx.st, t, at, &params)? } else { None };
+            let _framed = if stepped { self.trigger_step(cx, t, at, &params)? } else { None };
             let keeping = self.keeping(cx.st, plans);
             self.run_statement(cx, stmt, &mut params, Some(&keeping))?;
         }
