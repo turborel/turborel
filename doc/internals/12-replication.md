@@ -374,8 +374,10 @@ morsel once the member gave it whole, waits for one begun, and reads one
 not begun itself (D1514). A member runs as the asking session, its
 SELECT checked in the member's catalog (D1516). The link is a connection
 to the member's replication listener under the same mutual TLS, kept
-alive by the consensus's heartbeat and given up after its view timeout
-(D1515). Whatever a member does, declining, failing, cut off or
+alive by the consensus's heartbeat and given up after its view timeout,
+as is a connection the member never answers. A node stopping ends its
+parts' links and lets the parts it serves roll back before its database
+closes (D1515). Whatever a member does, declining, failing, cut off or
 stopped, its morsels not given back whole are read here, so the
 statement's rows and errors are those it gives alone (D1519). The planner
 spreads a part only where the rows it reads outweigh those sent back,
