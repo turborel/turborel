@@ -105,6 +105,13 @@ pub(super) fn count_of(directory: &Directory) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// Whether a directory's first page, `content`, says it holds groups made
+/// by a transaction open, as `count_of` marks its count. A page too short
+/// to say is taken to, so the whole read judges it.
+pub(super) fn stamped_head(content: &[u8]) -> bool {
+    content.get(super::LINK..).and_then(|rest| rest.first_chunk::<4>()).is_none_or(|c| u32::from_le_bytes(*c) & STAMPED != 0)
+}
+
 /// The count `count_of` wrote, the stamps if any, and the bytes after.
 pub(super) fn counted(bytes: &[u8]) -> Result<(usize, Vec<u64>, &[u8])> {
     let (count, mut rest) = bytes.split_first_chunk::<4>().ok_or_else(|| corrupt("its groups' directory is too short"))?;
@@ -370,7 +377,11 @@ impl Loading for RowTable {
     }
 
     fn recovered_loads(&self, redone: &dyn Fn(TxId) -> bool) -> Result<()> {
-        // Read first, if it is not yet, as reading it finds the doubtful.
+        // Read first, if it is not yet, as reading it finds the doubtful. A
+        // directory whose first page says it holds none is left unread.
+        if self.groups_unread() && !self.stamped_unread()? {
+            return Ok(());
+        }
         self.groups()?;
         let doubtful = mem::take(&mut *lock_builtin(&self.frozen.loads.doubtful));
         if doubtful.is_empty() {

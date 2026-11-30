@@ -15,10 +15,11 @@
 //! is due reads nothing. Until it is read the table is taken to hold
 //! groups of every row id, so a write marks its row's shadow bit through
 //! the directory, which reads it first. Recovery reads it before it settles
-//! the groups of loads open at a crash, which the read finds (`stamped.rs`).
-//! A directory that cannot be read
-//! refuses each call that needs it, as it refused the open before, and is
-//! read again by the next.
+//! the groups of loads open at a crash, which the read finds (`stamped.rs`),
+//! unless its first page says it holds none, as it says of each directory
+//! stored with no load open. A directory that cannot be read refuses each
+//! call that needs it, as it refused the open before, and is read again by
+//! the next.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -66,6 +67,20 @@ impl RowTable {
     /// table due for maintenance.
     pub(in crate::engine::rows) fn groups_unread(&self) -> bool {
         self.frozen.unread.load(Ordering::Acquire) != 0
+    }
+
+    /// Whether the directory not yet read was stored with groups of a load
+    /// open, which its first page alone tells.
+    ///
+    /// # Errors
+    ///
+    /// Those of reading the page.
+    pub(in crate::engine::rows) fn stamped_unread(&self) -> Result<bool> {
+        let first = self.frozen.unread.load(Ordering::Acquire);
+        if first == 0 {
+            return Ok(false);
+        }
+        Ok(stamped::stamped_head(&self.group_pages()?.get(PageId(first))?))
     }
 
     /// \[DESIGN\] The directory, held by a read by row id from before it

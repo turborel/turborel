@@ -31257,8 +31257,12 @@ due, which the open makes of every table, reads nothing of it. Until
 it is read the table is held to have groups of every row id, so a write
 looks to the directory, which reads it first, and a read by row id pins
 the directory it reads (D1140). Recovery reads it before it settles the
-groups of loads open at a crash, as the read is what finds them. A directory that cannot be read refuses
-each call that needs it, as it refused the open before. Formats stay 1.
+groups of loads open at a crash, as the read is what finds them, unless
+the directory's first page says it holds none. Its count is marked when
+it holds one, so the first page alone tells, and the settling a clean
+open makes reads one page a table. A directory that cannot be read
+refuses each call that needs it, as it refused the open before. Formats
+stay 1.
 
 Unit tests open a table of three segments, and hold that the open reads
 none, a write and a read of visibility each read their own segment, a

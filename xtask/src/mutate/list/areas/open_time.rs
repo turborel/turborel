@@ -3,7 +3,8 @@
 //! index reopened is opened on first use or by the maintenance job, once,
 //! and tried again after a failed open. A table opened reads its zones'
 //! segments as each is first asked for, and its directory of groups on
-//! first use. A DiskANN index loaded alone
+//! first use, which recovery leaves unread when its first page says it
+//! holds no group of a load open. A DiskANN index loaded alone
 //! reopens with its last code page short. A server's decoy verifier is
 //! random, derived from no password (D1499).
 
@@ -17,7 +18,7 @@ const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 14] = [
+pub const OPEN_TIME: [Mutation; 15] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -157,5 +158,15 @@ pub const OPEN_TIME: [Mutation; 14] = [
         replacement: "self.make(\"\")",
         integration: &[],
         unit: &["password::tests::a_decoy_checks_no_password_and_derives_nothing"],
+    },
+    Mutation {
+        name: "groups-settled-by-reading",
+        package: Package::Core,
+        breaks: "recovery reads every table's directory of groups, so a clean open reads more the more groups there are",
+        file: GROUPS,
+        original: "        if first == 0 {\n            return Ok(false);\n        }\n        Ok(stamped::",
+        replacement: "        if first != 0 {\n            return Ok(true);\n        }\n        Ok(stamped::",
+        integration: &[],
+        unit: &["engine::rows::frozen::unread::tests::recovery_leaves_a_directory_of_no_open_load_unread"],
     },
 ];

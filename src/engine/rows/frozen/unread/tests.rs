@@ -134,3 +134,20 @@ fn racing_first_uses_read_the_groups_directory_once() {
     }
     assert_eq!(opened.groups().unwrap().groups.len(), 2);
 }
+
+/// Verifies: [DESIGN] RULES.md D1496. A table stored with no load open is
+/// settled by recovery from its directory's first page, which says it
+/// holds no group of a load open, so the directory stays unread. A first
+/// page marked, or too short to say, is read whole.
+#[test]
+fn recovery_leaves_a_directory_of_no_open_load_unread() {
+    use crate::storage::Loading;
+    let (table, _, opened) = reopened();
+    assert!(!opened.stamped_unread().unwrap());
+    opened.recovered_loads(&|_| false).unwrap();
+    assert_eq!(opened.frozen.unread.load(Ordering::Acquire), table.frozen.stored(), "settled, not read");
+    let page = |count: u32| [vec![0; super::super::LINK], count.to_le_bytes().to_vec()].concat();
+    assert!(!super::stamped::stamped_head(&page(2)));
+    assert!(super::stamped::stamped_head(&page(2 | 1 << 31)));
+    assert!(super::stamped::stamped_head(&[0; 10]), "too short to say");
+}
