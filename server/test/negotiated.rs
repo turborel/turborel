@@ -84,6 +84,26 @@ fn the_sessions_settings_are_told_as_they_change() {
     assert_eq!(none.settings().count(), 0);
 }
 
+/// Verifies: [DESIGN] RULES.md D1484, D1481. While DATABASE.READ_ONLY is
+/// ON a session is told SERVER_READ_ONLY YES after its next statement,
+/// and a change it asks for is refused with SQLSTATE 25006. Turned off, it
+/// is told NO and the change is taken.
+#[test]
+fn a_session_is_told_the_database_is_read_only() {
+    let db = database();
+    let server = start(&db, &[]);
+    let mut c = server.connect("X");
+    assert_eq!(c.setting("SERVER_READ_ONLY"), Some("NO"));
+    db.set_setting("DATABASE.READ_ONLY", &turborel::value::Value::Char("ON".into())).unwrap();
+    c.query("SELECT K FROM T").unwrap();
+    assert_eq!(c.setting("SERVER_READ_ONLY"), Some("YES"));
+    assert_eq!(state(&c.query("INSERT INTO T VALUES (1)").unwrap_err()).0, "25006");
+    c.query("ROLLBACK").unwrap();
+    db.set_setting("DATABASE.READ_ONLY", &turborel::value::Value::Char("OFF".into())).unwrap();
+    c.query("INSERT INTO T VALUES (1)").unwrap();
+    assert_eq!(c.setting("SERVER_READ_ONLY"), Some("NO"));
+}
+
 /// Verifies: [DESIGN] [ISO/IEC 9075:1992 §22.1 Table 23] [ISO/IEC 9075-4:2006
 /// draft §17.2] RULES.md D187. Each warning a statement raised comes as a
 /// notice before its reply, to the handler set, or kept with none. A

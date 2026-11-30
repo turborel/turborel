@@ -39,7 +39,7 @@
 
 use std::cell::RefCell;
 use std::mem;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -111,10 +111,6 @@ struct Held {
     /// (`Txn::forget_held`). A write of its records still in flight then
     /// notes no first record, which nothing would forget.
     over: bool,
-    /// Whether a statement of it may add to what the database's files hold,
-    /// so its writes to the log are admitted by STORAGE.MAX_BYTES (RULES.md
-    /// D1482).
-    grows: bool,
 }
 
 impl Held {
@@ -148,6 +144,10 @@ pub(crate) struct TxLog {
     log: Arc<dyn Log>,
     /// Its records held.
     held: Mutex<Held>,
+    /// Whether a statement of it may add to what the database's files hold,
+    /// so its writes to the log are admitted by STORAGE.MAX_BYTES (RULES.md
+    /// D1482).
+    grows: AtomicBool,
 }
 
 impl TxLog {
@@ -267,7 +267,11 @@ impl Txn {
     fn tx_log(&self, log: &Arc<dyn Log>) -> &Arc<TxLog> {
         self.pending.get_or_init(|| {
             let (bytes, ends) = SPARE.take();
-            let made = Arc::new(TxLog { log: Arc::clone(log), held: Mutex::new(Held { bytes, ends, ..Held::default() }) });
+            let made = Arc::new(TxLog {
+                log: Arc::clone(log),
+                held: Mutex::new(Held { bytes, ends, ..Held::default() }),
+                grows: AtomicBool::new(false),
+            });
             if let Some(shard) = self.origin.shared.pending.shard(self.id) {
                 lock_builtin(shard).insert(self.id, Arc::clone(&made));
             }
@@ -310,7 +314,7 @@ impl Txn {
             if st.logged_at(LogPos::Held(n)) {
                 held.wanted.push(n);
             }
-            (end > HELD_BYTES || st.forced, held.grows.then_some(end))
+            (end > HELD_BYTES || st.forced, tx_log.grows.load(Ordering::Acquire).then_some(end))
         };
         if full {
             // [DESIGN] RULES.md D1482. A run written before its commit is admitted as the commit is.
@@ -420,7 +424,7 @@ impl Txn {
     /// noted once a statement, and not of a transaction with no log.
     pub(crate) fn mark_growing(&self) {
         if let Some(log) = &self.origin.log {
-            lock_builtin(&self.tx_log(log).held).grows = true;
+            self.tx_log(log).grows.store(true, Ordering::Release);
         }
     }
 
@@ -428,9 +432,8 @@ impl Txn {
     /// bytes of the records it holds still to be written, which its commit
     /// writes; none of one not (RULES.md D1482).
     pub(crate) fn growing_bytes(&self) -> Option<u64> {
-        let tx_log = self.pending.get()?;
-        let held = lock_builtin(&tx_log.held);
-        held.grows.then(|| u64::try_from(held.bytes.len()).unwrap_or(u64::MAX))
+        let tx_log = self.pending.get().filter(|tx_log| tx_log.grows.load(Ordering::Acquire))?;
+        Some(u64::try_from(lock_builtin(&tx_log.held).bytes.len()).unwrap_or(u64::MAX))
     }
 
     /// Whether it wrote a change to the log, or holds one to write.

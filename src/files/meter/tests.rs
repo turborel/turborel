@@ -104,7 +104,7 @@ fn a_change_is_admitted_within_the_limit_and_its_reserve() {
     registry.admit_bytes(0).unwrap();
     let e = registry.admit_bytes(1).unwrap_err();
     assert_eq!((e.code, e.state), (Code::Resources, Some(SqlState::DISK_FULL)));
-    assert!(e.msg.starts_with("[DESIGN] RULES.md D1482"), "{}", e.msg);
+    assert!(e.msg.starts_with("the change would leave"), "{}", e.msg);
     let alone = Registry::default();
     alone.set_room(1, 0, 0);
     alone.admit_bytes(u64::MAX).unwrap();
