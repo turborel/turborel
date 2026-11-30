@@ -104,6 +104,15 @@ REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
 and LAST_HEARD_MS, how long ago this node last heard from it, which is
 null of the node itself.
 
+On the primary REPLICAS shows how far each member lags it. LAG_LSN is
+the positions of the log the member lacks of those the primary holds, as
+the member's acknowledgements tell, and LAG_MS how long ago the primary
+had appended a record the member still lacks, measured at the
+primary's ticks. Of a member that keeps up LAG_MS is at most about twice
+its true lag, and of one that falls behind it grows. Both are 0 of a
+member that lacks nothing and of the primary itself. On any other node,
+and of a consensus plug-in that does not tell them, they are null.
+
 It is the owner's to read. A commit on the primary returns once a
 majority holds the change, so while fewer nodes are up, commits wait.
 

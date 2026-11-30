@@ -171,8 +171,8 @@ database is made, and count on when it is opened again in place, as
 COMMITTED and ROLLED_BACK do. The bytes of the connections begin at 0 as
 the server starts. None is kept in the database's files, and none is
 reset otherwise. A database kept in memory has no data file and no log,
-and counts none of their pages and bytes. Of the session above, two rows
-were inserted.
+and counts none of their pages and bytes. The statements above inserted
+two rows, and the clock stands at noon.
 
 ```sql
 SELECT ROWS_WRITTEN, LAST_STATEMENT_ENDED,

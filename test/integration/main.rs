@@ -118,6 +118,7 @@ mod creation;
 mod crossed_parts;
 mod cursors;
 mod damage;
+mod database_counts;
 mod datetimes;
 mod ddl;
 mod dead_entries;

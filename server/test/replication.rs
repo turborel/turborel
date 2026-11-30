@@ -184,7 +184,9 @@ pub(crate) fn on_primary(nodes: &[Node], work: impl Fn(&Database) -> Result<(), 
 /// to the others up, told `connected`. The rows it commits reach the
 /// backups, which serve reads and refuse writes (SQLCODE -917).
 /// INFORMATION_SCHEMA.REPLICAS shows the owner each member, this node,
-/// the primary, the view and the links. The transport keeps its contract.
+/// the primary, the view and the links, and of the primary each member's
+/// lag, none once it holds every record, while a backup shows none known
+/// (RULES.md D1489). The transport keeps its contract.
 /// The primary stopped, a backup serves the next view and commits. The one
 /// stopped, opened again from its files, follows and holds every row.
 #[test]
@@ -218,6 +220,12 @@ fn nodes_replicate_over_tcp_with_mutual_tls() {
     let owner = first.db.session("OWNER");
     assert!(eventually(|| rows(&owner, shown) == Ok(expected.clone())), "{:?}", rows(&owner, shown));
     assert_eq!(rows(&first.db.session("Y"), shown), Ok(Vec::new()), "the owner's alone");
+    let lag = "SELECT MEMBER, COALESCE(LAG_LSN, -1), COALESCE(LAG_MS, -1) FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER";
+    let caught_up: Vec<String> = (1..=3).map(|m| format!("{m},0,0")).collect();
+    assert!(eventually(|| rows(&owner, lag) == Ok(caught_up.clone())), "{:?}", rows(&owner, lag));
+    let backup = nodes.iter().find(|n| !n.serves()).unwrap();
+    let unknown: Vec<String> = (1..=3).map(|m| format!("{m},-1,-1")).collect();
+    assert_eq!(rows(&backup.db.session("OWNER"), lag), Ok(unknown), "a backup knows no lag");
     let events = first.kept.all();
     assert!(events.iter().any(|e| e.contains("Serving { view:")) && events.iter().any(|e| e.contains("ViewChanged")), "{events:?}");
     assert!(events.iter().any(|e| e.contains("Connected { member:")), "{events:?}");

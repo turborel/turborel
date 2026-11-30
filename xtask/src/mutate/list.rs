@@ -17,6 +17,7 @@ mod collations;
 mod compiled_points;
 mod composite;
 mod contents;
+mod counters;
 mod dead_entries;
 mod delta_tables;
 mod dependencies;

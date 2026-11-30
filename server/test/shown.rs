@@ -114,3 +114,42 @@ fn a_server_shows_its_files_to_the_owner() {
     assert_eq!(rows(&server.connect("OWNER").query(files).unwrap()), expected);
     assert_eq!(rows(&server.connect("X").query(files).unwrap()), Vec::<String>::new(), "not the owner");
 }
+
+/// Verifies: [EXTENSION] RULES.md D1488, D1487. Each connection counts the
+/// bytes of the frames it received and sent, which grow with each query,
+/// and SERVER sums them of the connections served and those closed. SERVER
+/// shows the rows the sessions read and wrote, and when the last call
+/// ended.
+#[test]
+fn a_server_counts_the_bytes_of_its_connections() {
+    let db = Database::new();
+    db.create_user("OWNER", b"x").unwrap();
+    db.set_owner("OWNER").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION X CREATE TABLE T (K INTEGER)").unwrap();
+    let server = start(&db, &[]);
+    let mut owner = server.connect("OWNER");
+    let mut other = server.connect("X");
+    other.query("INSERT INTO T VALUES (1), (2)").unwrap();
+    other.query("COMMIT").unwrap();
+    let of_other = "SELECT BYTES_RECEIVED, BYTES_SENT FROM INFORMATION_SCHEMA.CONNECTIONS WHERE USER_NAME = 'X'";
+    let first = numbers(&rows(&owner.query(of_other).unwrap()));
+    assert!(first.len() == 2 && first.iter().all(|&n| n > 0), "{first:?}");
+    other.query("SELECT K FROM T").unwrap();
+    let second = numbers(&rows(&owner.query(of_other).unwrap()));
+    assert!(second[0] > first[0] && second[1] > first[1], "{first:?} then {second:?}");
+    let summed = "SELECT BYTES_RECEIVED, BYTES_SENT, ROWS_WRITTEN, CASE WHEN ROWS_READ > 0 THEN 1 ELSE 0 END, \
+                  CASE WHEN LAST_STATEMENT_ENDED IS NULL THEN 0 ELSE 1 END FROM INFORMATION_SCHEMA.SERVER";
+    let served = numbers(&rows(&owner.query(summed).unwrap()));
+    assert_eq!(served[2..], [2, 1, 1], "two rows written, some read, a call ended");
+    assert!(served[0] >= second[0] && served[1] >= second[1], "the sum holds the connection's {served:?}");
+    other.terminate().unwrap();
+    let others = "SELECT S.BYTES_RECEIVED - C.BYTES_RECEIVED, S.BYTES_SENT - C.BYTES_SENT \
+                  FROM INFORMATION_SCHEMA.SERVER S, INFORMATION_SCHEMA.CONNECTIONS C";
+    let closed = numbers(&rows(&owner.query(others).unwrap()));
+    assert!(closed[0] >= second[0] && closed[1] >= second[1], "the closed connection's bytes kept {closed:?}");
+}
+
+/// The numbers of the first row of `rows`, none without one.
+fn numbers(rows: &[String]) -> Vec<u64> {
+    rows.first().map(|r| r.split(',').map(|n| n.parse().unwrap()).collect()).unwrap_or_default()
+}

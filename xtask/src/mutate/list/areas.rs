@@ -387,7 +387,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 15] {
+fn grouping() -> [&'static [Mutation]; 16] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -404,6 +404,7 @@ fn grouping() -> [&'static [Mutation]; 15] {
         &logins::LOGINS,
         &similar::SIMILAR,
         &release_fixes::RELEASE_FIXES,
+        &super::counters::COUNTERS,
     ]
 }
 

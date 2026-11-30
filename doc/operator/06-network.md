@@ -319,6 +319,13 @@ OK
 (1 row)
 ```
 
+CONNECTIONS shows how many bytes each connection received and sent, as
+BYTES_RECEIVED and BYTES_SENT, and SERVER their sums over the
+connections served and those closed since the server started. They are
+the bytes of the protocol's messages, a compressed message counted as it
+crossed compressed, and TLS's own records are left out. A connection
+refused is not counted ([Monitoring](11-monitoring.md#the-servers-counts)).
+
 ## See also
 
 - [END CONNECTION](../sql/statements/end-connection.md)
