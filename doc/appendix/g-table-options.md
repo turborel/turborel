@@ -201,6 +201,14 @@ CREATE TABLE HITS (K BIGINT, URL VARCHAR(100)) USING columnstore
 SELECT COUNT(*) FROM HITS WHERE URL LIKE 'http://site7.example/%';
 ```
 
+```
+OK
+
+----------------------
+                    0
+(1 row)
+```
+
 Whatever the options, a query judges first, of each group, the condition
 that keeps fewest of its rows by the least and greatest values of each
 1,024 rows, and by imprints where it has them.

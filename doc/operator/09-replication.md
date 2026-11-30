@@ -81,18 +81,22 @@ whose statement is refused so connects to the primary, which
 INFORMATION_SCHEMA.REPLICAS names.
 
 ```sql
-SELECT MEMBER, ADDRESS, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED, LAST_HEARD_MS
-    FROM INFORMATION_SCHEMA.REPLICAS;
+SELECT MEMBER, IS_SELF, ROLE, EPOCH, VIEW_NUMBER, IS_CONNECTED
+    FROM INFORMATION_SCHEMA.REPLICAS ORDER BY MEMBER;
 ```
 
 ```
- MEMBER | ADDRESS              | IS_SELF | ROLE    | EPOCH | VIEW_NUMBER | IS_CONNECTED | LAST_HEARD_MS
---------+----------------------+---------+---------+-------+-------------+--------------+---------------
-      1 | db1.example.com:7423 | YES     | PRIMARY |     0 |           0 | YES          |
-      2 | db2.example.com:7423 | NO      | BACKUP  |     0 |           0 | YES          |            18
-      3 | db3.example.com:7423 | NO      | BACKUP  |     0 |           0 | YES          |            22
+               MEMBER | IS_SELF | ROLE    |                EPOCH |          VIEW_NUMBER | IS_CONNECTED
+----------------------+---------+---------+----------------------+----------------------+--------------
+                    1 | YES     | PRIMARY |                    0 |                    0 | YES
+                    2 | NO      | BACKUP  |                    0 |                    0 | YES
+                    3 | NO      | BACKUP  |                    0 |                    0 | YES
 (3 rows)
 ```
+
+REPLICAS shows each member's ADDRESS too, as `db2.example.com:7423`,
+and LAST_HEARD_MS, how long ago this node last heard from it, which is
+null of the node itself.
 
 It is the owner's to read. A commit on the primary returns once a
 majority holds the change, so while fewer nodes are up, commits wait.
@@ -177,10 +181,17 @@ table is dropped. The built-in engines' tables are all carried.
 ## Changing the members
 
 The group's members are changed while it runs, by the owner, on the
-primary ([ALTER DATABASE](../sql/statements/alter-database.md)).
+primary ([ALTER DATABASE](../sql/statements/alter-database.md)), outside
+a transaction.
 
 ```sql
+COMMIT;
 ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:7423,4=db4.example.com:7423';
+```
+
+```
+OK
+OK
 ```
 
 The literal names every member from then on, as REPLICATION.MEMBERS
