@@ -8,7 +8,7 @@ use std::thread;
 
 use turborel::db::{Credentials, Database, OpenOptions, Opened, Session, UserLimits};
 use turborel::error::{Code, Result};
-use turborel::value::{DataType, Value};
+use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::{Scratch, after_crash, dynamic_host, exec, rows, until_waiting};
 
@@ -170,7 +170,7 @@ fn a_statement_past_its_users_statement_limit_is_refused() {
     assert_eq!(refused.code, Code::Resources);
     assert!(refused.msg.contains("STATEMENT LIMIT"), "{}", refused.msg);
     assert_eq!(bob.open_cursor("SELECT K FROM OWNER.T").err().map(|e| e.code), Some(Code::Resources), "a cursor opened");
-    let mut number = dynamic_host().declare("N", DataType::Integer, Value::Null);
+    let mut number = dynamic_host().declare("N", DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Numeric }, Value::Null);
     bob.execute("GET DIAGNOSTICS N = NUMBER", &mut number).unwrap();
     for uncounted in ["COMMIT", "ROLLBACK"] {
         exec(&bob, uncounted).unwrap();

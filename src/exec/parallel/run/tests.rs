@@ -125,7 +125,7 @@ fn workers_take_one_morsel_fewer_than_the_degree() {
 fn a_run_holds_no_more_workers_than_its_users_share() {
     let held = Arc::new(crate::threads::SharedWorkers::default());
     let gate = Arc::new(Gate::default());
-    let within = |share: Option<Share>, gate: &Arc<Gate>| Run { share, ..gated(64, 3, gate) };
+    let within = |share: Option<Share>, at: &Arc<Gate>| Run { share, ..gated(64, 3, at) };
     let run = within(Some(Share::new(&held, 1)), &gate);
     let other = within(Some(Share::new(&held, 1)), &Arc::new(Gate::default()));
     std::thread::scope(|s| {
