@@ -1,0 +1,211 @@
+//! \[DESIGN\] The names of a store's objects (RULES.md D1532). A space is
+//! the objects of one database's directory, named by its path. Each part
+//! of the path is kept as it is if it is letters, digits, `.` and `_`, and
+//! any other byte is written as `-` and two upper-case hexadecimal digits.
+//! So a part written never holds `-` but before two digits, and the
+//! markers that follow a space, `-` and one letter, are never a part.
+//!
+//! ```text
+//! <space>/-m/<seq>                 a manifest, the space's state
+//! <space>/-c/<file>/<chunk>.<ver>  a chunk of a file's bytes
+//! <space>/-l/<file>/<leaf>.<ver>   a leaf, naming a run of chunks
+//! <space>/-t/<file>/<ver>          a root, naming a large file's leaves
+//! <space>/-k/<through>             a checkpoint, its manifest and image
+//! <space>/-p                       what a copy branched from
+//! <space>/-s                       the mark of a copy settled
+//! ```
+//!
+//! Numbers are hexadecimal, sequences and versions of 16 digits so they
+//! sort as they rise.
+
+use std::path::{Component, Path};
+
+/// The marker of a space's manifests.
+pub(super) const MANIFESTS: &str = "-m";
+/// The marker of a space's chunks.
+const CHUNKS: &str = "-c";
+/// The marker of a space's leaves.
+const LEAVES: &str = "-l";
+/// The marker of a space's roots.
+const ROOTS: &str = "-t";
+/// The marker of a space's checkpoints.
+pub(super) const CHECKPOINTS: &str = "-k";
+/// The object naming what a copy branched from.
+pub(super) const DESCRIPTOR: &str = "-p";
+/// The object marking a copy settled.
+pub(super) const SETTLED: &str = "-s";
+/// The part a space at the root of the paths is named by.
+const ROOT_PART: &str = "-z";
+/// What begins a byte written in hexadecimal.
+const ESCAPE: char = '-';
+/// The bits of a version that count the objects of one claim. The claim's
+/// epoch is above them (RULES.md D1534).
+pub(super) const COUNTER_BITS: u32 = 32;
+
+/// The part `part` is written as.
+fn escaped(part: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'.';
+    let whole_dots = part.bytes().all(|b| b == b'.');
+    let mut out = String::with_capacity(part.len());
+    for b in part.bytes() {
+        if plain(b) && !whole_dots {
+            out.push(char::from(b));
+        } else {
+            out.push(ESCAPE);
+            out.push_str(&format!("{b:02X}"));
+        }
+    }
+    out
+}
+
+/// \[DESIGN\] The name of the space of directory `dir`.
+pub(crate) fn space_name(dir: &Path) -> String {
+    let parts: Vec<String> = dir
+        .components()
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(escaped(&s.to_string_lossy())),
+            Component::Prefix(p) => Some(escaped(&p.as_os_str().to_string_lossy())),
+            Component::ParentDir => Some(escaped("..")),
+            Component::RootDir | Component::CurDir => None,
+        })
+        .collect();
+    if parts.is_empty() { ROOT_PART.to_owned() } else { parts.join("/") }
+}
+
+/// \[DESIGN\] A version, the claim's epoch and a count within it.
+pub(super) fn version(epoch: u32, count: u32) -> u64 {
+    u64::from(epoch).wrapping_shl(COUNTER_BITS) | u64::from(count)
+}
+
+/// The epoch of version `version`.
+pub(super) fn epoch_of(version: u64) -> u32 {
+    u32::try_from(version.wrapping_shr(COUNTER_BITS)).unwrap_or(u32::MAX)
+}
+
+/// The prefix of a space's manifests.
+pub(super) fn manifests(space: &str) -> String {
+    format!("{space}/{MANIFESTS}/")
+}
+
+/// The name of manifest `seq` of `space`.
+pub(super) fn manifest(space: &str, seq: u64) -> String {
+    format!("{space}/{MANIFESTS}/{seq:016x}")
+}
+
+/// The sequence number a manifest's name ends in.
+pub(super) fn seq_of(name: &str) -> Option<u64> {
+    name.rsplit('/').next().and_then(|n| u64::from_str_radix(n, 16).ok())
+}
+
+/// The kind of object a file's tree is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Kind {
+    /// A chunk of bytes.
+    Chunk,
+    /// A leaf.
+    Leaf,
+    /// A root.
+    Root,
+}
+
+/// \[DESIGN\] Where the objects of one file of one space are, its origin.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct Origin {
+    /// The space's name.
+    pub(crate) space: String,
+    /// The file's number in it.
+    pub(crate) file: u64,
+}
+
+impl Origin {
+    /// The name of the object of `kind` at `index` of version `ver`.
+    pub(super) fn key(&self, kind: Kind, index: u64, ver: u64) -> String {
+        let (space, file) = (&self.space, self.file);
+        match kind {
+            Kind::Chunk => format!("{space}/{CHUNKS}/{file:x}/{index:x}.{ver:016x}"),
+            Kind::Leaf => format!("{space}/{LEAVES}/{file:x}/{index:x}.{ver:016x}"),
+            Kind::Root => format!("{space}/{ROOTS}/{file:x}/{ver:016x}"),
+        }
+    }
+}
+
+/// The prefixes of a space's objects of a file's trees, for a sweep.
+pub(super) fn tree_prefixes(space: &str) -> [String; 3] {
+    [format!("{space}/{CHUNKS}/"), format!("{space}/{LEAVES}/"), format!("{space}/{ROOTS}/")]
+}
+
+/// The version a tree object's name ends in.
+pub(super) fn version_of(name: &str) -> Option<u64> {
+    let last = name.rsplit('/').next()?;
+    let ver = last.rsplit('.').next()?;
+    u64::from_str_radix(ver, 16).ok()
+}
+
+/// The file, place and version a tree object's name `name` of space
+/// `space` holds, and its kind.
+pub(super) fn parse_tree(space: &str, name: &str) -> Option<(Kind, u64, u64, u64)> {
+    let rest = name.strip_prefix(space)?.strip_prefix('/')?;
+    let mut parts = rest.split('/');
+    let kind = match parts.next()? {
+        CHUNKS => Kind::Chunk,
+        LEAVES => Kind::Leaf,
+        ROOTS => Kind::Root,
+        _ => return None,
+    };
+    let file = u64::from_str_radix(parts.next()?, 16).ok()?;
+    let last = parts.next()?;
+    let (index, ver) = match kind {
+        Kind::Root => (0, last),
+        Kind::Chunk | Kind::Leaf => {
+            let (index, ver) = last.split_once('.')?;
+            (u64::from_str_radix(index, 16).ok()?, ver)
+        }
+    };
+    Some((kind, file, index, u64::from_str_radix(ver, 16).ok()?))
+}
+
+/// The name of the checkpoint of `space` through `through`.
+pub(super) fn checkpoint(space: &str, through: u64) -> String {
+    format!("{space}/{CHECKPOINTS}/{through:016x}")
+}
+
+/// The name of object `marker` of `space`, its descriptor or settled mark.
+pub(super) fn marked(space: &str, marker: &str) -> String {
+    format!("{space}/{marker}")
+}
+
+// Unit tests of the names (RULES.md R-TEST-1).
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Verifies: [DESIGN] RULES.md D1532. A path's parts are kept but for
+    /// bytes other than letters, digits, `.` and `_`, which are written in
+    /// hexadecimal after `-`. A part of dots alone is written whole, and
+    /// the root is a space of its own name.
+    #[test]
+    fn paths_are_written_as_object_names() {
+        assert_eq!(space_name(Path::new("/srv/db.1/x_y")), "srv/db.1/x_y");
+        assert_eq!(space_name(Path::new("a b/c-d")), "a-20b/c-2Dd");
+        assert_eq!(space_name(Path::new("a/../b")), "a/-2E-2E/b");
+        assert_eq!(space_name(Path::new("/")), "-z");
+        crate::backup::target::check_name(&space_name(Path::new("/a b/c-d/..x"))).unwrap();
+    }
+
+    /// Verifies: [DESIGN] RULES.md D1532, D1534. A version is its epoch
+    /// above its count, and names end in numbers that sort as they rise.
+    #[test]
+    fn versions_and_names_sort_as_they_rise() {
+        assert_eq!(epoch_of(version(3, 7)), 3);
+        assert!(version(2, u32::MAX) < version(3, 0));
+        let origin = Origin { space: "s".into(), file: 10 };
+        assert_eq!(origin.key(Kind::Chunk, 255, 1), "s/-c/a/ff.0000000000000001");
+        assert_eq!(origin.key(Kind::Root, 0, 2), "s/-t/a/0000000000000002");
+        assert_eq!(version_of(&origin.key(Kind::Leaf, 3, 9)), Some(9));
+        assert_eq!(seq_of(&manifest("s", 31)), Some(31));
+        assert!(manifest("s", 9) < manifest("s", 10));
+        assert_eq!(parse_tree("s", &origin.key(Kind::Chunk, 255, 1)), Some((Kind::Chunk, 10, 255, 1)));
+        assert_eq!(parse_tree("s", &origin.key(Kind::Root, 0, 2)), Some((Kind::Root, 10, 0, 2)));
+        assert_eq!(parse_tree("s", "s/-m/1"), None);
+    }
+}

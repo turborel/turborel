@@ -1,0 +1,218 @@
+//! \[DESIGN\] A file system whose files are kept in an object store, in the
+//! database's own process (RULES.md D1530 to D1545). It is a `FileSystem`
+//! like any other, so the log, the catalog, the data file and its side
+//! files, and the loads' segments are kept in the store, through the same
+//! file manager, shadowing and buffer pool as on local files. Only a cache
+//! of what it read is kept locally, and the files a database never syncs,
+//! its spill files and the log of older row versions, which go to a local
+//! file system (`local`), as a crash loses them anyway.
+//!
+//! The store is a `BackupTarget` (RULES.md D166). Its objects are put
+//! whole, never replaced, listed by prefix and read by range, which is all
+//! an object store gives, and it may be a plug-in's provider's. Nothing is
+//! ever written in place. A file is a tree of immutable objects
+//! (`tree.rs`), and a database's directory is a space whose state is its
+//! newest manifest (`space.rs`). A sync puts what changed and then the
+//! next manifest, the one commit point (`sync.rs`).
+//!
+//! The paths a database uses outside a space, its directory's parents,
+//! are directories only, kept in memory as they are made. A file outside a
+//! space is refused, as a database lays out no file there.
+//!
+//! The submodules are these.
+//!
+//! * `keys` names the objects.
+//! * `frame` frames and checks every object.
+//! * `tree` cuts a file into chunks and leaves.
+//! * `manifest` encodes manifests, checkpoints and copy descriptors.
+//! * `cache` is the local cache.
+//! * `file` and `sync` are a file and how it is made durable.
+//! * `space` is a database's directory, claimed and committed.
+//! * `handle` is a file opened, and the routing of paths.
+//! * `versions` keeps checkpoints and copies (`Versions`).
+//! * `collect` sweeps the objects nothing names.
+//! * `moved` moves or removes a whole space.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+mod cache;
+mod collect;
+mod file;
+mod frame;
+mod handle;
+pub(crate) mod keys;
+mod manifest;
+mod moved;
+mod space;
+mod sync;
+mod tree;
+mod versions;
+
+pub use frame::STORE_FORMAT;
+pub use manifest::Descriptor;
+pub use tree::{CHUNK_BYTES, INLINE_LEAVES, LEAF_CHUNKS};
+pub use versions::{Branch, Checkpointed, CopyOf, KeptCheckpoint, Versions};
+
+use self::cache::{Cache, Cached, Place};
+use self::frame::{Framed, unframe};
+use self::keys::Kind;
+use self::space::Space;
+use self::tree::{Ref, Refs, decode_refs};
+use crate::backup::target::BackupTarget;
+use crate::disk::io::FileSystem;
+use crate::error::{Code, Result};
+use crate::memory::{MemoryBudget, Reservation};
+use crate::sync::lock;
+
+/// \[DESIGN\] What a store's file system is made of.
+#[derive(Clone)]
+pub struct StoreOptions {
+    /// The bytes its cache holds at most (STORAGE.CACHE_BYTES).
+    pub cache_bytes: usize,
+    /// Where the files a database never syncs go, the spill files and the
+    /// log of older row versions.
+    pub local: Arc<dyn FileSystem>,
+    /// The budget its cache is reserved of, if any (RULES.md D38).
+    pub budget: Option<Arc<MemoryBudget>>,
+}
+
+/// \[DESIGN\] What every handle of a store's file system shares.
+pub(crate) struct Shared {
+    /// The store.
+    pub(crate) store: Arc<dyn BackupTarget>,
+    /// The local cache.
+    pub(crate) cache: Cache,
+    /// The local file system of files never synced.
+    pub(crate) local: Arc<dyn FileSystem>,
+    /// The spaces locked, by directory.
+    pub(crate) spaces: Mutex<BTreeMap<PathBuf, Arc<Space>>>,
+    /// The directories made outside any space.
+    pub(crate) outside: Mutex<BTreeSet<PathBuf>>,
+    /// The cache's bytes, held of the budget while it lives.
+    _held: Option<Reservation>,
+}
+
+/// \[DESIGN\] A file system over an object store, as the module says.
+#[derive(Clone)]
+pub struct StoreFileSystem {
+    shared: Arc<Shared>,
+}
+
+impl StoreFileSystem {
+    /// The file system over `store`, made as `options` say.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if the budget has no room for its cache.
+    pub fn new(store: Arc<dyn BackupTarget>, options: StoreOptions) -> Result<StoreFileSystem> {
+        let held = options.budget.as_ref().map(|b| b.reserve(options.cache_bytes, "the store's cache")).transpose()?;
+        let held = held.map(|mut r| {
+            r.stand();
+            r
+        });
+        let shared = Shared {
+            store,
+            cache: Cache::new(options.cache_bytes),
+            local: options.local,
+            spaces: Mutex::new(BTreeMap::new()),
+            outside: Mutex::new(BTreeSet::new()),
+            _held: held,
+        };
+        Ok(StoreFileSystem { shared: Arc::new(shared) })
+    }
+
+    /// The bytes its cache holds now, clean and unsynced.
+    pub fn cached_bytes(&self) -> usize {
+        self.shared.cache.held()
+    }
+
+    /// The bound of its cache.
+    pub fn cache_limit(&self) -> usize {
+        self.shared.cache.limit()
+    }
+}
+
+/// The objects of `prefix` in the store.
+pub(crate) fn list(shared: &Shared, prefix: &str) -> Result<Vec<String>> {
+    shared.store.list(prefix)
+}
+
+/// The bytes of object `name`, whole.
+///
+/// # Errors
+///
+/// SQLCODE -915 if it cannot be read, or is not there, as a store's
+/// object a manifest names must be.
+pub(crate) fn get(shared: &Shared, name: &str) -> Result<Vec<u8>> {
+    shared.store.read(name, 0, u32::MAX).map_err(|e| match e.code {
+        Code::Api => frame::damaged(name, "it is not in the store"),
+        _ => e,
+    })
+}
+
+/// The bytes of object `name`, if it is there.
+pub(crate) fn get_if(shared: &Shared, name: &str) -> Result<Option<Vec<u8>>> {
+    if shared.store.list(name)?.iter().any(|n| n == name) { get(shared, name).map(Some) } else { Ok(None) }
+}
+
+/// Puts object `name` of `bytes`, whole, and whether it was made, not
+/// there before (RULES.md D1531).
+///
+/// # Errors
+///
+/// SQLCODE -915 if it could not be made.
+pub(crate) fn put_new(shared: &Shared, name: &str, bytes: &[u8]) -> Result<bool> {
+    let upload = shared.store.begin(name)?;
+    let written = shared.store.write(upload, bytes);
+    if let Err(e) = written {
+        // The failure to write is what is reported, and an upload not
+        // finished is never an object.
+        let _ = shared.store.abandon(upload);
+        return Err(e);
+    }
+    match shared.store.finish(upload) {
+        Ok(()) => Ok(true),
+        Err(e) => {
+            if e.code == Code::Api {
+                return Ok(false);
+            }
+            Err(e)
+        }
+    }
+}
+
+/// The bytes of chunk `chunk` that `r` names, a whole chunk, through the
+/// cache.
+pub(crate) fn fetch_chunk(shared: &Shared, r: &Ref, chunk: u64) -> Result<Arc<Vec<u8>>> {
+    let place = Place::of(r, false, chunk);
+    if let Some(Cached::Chunk(bytes)) = shared.cache.get(place.clone()) {
+        return Ok(bytes);
+    }
+    let name = r.key(Kind::Chunk, chunk);
+    let object = get(shared, &name)?;
+    let mut bytes = unframe(Framed::Chunk, &name, &object)?.to_vec();
+    bytes.resize(CHUNK_BYTES, 0);
+    let bytes = Arc::new(bytes);
+    shared.cache.put(place, Cached::Chunk(Arc::clone(&bytes)));
+    Ok(bytes)
+}
+
+/// The refs of leaf `leaf` that `r` names, through the cache.
+pub(crate) fn fetch_leaf(shared: &Shared, r: &Ref, leaf: u64) -> Result<Arc<Refs>> {
+    let place = Place::of(r, true, leaf);
+    if let Some(Cached::Leaf(refs)) = shared.cache.get(place.clone()) {
+        return Ok(refs);
+    }
+    let name = r.key(Kind::Leaf, leaf);
+    let refs = Arc::new(decode_refs(unframe(Framed::Leaf, &name, &get(shared, &name)?)?)?);
+    shared.cache.put(place, Cached::Leaf(Arc::clone(&refs)));
+    Ok(refs)
+}
+
+/// The space locked whose directory holds `path`, and `path` within it.
+pub(crate) fn space_of(shared: &Shared, path: &Path) -> Result<Option<(Arc<Space>, PathBuf)>> {
+    let spaces = lock(&shared.spaces)?;
+    Ok(spaces.iter().rev().find_map(|(dir, space)| path.strip_prefix(dir).ok().map(|rel| (Arc::clone(space), rel.to_path_buf()))))
+}
