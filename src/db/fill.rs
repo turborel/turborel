@@ -124,7 +124,7 @@ pub(in crate::db) fn asking<T>(asked: Asked, run: impl FnOnce() -> T) -> T {
 
 /// The fills done on this thread since this was last asked, taken.
 pub(in crate::db) fn built() -> Vec<Built> {
-    BUILT.try_with(|b| b.take()).unwrap_or_default()
+    BUILT.try_with(RefCell::take).unwrap_or_default()
 }
 
 impl State {

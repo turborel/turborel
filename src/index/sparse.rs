@@ -30,7 +30,7 @@ pub use options::{BLOCK_SIZE_OPTION, QUANTIZATION_OPTION, VECTOR_TYPE};
 use super::counted::Files;
 use super::{
     Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Probe, RowFilter,
-    RowIds, SortedLoad, load_by_one,
+    RowIds, SortedLoad, load_by_one, whole_only,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -238,7 +238,7 @@ impl Index for SparseIndex {
     /// Of a whole load only, as its tree is loaded in order only while it
     /// is empty (`BLinkTree::load`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
-        (kind == LoadKind::Whole).then_some(self as &dyn SortedLoad)
+        whole_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.tree.remove(&vector_of(key)?, row)

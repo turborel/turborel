@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery, NeighbourEntries, Probe,
-    RowFilter, RowIds, SortedLoad, xml,
+    Encoded, Entries, Envelopes, IndexSizes, Key, KeyOrder, KeyProbe, KeyProjection, LoadKind, NearestQuery, NeighbourEntries,
+    PreparedLoad, Probe, RowFilter, RowIds, SortedLoad, xml,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::error::Result;
@@ -247,6 +247,14 @@ pub trait Index: Send + Sync {
     /// hands `load` or `load_beside_writers` the entries in the order one
     /// thread reads them.
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
+        let _ = kind;
+        None
+    }
+    /// \[DESIGN\] (RULES.md D1528) Its add split into the work that reads
+    /// and the work that writes, if its load of `kind` adds each entry as a
+    /// writer adds one, which a parallel fill does the first part of on
+    /// many threads (`db/fill.rs`). By default, none.
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
         let _ = kind;
         None
     }

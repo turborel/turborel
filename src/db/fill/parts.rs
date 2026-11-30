@@ -34,7 +34,7 @@ struct Part {
 /// \[DESIGN\] A fill's versions cut into parts, and what each part's
 /// entries are made by.
 pub(super) struct Parts {
-    parts: Vec<Part>,
+    cut: Vec<Part>,
     /// The rows of the tables read, as their engines count them.
     rows: usize,
     ix: IndexDesc,
@@ -74,7 +74,7 @@ impl Parts {
             tables.push((ix.table.clone(), None));
         }
         let within = (st.tx.horizon(), as_of);
-        let mut parts = Parts { parts: Vec::new(), rows: 0, ix: ix.clone(), reads: ix.reads(), within, stop };
+        let mut parts = Parts { cut: Vec::new(), rows: 0, ix: ix.clone(), reads: ix.reads(), within, stop };
         for (table, partition) in tables {
             parts.cut(Arc::clone(st.storage_of(&table)?), partition, rows);
         }
@@ -88,16 +88,16 @@ impl Parts {
         match Arc::clone(&storage).split_versions(horizon, as_of, &self.reads, rows) {
             Some(split) => {
                 for n in 0..split.morsels() {
-                    self.parts.push(Part { source: Source::Morsel(Arc::clone(&split), n), partition });
+                    self.cut.push(Part { source: Source::Morsel(Arc::clone(&split), n), partition });
                 }
             }
-            None => self.parts.push(Part { source: Source::Whole(storage), partition }),
+            None => self.cut.push(Part { source: Source::Whole(storage), partition }),
         }
     }
 
     /// How many parts there are.
     pub(super) fn len(&self) -> usize {
-        self.parts.len()
+        self.cut.len()
     }
 
     /// The rows of the tables read, as their engines count them.
@@ -108,7 +108,7 @@ impl Parts {
     /// The versions of part `n`, each with its row id as the index names
     /// it. None past the last part.
     fn versions(&self, n: usize) -> Rows {
-        let Some(part) = self.parts.get(n) else { return Box::new(iter::empty()) };
+        let Some(part) = self.cut.get(n) else { return Box::new(iter::empty()) };
         let (horizon, as_of) = self.within;
         let rows = match &part.source {
             Source::Morsel(split, m) => split.morsel(*m),

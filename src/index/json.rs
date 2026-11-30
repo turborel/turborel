@@ -33,7 +33,10 @@ pub use options::{MAX_DEPTH_OPTION, PATHS_ONLY_OPTION};
 pub use terms::Shape;
 
 use super::counted::Files;
-use super::{Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, Predicate, Probe, RowIds, SortedLoad, load_by_one};
+use super::{
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, Predicate, PreparedLoad, Probe, RowIds, SortedLoad, beside_only,
+    load_by_one, whole_only,
+};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
@@ -234,7 +237,11 @@ impl Index for JsonIndex {
     /// Of a whole load only, as its tree is loaded in order only while it
     /// is empty (`BLinkTree::load`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
-        (kind == LoadKind::Whole).then_some(self as &dyn SortedLoad)
+        whole_only(kind, self)
+    }
+    /// Beside writers, each document read ahead of its add (RULES.md D1528).
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
+        beside_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)

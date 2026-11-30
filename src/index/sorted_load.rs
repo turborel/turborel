@@ -84,3 +84,10 @@ pub fn load_by_one(
     let sorted = crate::spill::sorted_records(areas, area, &mut records)?;
     index.load_sorted(sorted, kind, (areas, area))
 }
+
+/// `load` if `kind` is a whole load, for a method whose tree is loaded in
+/// order only while it is empty (`BLinkTree::load`), and so has no sorted
+/// load beside writers.
+pub fn whole_only(kind: LoadKind, load: &dyn SortedLoad) -> Option<&dyn SortedLoad> {
+    (kind == LoadKind::Whole).then_some(load)
+}

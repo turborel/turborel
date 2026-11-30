@@ -13,7 +13,8 @@ use super::document::Document;
 use super::keys::{DOCUMENT, POSTING, count_key, count_value, doc, document_key, hashed_key, posting_key, versions_value};
 use super::terms::{TERM_BYTES, Term};
 use crate::error::Result;
-use crate::index::{Key, LoadKind, SortedLoad};
+use crate::index::{Key, LoadKind, Prepared, PreparedLoad, SortedLoad};
+use crate::spill::row_bytes;
 use crate::spill::{Area, Records, WorkAreas};
 use crate::storage::RowId;
 
@@ -83,5 +84,19 @@ impl SortedLoad for JsonIndex {
     /// The tree is loaded of the sorted keys.
     fn load_sorted(&self, sorted: Records, _kind: LoadKind, _work: (&WorkAreas, Area)) -> Result<()> {
         self.tree.load(&mut Entries { keys: sorted.peekable(), term: None, pending: None })
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1528) Its add beside writers split in two. Its
+/// document is read into its terms ahead, and posted in turn.
+impl PreparedLoad for JsonIndex {
+    fn prepare(&self, (key, row): (Key, RowId)) -> Result<Prepared> {
+        let bytes = row_bytes(&key.0);
+        Ok(Prepared::new((Document::read(&key, self.shape)?, row), bytes))
+    }
+
+    fn add_prepared(&self, prepared: Prepared) -> Result<()> {
+        let (document, row) = prepared.work::<(Option<Document>, RowId)>()?;
+        self.add_read(document, row)
     }
 }

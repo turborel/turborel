@@ -34,7 +34,7 @@ pub use options::{
 
 use super::counted::Files;
 use super::stats::KeyCounts;
-use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, LoadKind, Probe, RowIds, SortedLoad, load_by_one};
+use super::{Entries, Index, IndexMethod, IndexSizes, Key, KeyOrder, LoadKind, Probe, RowIds, SortedLoad, load_by_one, whole_only};
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::io::Durability;
@@ -260,7 +260,7 @@ impl Index for AdjacencyIndex {
     /// Of a whole load only, as its tree is loaded in order only while it
     /// is empty (`BLinkTree::load`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
-        (kind == LoadKind::Whole).then_some(self as &dyn SortedLoad)
+        whole_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)

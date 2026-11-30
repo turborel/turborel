@@ -73,6 +73,9 @@ impl Failed {
     }
 }
 
+/// The entries of a part, as they are made.
+pub(super) type PartEntries<'a> = Box<dyn Iterator<Item = Result<(Key, RowId)>> + 'a>;
+
 /// The error of a method that gave no sorted load to fill by.
 fn not_sorted() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] an index filled by its sorted load gives none")
@@ -96,10 +99,7 @@ pub(super) fn fill(
     let share = Area::new(area.bytes.checked_div(degree).unwrap_or(area.bytes), area.batch);
     let work: Work<(Records, u64)> = {
         let (index, parts, shared, areas) = (Arc::clone(index), Arc::clone(parts), Arc::clone(&shared), Arc::clone(&st.work));
-        Box::new(move |_| {
-            let load = index.sorted_load(kind).ok_or_else(not_sorted)?;
-            run(load, &parts, &shared, (&areas, share))
-        })
+        Box::new(move |_| run(index.sorted_load(kind).ok_or_else(not_sorted)?, &parts, &shared, (&areas, share)))
     };
     let mut runs = Vec::new();
     let mut entries = 0_u64;
@@ -126,7 +126,7 @@ pub(super) fn fill(
 /// The work area's. A part's failure is noted in `shared`, and ends the run.
 fn run(load: &dyn SortedLoad, parts: &Parts, shared: &Shared, (areas, share): (&WorkAreas, Area)) -> Result<(Records, u64)> {
     let made = Cell::new(0_u64);
-    let mut part: Option<(usize, Box<dyn Iterator<Item = Result<(Key, RowId)>> + '_>)> = None;
+    let mut part: Option<(usize, PartEntries<'_>)> = None;
     let mut held = Vec::new().into_iter();
     let mut records = std::iter::from_fn(|| {
         loop {

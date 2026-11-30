@@ -37,9 +37,10 @@ use super::keys::{
     stem_key,
 };
 use super::postings::{Event, read};
+use super::write::Ready;
 use crate::engine::tree::Update;
 use crate::error::Result;
-use crate::index::{Key, LoadKind, SortedLoad};
+use crate::index::{Key, LoadKind, Prepared, PreparedLoad, SortedLoad};
 use crate::spill::{Area, Records, WorkAreas, sorted_records};
 use crate::storage::RowId;
 
@@ -112,10 +113,10 @@ impl FullTextIndex {
         let (key, row) = entry;
         let made = single(key).and_then(|value| {
             self.note_language_in_memory(value)?;
-            Ok(read(value, &self.reading, self.most_term, work)?.map(|r| (row, r)))
+            Ok(read(value, &self.reading, self.most_term, work)?)
         });
         let (head, runs) = match made {
-            Ok(Some((row, read))) => {
+            Ok(Some(read)) => {
                 let doc = Doc { row, hash: read.hash };
                 let mut document = doc_record(doc, OF_DOCUMENT);
                 document.extend_from_slice(&read.length.to_be_bytes());
@@ -349,5 +350,19 @@ impl Iterator for Merged<'_> {
 
     fn next(&mut self) -> Option<Result<(Vec<u8>, Vec<u8>)>> {
         Some(self.pull()?.and_then(|first| self.entry(first)))
+    }
+}
+
+/// \[DESIGN\] (RULES.md D1528) Its add beside writers split in two. Its
+/// document is read into its places ahead (`FullTextIndex::ready`), and
+/// added in turn.
+impl PreparedLoad for FullTextIndex {
+    fn prepare(&self, (key, row): (Key, RowId)) -> Result<Prepared> {
+        let bytes = crate::spill::row_bytes(&key.0);
+        Ok(Prepared::new(self.ready(key, row)?, bytes))
+    }
+
+    fn add_prepared(&self, prepared: Prepared) -> Result<()> {
+        self.add_ready(prepared.work::<Ready>()?)
     }
 }

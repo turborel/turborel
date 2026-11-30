@@ -50,8 +50,8 @@ pub(crate) use rank::score;
 
 use super::counted::Files;
 use super::{
-    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate, Probe,
-    RowIds, SortedLoad, load_by_one,
+    Entries, Index, IndexMethod, Key, KeyOrder, KeyProjection, LoadKind, NearestQuery, NearestSupport, NeighbourEntries, Predicate,
+    PreparedLoad, Probe, RowIds, SortedLoad, beside_only, load_by_one, whole_only,
 };
 use crate::catalog::{IndexDesc, TableDesc};
 use crate::disk::buffer::{BufferPool, FileId};
@@ -458,7 +458,11 @@ impl Index for FullTextIndex {
     /// is empty (`BLinkTree::load`). Beside writers each document is added
     /// as a writer adds one (`fulltext/write.rs`).
     fn sorted_load(&self, kind: LoadKind) -> Option<&dyn SortedLoad> {
-        (kind == LoadKind::Whole).then_some(self as &dyn SortedLoad)
+        whole_only(kind, self)
+    }
+    /// Beside writers, each document read ahead of its add (RULES.md D1528).
+    fn prepared_load(&self, kind: LoadKind) -> Option<&dyn PreparedLoad> {
+        beside_only(kind, self)
     }
     fn remove(&self, key: &Key, row: RowId) -> Result<()> {
         self.take_back(key, row)
