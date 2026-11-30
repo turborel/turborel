@@ -317,8 +317,8 @@ fn routine(seen: &Seen<'_>, catalog: &Value, r: &SqlRoutineDesc) -> Row {
     let path = if path.is_empty() { vec![r.name.auth.clone()] } else { path };
     let external = external_values(&sql_path(catalog, &path), (locator(function), r.stamps), false);
     let security = vec![text("DEFINER"), new_savepoint_level(r)];
-    let kind = if function { Kind::Function } else { Kind::Procedure };
-    let origin = Origin { kind, name: r.specific.clone(), shown: r.name.clone() };
+    let debugged = if function { Kind::Function } else { Kind::Procedure };
+    let origin = Origin { kind: debugged, name: r.specific.clone(), shown: r.name.clone() };
     let shown = vec![debugged_text(seen, &origin, &r.text)];
     [head, described, traits, cast.to_vec(), security, external, xml_values(r.returns.as_ref()), shown].concat()
 }
