@@ -3,7 +3,6 @@
 //! the archive (RULES.md D1492), on nodes over TCP in the clear.
 
 use turborel::error::{Code, SqlState};
-use turborel_replication::Transport;
 use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 
 use crate::common::Scratch;
