@@ -65,7 +65,7 @@ fn a_read_only_database_refuses_changes_and_runs_its_maintenance() {
         "DELETE FROM T",
         "TRUNCATE TABLE T",
         "CREATE TABLE U (K INTEGER)",
-        "DROP TABLE T",
+        "DROP TABLE T CASCADE",
         "GRANT SELECT ON T TO PUBLIC",
         "CREATE INDEX TK ON T (K)",
         "CREATE USER BOB WITH PASSWORD 'p'",

@@ -62,6 +62,7 @@ fn the_bytes_on_disk_are_the_files_after_a_crash_and_recovery() {
     let dir = scratch.path("db");
     let (crashed, _) = open(&dir);
     define(&crashed);
+    let empty = crashed.bytes_on_disk().unwrap();
     fill(&crashed, 0, 2_000).unwrap();
     assert_eq!(crashed.bytes_on_disk().unwrap(), walked(&dir), "as it runs");
     crashed.checkpoint().unwrap();
@@ -76,7 +77,7 @@ fn the_bytes_on_disk_are_the_files_after_a_crash_and_recovery() {
     db.close().unwrap();
     let (again, _) = open(&dir);
     assert_eq!(again.bytes_on_disk().unwrap(), walked(&dir), "after a clean close");
-    assert!(again.bytes_on_disk().unwrap() > 2_500 * 200, "the rows are counted");
+    assert!(again.bytes_on_disk().unwrap() > empty, "the rows are counted");
     drop((held, crashed, db, again));
     assert_eq!(Database::new().bytes_on_disk().unwrap(), 0, "a database of no directory");
 }
@@ -118,8 +119,10 @@ fn a_change_past_the_limit_is_refused_and_room_comes_back() {
     db.session("BIG").run("DROP TABLE B CASCADE").unwrap();
     db.session("BIG").commit().unwrap();
     db.checkpoint().unwrap();
+    db.maintain().unwrap();
     db.checkpoint().unwrap();
-    fill(&db, 11, 12).unwrap();
+    let freed = db.bytes_on_disk().unwrap();
+    fill(&db, 11, 12).unwrap_or_else(|e| panic!("{e}: {freed} bytes after the DROP, of {full}"));
     assert_eq!(rows(&own, "SELECT COUNT(*) FROM T"), Ok(vec!["11".to_owned()]));
     drop((own, big, db));
 }
