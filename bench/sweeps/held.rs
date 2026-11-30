@@ -1,6 +1,6 @@
 //! The measurement behind `MOST_HELD` (RULES.md D930). A kept query reads
 //! one range of an index of T and sorts its rows, or groups them by a
-//! column, over ranges of 64 to 16,384 rows. Run once with every range
+//! column, over ranges of 1 to 16,384 rows. Run once with every range
 //! read direct and once with none, the longest range whose direct read
 //! is still faster bounds the rows a direct read holds.
 
@@ -13,7 +13,7 @@ const ROWS: u64 = 100_000;
 /// Rows inserted by one statement as T is filled.
 const BATCH: u64 = 1_000;
 /// The ranges' lengths swept.
-const LENGTHS: [u64; 9] = [64, 128, 256, 512, 1_024, 2_048, 4_096, 8_192, 16_384];
+const LENGTHS: [u64; 8] = [1, 4, 16, 64, 256, 1_024, 4_096, 16_384];
 /// Ranges read in one measured run.
 const READS: u64 = 64;
 

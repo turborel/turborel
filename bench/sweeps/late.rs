@@ -21,6 +21,9 @@ const RATIOS: [u64; 10] = [125, 150, 200, 300, 400, 600, 800, 1_200, 1_600, 3_20
 pub fn sweep(bench: &Bench) {
     let db = database();
     let s = db.session("L");
+    // On one thread, as a parallel sort reads columns late only of a
+    // few first rows (`exec/parallel/sorted.rs`).
+    s.run("SET EXECUTOR.DEGREE = 1").unwrap();
     for ratio in RATIOS {
         let kept = ROWS * 100 / ratio;
         let sql = format!("SELECT * FROM LC ORDER BY C FETCH FIRST {kept} ROWS ONLY");
