@@ -77,7 +77,7 @@ pub(super) fn tables(plan: &Plan, db: &Db) -> Option<Vec<Read>> {
         let table = db.catalog.table(name)?;
         // A temporary table, and one whose engine logs nothing, holds no
         // rows the log gives another member (RULES.md D1509).
-        let logged = db.storage_of(name).ok().is_some_and(|s| s.capabilities().persistence == Persistence::Logged);
+        let logged = db.storage_of(name).is_ok_and(|s| s.capabilities().persistence == Persistence::Logged);
         if table.temporary.is_some() || !logged {
             return None;
         }

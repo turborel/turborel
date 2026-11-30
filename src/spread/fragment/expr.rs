@@ -21,6 +21,7 @@
 
 use std::sync::Arc;
 
+use super::named::warning;
 use super::plan::{Reading, Writer, deeper, position};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
@@ -160,7 +161,7 @@ impl Reading<'_> {
     /// As `fragment::decode`.
     pub(super) fn expr(&mut self, r: &mut Reader<'_>, depth: usize) -> Result<Expr> {
         let deeper = deeper(depth).ok_or_else(|| r.corrupt("an expression is nested too deep"))?;
-        let x = |reading: &mut Self, r: &mut Reader<'_>| reading.expr(r, deeper).map(Box::new);
+        let x = |reading: &mut Self, at: &mut Reader<'_>| reading.expr(at, deeper).map(Box::new);
         Ok(match r.u8()? {
             COLUMN => Expr::Column(position(r)?),
             CONSTANT => Expr::Const(value(r)?),
@@ -189,7 +190,7 @@ impl Reading<'_> {
             DOMAIN => Expr::Domain(x(self, r)?, self.domain(r)?),
             SORT_KEY => Expr::SortKey(x(self, r)?, self.collation(r)?),
             TRUTH => Expr::Truth(Box::new(self.cond(r, deeper)?)),
-            WARNED => Expr::Warned(x(self, r)?, self.warning(r)?),
+            WARNED => Expr::Warned(x(self, r)?, warning(r)?),
             tag => return Err(r.corrupt(&format!("no expression has tag {tag}"))),
         })
     }

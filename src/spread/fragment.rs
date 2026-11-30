@@ -116,7 +116,9 @@ fn put_cuts(out: &mut Vec<u8>, cuts: &Cuts) -> Option<()> {
         Cuts::Rows(ids) => {
             out.put_u8(ROW_CUTS);
             out.put_u32(u32::try_from(ids.len()).ok()?);
-            ids.iter().for_each(|&id| out.put_u64(id));
+            for &id in ids {
+                out.put_u64(id);
+            }
         }
         Cuts::Keys(keys) => {
             out.put_u8(KEY_CUTS);

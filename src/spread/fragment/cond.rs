@@ -150,8 +150,8 @@ impl Reading<'_> {
     /// As `fragment::decode`.
     pub(super) fn cond(&mut self, r: &mut Reader<'_>, depth: usize) -> Result<Cond> {
         let deeper = deeper(depth).ok_or_else(|| r.corrupt("a condition is nested too deep"))?;
-        let c = |reading: &mut Self, r: &mut Reader<'_>| reading.cond(r, deeper).map(Box::new);
-        let e = |reading: &mut Self, r: &mut Reader<'_>| reading.expr(r, deeper);
+        let c = |reading: &mut Self, at: &mut Reader<'_>| reading.cond(at, deeper).map(Box::new);
+        let e = |reading: &mut Self, at: &mut Reader<'_>| reading.expr(at, deeper);
         Ok(match r.u8()? {
             CONSTANT => Cond::Const(truth(r)?),
             OR => Cond::Or(c(self, r)?, c(self, r)?),

@@ -179,12 +179,12 @@ impl Reading<'_> {
         let Some(domain) = self.db.catalog.domain(&name) else { return Err(missing(&format!("domain {name}"))) };
         Ok(Arc::new(DomainChecks { domain: name, checks: self.db.cast_checks(domain)? }))
     }
+}
 
-    /// The warning `r` holds next.
-    pub(super) fn warning(&self, r: &mut Reader<'_>) -> Result<SqlState> {
-        let text = r.str()?;
-        SqlState::parse(&text).ok_or_else(|| r.corrupt(&format!("{text} is no SQLSTATE of a warning")))
-    }
+/// The warning `r` holds next.
+pub(super) fn warning(r: &mut Reader<'_>) -> Result<SqlState> {
+    let text = r.str()?;
+    SqlState::parse(&text).ok_or_else(|| r.corrupt(&format!("{text} is no SQLSTATE of a warning")))
 }
 
 /// Whether `a` and `b` are the same object, of their addresses alone.
