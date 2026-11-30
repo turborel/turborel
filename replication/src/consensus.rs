@@ -47,6 +47,8 @@ use crate::{Configuration, Lsn, Mark, ReplicaEvent, ReplicaId, Role};
 ///   machine from what its journal holds ([`Recovered`]).
 /// * Frames. `Send` frames may be lost, delayed, duplicated or reordered
 ///   by the transport, and the protocol sends again what it needs.
+///   They never begin with the driver's own first bytes, `REQUEST`,
+///   `ANSWER` and `ROOM`, 0xF0 to 0xF2.
 /// * Reads. A `Lease` told a primary lapses before any later view can
 ///   serve, so no replica reads at a state a later view's primary changed
 ///   (RULES.md D1417).

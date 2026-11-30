@@ -51,6 +51,7 @@
 | plug-in protocol *(extension)* | Protocol 1, the one a database and a plug-in's process speak over pipes. [Plug-ins](../client/07-plugins.md). |
 | primary *(extension)* | The replica of a group that commits transactions and serves the others its log. [Replication](../operator/09-replication.md). |
 | privilege | The right to do an action on an object, as SELECT, INSERT, UPDATE, DELETE, REFERENCES, USAGE, TRIGGER, EXECUTE, UNDER or DEBUG. [GRANT](../sql/statements/grant.md). |
+| read-only database *(extension)* | A database whose DATABASE.READ_ONLY is ON, which refuses every change, SQLSTATE 25006, and serves reads. [A read-only database](../operator/03-databases.md#a-read-only-database). |
 | replica *(extension)* | A member of a group of nodes that keep one database. The primary commits transactions, and the backup replicas follow its log. [Replication](../operator/09-replication.md), and [Replication](../internals/12-replication.md) of Volume VI for how. |
 | row store *(extension)* | The built-in storage engine `rowstore`, the default, which keeps each row whole. [Tables and Indexes](../internals/06-tables.md). |
 | schema | A named set of tables, views, domains, assertions, routines, types and other objects, of one owner. [CREATE SCHEMA](../sql/statements/create-schema.md). |
@@ -59,6 +60,7 @@
 | signs in | Of a user, proves its name to a server and begins a session. |
 | SQLSTATE | The five characters of a statement's outcome. [SQLSTATE and SQLCODE](a-sqlstate.md). |
 | storage engine *(extension)* | What keeps a table's rows. It is the row store, `rowstore`, by default, the column store, `columnstore`, named by CREATE TABLE ... USING, or one a plug-in registers. On the same page it is called the engine. [Table Options](g-table-options.md), and [Tables and Indexes](../internals/06-tables.md) for how. |
+| storage limit *(extension)* | STORAGE.MAX_BYTES, the most bytes a database's files may hold on disk, past which a change is refused, SQLSTATE 53100. [A storage limit](../operator/03-databases.md#a-storage-limit). |
 | temporary table | A table of which each session has rows of its own, gone as the session ends. It is global, created local or declared local. |
 | transaction | Statements whose changes are made together, or not at all. A transaction is begun by the first statement that needs one, and ended by COMMIT or ROLLBACK. |
 | unknown | The truth of a comparison with a null, neither true nor false. |

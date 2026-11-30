@@ -39,7 +39,7 @@
 
 use std::cell::RefCell;
 use std::mem;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -144,6 +144,10 @@ pub(crate) struct TxLog {
     log: Arc<dyn Log>,
     /// Its records held.
     held: Mutex<Held>,
+    /// Whether a statement of it may add to what the database's files hold,
+    /// so its writes to the log are admitted by STORAGE.MAX_BYTES (RULES.md
+    /// D1482).
+    grows: AtomicBool,
 }
 
 impl TxLog {
@@ -263,7 +267,11 @@ impl Txn {
     fn tx_log(&self, log: &Arc<dyn Log>) -> &Arc<TxLog> {
         self.pending.get_or_init(|| {
             let (bytes, ends) = SPARE.take();
-            let made = Arc::new(TxLog { log: Arc::clone(log), held: Mutex::new(Held { bytes, ends, ..Held::default() }) });
+            let made = Arc::new(TxLog {
+                log: Arc::clone(log),
+                held: Mutex::new(Held { bytes, ends, ..Held::default() }),
+                grows: AtomicBool::new(false),
+            });
             if let Some(shard) = self.origin.shared.pending.shard(self.id) {
                 lock_builtin(shard).insert(self.id, Arc::clone(&made));
             }
@@ -295,6 +303,8 @@ impl Txn {
     /// As `hold`.
     pub(super) fn hold_written(&self, log: &Arc<dyn Log>, write: impl FnOnce(&mut Vec<u8>)) -> Result<()> {
         let tx_log = self.tx_log(log);
+        // The bytes held, of a transaction noted growing.
+        let grown;
         let full = {
             let mut st = self.state()?;
             let mut held = lock_builtin(&tx_log.held);
@@ -306,8 +316,16 @@ impl Txn {
             if st.logged_at(LogPos::Held(n)) {
                 held.wanted.push(n);
             }
+            grown = tx_log.grows.load(Ordering::Acquire).then_some(end);
             end > HELD_BYTES || st.forced
         };
+        // [DESIGN] RULES.md D1482. Each record held by a transaction noted
+        // growing is admitted for every byte held, so a run written before
+        // the commit is admitted before it is written, and what a change
+        // writes back between two records is bounded (`files/room.rs`).
+        if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {
+            room.admit_bytes(u64::try_from(bytes).unwrap_or(u64::MAX))?;
+        }
         if full {
             let _gate = self.origin.shared.gate.enter();
             tx_log.write(&self.origin.shared, self.id, None)?;
@@ -404,6 +422,29 @@ impl Txn {
     pub(super) fn write_with(&self, log: &Arc<dyn Log>, last: &Record) -> Result<Lsn> {
         let written = self.tx_log(log).write(&self.origin.shared, self.id, Some(last))?;
         written.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] the log gave no position for the commit record"))
+    }
+
+    /// \[DESIGN\] Notes that a statement of it may add to what its
+    /// database's files hold, as an INSERT or an UPDATE may, so its writes
+    /// to the log are admitted by STORAGE.MAX_BYTES (RULES.md D1482). It is
+    /// noted once a statement, and not of a transaction with no log.
+    pub(crate) fn mark_growing(&self) {
+        if let Some(log) = &self.origin.log {
+            self.tx_log(log).grows.store(true, Ordering::Release);
+        }
+    }
+
+    /// \[DESIGN\] Of a transaction noted growing (`mark_growing`), the
+    /// bytes of the records it holds still to be written, which its commit
+    /// writes; none of one not (RULES.md D1482).
+    pub(crate) fn growing_bytes(&self) -> Option<u64> {
+        let tx_log = self.pending.get().filter(|tx_log| tx_log.grows.load(Ordering::Acquire))?;
+        Some(u64::try_from(lock_builtin(&tx_log.held).bytes.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Whether it wrote a change to the log, or holds one to write.
+    pub(crate) fn logged(&self) -> bool {
+        self.state().is_ok_and(|st| st.logged)
     }
 
     /// Whether a record of it may have reached the log, so its end is

@@ -187,7 +187,10 @@ refused the user.
 or its replicated group's primary. `read-only` keeps a backup replica,
 which follows its group's primary and refuses every change. The server tells each session whether it takes changes, as its
 session status SERVER_READ_ONLY, so any user's connection finds its role
-with no query.
+with no query. A database whose DATABASE.READ_ONLY is ON takes no change
+either, so it is kept for `read-only` and passed for `read-write` until
+it is turned off
+([A read-only database](../operator/03-databases.md#a-read-only-database)).
 
 For a server that does not tell it, the role is read from
 INFORMATION_SCHEMA.REPLICAS. That view shows it to the database's owner

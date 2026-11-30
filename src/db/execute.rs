@@ -229,8 +229,8 @@ impl Session {
             SqlStatement::SetTimeZone(v) => return done(self.set_time_zone(st, v.as_ref(), params)),
             SqlStatement::SetSetting { name, value } => return done(self.set_named(st, name, value.as_ref(), params)),
             SqlStatement::SetDatabase { name, value } => return done(self.set_database(st, name, value.as_ref(), params)),
-            SqlStatement::Index(index) => return self.may_define().and_then(|()| self.index_statement(st, index)),
-            SqlStatement::User(user) => return self.may_define().and_then(|()| self.user_statement(user)),
+            SqlStatement::Index(index) => return self.may_alter(st, stmt).and_then(|()| self.index_statement(st, index)),
+            SqlStatement::User(user) => return self.may_alter(st, stmt).and_then(|()| self.user_statement(user)),
             SqlStatement::Served(served) => return self.served_statement(served),
             // [ISO/IEC 9075:1992 §4.28] not transaction initiating.
             SqlStatement::GetDiagnostics(get) => return self.get_diagnostics(st, get, params),

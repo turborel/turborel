@@ -74,6 +74,13 @@ promotion or an opening again can take longer than the consensus may go
 quiet, and the consensus must still hear its primary and, as primary,
 send its heartbeats meanwhile.
 
+A driver also tells the other members the room its database's files
+leave under STORAGE.MAX_BYTES, in a frame of its own beside the state
+transfer's, and gives its database the least room they told. A backup
+applies what its group commits whatever its own limit, so it is the
+primary that refuses a change a member has no room for, and a member
+gone silent is judged by the last room it told (D1483).
+
 ```text
 database --append, sync--> replicated Log --+
     ^   Standby: replay, promote, depose    |

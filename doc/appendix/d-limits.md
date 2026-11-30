@@ -99,6 +99,7 @@ type.
 | Prepared statements of a connection | SERVER.MAX_STATEMENTS, 1,024 by default |
 | A user's connections, statements and workers at once *(extension)* | its CONNECTION LIMIT, STATEMENT LIMIT and WORKER LIMIT, each none by default and at most 4,294,967,295; past the first, SQLSTATE 08004, past the second SQLSTATE TB918, SQLCODE -918, and past the third no worker more ([Limits of a user](../operator/05-users.md#limits-of-a-user)) |
 | Savepoints of a transaction | 1,024; past it, SAVEPOINT fails with SQLSTATE 3B002, SQLCODE -917 |
+| A database's files on disk | STORAGE.MAX_BYTES, none by default; past it, a change fails with SQLSTATE 53100, SQLCODE -918 ([A storage limit](../operator/03-databases.md#a-storage-limit)) |
 
 An index's key is compared whole in its page, so it is limited where a
 row is not. STORAGE.PAGE_BYTES, chosen as a database is made, raises the

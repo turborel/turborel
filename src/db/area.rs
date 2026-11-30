@@ -39,6 +39,11 @@ const IMPLEMENTATION: &str = "TURBOREL";
 /// \[DESIGN\] The SQLSTATE class of the conditions this implementation
 /// defines [ISO/IEC 9075:1992 §22.1].
 const IMPLEMENTATION_CLASS: &str = "TB";
+/// \[DESIGN\] The SQLSTATE class of insufficient resources, of a change
+/// past STORAGE.MAX_BYTES (RULES.md D1482). It begins with a digit the
+/// standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1, IC018,
+/// IC020], so its origin is this implementation's.
+const RESOURCES_CLASS: &str = "53";
 /// [ISO/IEC 9075:1992 §18.1 GR3f ii, GR3g i] The CATALOG_NAME of a
 /// declared local temporary table, which is <space>s, here one.
 const DECLARED_CATALOG: &str = " ";
@@ -367,7 +372,8 @@ impl Shown {
         };
         let schema_of = |named: &Option<(String, String)>| text(named.as_ref().map_or("", |(s, _)| s));
         let name_of = |named: &Option<(String, String)>| text(named.as_ref().map_or("", |(_, i)| i));
-        let origin = if condition.state.class() == IMPLEMENTATION_CLASS { IMPLEMENTATION } else { STANDARD };
+        let class = condition.state.class();
+        let origin = if class == IMPLEMENTATION_CLASS || class == RESOURCES_CLASS { IMPLEMENTATION } else { STANDARD };
         match item {
             ConditionItem::ConditionNumber => Value::Exact(Decimal::new(n, 0)),
             ConditionItem::ReturnedSqlstate => text(condition.state.as_str()),

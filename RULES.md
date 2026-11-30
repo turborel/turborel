@@ -948,6 +948,11 @@ as the core of its verification approach (§8).
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
+| D1480 | A database's bytes on disk are counted by one walk as it opens and kept as its file manager changes its files |
+| D1481 | DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running |
+| D1482 | STORAGE.MAX_BYTES refuses a change that adds past it with SQLSTATE 53100, keeping a reserve derived from a checkpoint's steps |
+| D1483 | Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it |
+| D1484 | SERVER_READ_ONLY reports the switch, and `Database::bytes_on_disk` gives the count to what reads it |
 | D1485 | A user may have a CONNECTION, STATEMENT and WORKER LIMIT, set by CREATE and ALTER USER and kept, logged and replicated with it |
 | D1486 | A login or statement past its user's limit is refused as past the server's own, a worker past it is not taken, and a limit lowered ends nothing |
 | D1487 | A database counts its rows read and written, its pool's and pages' traffic, its log's and archive's bytes, each where its work is, summed as SERVER is read |
@@ -30928,6 +30933,180 @@ tells each partition. The unit tests check that a read so noted makes
 a writer of a matching row conflict at commit, and a writer of another
 row not.
 
+#### D1480. A database's bytes on disk are counted by one walk as it opens and kept as its file manager changes its files
+
+STORAGE.MAX_BYTES (D1482) and a counter of a user's bytes need the
+bytes a database's files hold, cheaply and right after a crash. A walk
+of the directory per statement costs a system call per file, so the
+count is kept instead (`files/meter.rs`).
+
+As the database opens, once it holds its directory's lock, one walk of
+the file system it was given finds every file under the directory and
+counts its length. That is right after a crash and a clean close alike,
+as it reads the files as they are. Opened again in place, it walks
+again. From then on each file its file manager opens keeps its length in
+a cell the count shares. A write past its end adds what it reached past,
+a size set moves it either way, a removal or a removal of a directory
+takes its files' bytes, and a rename over a file takes the bytes of the
+one replaced. A file a handle holds open as the walk runs keeps its
+cell, so its writes go on moving the count. Reading the count is one
+load.
+
+Every file in the directory counts. That is the data file, its side
+files, the catalog, the log, the undo store, the column store's groups,
+spill files, a state transfer staged in `transfer/`, the plug-ins'
+directories and the lock. A backup's target and the archive lie
+elsewhere and do not. A file written there by another file system than
+the database's, as a transfer of pages stages its files, is counted at
+the next open, and at its length if the manager opens it first. The side
+files and the catalog are also kept apart, as the reserve is derived of
+them. A database opened from no directory counts none.
+
+#### D1481. DATABASE.READ_ONLY refuses every change a session asks for with SQLSTATE 25006, and leaves maintenance running
+
+An operator needs to stop a database's changes for a while, for a
+migration, an audit or a full disk, and keep serving reads. A database
+setting serves, not a statement of its own, as a database setting is
+already logged and replayed, kept across a restart, given as the server
+starts or set by SET DATABASE as it runs, set by the owner alone, and
+shown in INFORMATION_SCHEMA.SETTINGS. A statement would need all of that
+built again.
+
+While it is ON, every change a session asks for is refused, with the
+SQLSTATE of a change in a read-only transaction [ISO/IEC 9075-2:2023
+§14.10 GR1], 25006, and SQLCODE -917. A change is a row of a persistent
+table inserted, updated, merged, deleted or truncated, any SQL-schema
+statement, a grant and a revocation among them, a statement of an index
+or of a user, and a value drawn from a sequence generator, as that moves
+its generator. The commit of a transaction that logged a change before
+the switch was turned on is refused too, and it is rolled back. The
+check is where a READ ONLY transaction's is, at each statement, nested
+ones of routines and triggers among them, so a CALL of a routine that
+only reads is taken.
+
+Queries run, and so do a session's own settings and its temporary
+tables' rows, as neither is logged. The operator's statements of the
+database run, SET DATABASE, so the switch is turned off again, ALTER
+DATABASE, BACKUP DATABASE, CREATE RESTORE POINT, RESCAN BACKUP TARGET,
+the ending of a connection and an index's merge of its delta, load and
+unload. Checkpoints, the collection of old row versions, statistics, the
+freezing of groups, the syncs, archiving and truncation of the log and
+the writing of files in new formats run, as no session asks for them and
+none changes what the database holds. So the check is in the session's
+path, not in the log's, which those write through.
+
+#### D1482. STORAGE.MAX_BYTES refuses a change that adds past it with SQLSTATE 53100, keeping a reserve derived from a checkpoint's steps
+
+A database whose disk fills fails its writes of I/O (D57), and a
+checkpoint that cannot write keeps the log from being truncated, so the
+room it would free never comes. STORAGE.MAX_BYTES, a node setting, 0 for
+none, bounds the bytes counted (D1480) below the disk's size, and keeps
+room within it for the work that frees room (`files/room.rs`).
+
+The reserve is what a checkpoint may write before it frees anything. Its
+capture puts at most every page the buffer pool holds in the sealed side
+file, beside what the side files hold already. Its commit copies that
+batch into the data file, which grows by at most as much, before the
+side file is removed. Its image goes in the catalog, whose compaction
+writes the last image to a file of its own before the old one goes. Its
+record and the entries it logs may begin a segment of the log. So the
+reserve is twice the side files and STORAGE.POOL_BYTES, and the catalog
+and LOG.SEGMENT_BYTES. Collection and maintenance run under a
+checkpoint's turn or between them, so the one reserve serves them all.
+
+A change is admitted while the bytes counted, what it is about to
+write and the reserve stay within the limit. Only when they would pass
+it are the data file's free pages taken off, as the pager fills them
+before it grows the file. A statement that may add is admitted as it
+begins, an INSERT, an UPDATE, a MERGE, a definition and a statement of
+an index or a user, and its transaction is noted growing. Each record
+it then holds is admitted for every byte it holds, so each run of its
+records written before its commit is admitted before it is written, and
+so is its commit for the records it still holds. A chunk of a large
+object, a batch of rows inserted together and the records of rows given
+by column are admitted for their bytes before they go to the table, as
+they are written before their record is held. A refusal is
+SQLCODE -918 with SQLSTATE 53100. Class 53 begins with a digit, which
+the standard leaves to the implementation [ISO/IEC 9075-2:2023 §24.1],
+so GET DIAGNOSTICS gives its class origin as Turborel's. A DELETE,
+TRUNCATE TABLE and a DROP are not refused, as they free room once a
+checkpoint has taken them, nor are the operator's statements of D1481.
+
+The limit is read from the settings as they are published, so a change
+by SET DATABASE holds for the next statement, raised or lowered.
+
+The reserve also bounds what a statement writes past the limit between
+two of its admissions. The log writes nothing not admitted, as its runs
+and its commit are admitted before they are written and a checkpoint
+writes only records held, which were admitted, but for a new segment of
+at most LOG.SEGMENT_BYTES. A large object's chunk and a batch of rows are
+admitted before they are written, and a chunk's object header is within
+a page. Each page written back goes to a side file, which holds a page
+once however often it is written (D30). Those written back between two
+admissions were dirty in the pool at the first, at most
+STORAGE.POOL_BYTES, or made dirty by the one change between beyond the
+bytes admitted for it, the space its rows' pages leave free and, for each
+index, the pages its entries and a split write. Call those W. So the files pass what the
+first admission saw by at most the pool, W, a page and a segment. That
+admission left the reserve below the limit, and the reserve holds the
+pool twice and a segment. One pool and the segment cover their own
+terms, and the second pool covers W and the page. So one statement
+never takes the files past the limit while one row's pages fit in the
+pool, as a pool of any use holds them, and otherwise past it by no more
+than what those pages pass the pool by. A batch's rows count as one row
+here. Statements running at once
+are each admitted alone, so each may write its own such bytes.
+
+#### D1483. Each member tells the group its room, so the primary refuses a change a member has no room for, and the read-only switch is logged so every member holds it
+
+A backup applies its group's log through replay, not a session, so
+neither bound of D1481 and D1482 stops it. That is chosen. A backup
+refusing a change its group committed would hold other rows than its
+primary, and the group's members must hold the same. So the limit is
+held across the group at the primary instead. Each member's
+STORAGE.MAX_BYTES is a node setting never logged, as each node's disk is
+its own.
+
+Each member's driver looks at its database's room each turn, the bytes
+its files hold less the free pages, its reserve and its limit, and tells
+them to every member in a frame of its own over the group's transport,
+the link its records and acknowledgments go by. The frame begins with
+0xF2, beside a state transfer's 0xF0 and 0xF1, which no consensus frame
+begins with, so the driver takes it before the consensus sees it. A
+room is told once it changes, at most once a tick, and again unchanged
+every VR heartbeat's ticks, so one lost is soon made good. Each driver
+keeps the last room each member told, and gives its database the least
+room among the members its transport links. A change is admitted only
+while it fits that room as well as its own, and is refused otherwise
+with the same SQLSTATE 53100. So the primary refuses a change before a
+member it sends its records to has no room for it. A member that stops
+reporting, crashed or cut off, is judged by the last room it told. A
+member's limit raised or lowered is told at the next tick, so the
+primary takes or refuses changes again as soon as it hears. Every
+member's room is judged, not a quorum's, as each is sent every record.
+A frame is the driver's own and the protocol stays at version 1.
+
+A backup whose limit was lowered before the primary heard of it still
+applies what the group commits, and its disk then fails it as D57 says
+if it fills. It serves again once it has room.
+
+DATABASE.READ_ONLY is the database's setting, logged as a setting is,
+so every member applies it at the same place in the log and a backup
+promoted holds it. A backup refuses changes as a follower anyway, and
+once promoted it refuses them still until the switch is turned off at
+the new primary.
+
+#### D1484. SERVER_READ_ONLY reports the switch, and `Database::bytes_on_disk` gives the count to what reads it
+
+`Session::takes_changes` is false while DATABASE.READ_ONLY is ON, as it
+is for a follower, so a native session's status SERVER_READ_ONLY is YES
+and a client's role reads the database as one that takes no change
+(D190). The status is told after the next statement once it changes.
+
+`Database::bytes_on_disk` gives the count of D1480 as one load, for a
+program and for counters of a user's or a database's use. It is the
+count the limit is judged by, so what a counter shows is what refuses.
+
 #### D1485. A user may have a CONNECTION, STATEMENT and WORKER LIMIT, set by CREATE and ALTER USER and kept, logged and replicated with it
 
 An operator bounds what one user takes of a server shared by many. The
@@ -31057,8 +31236,10 @@ let go of records between two reads and loses their bytes from the
 count. ARCHIVE_PENDING_BYTES is the bytes of the records after the
 last one archived through the log's end, null while archiving is off
 or before the archiver has found how far the archive goes. BYTES_ON_DISK
-comes from one function, `Database::bytes_on_disk`, to be the storage
-limit's own count of the database's files, and is null until it is.
+is the count of the database's files that STORAGE.MAX_BYTES admits a
+change against (D1480, D1482), the one `Database::bytes_on_disk` reads,
+so what an operator watches is what the limit sees. It is null of a
+database opened from no directory, which counts no file.
 
 These counts begin at 0 as the database is made and go on when it is
 opened again in place, as the counts of transactions ended do (D334).

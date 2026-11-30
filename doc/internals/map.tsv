@@ -33,7 +33,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	f99b2613e2b56799	
 01-system	tree	server/src	331d5e5eb9c53651	
-01-system	tree	src/db	577acadda8f35525	files added under src/db for the users' limits and the counters, the system it describes unchanged
+01-system	tree	src/db	577acadda8f35525	files added under src/db for the users' limits, the counters, the admission of changes and the count of its bytes, the system it describes unchanged
 01-system	tree	turboreld/src	f674d6c3e6fa78bb	
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -262,7 +262,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	a772dc8d99101004	
 05-catalog	tree	src/db/database	d27dae49dbfc1063	Operator counters are kept where their work is, a test's seed is fixed in a file of its own, and the chapter tells nothing they change
-05-catalog	tree	src/settings	6f892dba1c2a2d20	
+05-catalog	tree	src/settings	750a050e96c6b94d	two settings are added to the list of built-in ones, which the chapter does not enumerate, so it stays true
 05-catalog	tree	src/system	c9100b5be275e846	
 06-tables	chapter	-	055abf0f828c44ce	
 06-tables	decision	D100	843615caa252f0ff	
@@ -415,11 +415,14 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	c7c4964311e40144	
+09-storage	chapter	-	1a73f2a6cc08364a	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
 09-storage	decision	D1146	84d1268ade12aa87	
+09-storage	decision	D1480	25e5a14fbbf8b6b3	
+09-storage	decision	D1482	ea8eedfa73a91dd5	
+09-storage	decision	D1483	ab423bc8e712f5b8	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
 09-storage	decision	D19	e3562c4d5bfc3b70	
@@ -453,7 +456,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/buffer	404d9b83501d8e7f	
 09-storage	tree	src/disk/pager	183a73f9bbccc4fb	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
-09-storage	tree	src/files	bd0ae1aca7b5ff08	
+09-storage	tree	src/files	fd24529bc8420ae3	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 10-runtime	chapter	-	83c3888c65ed2103	
 10-runtime	decision	D1159	f300b252b1473303	
@@ -537,7 +540,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	331d5e5eb9c53651	
 11-server	tree	server/src/native	826207bc08e09f41	
-12-replication	chapter	-	d74c06008c5d81c2	
+12-replication	chapter	-	5d9a9c207c3b2c6e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	
 12-replication	decision	D1413	7700bc0d4e54591f	
@@ -547,6 +550,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	decision	D1425	ed320be850940ed7	
 12-replication	decision	D1429	03da62feaa00ca5c	
 12-replication	decision	D1431	e2c22ee17317f1ad	
+12-replication	decision	D1483	ab423bc8e712f5b8	
 12-replication	decision	D168	dda62adfd07c032d	
 12-replication	decision	D194	bb6f1f0e90c1facb	
 12-replication	decision	D225	52bc421a48105cc3	
@@ -567,7 +571,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 12-replication	item	src/storage/table.rs#TableStorage::kept_elsewhere	a3bcb862847b1d2c	
 12-replication	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 12-replication	tree	replication/src	f99b2613e2b56799	
-12-replication	tree	replication/src/driver	09decf1f9cba806f	
+12-replication	tree	replication/src/driver	a9395495bc738cc8	
 12-replication	tree	replication/src/vr	1b75eefde9780f7a	
 12-replication	tree	src/db/standby	f3738aa9db826c7f	
 13-plugins	chapter	-	3044ba8b2ee0f32e	

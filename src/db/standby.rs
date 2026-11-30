@@ -65,6 +65,7 @@ use super::recovery::Definitions;
 use super::{Database, State, api};
 use crate::diagnostics::Event;
 use crate::error::{Result, SqlError};
+use crate::files::Space;
 use crate::log::record::{Change, Record};
 use crate::log::{Log, Lsn, sealed};
 use crate::spill::ListSpace;
@@ -154,6 +155,18 @@ pub trait Standby: Send + Sync {
     ///
     /// SQLCODE -910 if a lock is poisoned.
     fn retire(&self) -> Result<()>;
+    /// \[DESIGN\] The room its files leave under STORAGE.MAX_BYTES, which
+    /// its driver reports to the group's other members (RULES.md D1483).
+    /// None of a database opened from no directory, or closed, and by
+    /// default.
+    fn space(&self) -> Option<Space> {
+        None
+    }
+    /// \[DESIGN\] Takes `allows` as the least room the group's other
+    /// members leave, the least of their `Space::allows`, which a change
+    /// it takes must fit as it fits its own (RULES.md D1483). By default it
+    /// is not held.
+    fn hold_group(&self, _allows: u64) {}
 }
 
 /// How following a log treats a record, as recovery's replay does. It is
@@ -208,6 +221,16 @@ fn scope(record: &Record) -> Scope {
 }
 
 impl Standby for Database {
+    fn space(&self) -> Option<Space> {
+        self.snapshot().ok().and_then(|st| st.files.space())
+    }
+
+    fn hold_group(&self, allows: u64) {
+        if let Ok(st) = self.snapshot() {
+            st.files.hold_group(allows);
+        }
+    }
+
     fn replay(&self, records: &mut dyn Iterator<Item = Result<(Lsn, Vec<u8>)>>) -> Result<Lsn> {
         let (tx, space) = {
             let st = self.snapshot()?;

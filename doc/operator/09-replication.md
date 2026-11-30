@@ -195,6 +195,19 @@ A replicated database is managed through its primary, in SQL.
   ([Encryption](07-encryption.md)).
 - The group's members are changed by ALTER DATABASE REPLICATION MEMBERS,
   below.
+- The group is made read only by SET DATABASE DATABASE.READ_ONLY = 'ON'
+  at the primary. It is logged, so every member holds it, and a backup
+  promoted still refuses changes until it is turned off
+  ([A read-only database](03-databases.md#a-read-only-database)).
+- STORAGE.MAX_BYTES is each node's own. Each member tells the others
+  the room its limit leaves over the group's own links, again every
+  heartbeat and at once as it changes. The primary refuses a change with
+  SQLSTATE 53100 while any member has no room for it, so a backup's disk
+  does not fill. A member that stops reporting is judged by the last room
+  it told, and one whose limit is raised has the primary take changes
+  again within a tick. A backup applies every change its group commits
+  whatever its own limit, as the members must hold the same rows
+  ([A storage limit](03-databases.md#a-storage-limit)).
 
 The commands on a database's directory, `user`, `reseal` and `rekey`,
 refuse one that is replicated.
