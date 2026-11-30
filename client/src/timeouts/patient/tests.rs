@@ -41,11 +41,15 @@ fn an_interrupted_wait_is_given_the_time_left() {
     let told = super::super::io_failed("connect", &io::Error::from(ErrorKind::TimedOut));
     assert!(told.message.contains("did not answer in time"), "{told:?}");
     let mut times = 0_u32;
-    let unlimited = retried_within(None, || Duration::MAX, |left| {
-        times += 1;
-        assert_eq!(left, None);
-        if times < 50 { Err(io::Error::from(ErrorKind::Interrupted)) } else { Ok(times) }
-    });
+    let unlimited = retried_within(
+        None,
+        || Duration::MAX,
+        |left| {
+            times += 1;
+            assert_eq!(left, None);
+            if times < 50 { Err(io::Error::from(ErrorKind::Interrupted)) } else { Ok(times) }
+        },
+    );
     assert_eq!(unlimited.unwrap(), 50);
     let refused = retried_within::<()>(Some(LIMIT), || Duration::ZERO, |_| Err(io::Error::from(ErrorKind::ConnectionRefused)));
     assert_eq!(refused.unwrap_err().kind(), ErrorKind::ConnectionRefused);
