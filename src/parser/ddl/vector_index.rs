@@ -1,4 +1,4 @@
-//! \[EXTENSION\] CREATE VECTOR INDEX in the vector design document's two
+//! \[EXTENSION\] CREATE VECTOR INDEX in vector_standard's two
 //! forms (§10.2, §10.3), and what ALTER INDEX adds of §10.6, desugared to
 //! the index statements of RULES.md D41, a method and its options. In the
 //! standard's notation:
@@ -49,7 +49,7 @@ use crate::lexer::{Tok, delim, kw};
 use crate::parser::Parser;
 
 // ---------------------------------------------------------------------------
-// Methods and their organizations (the vector design document §10.1, §10.2)
+// Methods and their organizations (vector_standard §10.1, §10.2)
 // ---------------------------------------------------------------------------
 
 /// HNSW, a graph in memory.
@@ -97,8 +97,8 @@ mod words {
     pub const ON: &str = "ON";
 }
 
-/// The only code width of PQ, a byte of each subspace (the vector design
-/// document §7.2).
+/// The only code width of PQ, a byte of each subspace (vector_standard
+/// §7.2).
 const PQ_BITS: u32 = 8;
 
 /// \[EXTENSION\] The method of the index type `word` names, in any case.

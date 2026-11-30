@@ -77,7 +77,7 @@ const SDT: DataType = IMPLICIT_RETURNING;
 
 /// The Syntax Rule a `<JSON name>`'s value breaks if it is no character
 /// string.
-const NAME_RULE: &str = "[ISO/IEC 9075-2:2023 §6.34 F] a JSON name is a character string";
+const NAME_RULE: &str = "[ISO/IEC 9075-2:2023 §6.34 Format] a JSON name is a character string";
 /// The Syntax Rule an input FORMAT JSON breaks if it is no string.
 const INPUT_RULE: &str = "[ISO/IEC 9075-2:2023 §10.12 SR6] an input FORMAT JSON is a string";
 /// What a character large object read whole as an input is, for the

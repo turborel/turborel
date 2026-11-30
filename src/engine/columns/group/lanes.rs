@@ -12,10 +12,8 @@
 //! The lengths are the ends of the column's records, which the writer
 //! holds already. A column of another type has no lane, as a CHARACTER
 //! value is padded as it is read and its length is its type's. A group
-//! written in the hybrid layout has none either, nor has one written
-//! before lanes were. Of such a group a length is read of the text's
-//! chunks (`scan/lengths.rs`), so every group is read alike whichever
-//! wrote it.
+//! written in the hybrid layout has none either. Of such a group a length
+//! is read of the text's chunks (`scan/lengths.rs`).
 
 use std::borrow::Cow;
 

@@ -43,7 +43,7 @@ const MAX_PATH_NESTING: usize = 64;
 /// with, the `<dollar sign>`.
 const DOLLAR: char = '$';
 
-// [§9.45 F] The `<SQL/JSON key word>`s the parser reads.
+// [§9.45 Format] The `<SQL/JSON key word>`s the parser reads.
 /// `abs`.
 const ABS: &str = "abs";
 /// `bigint`.
@@ -133,7 +133,7 @@ fn syntax(at: usize, expected: &str, found: &str) -> SqlError {
     SqlError::new(
         Code::Syntax,
         format!(
-            "[ISO/IEC 9075-2:2023 §9.46 F] the SQL/JSON path expression does not conform to <JSON path expression>: expected {expected}, found {found} {}",
+            "[ISO/IEC 9075-2:2023 §9.46 Format] the SQL/JSON path expression does not conform to <JSON path expression>: expected {expected}, found {found} {}",
             place(at)
         ),
     )

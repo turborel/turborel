@@ -85,7 +85,7 @@ pub const SYSTEM_VERSIONED: [Mutation; 34] = [
     Mutation {
         name: "timestamp-not-kept",
         package: Package::Core,
-        breaks: "each change of a transaction is stamped anew [§4.44]",
+        breaks: "each change of a transaction is stamped anew [§4.43.3]",
         file: "src/txn.rs",
         original: "        *self.stamp.get_or_init(now)\n",
         replacement: "        now()\n",

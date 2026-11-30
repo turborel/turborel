@@ -64,8 +64,8 @@ docker exec -it turborel turborel --socket /var/lib/turborel/socket -U ann
 
 Arguments after the image name go to `turboreld`
 ([Running the Server](02-turboreld.md)), and they replace the image's
-own, so `--dir` is always given. One build is kept by its tag,
-`sha-<commit>`, in place of `nightly`. Each image build on main is started
+own, so `--dir` is always given. To stay on one build, use its tag
+`sha-<commit>` instead of `nightly`. Each image build on main is started
 and queried before it is published.
 
 ## Building from source
@@ -87,7 +87,7 @@ repository, on every platform but Windows' MSVC target, where it uses the
 system's allocator. Building jemalloc needs a C compiler, `sh` and make
 (GNU make on the BSDs) besides Rust.
 
-The server may instead be built on the system's allocator with
+The server may also be built on the system's allocator with
 `--no-default-features`, which changes nothing else the server does.
 
 ```
@@ -109,8 +109,8 @@ Two programs are built, in `target/release`.
 | `turboreld` | the server, which serves a database to many clients at once and manages its users |
 | `turborel` | the command-line client |
 
-Each is one file, with nothing else to install, and is copied where
-programs are kept, as `/usr/local/bin`. Each prints its release.
+Each is one file, with nothing else to install. Copy them where programs
+are kept, as `/usr/local/bin`. Each prints its release.
 
 ```
 $ turboreld --version
@@ -118,12 +118,4 @@ turborel 0.0.0 (alpha)
 ```
 
 A program may instead embed the database. The crate `turborel` is the
-embedded library ([The Embedded Library](../client/06-embedding.md)), and
-`turborel-client` is the client library
-([The Client Library](../client/03-library.md)).
-
-## See also
-
-- [Running the Server](02-turboreld.md)
-- [The turborel Command](../client/01-turborel.md)
-- [Appendix F: Versions](../appendix/f-versions.md)
+database as a library, and `turborel-client` is the client library.

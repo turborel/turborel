@@ -87,7 +87,7 @@ pub(crate) fn grouping_operand(db: &State, t: &DataType, what: &str) -> Result<(
 
 /// \[EXTENSION\] That an operand of an ordering, grouping or equality
 /// operation, or a key, `what`, of type `t`, is of no kind whose values
-/// have no order. VECTOR's have none and no `=` (vector design document
+/// have no order. VECTOR's have none and no `=` (vector_standard
 /// §3.3 R3.11, R3.12; RULES.md D93).
 ///
 /// # Errors

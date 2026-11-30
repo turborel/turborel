@@ -40,7 +40,7 @@ pub struct Answered {
     pub table: (String, String),
     /// The column, if one was asked of.
     pub column: Option<String>,
-    /// The statistics, as STATISTICSDONE carries them.
+    /// The statistics, as STATISTICS_DONE carries them.
     pub payload: Vec<u8>,
 }
 

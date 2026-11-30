@@ -89,7 +89,7 @@ fn rules_of_a_module_definition_9_21() {
     a.run("CREATE MODULE M NAMES ARE SQL_TEXT PROCEDURE P () CONTAINS SQL SIGNAL SQLSTATE '75000'; END MODULE").unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §4.2.1, §12.8 GR1, GR3; ISO/IEC 9075:1992 §13.11 GR4, GR5]
+/// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §4.2.1, §12.8 GR1, GR2; ISO/IEC 9075:1992 §13.11 GR4, GR5]
 /// A module's declared local temporary table is named MODULE.T within it
 /// alone, with an instance of it for each session. Rows one session's
 /// routines insert the other's do not see. ON COMMIT DELETE ROWS empties

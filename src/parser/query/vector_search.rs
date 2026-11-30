@@ -1,5 +1,5 @@
-//! \[EXTENSION\] The table function VECTOR_SEARCH (the vector design
-//! document §9.3), in the standard's notation:
+//! \[EXTENSION\] The table function VECTOR_SEARCH (vector_standard
+//! §9.3), in the standard's notation:
 //!
 //! `<vector search>` ::= VECTOR_SEARCH ( `<search argument>` \[{,
 //! `<search argument>`}...\] ) \[\[AS\] `<correlation name>`\]

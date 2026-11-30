@@ -69,7 +69,7 @@ impl Parser {
             if self.at_match_recognize() {
                 return Err(self.unsupported("a <row pattern recognition clause and name> of a <JSON table>"));
             }
-            return Err(self.syntax("[ISO/IEC 9075-2:2023 §7.6 F] a <JSON table> has a correlation name"));
+            return Err(self.syntax("[ISO/IEC 9075-2:2023 §7.6 Format] a <JSON table> has a correlation name"));
         };
         let derived = self.derived_columns()?;
         let table = JsonTable { common, name, columns, plan, on_error, correlation, derived, at };
@@ -210,7 +210,7 @@ impl Parser {
             Some(ColumnBehavior::Regular(JsonValueBehavior::Error)) => Ok(Some(QueryBehavior::Error)),
             Some(ColumnBehavior::Regular(JsonValueBehavior::Null)) => Ok(Some(QueryBehavior::Null)),
             Some(ColumnBehavior::Regular(JsonValueBehavior::Default(_))) => Err(self.syntax(
-                "[ISO/IEC 9075-2:2023 §7.11 F] a <JSON table formatted column definition> has no DEFAULT behavior, only a regular column has one",
+                "[ISO/IEC 9075-2:2023 §7.11 Format] a <JSON table formatted column definition> has no DEFAULT behavior, only a regular column has one",
             )),
         }
     }

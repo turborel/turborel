@@ -113,7 +113,7 @@ fn code(text: &str) -> i32 {
     refused(text).sqlcode()
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] a `<JSON path
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] a `<JSON path
 /// expression>` is its `<JSON path mode>`, strict or lax, written in
 /// lower case, then a wff: without its mode, a wff, or with tokens after
 /// it, it is SQLCODE -102.
@@ -127,7 +127,7 @@ fn a_path_is_its_mode_and_a_wff() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F, §9.45 SR4, GR1] a
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format, §9.45 SR4, GR1] a
 /// `<JSON path primary>` is a literal, number, string, true, false or
 /// null; the context variable `$`; a named variable, `$` and its name; or
 /// a parenthesized wff; a key name, or a symbol that begins none, is
@@ -149,7 +149,7 @@ fn primaries_are_literals_variables_and_parenthesized_wffs() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F, §9.45 SR2d, NOTE
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format, §9.45 SR2d, NOTE
 /// 483] the accessor ops: a member by key name or string literal, `.*`,
 /// `[*]`, subscripts and ranges, filters and item methods, applied in
 /// turn; a key word with no `(` after it is a key name.
@@ -170,7 +170,7 @@ fn accessor_ops_apply_in_turn() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] each item method,
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] each item method,
 /// of nothing in its parentheses; a method of another name, a name of
 /// another case, or something in the parentheses of a method of nothing
 /// in them, is SQLCODE -102; a method's name with no `(` after it is a
@@ -191,7 +191,7 @@ fn item_methods_are_parsed() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] `decimal()` of
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] `decimal()` of
 /// nothing, a `<precision>`, or a `<precision>` and a `<scale>`; `time()`,
 /// `time_tz()`, `timestamp()` and `timestamp_tz()` of nothing or a
 /// precision; each an `<unsigned integer>`, so a number of a period, an
@@ -251,7 +251,7 @@ fn item_method_arguments_are_held_to_the_types_rules() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F, SR10] `datetime()` holds a
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format, SR10] `datetime()` holds a
 /// `<JSON datetime template>`, a string literal of either quote, read as
 /// the path is parsed: one breaking SR10 or a Syntax Rule of §9.52 is
 /// SQLCODE -103, naming where its literal begins; one of more digits of a
@@ -273,7 +273,7 @@ fn datetime_templates_are_read_when_parsed() {
     assert_eq!(code("lax $.datetime(1)"), -102_i32);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] what follows `.`
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] what follows `.`
 /// or `[` is to be an accessor: `.` and nothing, a number, a symbol or a
 /// variable, `[` not closed, empty, or `[*` not closed, are SQLCODE -102.
 #[test]
@@ -301,7 +301,7 @@ fn malformed_accessors_are_refused() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] precedence as the
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] precedence as the
 /// Format gives it: accessor ops bind tighter than signs, signs than `*`,
 /// `/` and `%`, and those than `+` and `-`; binary operators associate to
 /// the left.
@@ -350,7 +350,7 @@ fn last_is_only_within_a_subscript() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F, NOTE 489, NOTE 490]
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format, NOTE 489, NOTE 490]
 /// each `<JSON comp op>`, `<>` and `!=` alike, of one precedence and not
 /// associative: a comparison of a comparison is SQLCODE -102, and so is
 /// a wff alone where a predicate is.
@@ -367,7 +367,7 @@ fn comparisons_do_not_associate() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] `&&` binds tighter
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] `&&` binds tighter
 /// than `||`, both to the left; `!` negates a delimited predicate only,
 /// `exists (…)` or a parenthesized predicate; `exists` with no `(` after
 /// it is a key name, no primary. MC/DC of `is_exists`: `exists (` an
@@ -400,7 +400,7 @@ fn boolean_operators_and_negation() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] a `(` where a
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] a `(` where a
 /// predicate begins opens a parenthesized predicate, a `<JSON unknown
 /// predicate>`, or the primary of a wff a comparison, like_regex or
 /// starts with begins: each is parsed, nested too, and `is` without
@@ -423,7 +423,7 @@ fn a_parenthesis_opens_a_predicate_or_a_wff() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F, SR7] like_regex
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format, SR7] like_regex
 /// takes a string literal pattern and, after `flag`, string literal
 /// flags, compiled when parsed; a pattern that is no XQuery regular
 /// expression is SQLSTATE 2201S, flags that are no XQuery option flag
@@ -448,7 +448,7 @@ fn like_regex_compiles_its_pattern() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F] starts with takes
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format] starts with takes
 /// as its initial a string literal or a named variable only: the context
 /// variable, a number, a key name or a wff is SQLCODE -102, as is `starts`
 /// without `with`.
@@ -524,7 +524,7 @@ fn the_syntax_trees_height_is_bounded() {
     assert!(parse_path(&wide, Clocked::default()).is_ok());
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §9.46 F, §9.45 SR2] a
+/// Verifies: [ISO/IEC 9075-2:2023 §9.46 Format, §9.45 SR2] a
 /// refusal names its rule and the character it was refused at, counted
 /// from 1, the end of the text one past its last; a lexical refusal is
 /// SQLCODE -101 through the parser too. \[DESIGN\] RULES.md D24: a
@@ -532,7 +532,7 @@ fn the_syntax_trees_height_is_bounded() {
 #[test]
 fn a_refusal_names_its_rule_and_place() {
     let error = refused("lax $ ]");
-    assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 F"));
+    assert_eq!(error.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.46 Format"));
     assert!(error.msg.ends_with(": expected the end of the path expression, found ']' (at character 7)"), "{}", error.msg);
     let end = refused("lax $ +");
     assert!(end.msg.ends_with(": expected a <JSON path primary>, found the end of the path expression (at character 8)"), "{}", end.msg);

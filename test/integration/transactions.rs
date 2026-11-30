@@ -43,8 +43,8 @@ fn committed_changes_survive_a_rollback_8_2() {
     assert_eq!(count(&s, "SELECT ID FROM T"), 4); // committed changes cannot be canceled [X3.135-1986 §4.16]
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 F, §14.4 F]. WORK, which
-/// SQL-86 requires [X3.135-1986 §8.2 F, §8.9 F], is optional after COMMIT
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §14.3 Format, §14.4 Format]. WORK, which
+/// SQL-86 requires [X3.135-1986 §8.2 Format, §8.9 Format], is optional after COMMIT
 /// and ROLLBACK; nothing else may follow them.
 #[test]
 fn commit_and_rollback_take_work_or_not_14_3_14_4() {

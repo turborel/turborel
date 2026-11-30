@@ -61,7 +61,7 @@ fn union_over_nulls_gives_one_null_row_7_10() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 F]. INTERSECT binds more
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.10 Format]. INTERSECT binds more
 /// tightly than UNION and EXCEPT, which are applied left to right;
 /// parentheses group; a set operation is a subquery's query expression
 /// [§7.11], also in parentheses of its own.

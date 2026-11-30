@@ -182,8 +182,8 @@ std::thread_local! {
 /// refused, though it pass the limit. So undoing is always possible, since
 /// a refusal would damage a table (D19). Pages written back are held the
 /// same way (`Reservation::resize_anyway`). A buffer pool whose every frame
-/// is held makes the undo wait for one rather than refuse it
-/// (`disk/buffer.rs`). The mark stays with its thread, and undos may nest.
+/// is held makes the undo wait for one, up to `UNDO_WAITS`, and then
+/// refuses it (`disk/buffer.rs`). The mark stays with its thread, and undos may nest.
 pub(crate) struct Undoing {
     /// Neither sent nor shared, since it marks its own thread.
     _thread: PhantomData<*const ()>,

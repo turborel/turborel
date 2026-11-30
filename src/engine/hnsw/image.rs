@@ -1,6 +1,6 @@
 //! \[DESIGN\] An HNSW graph's image in pages, format 1. It is what a
 //! checkpoint keeps of the INMEMORY NEIGHBOR GRAPH, so the index is read
-//! again, not built again, when the database opens (vector design document
+//! again, not built again, when the database opens (vector_standard
 //! §10.2, R14.6). It is compact, as it is read whole at open. Counts and
 //! ids are LEB128 varints. Each neighbour list keeps its order, nearest
 //! first, and how many the heuristic kept, so eviction after an open still

@@ -15,7 +15,8 @@ use crate::disk::shadow::is_side_file;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileClass {
     /// Synced as its owner says, and kept across a crash. These are the
-    /// catalog, the data file, the log and a plug-in's own files.
+    /// catalog, the data file, the log, the segments loads write their
+    /// groups to and a plug-in's own files.
     Durable,
     /// What is written to it reaches its file at a commit. These are the
     /// side files (`disk/shadow.rs`) of the data file and of plug-ins'

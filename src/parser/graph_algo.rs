@@ -5,7 +5,7 @@
 //! <graph algorithm table> ::= GRAPH_ALGO . <name> ( <arguments> )
 //!     [ [ AS ] <correlation name> [ ( <derived column list> ) ] ]
 //! <into property statement> ::= GRAPH_ALGO . <name> ( <arguments> )
-//!     INTO PROPERTY <column name> OF <table name> [ ( <key column name> ) ]
+//!     INTO PROPERTY <column name> [ OF <table name> [ ( <key column name> ) ] ]
 //! ```
 //!
 //! The invocation is a `<PTF derived table>`'s, written without TABLE ( ),

@@ -13,7 +13,7 @@ use crate::value::{DataType, Value};
 pub const JSON_PARSE: &str = "JSON";
 
 /// The Syntax Rule an operand of another type than a string's breaks.
-const PARSE_RULE: &str = "[ISO/IEC 9075-2:2023 §6.40 F] the operand of JSON ( ) is a <string value expression>";
+const PARSE_RULE: &str = "[ISO/IEC 9075-2:2023 §6.40 Format] the operand of JSON ( ) is a <string value expression>";
 
 /// A call of `<JSON parse>`, of its key uniqueness constraint, explicit
 /// or implicit, and of one argument, its string.

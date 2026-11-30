@@ -323,7 +323,7 @@ fn is_null_is_never_unknown_5_15() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.6 GR2, GR3, Table 12] any
 /// row value constructor may come before IS NULL, which SQL-86 allows only
-/// a column [X3.135-1986 §5.15 F]. A row IS NULL if all of it is null, IS
+/// a column [X3.135-1986 §5.15 Format]. A row IS NULL if all of it is null, IS
 /// NOT NULL if none is, so a row partly null is neither.
 #[test]
 fn rows_may_precede_is_null_8_6() {
@@ -354,7 +354,7 @@ fn numbers_compare_by_algebraic_value_5_11() {
     assert_eq!(rows(&s, "SELECT ID FROM T WHERE AMT = 10.5 AND F = 1.5 AND ID = 1E0"), Ok(vec!["1".into()]));
 }
 
-/// Verifies: [X3.135-1986 §5.18 F] a parenthesized value expression and a
+/// Verifies: [X3.135-1986 §5.18 Format] a parenthesized value expression and a
 /// parenthesized search condition are each read as the Format allows,
 /// whichever the parentheses open. A condition missing an operand or a
 /// closing parenthesis is a syntax error, and a value alone is no
@@ -450,8 +450,8 @@ fn exact_and_approximate_numbers_compare_by_algebraic_value() {
 /// to the maximum precision it is computed exactly; beyond it no type exists in
 /// this implementation, so the statement gets SQLCODE -900 when it is bound.
 ///
-/// Regression test (R-TEST-7). The scale was capped at bind time, and
-/// every row then failed at run time, even 0 * 0.
+/// Regression test (R-TEST-7). It fails where the scale is capped at bind
+/// time, as every row then fails at run time, even 0 * 0.
 #[test]
 fn product_scale_is_the_sum_of_the_scales() {
     let db = setup();
@@ -516,10 +516,10 @@ fn rows_on_half_stack(sql: String) -> Result<usize, Code> {
 /// stack overflow. The deepest accepted statement of each shape runs in
 /// half the default stack.
 ///
-/// Regression test (R-TEST-7). 100,000 nested parentheses aborted the
-/// process. The deepest accepted statements of several shapes overflowed
-/// half the default stack where debug frames are larger, until the
-/// recursive functions' frames were shrunk.
+/// Regression test (R-TEST-7). It fails where 100,000 nested parentheses
+/// abort the process, or where the deepest accepted statement of a shape
+/// overflows half the default stack, as it does where debug frames are
+/// larger and the recursive functions' frames are not kept small.
 #[test]
 fn nesting_beyond_the_limit_is_rejected_not_a_crash() {
     for (shape, sql) in nesting_shapes() {

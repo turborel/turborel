@@ -1,4 +1,4 @@
-//! CREATE VECTOR INDEX in the vector design document's clause and WITH
+//! CREATE VECTOR INDEX in vector_standard's clause and WITH
 //! forms, CREATE INDEX ... USING of a vector method, and ALTER
 //! INDEX REBUILD, MERGE DELTA, LOAD and UNLOAD (§10.2, §10.3, §10.6),
 //! each desugared to an index of a method and its options, read back

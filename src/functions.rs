@@ -141,7 +141,10 @@ pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDE
 /// \[EXTENSION\] A function callable with the opt-in call syntax.
 ///
 /// Its contract (RULES.md R-SAFE-3) follows.
-/// * `name` is an upper-case `<identifier>`, not an aggregate's.
+/// * `name` is in upper case and not an aggregate's. One the call syntax
+///   names is an `<identifier>`. A built-in function bound from the
+///   standard's own syntax may be named by its key words, as `IS DOCUMENT`
+///   and `IS VALID` are, which no call names.
 /// * `return_type` is given the type of each argument. That is the type
 ///   `argument_type` declares for it, if it declares one, else the
 ///   argument's own.
@@ -422,7 +425,7 @@ pub trait ScalarFunction: Send + Sync {
     fn point_compared(&self, _point: ([f64; 2], i32), _other: &Value, _op: CompOp, _value: &Value) -> Option<Result<Option<bool>>> {
         None
     }
-    /// \[EXTENSION\] Of a vector distance (vector design document §6), the
+    /// \[EXTENSION\] Of a vector distance (vector_standard §6), the
     /// metric a call of these constant arguments (none for each other one)
     /// measures by, upper case, and the position of its first vector, the
     /// second after it. Such a call is deterministic, and smaller the more

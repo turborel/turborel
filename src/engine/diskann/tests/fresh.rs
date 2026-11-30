@@ -58,7 +58,7 @@ fn entries_are_counted_and_tombstones_come_back() {
     assert!(index.search(&a, &ten()).unwrap().0.iter().any(|c| c.row == 7 && c.vector == a));
 }
 
-/// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Tombstoned rows are
+/// Verifies: [EXTENSION] (FreshDiskANN, vector_standard R14.5) Tombstoned rows are
 /// never returned. Once more than a fifth of the nodes are dead,
 /// consolidation is due. It frees them all and repairs the edges into
 /// them, so recall over the rest stays at 95%. New inserts reuse the freed
@@ -184,7 +184,7 @@ fn a_search_list_grows_past_the_dead() {
     }
 }
 
-/// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Consolidation with no
+/// Verifies: [EXTENSION] (FreshDiskANN, vector_standard R14.5) Consolidation with no
 /// dead node changes nothing. With the medoid dead, the live node nearest
 /// it becomes the medoid, and searches find the rest. With every node dead
 /// no medoid is left, a search finds nothing, and an insert starts the

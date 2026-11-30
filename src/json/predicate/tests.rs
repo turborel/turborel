@@ -102,7 +102,7 @@ fn a_character_large_object_is_read_whole() {
     assert!(matches!(is_json(&not, JsonType::Value, Keys::Any).unwrap(), Value::Bool(false)));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §8.22 F] the input is a
+/// Verifies: [ISO/IEC 9075-2:2023 §8.22 Format] the input is a
 /// string: of another type SQLCODE -103; a binary string, a character
 /// large object longer than one chunk and a text nested past Turborel's
 /// limit are SQLCODE -900 (RULES.md D18), not False.
@@ -110,7 +110,7 @@ fn a_character_large_object_is_read_whole() {
 fn errors_that_are_no_answer_are_raised() {
     let e = is_json(&Value::Bool(true), JsonType::Value, Keys::Any).unwrap_err();
     assert_eq!(e.sqlcode(), -103_i32);
-    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §8.22 F"));
+    assert_eq!(e.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §8.22 Format"));
     let deep = text(&format!("{}{}", "[".repeat(200), "]".repeat(200)));
     let long = Value::Lob(Lob::of_text(&"a".repeat(CHUNK_OCTETS.saturating_add(1))));
     for value in [Value::Binary(Binary::default()), long, deep] {

@@ -1,6 +1,6 @@
 //! What is dropped with what a trigger depends on [ISO/IEC 9075-2:2023
 //! §11.2, §11.23, §11.26, §11.31, §11.33], and what a triggered action
-//! sees of a table altered after it [§11.21 Note 561].
+//! sees of a table altered after it [§11.11 Note 561].
 
 use crate::common::texts::texts as rows;
 use turborel::db::{Database, Session};
@@ -138,7 +138,7 @@ fn dropping_a_constraint_an_action_depends_on_needs_cascade() {
     assert!(!defined_trigger(&a, "X"));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.21 GR2, Note 561] a column added to
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.11 GR2, Note 561] a column added to
 /// a table after a trigger is defined changes nothing its action does,
 /// not its SELECT *, its INSERT without a column list, nor its transition
 /// tables.

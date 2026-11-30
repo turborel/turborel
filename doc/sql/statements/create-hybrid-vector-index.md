@@ -4,7 +4,8 @@
 
 ## NAME
 
-CREATE HYBRID VECTOR INDEX: define an index of a text column and a vector column, or of a text it embeds, for HYBRID_SEARCH *(extension)*
+CREATE HYBRID VECTOR INDEX: make an index of a text column and a vector
+column together, or of a text it embeds, for HYBRID_SEARCH *(extension)*
 
 ## SYNOPSIS
 
@@ -34,10 +35,8 @@ INDEX_OPTIONS as any index is.
 
 VECTOR_IDX's string is a list of parameters as
 [CREATE VECTOR INDEX](create-vector-index.md) takes them. TYPE names the
-vector part's method, HNSW, IVF, DISKANN or INVERTED, and sets the
-option HYBRID.VECTOR_METHOD. Without TYPE the vector part is HNSW, the
-graph held in memory, and not the `diskann` that CREATE VECTOR INDEX
-takes without one. DISTANCE sets the method's METRIC,
+vector part's method, HNSW by default, or IVF, DISKANN or INVERTED, and
+sets the option HYBRID.VECTOR_METHOD. DISTANCE sets the method's METRIC,
 and each other parameter the method's option of its name. TEXT_IDX's
 string is a list of words and values, each an option of the group
 FULLTEXT. In the WITH form each option is written as CREATE INDEX
@@ -61,7 +60,7 @@ INDEX of HYBRID.MODEL, CHUNKER, MODE or VECTOR_METHOD makes them again
 
 ## RULES
 
-1. The session has no transaction open.
+1. The session has no transaction open. COMMIT or ROLLBACK first.
 2. The table is a base table, not a temporary one, and its user owns
    the table's schema.
 3. The first column is a character string, the second a VECTOR column
@@ -124,8 +123,8 @@ turborel: SQLCODE -103 (SQLSTATE 42000): a hybrid index of a MODEL indexes its t
 
 ## STANDARD
 
-An extension: neither SQL-86, SQL-92 nor SQL:2023 has indexes,
-vectors or hybrid search.
+An extension. Neither SQL-86 nor SQL-92 has indexes. The statement is
+the form of §11.1 of the vector implementation standard, with MODE added.
 
 ## SEE ALSO
 

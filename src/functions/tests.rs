@@ -6,7 +6,7 @@ use crate::error::Code;
 use crate::storage::{Floats, Ints, Mask};
 use crate::value::{DOUBLE_PRECISION, Decimal, MAX_EXACT_PRECISION, Spelled};
 
-/// Verifies: [X3.135-1986 §5.8 F] MAX and MIN take an argument. Asked for
+/// Verifies: [X3.135-1986 §5.8 Format] MAX and MIN take an argument. Asked for
 /// the type of an argumentless call, they refuse rather than panic.
 #[test]
 fn max_and_min_need_an_argument() {

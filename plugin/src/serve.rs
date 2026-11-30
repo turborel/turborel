@@ -44,7 +44,7 @@ pub(super) trait Link {
     ///
     /// The database's.
     fn sql(&mut self, call: u64, rows: bool, text: &str, args: &[Value]) -> Answer<Vec<Vec<Value>>>;
-    /// The statistics `asked`, as STATISTICSDONE carries them.
+    /// The statistics `asked`, as STATISTICS_DONE carries them.
     ///
     /// # Errors
     ///
@@ -230,7 +230,7 @@ impl<W: Write> Link for Pipes<W> {
 }
 
 impl<W: Write> Pipes<W> {
-    /// `asked` sent, and its answer, SQLDONE or STATISTICSDONE, waited for.
+    /// `asked` sent, and its answer, SQL_DONE or STATISTICS_DONE, waited for.
     fn asked(&mut self, asked: &Message) -> Answer<Message> {
         self.send(asked).map_err(|e| PluginError::external(&e.to_string()))?;
         loop {

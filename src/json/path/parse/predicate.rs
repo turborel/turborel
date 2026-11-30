@@ -1,4 +1,4 @@
-//! `<JSON path predicate>`s parsed [ISO/IEC 9075-2:2023 §9.46 F, SR7],
+//! `<JSON path predicate>`s parsed [ISO/IEC 9075-2:2023 §9.46 Format, SR7],
 //! the predicates of a `<JSON filter expression>`.
 //!
 //! A `(` where a predicate may begin opens a `<JSON delimited predicate>`,
@@ -17,7 +17,7 @@ use crate::json::path::lex::{Symbol, Token};
 use crate::json::path::{DOLLAR, EXISTS, FLAG, IS, LIKE_REGEX, STARTS, UNKNOWN, WITH};
 use crate::regex::Regex;
 
-/// [§9.46 F] The `<JSON comp op>`s.
+/// [§9.46 Format] The `<JSON comp op>`s.
 const COMPARISONS: [(Symbol, Comparison); 6] = [
     (Symbol::DoubleEquals, Comparison::Equal),
     (Symbol::NotEquals, Comparison::NotEqual),

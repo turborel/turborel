@@ -138,7 +138,7 @@ impl Session {
     }
 
     /// \[EXTENSION\] ALTER INDEX REBUILD, MERGE DELTA, LOAD or UNLOAD of
-    /// `ix`, of the vector design document §10.6. REBUILD builds it again
+    /// `ix`, of vector_standard §10.6. REBUILD builds it again
     /// of its options and the parameters given, each named as CREATE
     /// VECTOR INDEX names it (`parser::option_of`). MERGE DELTA runs its
     /// maintenance now, as the maintenance job runs it, until it has none

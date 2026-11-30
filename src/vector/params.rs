@@ -1,4 +1,4 @@
-//! \[EXTENSION\] A VECTOR type's parameters (design document §3.1). They
+//! \[EXTENSION\] A VECTOR type's parameters (vector_standard §3.1). They
 //! are `VECTOR`, `VECTOR(dims)` and `VECTOR(dims, format [, layout])`,
 //! kept in the two unsigned integers a type beyond the standard has
 //! (RULES.md D53).
@@ -121,7 +121,7 @@ pub(crate) fn shape(params: &[u32]) -> Result<Shape> {
     Ok(shaped)
 }
 
-/// Refuses a shape the design document does (R3.4, R3.8).
+/// Refuses a shape vector_standard does (R3.4, R3.8).
 fn check(s: Shape) -> Result<()> {
     let element = s.element.unwrap_or(Element::Float32);
     if matches!((s.element, s.layout), (Some(Element::Binary), Some(Layout::Sparse))) {
@@ -149,7 +149,7 @@ fn stored(s: Shape) -> Vec<u32> {
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if the design document refuses `s` (R3.4, R3.8).
+/// SQLCODE -103 if vector_standard refuses `s` (R3.4, R3.8).
 pub fn typed(s: Shape) -> Result<DataType> {
     check(s)?;
     let params = TypeParams::of(&stored(s)).ok_or_else(|| bad_type("its parameters"))?;

@@ -2,10 +2,11 @@
 //! clients over a network, many at once. `turboreld` runs one. A program
 //! that embeds the database may serve it too, beside its own sessions.
 //!
-//! It adds three extension points to the database's (RULES.md R-SAFE-3).
+//! It adds four extension points to the database's (RULES.md R-SAFE-3).
 //! `auth::Authenticator` is how clients prove who they are.
-//! `transport::Listener` is where connections come from. `server::Protocol`
-//! is how they are spoken to.
+//! `transport::Listener` is where connections come from, and
+//! `transport::Transport` the stream each one is. `server::Protocol` is how
+//! they are spoken to.
 
 pub mod auth;
 mod cancels;

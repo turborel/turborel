@@ -45,7 +45,7 @@ fn distinct_treats_nulls_as_duplicates_5_11() {
     assert_eq!(rows(&s, "SELECT DISTINCT NAME FROM T WHERE ID > 2"), Ok(vec!["NULL".into()]));
 }
 
-/// Verifies: [X3.135-1986 §8.3 F] a query term may be a parenthesized query expression.
+/// Verifies: [X3.135-1986 §8.3 Format] a query term may be a parenthesized query expression.
 #[test]
 fn a_query_term_may_be_parenthesized_8_3() {
     let db = setup();
@@ -119,10 +119,10 @@ fn distinct_set_functions_of_no_rows_give_one_row_7_9() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 F, SR1] a set function
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 Format, SR1] a set function
 /// takes DISTINCT or ALL, or neither, before any value expression. COUNT of
 /// one counts its values not null, which SQL-86 does not allow
-/// [X3.135-1986 §5.8 F]; only COUNT takes *.
+/// [X3.135-1986 §5.8 Format]; only COUNT takes *.
 #[test]
 fn set_function_arguments_follow_the_grammar_6_5() {
     let db = setup();

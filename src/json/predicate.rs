@@ -39,7 +39,7 @@ pub enum JsonType {
 
 /// The Syntax Rule the `<JSON predicate input>` breaks if it is no
 /// string.
-const INPUT_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is a string";
+const INPUT_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 Format] the input of IS JSON is a string";
 
 /// [§8.22 GR] `value IS JSON kind keys`, of the value `value` of the
 /// `<JSON predicate input>`, its `<JSON predicate type constraint>` `kind`

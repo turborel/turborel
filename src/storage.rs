@@ -3,8 +3,9 @@
 //! operations, and declares what it can do inside a transaction. No planner or executor knows which it is.
 //!
 //! Every method takes `&self`, because an engine guards its own state, as a thread-safe engine must. Every data method takes the
-//! `TxId`, which is also the transaction's logical start timestamp, and commit hands each engine the transaction's commit timestamp
-//! (RULES.md D29). So an engine with its own concurrency control (say, multi-versioning) can show each transaction what it should see.
+//! `TxId`. Ids and timestamps come from separate counters (RULES.md D29). `begin` hands each engine the transaction's snapshot
+//! timestamp, and commit its commit timestamp. So an engine with its own concurrency control (say, multi-versioning) can show each
+//! transaction what it should see.
 //! Two engines of one code are built in (`engine/rows.rs`, RULES.md D31). They are "rowstore", the default, and "columnstore", which
 //! freezes rows by column.
 

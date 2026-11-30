@@ -1,4 +1,4 @@
-//! \[EXTENSION\] Distance metrics (design document §6.2, §8). This module
+//! \[EXTENSION\] Distance metrics (vector_standard §6.2, §8). This module
 //! holds the `VectorMetric` extension point and a metric made of a
 //! callback for user-defined distance functions. It also holds a lookup by
 //! name and the checks every metric's results pass. The built-in metrics
@@ -40,7 +40,7 @@ pub const HAMMING: &str = "HAMMING";
 /// JACCARD, `1 - |a ∧ b| / |a ∨ b|`, of BINARY vectors.
 pub const JACCARD: &str = "JACCARD";
 
-/// What a metric promises of its distances (design document §8
+/// What a metric promises of its distances (vector_standard §8
 /// PROPERTIES).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MetricProperties {
@@ -133,7 +133,7 @@ pub fn metric_named(metrics: &Metrics, name: &str) -> Option<Arc<dyn VectorMetri
     metrics().into_iter().find(|m| m.name().eq_ignore_ascii_case(wanted))
 }
 
-/// A user-defined distance function's body (design document §8). It is
+/// A user-defined distance function's body (vector_standard §8). It is
 /// given two vectors as `VectorMetric::distance` is.
 pub type DistanceFn = Arc<dyn Fn(VectorRef<'_>, VectorRef<'_>) -> Result<Option<f64>> + Send + Sync>;
 

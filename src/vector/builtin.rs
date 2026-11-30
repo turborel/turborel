@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The built-in metrics of the design document's §6.2
+//! \[EXTENSION\] The built-in metrics of vector_standard's §6.2
 //! table, each over the formats the table gives it.
 
 use std::sync::Arc;

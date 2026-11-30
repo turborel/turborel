@@ -3,7 +3,7 @@
 //! The metric and the quantizer fix what a list stores, so they make the
 //! index anew. The rest change in place (`Ivf::tune`), and a changed count
 //! of lists takes effect at the next maintenance's training. Defaults are
-//! the vector design document's (§10.4).
+//! vector_standard's (§10.4).
 
 use crate::catalog::IndexDesc;
 use crate::engine::ivf::{Config, MAX_LISTS};

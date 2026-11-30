@@ -1,5 +1,5 @@
 //! \[DESIGN\] Distance kernels over dense vectors' packed bytes, for the
-//! formats the database's kernels leave out (design document §6.6).
+//! formats the database's kernels leave out (vector_standard §6.6).
 //! FLOAT64 is summed in sixteen `f64` lanes, each with its own
 //! accumulator, over fixed-size chunks, and then a scalar tail. BINARY
 //! counts bits over 64-bit words. FLOAT32, FLOAT16 and INT8 are summed by

@@ -1,5 +1,5 @@
 //! The `<JSON method>` of a `<JSON item method>` parsed [ISO/IEC
-//! 9075-2:2023 §9.46 F]. That is its name and what its parentheses hold,
+//! 9075-2:2023 §9.46 Format]. That is its name and what its parentheses hold,
 //! which is the `<precision>` and `<scale>` of `decimal()`, the `<time precision>` or
 //! `<timestamp precision>` of `time()`, `time_tz()`, `timestamp()` and
 //! `timestamp_tz()`, and the `<JSON datetime template>` of `datetime()`
@@ -27,7 +27,7 @@ use crate::json::{Item, Scalar};
 use crate::value::datetime::MAX_TIME_PRECISION;
 use crate::value::{MAX_EXACT_PRECISION, Value};
 
-/// [§9.46 F] The `<JSON method>`s whose parentheses hold nothing, by
+/// [§9.46 Format] The `<JSON method>`s whose parentheses hold nothing, by
 /// name.
 const METHODS: [(&str, Method); 13] = [
     (TYPE, Method::Type),
@@ -48,7 +48,7 @@ const METHODS: [(&str, Method); 13] = [
 /// The method of a precision written or not.
 type OfPrecision = fn(Option<u32>) -> Method;
 
-/// [§9.46 F] The `<JSON method>`s whose parentheses may hold a `<time
+/// [§9.46 Format] The `<JSON method>`s whose parentheses may hold a `<time
 /// precision>` or a `<timestamp precision>`, by name, each with the method
 /// of the precision written or not.
 const PRECISIONED: [(&str, OfPrecision); 4] =

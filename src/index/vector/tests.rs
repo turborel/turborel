@@ -102,7 +102,7 @@ fn found(index: &Arc<dyn Index>, q: &NearestQuery, filter: Option<&mut dyn RowFi
     Ok(Some(entries.map(|e| e.map(|(_, _, row)| row)).collect::<Result<Vec<_>>>()?))
 }
 
-/// Verifies: [DESIGN] RULES.md D29, the vector design document R10.6. An
+/// Verifies: [DESIGN] RULES.md D29, vector_standard R10.6. An
 /// entry is counted, a row with two entries answered once, at its nearer; a
 /// null is not indexed, and every entry is listed by `Probe::All`.
 #[test]
@@ -170,7 +170,7 @@ fn an_in_filter_admits_rows_and_its_error_ends_the_search() {
     }
 }
 
-/// Verifies: [EXTENSION] the vector design document R13.1. An index
+/// Verifies: [EXTENSION] vector_standard R13.1. An index
 /// declines a call of another metric, and a search whose candidates the
 /// budget refuses declines too (RULES.md D38), never failing.
 #[test]
@@ -205,7 +205,7 @@ fn a_locator_names_its_version_and_column() {
     }
 }
 
-/// Verifies: [EXTENSION] the vector design document R10.3, R3.11. A method
+/// Verifies: [EXTENSION] vector_standard R10.3, R3.11. A method
 /// refuses a column that is no fixed dense VECTOR, two columns, and FLOAT64
 /// (SQLCODE -900); it answers no comparison.
 #[test]
@@ -310,7 +310,7 @@ fn normed_cosine_is_the_folded_one_bit_for_bit() {
     assert!(super::normed(&metric_named(&metrics, "EUCLIDEAN").unwrap()).is_none());
 }
 
-/// Verifies: [EXTENSION] the vector design document R3.11, R10.6. An insert
+/// Verifies: [EXTENSION] vector_standard R3.11, R10.6. An insert
 /// alone never finds a duplicate, as no UNIQUE vector index is made; every
 /// entry is estimated and counted as a distinct key, no comparison; a
 /// search by comparison and a key of two columns are refused; a load skips

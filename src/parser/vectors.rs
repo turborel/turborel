@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The definition and drop of a distance function of VECTOR
-//! (the vector design document §8, RULES.md D93). It is an SQL-invoked
+//! (vector_standard §8, RULES.md D93). It is an SQL-invoked
 //! function of two vectors whose body is a `<value expression>` of them,
 //! which VECTOR_DISTANCE and a vector index then name as a metric.
 //!
@@ -23,8 +23,9 @@
 //!     [ FORMAT { DENSE | SPARSE } ] <right paren>
 //! ```
 //!
-//! FROM_VECTOR returning a character large object is FROM_VECTOR_CLOB, and
-//! its FORMAT the layout argument either takes.
+//! FROM_VECTOR [vector_standard §5.2] returning a character large
+//! object is FROM_VECTOR_CLOB, and its FORMAT the layout argument either
+//! takes.
 //!
 //! The literal is the body's `<value expression>`, its routine body
 //! `RETURN` of it. The function is a null-call function that reads no
@@ -47,7 +48,7 @@ use crate::vector::{Element, Layout};
 pub(super) const VECTOR: &str = "VECTOR";
 /// DISTANCE.
 const DISTANCE: &str = "DISTANCE";
-/// FLOAT64, the result type the vector design document writes.
+/// FLOAT64, the result type vector_standard §8 writes.
 const FLOAT64: &str = "FLOAT64";
 /// DETERMINISTIC.
 const DETERMINISTIC: &str = "DETERMINISTIC";
@@ -223,8 +224,8 @@ impl Parser {
         }
     }
 
-    /// LANGUAGE SQL. Another language is valid in the vector design
-    /// document, and no other is built in.
+    /// LANGUAGE SQL. Another language is valid in vector_standard
+    /// §8, and no other is built in.
     fn distance_language(&mut self) -> Result<()> {
         self.expect_kw(kw::LANGUAGE)?;
         let at = self.here();

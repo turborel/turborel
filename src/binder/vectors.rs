@@ -1,4 +1,4 @@
-//! \[EXTENSION\] VECTOR in expressions (design document §6, §8; RULES.md
+//! \[EXTENSION\] VECTOR in expressions (vector_standard §6, §8; RULES.md
 //! D93). Here are the key words a function of it takes as arguments, given
 //! as character strings (`VECTOR_DISTANCE(a, b, COSINE)`). Here are `+`,
 //! `-`, `*` and `/` of vectors, calls of VECTOR_ADD and its kin. Here is
@@ -86,7 +86,7 @@ impl Binder<'_> {
     }
 
     /// `+`, `-`, `*` or `/` of operands bound, if one is a vector. It is the
-    /// call of the function of VECTOR it stands for (design document §6.5),
+    /// call of the function of VECTOR it stands for (vector_standard §6.5),
     /// a character string operand cast to VECTOR. None if neither is one.
     ///
     /// # Errors
@@ -117,7 +117,7 @@ impl Binder<'_> {
     /// The arguments `args` of VECTOR_DISTANCE written with no metric, its
     /// first a column of a base table. They come with the metric an index on
     /// that column, its first, describes (`IndexMethod::metric`), if one does
-    /// (design document §6.1 R6.3). Else COSINE, VECTOR_DISTANCE's own
+    /// (vector_standard §6.1 R6.3). Else COSINE, VECTOR_DISTANCE's own
     /// default, measures them, and None.
     pub(super) fn index_metric(&self, name: &str, args: &[ValueExpression]) -> Option<Vec<ValueExpression>> {
         let [ValueExpression::Column(cs), _] = args else { return None };
@@ -139,7 +139,7 @@ impl Binder<'_> {
 
     /// VECTOR_DISTANCE `args`, if its metric is named by a character string
     /// that names a distance function of SQL. It is the call measuring by it
-    /// (design document §8). None if not, and VECTOR_DISTANCE is bound as
+    /// (vector_standard §8). None if not, and VECTOR_DISTANCE is bound as
     /// any registered function.
     ///
     /// # Errors
@@ -190,7 +190,7 @@ fn distance_name(written: &str, schema: &str) -> QualifiedName {
 }
 
 /// The distance function of SQL `written` names, as `schema` reads it, if
-/// one is (design document §8).
+/// one is (vector_standard §8).
 pub(super) fn distance_routine<'d>(db: &'d State, written: &str, schema: &str) -> Option<&'d SqlRoutineDesc> {
     let name = distance_name(written, schema);
     db.catalog.routines_named(&name).into_iter().find(|r| r.distance.is_some())
@@ -223,7 +223,7 @@ fn parameters_of(desc: &SqlRoutineDesc) -> TableDesc {
 
 /// The metric the distance function of SQL `desc` is. It is its body, bound
 /// over a row of its two parameters as a generation expression is over its
-/// table's, evaluated for each pair of vectors (design document §8). Its
+/// table's, evaluated for each pair of vectors (vector_standard §8). Its
 /// name is its qualified name, `S.N`.
 ///
 /// # Errors

@@ -1,4 +1,4 @@
-//! An SQL/JSON path expression parsed [ISO/IEC 9075-2:2023 §9.46 F, SR3,
+//! An SQL/JSON path expression parsed [ISO/IEC 9075-2:2023 §9.46 Format, SR3,
 //! SR5, SR6], by recursive descent over its tokens (`json/path/lex.rs`).
 //! Here are the `<JSON path expression>`, its mode and its `<JSON path
 //! wff>`s. Predicates are parsed in `json/path/parse/predicate.rs`, item
@@ -21,12 +21,12 @@ use crate::error::{Result, SqlError};
 use crate::json::Item;
 use crate::value::datetime::Clocked;
 
-/// [§9.46 F] The operators of a `<JSON additive expression>`.
+/// [§9.46 Format] The operators of a `<JSON additive expression>`.
 const ADDITIVE: [(Symbol, Operator); 2] = [(Symbol::Plus, Operator::Add), (Symbol::Minus, Operator::Subtract)];
-/// [§9.46 F] The operators of a `<JSON multiplicative expression>`.
+/// [§9.46 Format] The operators of a `<JSON multiplicative expression>`.
 const MULTIPLICATIVE: [(Symbol, Operator); 3] =
     [(Symbol::Asterisk, Operator::Multiply), (Symbol::Solidus, Operator::Divide), (Symbol::Percent, Operator::Modulo)];
-/// [§9.46 F] The signs of a `<JSON unary expression>`.
+/// [§9.46 Format] The signs of a `<JSON unary expression>`.
 const SIGNS: [(Symbol, Sign); 2] = [(Symbol::Plus, Sign::Plus), (Symbol::Minus, Sign::Minus)];
 
 /// What the text's end is shown as in an error.
@@ -100,7 +100,7 @@ struct Parser<'a> {
 ///
 /// SQLCODE -101 if `text` is not of the path language's tokens
 /// [§9.45 SR2]; SQLCODE -102 if it does not conform to `<JSON path
-/// expression>` [§9.46 F]; SQLCODE -103 if `@` is not within a predicate
+/// expression>` [§9.46 Format]; SQLCODE -103 if `@` is not within a predicate
 /// \[SR5\] or `last` not within a subscript \[SR6\], or if an item
 /// method's precision is 0 or its scale above its precision [§6.1 SR23,
 /// SR25]; SQLSTATE 2201S or 2201T if a `like_regex` pattern is no XQuery

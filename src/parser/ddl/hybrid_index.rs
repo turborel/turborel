@@ -1,4 +1,4 @@
-//! \[EXTENSION\] CREATE HYBRID VECTOR INDEX (the vector design document
+//! \[EXTENSION\] CREATE HYBRID VECTOR INDEX (vector_standard
 //! §11.1), desugared to an index statement of the method `hybrid` and its
 //! options (RULES.md D41). In the standard's notation:
 //!
