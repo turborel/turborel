@@ -39,8 +39,11 @@ enum Make {
     /// The deepest statement of a shape the parser accepts, and one deeper.
     Shape(fn(usize) -> String),
     /// As the function says.
-    Made(fn() -> Deep),
+    Made(Maker),
 }
+
+/// What makes a case not of a shape.
+type Maker = fn() -> Deep;
 
 /// The names of the cases, the shapes' first.
 pub fn names() -> Vec<&'static str> {
@@ -50,7 +53,7 @@ pub fn names() -> Vec<&'static str> {
 /// Every case, named.
 fn makers() -> Vec<(&'static str, Make)> {
     let mut all: Vec<(&'static str, Make)> = SHAPES.iter().map(|&(name, shape)| (name, Make::Shape(shape))).collect();
-    let made: [(&'static str, fn() -> Deep); 11] = [
+    let made: [(&'static str, Maker); 11] = [
         ("joins", joins),
         ("triggers", triggers),
         ("procedures", procedures),
@@ -79,7 +82,11 @@ pub fn made(name: &str) -> Deep {
 }
 
 /// Runs the statements of `deep` in a session of its user, each read
-/// whole. It says what went otherwise than the case says, if anything.
+/// whole.
+///
+/// # Errors
+///
+/// What went otherwise than the case says, told.
 pub fn run(deep: &Deep) -> std::result::Result<(), String> {
     let s = deep.db.session(deep.user);
     let Some((last, before)) = deep.statements.split_last() else { return Err("no statement".to_owned()) };
