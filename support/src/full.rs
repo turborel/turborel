@@ -1,5 +1,5 @@
-//! \[TOOL\] A file system in memory whose disk fills up and is freed again
-//! as a test says (RULES.md D25, D57, D1429). While full, what would take
+//! \[TOOL\] A file system, in memory or over another, whose disk fills up
+//! and is freed again as a test says (RULES.md D25, D57, D1429). While full, what would take
 //! space fails as a full disk refuses it, of I/O (SQLCODE -915). That is a
 //! file made, a directory made, a file grown, and any write, as a file
 //! system that writes each block anew refuses one over bytes a file holds
@@ -13,12 +13,18 @@ use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::{Code, Result, SqlError};
 
-/// \[TOOL\] A file system in memory that a test fills and frees: see the
-/// module's documentation.
-#[derive(Default)]
+/// \[TOOL\] A file system that a test fills and frees: see the module's
+/// documentation.
 pub struct FullDisk {
-    inner: MemoryFileSystem,
+    inner: Arc<dyn FileSystem>,
     full: Arc<AtomicBool>,
+}
+
+/// An empty disk in memory, with room.
+impl Default for FullDisk {
+    fn default() -> FullDisk {
+        FullDisk::over(Arc::new(MemoryFileSystem::new()))
+    }
 }
 
 /// A file of a `FullDisk`.
@@ -28,9 +34,14 @@ struct FullFile {
 }
 
 impl FullDisk {
-    /// An empty disk with room.
+    /// An empty disk in memory, with room.
     pub fn new() -> FullDisk {
         FullDisk::default()
+    }
+
+    /// `inner`, filled and freed as the test says, with room for now.
+    pub fn over(inner: Arc<dyn FileSystem>) -> FullDisk {
+        FullDisk { inner, full: Arc::default() }
     }
 
     /// Fills the disk, or frees it, as `full` says.

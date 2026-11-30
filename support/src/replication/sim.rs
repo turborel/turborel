@@ -2,7 +2,8 @@
 //! from a seed, a run of moments in which frames
 //! are delayed, dropped, duplicated and reordered, the group is
 //! partitioned, replicas crash and are made again from their journals,
-//! disks are slow, lose writes not yet durable and fail, the group is
+//! disks are slow, lose writes not yet durable and fail, disks fill a
+//! while and their replicas are started again in place, the group is
 //! reconfigured, spares joining as members leave; and in which the
 //! primary's database appends records. The [`Checker`] checks every step;
 //! then, faults stopped, the group must converge: every member's database
@@ -37,7 +38,7 @@ use turborel::log::{Log, Lsn};
 use turborel_replication::{Driver, StateTransfer, WholeFiles};
 
 pub use checker::{Checker, Violation};
-pub use databases::{DatabaseReport, Replicas, simulate_databases, simulate_databases_plugged};
+pub use databases::{AppendsReport, DatabaseReport, Replicas, simulate_appends, simulate_databases, simulate_databases_plugged};
 pub use epochs::Epochs;
 pub use ground::{Host, Runner};
 pub use network::{Link, Network, Weather};
@@ -75,6 +76,14 @@ pub struct Faults {
     /// Per mille, at each moment, that the primary's database is asked a
     /// reconfiguration, while spares wait: a spare joins, a member leaves.
     pub reconfigure: u32,
+    /// Per mille, at each moment, that the disk of a member up fills,
+    /// while fewer than half the members' are full. Its journal's writes
+    /// and its database's files then fail of I/O, and its replica is
+    /// started again in place, as its node's job starts it, not crashed
+    /// (RULES.md D1429).
+    pub disk_full: u32,
+    /// The most moments a disk stays full.
+    pub full_moments: u64,
 }
 
 /// What a run is: its group, how long, how busy, its faults.
@@ -133,6 +142,10 @@ pub struct Report {
     pub removed: u64,
     /// \[EXTENSION\] Plug-ins' stand-ins killed (`sim/plugged.rs`).
     pub plugin_kills: u64,
+    /// Disks filled.
+    pub fills: u64,
+    /// Replicas started again in place, their disks having filled.
+    pub restarts: u64,
 }
 
 /// A database modelled as the records it holds, in order: it follows by

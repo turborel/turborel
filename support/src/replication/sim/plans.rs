@@ -5,7 +5,8 @@
 //! delayed, lost, duplicated and reordered, partitions, crashes and
 //! restarts, slow disks losing writes not yet durable and failing,
 //! journals lost; some keep little of the log, so replicas fetch state;
-//! one reconfigures the group, spares joining as members leave.
+//! one reconfigures the group, spares joining as members leave; one fills
+//! the disks of a minority a while, their replicas started again in place.
 
 use super::{Faults, Plan, Weather};
 
@@ -13,7 +14,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 7] = [
+pub const PLANS: [Named; 8] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -21,6 +22,7 @@ pub const PLANS: [Named; 7] = [
     ("losing", losing),
     ("databases", databases),
     ("reconfiguring", reconfiguring),
+    ("filling", filling),
 ];
 
 /// The plan named `name`, if one is.
@@ -46,6 +48,8 @@ fn of(replicas: u32) -> Plan {
         lose_journal: 0,
         write_moments: 6,
         reconfigure: 0,
+        disk_full: 0,
+        full_moments: 1,
     };
     Plan { replicas, spares: 0, faulty: 3000, calm: 2000, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
 }
@@ -75,6 +79,8 @@ pub fn storm() -> Plan {
         lose_journal: 0,
         write_moments: 20,
         reconfigure: 0,
+        disk_full: 0,
+        full_moments: 1,
     };
     storm
 }
@@ -94,6 +100,8 @@ pub fn retaining() -> Plan {
         lose_journal: 0,
         write_moments: 3,
         reconfigure: 0,
+        disk_full: 0,
+        full_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults }
 }
@@ -112,6 +120,8 @@ pub fn losing() -> Plan {
         lose_journal: 500,
         write_moments: 3,
         reconfigure: 0,
+        disk_full: 0,
+        full_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 3000, calm: 3000, append: 300, tick_moments: 5, retain_bytes: 200, faults }
 }
@@ -132,6 +142,8 @@ pub fn databases() -> Plan {
         lose_journal: 250,
         write_moments: 6,
         reconfigure: 0,
+        disk_full: 0,
+        full_moments: 1,
     };
     Plan { replicas: 3, spares: 0, faulty: 2000, calm: 2000, append: 200, tick_moments: 5, retain_bytes: 4096, faults }
 }
@@ -149,4 +161,29 @@ pub fn reconfiguring() -> Plan {
     plan.faults.lose_journal = 250;
     plan.faults.reconfigure = 3;
     plan
+}
+
+/// Five replicas whose disks fill, as in the issue that brought it
+/// (RULES.md D1429): 2000 moments of faults, 2500 calm; the primary's
+/// database acting at one moment in ten. A member's disk fills at 3
+/// moments in a thousand, while fewer than half the members' are full,
+/// and stays full up to 500 moments, its replica started again in place
+/// meanwhile. Of the frames, 2 % are lost and 1 % delivered twice; no
+/// partition, crash or failing disk.
+pub fn filling() -> Plan {
+    let weather = Weather { drop: 20, duplicate: 10, delay: 5, late: 0, late_delay: 1 };
+    let faults = Faults {
+        weather,
+        partition: 0,
+        partition_moments: 1,
+        crash: 0,
+        down_moments: 1,
+        disk_error: 0,
+        lose_journal: 0,
+        write_moments: 4,
+        reconfigure: 0,
+        disk_full: 3,
+        full_moments: 500,
+    };
+    Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
 }

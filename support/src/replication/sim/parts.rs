@@ -26,9 +26,22 @@ pub struct Disk {
     pub(super) error: u32,
     /// Whether a write failed since the replica last started.
     pub(super) failed: bool,
+    /// The moment a full disk has room again, 0 if it has room.
+    pub(super) full_until: u64,
+    /// Whether it filled since the replica last started: a failure of I/O
+    /// then starts the replica again in place (RULES.md D1429).
+    pub(super) filled: bool,
 }
 
 impl Disk {
+    /// Refuses a write while the disk is full, writing nothing.
+    fn room(&self) -> Result<()> {
+        if self.now < self.full_until {
+            return Err(SqlError::new(Code::Io, "[TOOL] the simulated disk is full"));
+        }
+        Ok(())
+    }
+
     /// A write given: when it is durable, and whether the disk failed.
     fn write(&mut self) -> Result<()> {
         let due = self.now + self.rng.between(1, self.write_moments);
@@ -56,6 +69,7 @@ impl turborel_replication::Journal for SimJournal {
 
     fn persist(&mut self, at: Lsn, record: &[u8]) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.persist(at, record.to_vec())?;
         disk.write()
     }
@@ -63,12 +77,14 @@ impl turborel_replication::Journal for SimJournal {
     fn truncate(&mut self, after: Lsn) -> Result<()> {
         self.world.lock().unwrap().note(self.id, &format!("truncated after {}", after.0));
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.truncate(after);
         disk.write()
     }
     fn retain(&mut self, through: Lsn) -> Result<()> {
         self.world.lock().unwrap().note(self.id, &format!("retained through {}", through.0));
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.retain(through);
         disk.write()
     }
@@ -77,12 +93,14 @@ impl turborel_replication::Journal for SimJournal {
         let members: Vec<u32> = mark.configuration.iter().map(|m| m.id.0).collect();
         self.world.lock().unwrap().note(self.id, &format!("marked {} as epoch {} of {members:?}", at.0, mark.epoch));
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.mark(at, mark);
         disk.write()
     }
 
     fn persist_state(&mut self, state: &[u8]) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.persist_state(state.to_vec());
         disk.due.clear();
         Ok(())
@@ -102,6 +120,7 @@ impl turborel_replication::Journal for SimJournal {
 
     fn delivered(&mut self, through: Lsn) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.delivered(through);
         disk.write()
     }

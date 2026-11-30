@@ -137,3 +137,22 @@ fn a_database_whose_opening_again_failed_closes() {
     give(&again, &log, holds);
     assert_eq!(shown(&again), ["1", "2"]);
 }
+
+/// Verifies: [DESIGN] RULES.md D57. A database whose replica was removed
+/// from its group, retired, is deposed and opened again in place while
+/// its disk is full. Each try fails, and once the disk has room it is
+/// opened again, retired still, refusing a read (SQLCODE -917).
+/// Regression test (R-TEST-7). Its retirement was the hold of the service
+/// ended. Deposed before it was opened again, or begun again by a try
+/// that failed, it lost it and served reads as a member's.
+#[test]
+fn a_retired_database_stays_retired_through_a_failed_opening_again() {
+    let scratch = Scratch::new("following-disk-full-retired");
+    let log = Arc::new(MemoryLog::new());
+    let _primary = primary(&log);
+    let (db, faults) = created(&scratch.path("db"), &log);
+    Standby::retire(&db).unwrap();
+    reopened_while_full(&db, &faults);
+    db.reopen().unwrap();
+    assert_eq!(rows(&db.session("APP"), "SELECT K FROM T").err(), Some(Code::TransactionState), "retired still");
+}

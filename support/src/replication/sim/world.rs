@@ -88,6 +88,9 @@ pub struct Moved {
     pub crashed: Vec<usize>,
     /// Replicas down whose moment to be made again came.
     pub restart: Vec<usize>,
+    /// Replicas whose disks filled, or had room again, as each says: their
+    /// databases' files fill and are freed with them.
+    pub filled: Vec<(usize, bool)>,
 }
 
 /// The group, its network, and what the run has shown.
@@ -129,8 +132,8 @@ impl World {
             .map(|id| {
                 let disk_rng = Rng::new(seed ^ u64::from(id.0).rotate_left(48));
                 let (write_moments, error) = (plan.faults.write_moments, plan.faults.disk_error);
-                let disk =
-                    Disk { journal: Journal::default(), due: VecDeque::new(), rng: disk_rng, now: 0, write_moments, error, failed: false };
+                let (journal, due) = (Journal::default(), VecDeque::new());
+                let disk = Disk { journal, due, rng: disk_rng, now: 0, write_moments, error, failed: false, full_until: 0, filled: false };
                 let joined = members.contains(&id);
                 Node {
                     id,
@@ -331,6 +334,16 @@ impl World {
         self.nodes[index].disk.lock().unwrap().failed
     }
 
+    /// Whether replica `index`'s disk filled since it last started.
+    pub fn disk_filled(&self, index: usize) -> bool {
+        self.nodes[index].disk.lock().unwrap().filled
+    }
+
+    /// Replica `index`'s disk, its journal on it.
+    pub(super) fn disk(&self, index: usize) -> Arc<Mutex<Disk>> {
+        Arc::clone(&self.nodes[index].disk)
+    }
+
     /// The records of replica `index`'s journal, as written.
     pub fn records(&self, index: usize) -> Vec<Vec<u8>> {
         self.nodes[index].disk.lock().unwrap().journal.records().to_vec()
@@ -375,6 +388,7 @@ impl World {
         let mut moved = Moved::default();
         if self.now < self.plan.faulty && top {
             moved.crashed = self.inject();
+            moved.filled = self.fill();
         } else if self.now == self.plan.faulty {
             self.end_faults();
         }
@@ -385,9 +399,13 @@ impl World {
                 node.inbox.push(from, frame);
             }
         }
-        for node in &self.nodes {
+        for (index, node) in self.nodes.iter().enumerate() {
             let mut disk = node.disk.lock().unwrap();
             disk.now = self.now;
+            if disk.full_until != 0 && disk.full_until <= self.now {
+                disk.full_until = 0;
+                moved.filled.push((index, false));
+            }
             while disk.due.front().is_some_and(|&due| due <= self.now) && node.up {
                 disk.due.pop_front();
                 disk.journal.make_durable();
@@ -423,10 +441,49 @@ impl World {
         crashed
     }
 
+    /// Disks of members up filled at random, each for a while, so long as
+    /// fewer than half the members' are full: the replicas whose disks
+    /// filled, each with `true`.
+    fn fill(&mut self) -> Vec<(usize, bool)> {
+        let faults = self.plan.faults;
+        if faults.disk_full == 0 {
+            return Vec::new();
+        }
+        let members = self.epochs.members().to_vec();
+        let most = members.len().saturating_sub(1) / 2;
+        let mut full = self.nodes.iter().filter(|n| n.disk.lock().unwrap().full_until > self.now).count();
+        let mut filled = Vec::new();
+        for index in 0..self.nodes.len() {
+            let node = &self.nodes[index];
+            let room = node.disk.lock().unwrap().full_until == 0;
+            if full >= most || !node.up || !room || !members.contains(&node.id) || !self.rng.chance(faults.disk_full) {
+                continue;
+            }
+            let until = self.now + self.rng.between(1, faults.full_moments);
+            let mut disk = node.disk.lock().unwrap();
+            disk.full_until = until;
+            disk.filled = true;
+            drop(disk);
+            let id = node.id;
+            full += 1;
+            self.report.fills += 1;
+            self.note(id, &format!("its disk filled, until moment {until}"));
+            filled.push((index, true));
+        }
+        filled
+    }
+
     /// The faults ended: the partition healed, the network reliable, every
-    /// replica down made again at the next moment.
+    /// full disk given room at the next moment, every replica down made
+    /// again at the next moment.
     fn end_faults(&mut self) {
         self.network.heal();
+        for node in &self.nodes {
+            let mut disk = node.disk.lock().unwrap();
+            if disk.full_until != 0 {
+                disk.full_until = self.now + 1;
+            }
+        }
         self.weather = Weather { drop: 0, duplicate: 0, late: 0, ..self.weather };
         for node in self.nodes.iter_mut().filter(|n| n.membership != Membership::Spare) {
             node.up_at = node.up_at.min(self.now + 1);
@@ -480,6 +537,9 @@ impl World {
         let recovered = {
             let mut disk = node.disk.lock().unwrap();
             disk.failed = false;
+            // Started while its disk is full, it fails of I/O and is
+            // started again in place.
+            disk.filled = disk.full_until != 0;
             disk.journal.recovered()
         };
         let (disk, link, inbox, ticks) = (Arc::clone(&node.disk), Arc::clone(&node.link), Arc::clone(&node.inbox), Arc::clone(&node.ticks));
