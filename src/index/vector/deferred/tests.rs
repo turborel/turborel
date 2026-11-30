@@ -1,0 +1,185 @@
+//! Unit tests of a vector engine opened on first use (RULES.md D1495,
+//! R-TEST-1), over an engine that counts its opens and its calls.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Barrier};
+
+use super::*;
+use crate::index::{Approximation, FilterHint};
+use crate::index::vector::default_desc;
+
+/// What the counting engine and its opener share.
+#[derive(Default)]
+struct Counts {
+    opens: AtomicUsize,
+    flushes: AtomicUsize,
+    retunes: AtomicUsize,
+    refuse: AtomicBool,
+}
+
+/// An engine of one fixed row, counting what is asked of it.
+struct Counting(Arc<Counts>);
+
+impl Engine for Counting {
+    const METHOD: &'static str = "counting";
+    const LIST_OPTION: &'static str = "COUNTING.LIST";
+    fn meta(&self) -> PageId {
+        PageId(7)
+    }
+    fn insert(&self, _vector: &[f32], _row: u64) -> Result<()> {
+        Ok(())
+    }
+    fn remove(&self, _vector: &[f32], _row: u64) -> Result<()> {
+        Ok(())
+    }
+    fn rows(&self, _vector: &[f32]) -> Result<Vec<u64>> {
+        Ok(vec![1])
+    }
+    fn load(&self, _entries: &mut dyn Iterator<Item = Result<(Vec<f32>, u64)>>) -> Result<()> {
+        Ok(())
+    }
+    fn entries(&self) -> Box<dyn Iterator<Item = Result<u64>> + Send> {
+        Box::new(std::iter::once(Ok(1)))
+    }
+    fn search(&self, _query: &[f32], _ask: &Ask, _filter: Option<&mut dyn FnMut(u64) -> bool>) -> Result<Vec<(f32, u64)>> {
+        Ok(vec![(0.0, 1)])
+    }
+    fn live(&self) -> Option<u64> {
+        Some(1)
+    }
+    fn maintenance_due(&self) -> bool {
+        false
+    }
+    fn maintain(&self) -> Result<bool> {
+        Ok(false)
+    }
+    fn flush(&self) -> Result<()> {
+        self.0.flushes.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+    fn free(&self) -> Result<()> {
+        Ok(())
+    }
+    fn retune(&self, _desc: &IndexDesc) {
+        self.0.retunes.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+/// A request for the nearest row.
+fn ask() -> Ask {
+    let a = Approximation {
+        first: 1,
+        search_list: None,
+        beam_width: None,
+        probes: None,
+        accuracy: None,
+        widen: 1,
+        radius: None,
+        filter: FilterHint::None,
+    };
+    Ask::of(&a)
+}
+
+/// A deferred counting engine of meta page 7, its counts, and an opener
+/// that refuses while `refuse` is set, as a budget with no room does.
+fn deferred() -> (Deferred<Counting>, Arc<Counts>) {
+    let counts = Arc::new(Counts::default());
+    let shared = Arc::clone(&counts);
+    let open: Opener<Counting> = Box::new(move || {
+        if shared.refuse.load(Ordering::SeqCst) {
+            return Err(SqlError::new(Code::Resources, "[DESIGN] no room"));
+        }
+        shared.opens.fetch_add(1, Ordering::SeqCst);
+        Ok(Counting(Arc::clone(&shared)))
+    });
+    (Deferred::later(PageId(7), open), counts)
+}
+
+/// Verifies: [DESIGN] RULES.md D1495. An engine deferred is not opened by
+/// being made, nor by its meta page, a checkpoint's flush or a look at
+/// whether maintenance is due, which it is while not opened. Its first
+/// search opens it and answers as the engine does; later calls open it no
+/// more. A flush once it is opened reaches the engine.
+#[test]
+fn a_deferred_engine_opens_on_its_first_use_alone() {
+    let (engine, counts) = deferred();
+    assert_eq!(engine.meta(), PageId(7));
+    engine.flush().unwrap();
+    assert!(engine.maintenance_due(), "due, so the maintenance job opens it");
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 0, "nothing opened it");
+    assert_eq!(counts.flushes.load(Ordering::SeqCst), 0, "a flush of one not opened writes nothing");
+    assert_eq!(engine.search(&[0.0], &ask(), None).unwrap(), vec![(0.0, 1)]);
+    assert_eq!(engine.rows(&[0.0]).unwrap(), vec![1]);
+    assert_eq!(engine.live(), Some(1));
+    assert!(!engine.maintenance_due(), "the engine's own answer once open");
+    engine.flush().unwrap();
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
+    assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D1495. The maintenance job's call opens a
+/// deferred engine and counts as work done, so the job goes round again
+/// for what the engine has due. Once it is opened, maintenance is the
+/// engine's own, here none.
+#[test]
+fn maintenance_opens_a_deferred_engine_as_work_done() {
+    let (engine, counts) = deferred();
+    assert!(engine.maintain().unwrap(), "the open is work done");
+    assert!(!engine.maintain().unwrap(), "then the engine's own, none");
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D1495. An open that fails leaves the
+/// engine deferred, the error given, and a later call opens it once the
+/// cause is gone. A count asked meanwhile is unknown, not an error. A
+/// retune given while it cannot be opened reaches the engine once it is.
+#[test]
+fn a_failed_open_is_tried_again_and_keeps_a_retune() {
+    let (engine, counts) = deferred();
+    counts.refuse.store(true, Ordering::SeqCst);
+    assert_eq!(engine.search(&[0.0], &ask(), None).unwrap_err().code, Code::Resources);
+    assert_eq!(engine.live(), None);
+    engine.retune(&default_desc("counting"));
+    assert!(engine.entries().next().unwrap().is_err(), "the error, as an entry");
+    assert_eq!(counts.retunes.load(Ordering::SeqCst), 0);
+    counts.refuse.store(false, Ordering::SeqCst);
+    assert_eq!(engine.entries().map(Result::unwrap).collect::<Vec<_>>(), vec![1]);
+    assert_eq!((counts.opens.load(Ordering::SeqCst), counts.retunes.load(Ordering::SeqCst)), (1, 1));
+}
+
+/// Verifies: [DESIGN] RULES.md D1495. Calls that race to open a deferred
+/// engine, as a query, a write and the maintenance job may, open it once.
+/// Each gets the one engine, the calls that came during the open waiting
+/// for it.
+#[test]
+fn racing_first_uses_open_a_deferred_engine_once() {
+    const RACERS: usize = 8;
+    let (engine, counts) = deferred();
+    let start = Barrier::new(RACERS);
+    std::thread::scope(|s| {
+        for n in 0..RACERS {
+            let (engine, start) = (&engine, &start);
+            s.spawn(move || {
+                start.wait();
+                match n % 3 {
+                    0 => assert_eq!(engine.search(&[0.0], &ask(), None).unwrap().len(), 1),
+                    1 => engine.insert(&[0.0], 2).unwrap(),
+                    _ => drop(engine.maintain().unwrap()),
+                }
+            });
+        }
+    });
+    assert_eq!(counts.opens.load(Ordering::SeqCst), 1);
+}
+
+/// Verifies: [DESIGN] RULES.md D1495. An engine made or opened at once is
+/// open from the first, and a deferred engine is never asked to open.
+#[test]
+fn an_engine_given_now_is_open_from_the_first() {
+    let counts = Arc::new(Counts::default());
+    let engine = Deferred::now(Counting(Arc::clone(&counts)));
+    assert!(engine.opened().is_some());
+    assert!(!engine.maintenance_due());
+    engine.flush().unwrap();
+    assert_eq!(counts.flushes.load(Ordering::SeqCst), 1);
+}
