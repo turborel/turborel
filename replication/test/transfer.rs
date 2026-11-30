@@ -8,10 +8,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use turborel::db::{Database, OpenOptions, Standby, StateSource};
+use turborel::db::{Database, ExportedFile, OpenOptions, Standby, StateSource};
 use turborel::disk::io::{FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
-use turborel::error::Code;
+use turborel::error::{Code, Result};
+use turborel::files::FileOwner;
+use turborel::plugin::payload::replication::{file_owner_name, file_owner_of};
 use turborel_replication::{ANSWER, BLOCK, Fetching, PIECE, PageDifferences, REQUEST, ReplicaId, StateTransfer, WholeFiles};
 use turborel_test_support::database::rows;
 use turborel_test_support::replication::Make;
@@ -109,6 +111,82 @@ fn whole_files_cross_a_request_at_a_time() {
     Standby::import(&follower, fetched).unwrap();
     assert_eq!(rows(&follower.session("APP"), "SELECT COUNT(*) FROM T"), Ok(vec!["30000".into()]));
     assert_eq!(rows(&follower.session("APP"), "SELECT S FROM T WHERE K = 29999"), Ok(vec![format!("{:200}", "row 29999")]));
+}
+
+/// An export of files of every owner, each holding its own number.
+struct Owned {
+    files: Vec<ExportedFile>,
+}
+
+impl Owned {
+    /// Its owners, in its files' order.
+    const OWNERS: [&str; 6] = ["", "log", "spill", "server", "unknown", "plugins/P"];
+
+    /// One file of each owner.
+    fn new() -> Owned {
+        let files = Self::OWNERS.iter().enumerate().map(|(i, name)| ExportedFile {
+            path: PathBuf::new(),
+            within: PathBuf::from(format!("f{i}")),
+            length: 1,
+            owner: file_owner_of(name).unwrap(),
+        });
+        Owned { files: files.collect() }
+    }
+}
+
+impl StateSource for Owned {
+    fn image(&self) -> &[u8] {
+        b"image"
+    }
+    fn files(&self) -> &[ExportedFile] {
+        &self.files
+    }
+    fn read(&mut self, file: usize, at: u64, into: &mut [u8]) -> Result<usize> {
+        let byte = u8::try_from(file).unwrap();
+        let Some(first) = into.first_mut().filter(|_| at == 0) else { return Ok(0) };
+        *first = byte;
+        Ok(1)
+    }
+}
+
+/// Verifies: [EXTENSION] RULES.md D57. A manifest carries each file's
+/// owner, the database's, the log's, a spill area's, a server's, none
+/// known, or a plug-in's, and a fetch through either built-in transfer
+/// gives each file the owner the export gave it. A plug-in's name is
+/// carried as its directory is, so a plug-in named as another kind is
+/// still a plug-in's, and an owner of no kind is refused as malformed
+/// (SQLCODE -919).
+#[test]
+fn a_transfer_keeps_each_files_owner() {
+    let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
+    let transfers: [Box<dyn StateTransfer>; 2] = [
+        Box::new(WholeFiles::new(Arc::clone(&fs), PathBuf::from("/whole"))),
+        Box::new(PageDifferences::new(Arc::clone(&fs), Path::new("/pages"))),
+    ];
+    let mut source = Owned::new();
+    let owners: Vec<FileOwner> = source.files.iter().map(|f| f.owner.clone()).collect();
+    assert_eq!(owners[1..5], [FileOwner::Log, FileOwner::Spill, FileOwner::Server, FileOwner::Unknown]);
+    for transfer in &transfers {
+        let mut fetch = transfer.begin(PRIMARY).unwrap();
+        loop {
+            let Some(request) = fetch.request() else {
+                fetch.waited();
+                continue;
+            };
+            let answer = transfer.serve(&mut source, (BACKUP, 7_u64), &request).unwrap().unwrap();
+            if fetch.take(&answer).unwrap() {
+                break;
+            }
+        }
+        let fetched = fetch.fetched().unwrap();
+        let got: Vec<FileOwner> = fetched.files().iter().map(|f| f.owner.clone()).collect();
+        assert_eq!(got, owners, "{}", transfer.name());
+    }
+    let named_log = FileOwner::Plugin("log".into());
+    assert_eq!(file_owner_of(&file_owner_name(&named_log)).unwrap(), named_log);
+    for refused in ["other", "plugins/", "plugins"] {
+        assert_eq!(file_owner_of(refused).err().map(|e| e.code), Some(Code::Connection), "{refused}");
+    }
 }
 
 /// Every file under `from` of `fs` copied under `to`, directories made.

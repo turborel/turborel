@@ -9,14 +9,13 @@ use std::sync::Arc;
 use turborel::bytes::{Put, Reader};
 use turborel::db::{ExportedFile, StateSource};
 use turborel::error::{Code, Result, SqlError};
-use turborel::files::FileOwner;
 use turborel::plugin::payload::reader;
 use turborel::plugin::payload::replication::consensus::{CONSENSUS_DESCRIBE, CONSENSUS_OPEN, CONSENSUS_STEP, input, open, put_outputs};
 use turborel::plugin::payload::replication::{
     JOURNAL_FLUSH, JOURNAL_MARK, JOURNAL_OPEN, JOURNAL_PERSIST, JOURNAL_RETAIN, JOURNAL_STATE, JOURNAL_SYNC, JOURNAL_TRUNCATE, Manifest,
     Served, TRANSFER_BEGIN, TRANSFER_CHUNK, TRANSFER_EXPORT, TRANSFER_FETCHED, TRANSFER_SERVE, TRANSFER_TAKE, TRANSPORT_OPEN,
-    TRANSPORT_RECEIVE, TRANSPORT_RECONFIGURE, TRANSPORT_SEND, chunk_digest, configuration, given, manifest, mark, put_arrived, put_held,
-    put_manifest, put_members, put_optional, put_positions, put_served,
+    TRANSPORT_RECEIVE, TRANSPORT_RECONFIGURE, TRANSPORT_SEND, chunk_digest, configuration, file_owner_name, file_owner_of, given, manifest,
+    mark, put_arrived, put_held, put_manifest, put_members, put_optional, put_positions, put_served,
 };
 use turborel_replication::driver::Inbox;
 use turborel_replication::plugin::convert::{configuration_from, input_from, output_to, recovered_from, recovered_to};
@@ -228,7 +227,7 @@ impl Serve for TransferServe {
             }
             TRANSFER_EXPORT => {
                 let export = r.u64()?;
-                self.exports.insert(export, Given::new(manifest(&mut r)?));
+                self.exports.insert(export, Given::new(manifest(&mut r)?)?);
             }
             TRANSFER_SERVE => put_served(&mut out, &serve(self, &mut r)?),
             other => return Err(no_op(other)),
@@ -245,13 +244,7 @@ fn fetched(t: &mut TransferServe, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Resu
     let files = source
         .files()
         .iter()
-        .map(|file| {
-            let owner = match &file.owner {
-                FileOwner::Plugin(name) => name.clone(),
-                FileOwner::Database | FileOwner::Log | FileOwner::Spill | FileOwner::Server | FileOwner::Unknown => String::new(),
-            };
-            (file.within.to_string_lossy().replace('\\', "/"), file.length, owner)
-        })
+        .map(|file| (file.within.to_string_lossy().replace('\\', "/"), file.length, file_owner_name(&file.owner)))
         .collect();
     put_manifest(out, &Manifest { image: source.image().to_vec(), files });
     t.fetched.insert(fetch, source);
@@ -287,19 +280,16 @@ struct Given {
 }
 
 impl Given {
-    /// Of `manifest`.
-    fn new(manifest: Manifest) -> Given {
+    /// Of `manifest`. SQLCODE -919 if it names a file of no owner.
+    fn new(manifest: Manifest) -> Result<Given> {
         let files = manifest
             .files
             .into_iter()
-            .map(|(within, length, owner)| ExportedFile {
-                path: PathBuf::new(),
-                within: PathBuf::from(within),
-                length,
-                owner: if owner.is_empty() { FileOwner::Database } else { FileOwner::Plugin(owner) },
+            .map(|(within, length, owner)| {
+                Ok(ExportedFile { path: PathBuf::new(), within: PathBuf::from(within), length, owner: file_owner_of(&owner)? })
             })
-            .collect();
-        Given { image: manifest.image, files, pieces: BTreeMap::new(), need: None }
+            .collect::<Result<_>>()?;
+        Ok(Given { image: manifest.image, files, pieces: BTreeMap::new(), need: None })
     }
 }
 

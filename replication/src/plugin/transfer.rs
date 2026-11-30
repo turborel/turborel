@@ -17,16 +17,15 @@ use turborel::bytes::{Put, Reader};
 use turborel::db::{ExportedFile, StateSource};
 use turborel::disk::io::{Durability, FileSystem, OpenMode};
 use turborel::error::{Code, Result, SqlError};
-use turborel::files::FileOwner;
 use turborel::plugin::errors::violation;
 use turborel::plugin::payload::replication::{
     Manifest, Served, TRANSFER_BEGIN, TRANSFER_CHUNK, TRANSFER_EXPORT, TRANSFER_FETCHED, TRANSFER_SERVE, TRANSFER_TAKE, chunk_digest,
-    manifest, optional, put_given, put_manifest, served,
+    file_owner_name, file_owner_of, manifest, optional, put_given, put_manifest, served,
 };
 
 use super::{Pipe, Stopping};
 use crate::ReplicaId;
-use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, Staged, StateTransfer, clear, owner_name};
+use crate::transfer::{ANSWER, ASK_AGAIN_TICKS, Fetching, PIECE, REQUEST, Staged, StateTransfer, clear};
 
 /// \[DESIGN\] The pieces SERVE may ask for one answer at most. A program
 /// asking more is taken as looping, and breaks the protocol.
@@ -59,7 +58,7 @@ impl PluginTransfer {
         if *told == Some(export) {
             return Ok(());
         }
-        let files = source.files().iter().map(|f| (f.within.to_string_lossy().replace('\\', "/"), f.length, owner_name(&f.owner)));
+        let files = source.files().iter().map(|f| (f.within.to_string_lossy().replace('\\', "/"), f.length, file_owner_name(&f.owner)));
         let mut payload = Vec::new();
         payload.put_u64(export);
         put_manifest(&mut payload, &Manifest { image: source.image().to_vec(), files: files.collect() });
@@ -188,8 +187,7 @@ impl Fetching for PluginFetch {
         for (index, (within, length, owner)) in got.files.into_iter().enumerate() {
             let path = self.dir.join(index.to_string());
             self.stage(index, &path, length)?;
-            let owner = if owner.is_empty() { FileOwner::Database } else { FileOwner::Plugin(owner) };
-            files.push(ExportedFile { path, within: PathBuf::from(within), length, owner });
+            files.push(ExportedFile { path, within: PathBuf::from(within), length, owner: file_owner_of(&owner)? });
         }
         Ok(Box::new(Staged::new(Arc::clone(&self.fs), got.image, files)))
     }
