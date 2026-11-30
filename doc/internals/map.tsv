@@ -535,6 +535,11 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 11-server	tree	protocol/src	edd3d2bbef523f35	
 11-server	tree	server/src	331d5e5eb9c53651	
 11-server	tree	server/src/native	826207bc08e09f41	
+11-server	decision	D1550	0000000000000000	
+11-server	decision	D1551	0000000000000000	
+11-server	decision	D1552	0000000000000000	
+11-server	item	server/src/databases.rs#Opener	0000000000000000	
+11-server	item	src/db/served/databases.rs#ServedDatabases	0000000000000000	
 12-replication	chapter	-	e7002ff27a53983e	
 12-replication	decision	D1146	84d1268ade12aa87	
 12-replication	decision	D1225	aa0e2563f39a3ac2	

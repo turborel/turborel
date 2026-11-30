@@ -553,6 +553,9 @@ Schema, and what it changes goes through the operator's statements.
 | `drop-schema NAME` | drops a schema, after asking. `--yes` drops it unasked, and `--cascade` with all it holds |
 | `version` | the server's product and release |
 | `tls CERTIFICATE KEY` | names the server's certificate chain and key by [SET DATABASE](../sql/statements/set-database.md), taken for the connections after |
+| `databases` | the databases the server serves beside its default, each with its state, connections and failure, from INFORMATION_SCHEMA.DATABASES *(extension)* |
+| `open-database NAME` | opens the database NAME, listed in SERVER.DATABASES, as [OPEN DATABASE](../sql/statements/open-database.md) does *(extension)* |
+| `close-database NAME` | closes the database NAME, ending its connections, as [CLOSE DATABASE](../sql/statements/close-database.md) does *(extension)* |
 
 ```
 $ turborel admin -U ann variables server.tls*

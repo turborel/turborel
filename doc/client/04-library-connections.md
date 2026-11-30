@@ -63,6 +63,7 @@ These are not the database's settings ([Settings](../operator/04-settings.md)).
 | `tls_system_roots` | `true` to trust the platform's authorities too | `false` |
 | `tls_certificate`, `tls_key` | PEM files of the client's certificate chain and key, to present | none |
 | `server_name` | The name the server's certificate is checked against | the host's |
+| `database` | The database, of those the server serves, an `<identifier>` as SQL writes one *(extension)* | none, the server's default |
 
 Settings come in layers, and each setting is taken from the first layer
 that has it.
@@ -83,8 +84,8 @@ let settings = Settings::resolve(&options)?;
 The environment's variables are TURBOREL_HOST, TURBOREL_PORT,
 TURBOREL_USER, TURBOREL_PASSWORD, TURBOREL_TLS_MODE,
 TURBOREL_APPLICATION_NAME, TURBOREL_CONNECT_TIMEOUT, TURBOREL_SERVICE,
-TURBOREL_SERVICE_FILE and TURBOREL_PASSFILE, each the setting of its
-name. A variable set but empty gives nothing. `Settings::resolve_in`
+TURBOREL_SERVICE_FILE, TURBOREL_PASSFILE and TURBOREL_DATABASE, each
+the setting of its name. A variable set but empty gives nothing. `Settings::resolve_in`
 reads the environment through a function the program gives, as a test
 does to give one of its own.
 
@@ -97,20 +98,31 @@ INFORMATION_SCHEMA.CONNECTIONS and CONNECTION_ATTRIBUTES.
 ### The connection URI
 
 ```text
-turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/][?<setting>=<value>[&<setting>=<value>]...]
+turborel://[<user>[:<password>]@][<host>[:<port>][,<host>[:<port>]]...][/[<database>]][?<setting>=<value>[&<setting>=<value>]...]
 ```
 
 Its parts are percent-encoded, so `p%40ss` is the password `p@ss` and
 `%2Frun%2Fturborel.sock` a Unix socket. An IPv6 address is written in
-brackets. A server serves one database, so the URI names none, and has
-no path. A URI of another scheme, of a path, of a setting not in the
-table above or of a pair without `=` is refused (SQLSTATE 08001).
+brackets. The path names the database, of those the server serves, as
+the setting `database` does, so `/sales` is SALES and `/%22Hr%22` is
+Hr. A path empty, or `/` alone, names none, and the connection is of
+the server's default. A URI of another scheme, of a path of two
+segments, of a setting not in the table above or of a pair without `=`
+is refused (SQLSTATE 08001).
 
 ```text
 turborel://ann@db1.example,db2.example:7500/?target=read-write&connect_timeout=5
 turborel://ann@%2Frun%2Fturborel.sock
 turborel://ann@[::1]:7422/?tls_mode=disable
+turborel://ann@db1.example/sales?tls_mode=verify-full
 ```
+
+A database the server does not serve now is refused as the connection
+opens, with SQLSTATE 08004, before the user is proved
+([Several databases in one server](../operator/03-databases.md#several-databases-in-one-server)).
+A program that opens its own connection names the database by
+`Offer::database`. A server of a release that serves one database only
+fails the connection that names one.
 
 ### The service file
 

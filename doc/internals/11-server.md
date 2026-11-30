@@ -130,11 +130,13 @@ a client waits for its commit and not for the cleanup after it (D450).
 
 ## 11.4 The services a server shares
 
-Every connection of one server shares the same services. These are the
-database, the authenticators, the bound on workers, the places of
-waiting threads, how far the server has come to stopping, the keys that
-cancel statements, the rows it shows of each connection, and the checks
-of sign-ins. A `Protocol` is given a connection with its stream, its peer
+Every connection of one database a server serves shares the same
+services. These are the database, the authenticators, the bound on
+workers, the rows it shows of each connection, and the checks of
+sign-ins, the database's own share (11.9). Beside them are the server's
+own, which every connection of every database shares, the places of
+waiting threads, how far the server has come to stopping, and the keys
+that cancel statements. A `Protocol` is given a connection with its stream, its peer
 and these services. Its contract is to authenticate within the sign-in
 time limit, to run each statement on a worker through the services, and
 to end its session on a worker.
@@ -286,14 +288,52 @@ the table allows it and the row path where it does not. A design that
 always sent rows would make and free a value for every cell only to take
 the rows apart again by column.
 
+## 11.9 Several databases in one process
+
+A server may serve several databases at once (D1551). The one it is
+made with is its default, of no name. Each other is a database of its
+own, made as an embedded program makes one, so its catalog, users,
+settings, memory budget, threads and sink of events are its own and no
+state crosses between them. The server gives each its own share of
+services, its workers, its connections shown, its sign-ins checked and
+its authenticators over its own users. A connection is the default's
+until its Hello names a database (D1550), and is then moved, its row of
+CONNECTIONS with it, to that database's share, which serves it from
+then on. What a connection meets before its Hello stays the server's,
+and so the default's settings say it. That is where it listens, how many
+connections it takes, how long a sign-in may take, the runtime and its
+blocking pool, and the keys that cancel statements, as a Cancel names no
+database.
+
+The registry of databases is the server's (`databases.rs`). The
+default's setting SERVER.DATABASES lists the others by name and
+directory, and the registry follows it, opening what it adds and closing
+what it takes out, each on a blocking thread. What opens a directory is
+the program's (`Opener`), so `turboreld` opens each as it opens its own,
+with its own plug-ins, keys, host plug-ins and replica, and the server
+knows nothing of files. The core knows nothing of a server either. OPEN
+DATABASE and CLOSE DATABASE reach the registry through an extension
+point the server registers with its default alone (D1552), so a database
+served beside the default names no other.
+
+Closing one sets it closing before it ends its connections, and a
+connection that enters a database looks whether it is closing only once
+its row is shown there. So each connection is either ended by the close
+or turns itself away, and none slips in between. The close waits for
+every row to go before the program closes the database. A design that
+shared one database's services among all would let one database's busy
+workers, failed sign-ins or exhausted budget hold up the others, and a
+design of one process for each database would give up the one port and
+the shared listener for nothing a database needs.
+
 ## See also
 
 - Decisions D3, D26, D27, D36, D39, D42, D43, D44, D45, D55, D169, D185,
   D190, D194, D195, D196, D230, D231, D233, D234, D235, D254, D255,
   D335, D393, D450, D533, D767, D768, D1147, D1148, D1235, D1413,
-  D1415, D1417 and D1427 in RULES.md.
-- The contracts `ServedConnections`, `Protocol`, `Listener` and
-  `Authenticator`.
+  D1415, D1417, D1427, D1550, D1551 and D1552 in RULES.md.
+- The contracts `ServedConnections`, `ServedDatabases`, `Opener`,
+  `Protocol`, `Listener` and `Authenticator`.
 - The modules `server/`, `protocol/`, `turboreld/`, `client/` as the
   other end, and `src/db`.
 - Running the Server, Users and Authentication, and Connections in the

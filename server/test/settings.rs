@@ -173,12 +173,14 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
 /// setting the database and its server declare, in the order of their
 /// names, the database's then the server's, each with its default, the
 /// values it takes, when a change takes effect, whether a session sets
-/// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. It
-/// lists no setting that is not declared.
+/// it, and its sentence, as INFORMATION_SCHEMA.SETTINGS has them. The
+/// server's are those of its default, SERVER.DATABASES among them
+/// (RULES.md D1551). It lists no setting that is not declared.
 #[test]
 fn appendix_c_lists_every_setting_as_declared() {
     let db = turborel::db::Database::new();
     turborel_server::settings::declare(&db).unwrap();
+    turborel_server::databases::declare(&db).unwrap();
     let mut listed = db.settings().unwrap();
     listed.sort_by(|a, b| a.definition.name.cmp(&b.definition.name));
     let (server, own): (Vec<_>, Vec<_>) =

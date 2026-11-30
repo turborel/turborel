@@ -43,3 +43,11 @@ format may change in a minor release without its version changing, so a
 database made by one minor release may not open with another
 ([VERSIONING.md](../../VERSIONING.md#format-and-protocol-versions) lists
 each, with where it is written).
+
+The native protocol grows within its version 1 by capabilities, each a
+name a client asks for and a server grants
+([The Native Protocol](../client/05-protocol.md#capabilities)). So a
+client and a server of different releases speak what both know. The
+capability `database`, a Hello naming the database it is of, is one of
+them. A client that names a database of a server of an earlier release
+has its connection failed, as that server takes no such field.

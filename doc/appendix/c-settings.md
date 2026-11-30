@@ -297,6 +297,7 @@ Each setting from OPTIMIZER.COMPUTE_AFTER_FETCH_FIRST to OPTIMIZER.UNNEST_SUBQUE
 | REPLICATION.TLS | ON | ONE OF ON, OFF | at the next start | *node* |
 | SERVER.BATCH_BYTES | 65536 | INTEGER FROM 1 TO 4294967295 | at once |  |
 | SERVER.COMPRESSION_MIN_BYTES | 1024 | INTEGER FROM 0 TO 16777216 | from the next connection |  |
+| SERVER.DATABASES | (empty) | TEXT OF AT MOST 65536 CHARACTERS | at once |  |
 | SERVER.HOST | 127.0.0.1 | TEXT OF AT MOST 1024 CHARACTERS | at the next start |  |
 | SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS | 0 | INTEGER FROM 0 TO 4294967295 | at once |  |
 | SERVER.IDLE_TIMEOUT_MS | 0 | INTEGER FROM 0 TO 4294967295 | at once |  |
@@ -335,6 +336,7 @@ Each is described in a sentence.
 - REPLICATION.TLS. Whether the members secure their frames to each other by mutual TLS, ON; OFF only for a group on one machine, as in tests.
 - SERVER.BATCH_BYTES. About how many bytes of rows the server sends in one batch.
 - SERVER.COMPRESSION_MIN_BYTES. The bytes of the shortest frame sent compressed to a client that asked for compression, read as it connects. Zero means no compression.
+- SERVER.DATABASES. The databases the server serves beside this one, as NAME=DIRECTORY by commas; a change opens those added and closes those taken out.
 - SERVER.HOST. Hosts or addresses, by commas, where TCP connections are taken.
 - SERVER.IDLE_IN_TRANSACTION_TIMEOUT_MS. The milliseconds the server waits for the next request of a client in a transaction before it closes the connection, the transaction rolled back and its locks let go. Zero means no limit.
 - SERVER.IDLE_TIMEOUT_MS. The milliseconds the server waits on a client, for its next request or to take what it is sent, before it closes the connection, its transaction rolled back. Zero means no limit.

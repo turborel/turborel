@@ -12,7 +12,9 @@ use turborel_client::connection::{self, Connection, Trust};
 use turborel_client::told::Offer;
 use turborel_test_support::Scratch;
 use turborel_test_support::client::{done, rows, state};
-use turboreld::{BackupCommand, Command, Config, UserCommand};
+use turboreld::{BackupCommand, Command, UserCommand};
+
+mod replicated;
 
 /// The configuration and command of the command line `line`, its words
 /// split at spaces.

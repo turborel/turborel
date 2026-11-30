@@ -491,7 +491,7 @@ fn effect_of(db: &Database, name: &str) -> Option<Effect> {
 
 /// Whether the setting `name` of `db` is read as a database is created or
 /// opened, and so set before it is.
-fn read_as_opened(db: &Database, name: &str) -> bool {
+pub(crate) fn read_as_opened(db: &Database, name: &str) -> bool {
     let settings = db.settings().unwrap_or_default();
     settings
         .iter()
