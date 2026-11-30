@@ -72,7 +72,7 @@ their key. A key is retired by first naming another in the table's
 ENCODINGS.
 
 ```sql
-ALTER TABLE S.SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
+ALTER TABLE SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
 COMMIT;
 ```
 
@@ -85,7 +85,7 @@ Then the table's rows are sealed again by its schema's owner, while the
 server runs.
 
 ```sql
-ALTER TABLE S.SECRET RESEAL;
+ALTER TABLE SECRET RESEAL;
 COMMIT;
 ```
 
@@ -97,8 +97,8 @@ OK
 With the server stopped, `turboreld` seals them instead.
 
 ```
-$ turboreld --dir db --keys keys reseal S.SECRET
-S.SECRET sealed again
+$ turboreld --dir db --keys keys reseal ANN.SECRET
+ANN.SECRET sealed again
 ```
 
 Either copies the table's rows anew through the encodings it names, and

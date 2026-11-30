@@ -2,7 +2,9 @@
 //! The client is ANN's at one server, and BOB is a user of another, which
 //! the pages name at port 7492. The port the test's server has stands for
 //! it, and the operating system's text of a refused connection for the one
-//! printed, which differs from one system to another.
+//! printed, which differs from one system to another, as does the address
+//! it was refused at. The places of errors are marked, as the port that
+//! stands for 7492 may be longer.
 
 use turborel::db::Database;
 
@@ -11,6 +13,8 @@ use crate::common::{Running, start};
 
 /// The second server's address as the pages write it.
 const PRINTED_AT: &str = "localhost:7492";
+/// What the place of an error in its statement begins with.
+const PLACE: &str = "(at character ";
 /// What a refused connection's failure begins with.
 const CANNOT: &str = "cannot connect: ";
 /// The operating system's text of a refused connection, as printed.
@@ -20,8 +24,19 @@ const REFUSED: &str = "Connection refused (os error 61)";
 /// one printed.
 fn masked(shown: &str) -> String {
     let Some((before, after)) = shown.split_once(CANNOT) else { return shown.to_owned() };
+    let before = before.rsplit_once("): at ").map_or_else(|| before.to_owned(), |(head, _)| format!("{head}): "));
     let rest = after.split_once(" [").map_or(String::new(), |(_, cite)| format!(" [{cite}"));
     format!("{before}{CANNOT}{REFUSED}{rest}")
+}
+
+/// `shown` with each error's place a mark, as the port that stands for
+/// the printed one may be longer than it, and move the places after it.
+fn placed(shown: &str) -> String {
+    shown
+        .lines()
+        .map(|line| line.rsplit_once(PLACE).map_or_else(|| line.to_owned(), |(before, _)| format!("{before}{PLACE}#)")))
+        .flat_map(|line| [line, "\n".to_owned()])
+        .collect()
 }
 
 /// ANN's client of one server, and the other server, BOB's.
@@ -41,8 +56,8 @@ fn runs_at(ann: &mut Client, page: &str, at: &str) {
     assert!(!all.is_empty(), "{page} shows examples");
     for (n, example) in all.iter().enumerate() {
         let Example::Sql { sql, shown: Some(printed) } = example else { panic!("{page}, example {n}, shows no output") };
-        let shown = masked(&ann.shown(&sql.replace(PRINTED_AT, at)));
-        assert_eq!(shown, printed.replace(PRINTED_AT, at), "{page}, example {n}:\n{sql}");
+        let shown = placed(&masked(&ann.shown(&sql.replace(PRINTED_AT, at))));
+        assert_eq!(shown, placed(&printed.replace(PRINTED_AT, at)), "{page}, example {n}:\n{sql}");
     }
 }
 

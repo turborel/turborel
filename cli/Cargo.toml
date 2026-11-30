@@ -24,6 +24,8 @@ rpassword = "=7.5.4"
 [dev-dependencies]
 turborel-test-support = { path = "../support", features = ["tls"] }
 turborel-server = { version = "0.0.0", path = "../server" }
+turborel-aes = { version = "0.0.0", path = "../aes" }
+turborel-lz4 = { version = "0.0.0", path = "../lz4" }
 
 [lints]
 workspace = true

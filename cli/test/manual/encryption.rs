@@ -1,0 +1,86 @@
+//! The examples of the Operator's Guide's chapter on encryption, run as
+//! printed. The database is kept in a directory, its files encrypted by
+//! the key MASTER of a key directory that holds SPARE too, as `turboreld`
+//! makes it with `--keys` and `--checksum-key MASTER`. What the job of
+//! rewriting the files has left behind is a count of pages, which depends
+//! on the files' sizes, so its numbers stand for those printed.
+
+use std::sync::Arc;
+
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::value::Value;
+use turborel_aes::{AesGcm, ChaCha20Poly1305, HmacSha256, KeyDirectory, Keyring};
+use turborel_lz4::Lz4;
+
+use super::{Client, Example, examples};
+use crate::common::Scratch;
+
+/// The page.
+const PAGE: &str = "operator/07-encryption.md";
+/// What the query of INFORMATION_SCHEMA.FILE_FORMATS asks.
+const FORMATS: &str = "FILE_FORMATS";
+
+/// The database ANN owns in `scratch`, encrypted and checksummed as the
+/// page says, its keys MASTER and SPARE in the key directory there.
+fn encrypted(scratch: &Scratch) -> Database {
+    let keys = scratch.path("keys");
+    std::fs::create_dir_all(&keys).unwrap();
+    for (name, digit) in [("MASTER", "a"), ("SPARE", "b")] {
+        std::fs::write(keys.join(name), format!("{}\n", digit.repeat(64))).unwrap();
+    }
+    let keyring: Arc<dyn Keyring> = Arc::new(KeyDirectory::new(&keys));
+    let db = Database::new();
+    db.register_encoding(Box::new(Lz4)).unwrap();
+    db.register_encoding(Box::new(AesGcm::new(Arc::clone(&keyring)))).unwrap();
+    db.register_encoding(Box::new(ChaCha20Poly1305::new(Arc::clone(&keyring)))).unwrap();
+    db.register_hash_function(Box::new(HmacSha256::new(keyring, "MASTER").unwrap())).unwrap();
+    for (name, value) in [("STORAGE.CHECKSUM", "HMAC-SHA-256"), ("STORAGE.ENCODINGS", "LZ4,AES-256-GCM:MASTER"), ("JOBS.POLICY", "MANUAL")]
+    {
+        db.set_setting(name, &Value::Char(value.into())).unwrap();
+    }
+    let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+    db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
+    db.create_user("ANN", b"x").unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
+    db
+}
+
+/// `line` with its last column a mark if it is a count, as the page's
+/// counts of BEHIND are.
+pub(super) fn marked(line: &str) -> String {
+    let Some((before, count)) = line.rsplit_once("| ") else { return line.to_owned() };
+    let digits = count.trim();
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return line.to_owned();
+    }
+    format!("{before}| {:>width$}", "#", width = count.len())
+}
+
+/// `shown` with each count of BEHIND a mark.
+pub(super) fn counted(shown: &str) -> String {
+    shown.lines().flat_map(|line| [marked(line), "\n".to_owned()]).collect()
+}
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D48. The examples of
+/// encryption run as printed, by ANN, the database's owner, of a database
+/// whose files are encrypted, the counts of the files' pages still behind
+/// marked.
+#[test]
+fn the_encryption_examples_run_as_printed() {
+    let scratch = Scratch::new("manual-encryption");
+    let db = encrypted(&scratch);
+    let mut ann = Client::of(&db, "ANN");
+    let all = examples(PAGE);
+    assert!(all.len() > 5, "the chapter shows its examples");
+    for (n, example) in all.iter().enumerate() {
+        let (sql, printed) = match example {
+            Example::Sql { sql, shown: Some(printed) } => (sql, printed),
+            Example::Sql { sql, shown: None } => panic!("{PAGE}, example {n}, shows no output:\n{sql}"),
+            Example::Shell(_) => continue,
+        };
+        let shown = ann.shown(sql);
+        let (shown, printed) = if sql.contains(FORMATS) { (counted(&shown), counted(printed)) } else { (shown, printed.clone()) };
+        assert_eq!(shown, printed, "{PAGE}, example {n}:\n{sql}");
+    }
+}
