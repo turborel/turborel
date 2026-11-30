@@ -55,7 +55,7 @@ fn a_connection_ended_is_not_listed_once_its_client_is_told() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md
 /// D42, D44. An operator ends a connection by its ID. One idle is closed,
 /// told so (SQLSTATE 08006), its transaction rolled back. One whose
-/// statement waits for a lock has it cancelled, then is closed, so the
+/// statement waits for a lock has it canceled, then is closed, so the
 /// lock is no longer waited for. The others go on. An ID of none served
 /// ends nothing.
 #[test]
@@ -87,7 +87,7 @@ fn an_operator_ends_a_connection() {
     let Some(Reply::Error(failure)) = last else { panic!("{last:?}") };
     assert_eq!(state(&failure), ("08006", -919), "{failure:?}");
     holder.commit().unwrap();
-    assert_eq!(count(&db, "X", "T"), "1", "the DELETE never ran, or was cancelled");
+    assert_eq!(count(&db, "X", "T"), "1", "the DELETE never ran, or was canceled");
     assert!(!server.operator.end(id), "gone");
     assert!(!server.operator.end(999));
     y.terminate().unwrap();
@@ -133,7 +133,7 @@ fn the_owner_ends_and_cancels_connections_in_sql() {
     });
     let y = id_of(&server, "Y");
     long.0.set_read_timeout(Some(Duration::from_millis(20))).unwrap();
-    // Cancelled once it runs, as a cancel before is of nothing.
+    // Canceled once it runs, as a cancel before is of nothing.
     let cancelled = loop {
         owner.query(&format!("CANCEL CONNECTION {y}")).unwrap();
         match long.receive() {
@@ -219,7 +219,7 @@ const LOCK_WAIT_MS: u32 = 60_000;
 
 /// Verifies: [ISO/IEC 9075:1992 §20.1 GR2a]; [DESIGN] RULES.md D335, D44. A
 /// statement whose client closes its connection while it runs is
-/// cancelled, the connection's session rolled back and its locks let go.
+/// canceled, the connection's session rolled back and its locks let go.
 /// A statement that would run far longer than any test stops, and another
 /// session's UPDATE of the row the gone session updated waits no more,
 /// that update undone.

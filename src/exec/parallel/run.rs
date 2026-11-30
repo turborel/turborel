@@ -311,7 +311,7 @@ impl<T: Send + 'static> Drop for Morsels<T> {
         self.run.ended.store(true, Ordering::Release);
         // Woken, the idle workers let go of the run.
         self.run.pool.nudge();
-        // Once the morsels running end, as a cancelled statement's do at
+        // Once the morsels running end, as a canceled statement's do at
         // their next row, the work and the results not read are let go
         // here, what they hold given back before the statement goes on.
         // The wait is for morsels running on workers alone. The reader's

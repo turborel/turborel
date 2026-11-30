@@ -67,7 +67,7 @@ pub(super) fn definitions() -> [Definition; 5] {
         ),
         defined(
             ("GRAPH.ON_LIMIT", Kind::Choice(ON_LIMIT_WORDS), text(ERROR)),
-            "What a GRAPH_TABLE's search does on reaching a limit: fails, SQLSTATE 54061, ERROR; or ends with the paths found, warning 01W61, TRUNCATE.",
+            "What a GRAPH_TABLE's search does on reaching a limit. It fails, SQLSTATE 54061, by ERROR, or ends with the paths found, warning 01W61, by TRUNCATE.",
         ),
         defined(
             ("GRAPH.DETERMINISTIC_PATHS", Kind::Choice(SWITCHES), text(OFF)),

@@ -251,7 +251,7 @@ impl Session {
             let msg = "[ISO/IEC 9075-2:2023 §15.21 GR6e iii] a savepoint's statement while a triggered action executes";
             return Err(SqlError::new(Code::TransactionState, msg).with_state(SqlState::PROHIBITED_STATEMENT_IN_TRIGGER));
         }
-        // Those of a transaction ended, or cancelled with a mark, are gone.
+        // Those of a transaction ended, or canceled with a mark, are gone.
         let gone = self.nesting.savepoints.borrow_mut().retain(|h| h.tx == cx.tx.id && cx.tx.has_savepoint(h.id));
         drop(gone);
         match s {
@@ -313,8 +313,8 @@ impl Session {
     }
 
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] The changes of definitions of
-    /// `tx` from the `kept`th on cancelled. The definitions it sees are
-    /// made again with those before. What the cancelled ones made, which no
+    /// `tx` from the `kept`th on canceled. The definitions it sees are
+    /// made again with those before. What the canceled ones made, which no
     /// other transaction ever saw, is discarded.
     pub(super) fn cancel_definitions(&self, tx: &Txn, kept: usize) -> Result<()> {
         let published = self.db.snapshot()?;

@@ -104,7 +104,7 @@ pub const DEBUGGER: [Mutation; 16] = [
     Mutation {
         name: "debugger-cancel-ignored",
         package: Package::Core,
-        breaks: "a paused statement cancelled stays paused",
+        breaks: "a paused statement canceled stays paused",
         file: "src/debugger/link.rs",
         original: "if let Err(e) = interrupted() {",
         replacement: "if let Err(e) = { let _ = interrupted; Ok::<(), SqlError>(()) } {",

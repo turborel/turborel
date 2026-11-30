@@ -153,7 +153,7 @@ impl Link {
 
     /// The target paused for `reason` in the frame `index`: the debugger
     /// told, and its word waited for, at most `most`, or until `interrupted`
-    /// says the statement is cancelled. Then it goes on as told, else to a
+    /// says the statement is canceled. Then it goes on as told, else to a
     /// breakpoint (RULES.md D1010, D1011).
     ///
     /// # Errors

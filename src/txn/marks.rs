@@ -7,7 +7,7 @@
 //! A mark begins a segment of them within it, takes a savepoint of each
 //! engine that undoes its own changes and has joined the statement, and
 //! notes the place in the log of its first change, so that undoing to it
-//! logs that change and those after it cancelled, as a failed statement's
+//! logs that change and those after it canceled, as a failed statement's
 //! are (`Change::StatementUndone`). An engine that joins after the mark
 //! has a savepoint taken as it joins, which undoing goes back to.
 //!
@@ -93,7 +93,7 @@ impl State {
             let after = st.statement_savepoints.split_off(kept);
             let from = st.marks_from.get(mark.depth).copied().flatten();
             st.marks_from.truncate(mark.depth);
-            // A savepoint taken within it is cancelled with it.
+            // A savepoint taken within it is canceled with it.
             st.savepoints.cancel_from(mark.savepoints_from);
             (entries, after, from)
         };

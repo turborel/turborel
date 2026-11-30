@@ -1066,7 +1066,7 @@ Event 'W'
   what           u8, then by what
   0 paused       a pause
   1 timed out
-  2 cancelled
+  2 canceled
   3 ended
 
 pause            reason u8, 0 a breakpoint, its number u32; 1 a step;
@@ -1098,7 +1098,7 @@ and column count from 1. A trigger's parameters are its transition
 variables.
 
 Timed out says the target, paused longer than
-DEBUGGER.PAUSE_TIMEOUT_MS, went on by itself. Cancelled says its
+DEBUGGER.PAUSE_TIMEOUT_MS, went on by itself. Canceled says its
 statement was canceled while it was paused. Ended says the target's
 session ended, and the debugger is detached.
 

@@ -18,7 +18,7 @@ pub(super) enum Stage {
     /// Told to stop, so each connection finishes its statement.
     Stopping,
     /// Past SERVER.SHUTDOWN_TIMEOUT_MS, or told again, so statements are
-    /// cancelled and waits on clients ended.
+    /// canceled and waits on clients ended.
     Hurried,
 }
 

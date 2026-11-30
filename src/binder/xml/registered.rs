@@ -1,7 +1,7 @@
 //! The registered XML Schemas and XQuery modules a query's static context
 //! takes [ISO/IEC 9075-14:2006 draft §10.20 SR2e] [XQuery §4.10, §4.11]:
 //! those a cell may use, or those a definition kept, as a statement is
-//! bound or a registered XQuery module is analysed; and of each registered
+//! bound or a registered XQuery module is analyzed; and of each registered
 //! XQuery module, what it was registered with (`xquery::LibraryModule`).
 //!
 //! \[DESIGN\] Implementation-defined, RULES.md D106: of the registered XML

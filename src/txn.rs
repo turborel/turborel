@@ -7,7 +7,7 @@
 //!   [X3.135-1986 §8.2 GR3, §8.9 GR1];
 //! * concurrent execution is serializable, and a transaction's changes are
 //!   invisible to others until it commits;
-//! * a statement that fails has its changes cancelled, while the transaction
+//! * a statement that fails has its changes canceled, while the transaction
 //!   continues [X3.135-1986 §7.3 GR3b i];
 //! * a transaction starts with the first statement when none is active
 //!   [X3.135-1986 §7.3 GR2a].

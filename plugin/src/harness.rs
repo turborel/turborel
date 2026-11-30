@@ -42,7 +42,7 @@ pub struct Harness {
     limits: Limits,
 }
 
-/// The link of a test: its SQL answered by the test, a call cancelled if
+/// The link of a test: its SQL answered by the test, a call canceled if
 /// asked.
 struct TestLink<'a> {
     sql: &'a mut Sql,
@@ -88,7 +88,7 @@ impl Harness {
         self.plugin.settings = told.iter().map(|(n, v)| ((*n).to_owned(), v.clone())).collect();
     }
 
-    /// Its calls cancelled, as the database asks, or not.
+    /// Its calls canceled, as the database asks, or not.
     pub fn cancel(&mut self, cancel: bool) {
         self.cancel = cancel;
     }

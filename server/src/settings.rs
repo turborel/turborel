@@ -242,7 +242,7 @@ pub fn replication() -> [Definition; 7] {
             MEMBERS,
             text.clone(),
             Value::Char(String::new().into()),
-            "The members of the replica group: each its number, =, and the host and port its replica takes frames at, by commas, as 1=db1.example.com:7423,2=db2.example.com:7423.",
+            "The members of the replica group, each its number, =, and the host and port its replica takes frames at, by commas, as 1=db1.example.com:7423,2=db2.example.com:7423.",
         ),
         node(
             LISTEN,
@@ -272,7 +272,7 @@ pub fn replication() -> [Definition; 7] {
             RETAIN_BYTES,
             Kind::Integer { min: 0, max: i128::from(i64::MAX) },
             whole(DEFAULT_RETAIN_BYTES),
-            "The bytes of the group's log the replica keeps before its database's last checkpoint at least: a backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
+            "The bytes of the group's log the replica keeps before its database's last checkpoint at least. A backup behind by less catches up from the log, one behind by more from a state transfer of the primary's files.",
         ),
     ]
 }

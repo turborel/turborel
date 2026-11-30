@@ -24,7 +24,7 @@
 //! The parser raises what the text alone shows. That is syntax errors
 //! \[err:XPST0003\], and the static errors of the prolog and the direct
 //! constructors that need no static context (`ErrorCode`). A module is then
-//! analysed in its static context (`xquery/analyze.rs`) [XQuery §2.2.3.1]
+//! analyzed in its static context (`xquery/analyze.rs`) [XQuery §2.2.3.1]
 //! into a plan (`xquery/plan.rs`). The plan is typed statically if the
 //! Static Typing Feature is in effect (`xquery/statics.rs`) [XQuery §5.2.3],
 //! and then evaluated (`xquery/eval.rs`) [XQuery §2.2.3.2]. Its types are
@@ -32,7 +32,7 @@
 //! functions it calls are a library of `XQueryFunction`s
 //! (`xquery/functions.rs`). A compiled query is a `Query`. Turborel
 //! supports the Module Feature [XQuery §5.2.5]. A library module is a
-//! registered XQuery module, analysed as it is registered
+//! registered XQuery module, analyzed as it is registered
 //! (`library_module`) and with each query that imports it.
 
 mod analyze;
@@ -105,7 +105,7 @@ pub fn parse(text: &str, version: Version) -> Result<Module> {
     parser::module(text, version)
 }
 
-/// A query, parsed and analysed in its static context [XQuery §2.2.3.1],
+/// A query, parsed and analyzed in its static context [XQuery §2.2.3.1],
 /// to be evaluated as often as it is given input [XQuery §2.2.3.2]. It is
 /// shared by every evaluation of a statement, and changes in none.
 #[derive(Debug)]
@@ -113,7 +113,7 @@ pub struct Query(plan::Plan);
 
 impl Query {
     /// The query `text`, parsed by XML 1.1's lexical rules [ISO/IEC
-    /// 9075-14:2006 draft §6.18 GR2a] and analysed in the static context
+    /// 9075-14:2006 draft §6.18 GR2a] and analyzed in the static context
     /// `env` gives [§10.20].
     ///
     /// # Errors
@@ -163,7 +163,7 @@ impl Query {
     ///
     /// SQLSTATE 10000, XQuery error, of a dynamic or type error \[XQuery\]
     /// raises [§6.18 GR3]; SQLCODE -900 of an evaluation past Turborel's
-    /// limits; SQLCODE -920 if the statement is cancelled.
+    /// limits; SQLCODE -920 if the statement is canceled.
     pub fn evaluate(&self, input: Input<'_>) -> Result<crate::xml::Sequence> {
         eval::evaluate(&self.0, input)
     }

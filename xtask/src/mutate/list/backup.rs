@@ -29,7 +29,7 @@ pub const BACKUP: [Mutation; 14] = [
     Mutation {
         name: "backup-cancel-before-manifest",
         package: Package::Core,
-        breaks: "a backup cancelled after its last record still writes its manifest",
+        breaks: "a backup canceled after its last record still writes its manifest",
         file: "src/db/backup/take.rs",
         original: "        // The last look before the manifest makes it a backup.\n        self.check()?;\n",
         replacement: "",

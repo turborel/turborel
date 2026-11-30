@@ -6,7 +6,7 @@
 //! to the rows (`TransitionRows`), and given the rows of each state change
 //! it is invoked for before it runs. They are a list of held rows
 //! (`exec/held.rs`), spilled past MEMORY.WORK_BYTES, read only while the
-//! statement is not cancelled (RULES.md D44).
+//! statement is not canceled (RULES.md D44).
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -70,7 +70,7 @@ fn poisoned() -> SqlError {
 }
 
 /// The rows of the transition table `plan`, each read while the statement
-/// of `tx` is not cancelled.
+/// of `tx` is not canceled.
 pub(super) fn transition(plan: Plan, db: &Db, tx: TxId) -> RowIter {
     let Plan::Transition { rows } = plan else { return failed(broken("a transition table's read is not one")) };
     let mut place = 0_usize;

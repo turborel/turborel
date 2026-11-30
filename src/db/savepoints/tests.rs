@@ -120,7 +120,7 @@ fn rollback_to_cancels_definitions_after_it() {
     s.run("CREATE TABLE V (K INTEGER)").unwrap();
     s.run("INSERT INTO V VALUES (1)").unwrap();
     s.run("ROLLBACK TO SAVEPOINT S").unwrap();
-    assert!(s.run("INSERT INTO V VALUES (1)").is_err(), "V cancelled");
+    assert!(s.run("INSERT INTO V VALUES (1)").is_err(), "V canceled");
     s.run("INSERT INTO U VALUES (1)").unwrap();
     s.commit().unwrap();
     assert!(s.run("SELECT K FROM V").is_err());
@@ -128,7 +128,7 @@ fn rollback_to_cancels_definitions_after_it() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.18 GR7, §17.8 GR3c, §15.21 GR6e iii]
 /// a procedure's body goes back to a savepoint it established, its rows
-/// since cancelled; one of NEW SAVEPOINT LEVEL does not see the caller's
+/// since canceled; one of NEW SAVEPOINT LEVEL does not see the caller's
 /// savepoint (3B001), one of OLD does; an ATOMIC block does not go back
 /// past its beginning (3B001); a trigger's action runs no savepoint's
 /// statement, nor a procedure it calls (0W000).

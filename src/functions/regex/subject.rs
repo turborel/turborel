@@ -257,7 +257,7 @@ pub(super) fn short(v: &Value) -> Result<Option<Cow<'_, str>>> {
         return Err(SqlError::new(
             Code::Unsupported,
             format!(
-                "[DESIGN] a regular expression's pattern, flag or replacement of more than {SHORT_OCTETS} octets is beyond turborel's limits"
+                "[DESIGN] a regular expression's pattern, flag or replacement of more than {SHORT_OCTETS} octets is beyond Turborel's limits"
             ),
         ));
     };

@@ -51,11 +51,11 @@ pub(super) fn definitions() -> [Definition; 7] {
     [
         defined(
             ("ARCHIVE.MODE", Kind::Choice(SWITCHES), text(OFF)),
-            "Whether the log's records are archived to ARCHIVE.TARGET as they are made durable, for recovery to a point in time: ON; or not, OFF. While ON, a checkpoint keeps every record not yet archived.",
+            "Whether the log's records are archived to ARCHIVE.TARGET as they are made durable, for recovery to a point in time, ON, or not, OFF. While ON, a checkpoint keeps every record not yet archived.",
         ),
         defined(
             ("ARCHIVE.TARGET", Kind::Text { max: MAX_LOCATION }, text("")),
-            "Where the log is archived: a directory's path, or a location of a target provider's scheme, as scheme:rest; none if empty.",
+            "Where the log is archived, a directory's path or a location of a target provider's scheme, as scheme:rest; none if empty.",
         ),
         defined(
             ("ARCHIVE.RETENTION_SECONDS", Kind::Integer { min: 0, max: MOST }, whole(0)),
@@ -71,11 +71,11 @@ pub(super) fn definitions() -> [Definition; 7] {
         ),
         defined(
             ("ARCHIVE.TIMELINE", Kind::Integer { min: 1, max: i128::from(u32::MAX) }, whole(1)),
-            "The timeline the database's archived records are kept under: 1 for a database never restored, and a new one for each restore, set by the restore so it never writes over the archive of the database it was restored from.",
+            "The timeline the database's archived records are kept under, 1 for a database never restored and a new one for each restore, set by the restore so it never writes over the archive of the database it was restored from.",
         ),
         defined(
             ("BACKUP.COMPRESSION", Kind::Choice(SWITCHES), text(OFF)),
-            "Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings: ON; or not, OFF.",
+            "Whether backups and archived segments pass through the LZ4 encoding, which must be registered, before the database's own encodings, ON, or not, OFF.",
         ),
     ]
 }

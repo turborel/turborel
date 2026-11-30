@@ -24,7 +24,7 @@ pub struct Interrupts {
     presses: Arc<AtomicU64>,
 }
 
-/// What to do when Ctrl-C is pressed and no statement can be cancelled,
+/// What to do when Ctrl-C is pressed and no statement can be canceled,
 /// and what to do with a failure to cancel one.
 pub type Handlers = (fn(), fn(&Failure));
 
@@ -170,7 +170,7 @@ mod tests {
         let each = Mutex::new(jobs.iter().filter_map(turborel_client::connection::Connection::canceller).collect());
         assert_eq!(answered(1, &set), None);
         assert_eq!(answered(1, &each), None);
-        assert_eq!((EARLY.load(Ordering::SeqCst), FAILED.load(Ordering::SeqCst)), (2, 0), "cancelled");
+        assert_eq!((EARLY.load(Ordering::SeqCst), FAILED.load(Ordering::SeqCst)), (2, 0), "canceled");
         server.stop();
         assert_eq!(answered(1, &set), None);
         assert_eq!(FAILED.load(Ordering::SeqCst), 1, "the server is gone");

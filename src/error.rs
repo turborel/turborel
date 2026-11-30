@@ -66,7 +66,7 @@ pub enum Code {
     /// exception: a server refused a connection or its credentials, or the
     /// connection failed, its messages malformed or the server going away.
     Connection = -919,
-    /// \[DESIGN\] The statement was cancelled, from another thread or by a
+    /// \[DESIGN\] The statement was canceled, from another thread or by a
     /// server's client (RULES.md D44); it is undone, its transaction goes
     /// on.
     Cancelled = -920,

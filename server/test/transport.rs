@@ -184,7 +184,7 @@ fn over_tls_the_worker_reads_and_writes_the_session_itself() {
 /// Verifies: [DESIGN] RULES.md D42, D234, D335. A client that closes its
 /// side after its requests hears every reply, however long a loaded
 /// machine runs them, as each has a request sent ahead of it. The last,
-/// with none, may be cancelled as its client gone, so its reply is not
+/// with none, may be canceled as its client gone, so its reply is not
 /// asked. Then the connection closes. It did not terminate its session,
 /// which is rolled back [ISO/IEC 9075:1992 §20.1 GR2a].
 #[test]
@@ -220,7 +220,7 @@ fn a_half_closed_client_hears_every_reply() {
 /// side after both. The end of the stream with requests held tells the
 /// client is not gone. Regression test (R-TEST-7). The watch took the end
 /// of the stream for the client gone once the inbox, not the socket, held
-/// what was sent ahead, and cancelled what ran.
+/// what was sent ahead, and canceled what ran.
 #[test]
 fn a_half_closed_clients_long_request_runs_to_its_end() {
     let db = numbered(1);
@@ -232,7 +232,7 @@ fn a_half_closed_clients_long_request_runs_to_its_end() {
     hand.send(&[query(long), query("VALUES 1")]);
     tcp.shutdown(Shutdown::Write).unwrap();
     let described = hand.receive();
-    assert!(matches!(described, Some(Reply::Description(_))), "run to its end, not cancelled: {described:?}");
+    assert!(matches!(described, Some(Reply::Description(_))), "run to its end, not canceled: {described:?}");
     assert!(matches!(hand.receive(), Some(Reply::Rows(_))), "its count");
     while hand.receive().is_some() {}
 }

@@ -9,11 +9,11 @@
 //! (`exec.rs`), or each batch of a table's (`exec/batch/stream.rs`), as an
 //! operator reads back each record it spilled (`exec/work.rs`), and while
 //! it waits for a lock (`txn/locks.rs`): a
-//! cancelled one fails there (SQLCODE -920), and is undone as any failed
+//! canceled one fails there (SQLCODE -920), and is undone as any failed
 //! statement is [X3.135-1986 §7.3 GR3b i]; its transaction goes on.
 //!
 //! A generation may have a deadline, STATEMENT.TIMEOUT_MS after it begins
-//! (`set_timeout`): past it, the generation is cancelled as by a cancel,
+//! (`set_timeout`): past it, the generation is canceled as by a cancel,
 //! and fails saying so. The clock is read every `CLOCK_EVERY` looks as rows
 //! are read, so a row costs no more than a count, and at every look while
 //! a lock is waited for.
@@ -116,14 +116,14 @@ impl Default for Stop {
     }
 }
 
-/// The error of a statement cancelled (SQLCODE -920).
+/// The error of a statement canceled (SQLCODE -920).
 fn cancelled() -> SqlError {
-    SqlError::new(Code::Cancelled, "[DESIGN] the statement was cancelled")
+    SqlError::new(Code::Cancelled, "[DESIGN] the statement was canceled")
 }
 
 /// The error of a statement past its deadline (SQLCODE -920).
 fn expired(timeout: u64) -> SqlError {
-    SqlError::new(Code::Cancelled, format!("[DESIGN] the statement ran longer than STATEMENT.TIMEOUT_MS, {timeout} ms, and was cancelled"))
+    SqlError::new(Code::Cancelled, format!("[DESIGN] the statement ran longer than STATEMENT.TIMEOUT_MS, {timeout} ms, and was canceled"))
 }
 
 impl Stop {
@@ -230,14 +230,14 @@ impl Stop {
     /// Cancels what runs in the windows open now, if any is.
     pub fn cancel(&self) {
         // The generation is read first: if the windows close and others
-        // open after, it is theirs no more, and they are not cancelled.
+        // open after, it is theirs no more, and they are not canceled.
         let generation = self.generation.load(Ordering::SeqCst);
         if self.open.load(Ordering::SeqCst) > 0 {
             self.cancelled.store(generation, Ordering::SeqCst);
         }
     }
 
-    /// Whether what runs now was cancelled, or ran past its deadline: the
+    /// Whether what runs now was canceled, or ran past its deadline: the
     /// clock read every `CLOCK_EVERY` looks.
     ///
     /// # Errors
@@ -336,8 +336,8 @@ impl Stops {
     }
 }
 
-/// `rows`, each read only while `stop`, if any, is not cancelled, and
-/// taken only if it was not cancelled as the row was read. From a cancel
+/// `rows`, each read only while `stop`, if any, is not canceled, and
+/// taken only if it was not canceled as the row was read. From a cancel
 /// on, every read is its error: the rows were cut short there, and a row
 /// read as it came is not taken, so none may seem to be the last.
 pub(crate) fn checked<T>(
@@ -434,7 +434,7 @@ mod tests {
     /// Verifies: [DESIGN] RULES.md D44: a cancel stops what runs in the
     /// windows open as it is made, until they close; one made while none
     /// is open stops nothing; the next window runs on; windows open at once
-    /// are cancelled together.
+    /// are canceled together.
     #[test]
     fn a_cancel_stops_only_what_runs_as_it_is_made() {
         let stop = Stop::default();

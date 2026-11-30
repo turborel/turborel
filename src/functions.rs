@@ -217,14 +217,14 @@ pub trait ScalarFunction: Send + Sync {
         }
     }
     /// \[DESIGN\] Whether a call of it may run long, so the statement
-    /// running it passes itself, to be cancelled as the call goes
+    /// running it passes itself, to be canceled as the call goes
     /// (`call_in_statement`, RULES.md D44): of an XQuery evaluation.
     /// Default: no.
     fn in_statement(&self) -> bool {
         false
     }
     /// \[DESIGN\] As `call_with`, given the statement that runs it, which
-    /// says whether it was cancelled (`Subqueries::interrupted`) and
+    /// says whether it was canceled (`Subqueries::interrupted`) and
     /// evaluates expressions of the function's own: a statement calls this
     /// of a function that is `in_statement`. Default: `call_with`.
     ///
@@ -504,7 +504,7 @@ pub trait ScalarFunction: Send + Sync {
     fn call_many(&self, rows: &[Vec<Value>]) -> Result<Vec<Value>> {
         rows.iter().map(|r| self.call(r)).collect()
     }
-    /// \[DESIGN\] As `call_many`, ending as the statement is, so a plug-in's call is cancelled (RULES.md D44, D170).
+    /// \[DESIGN\] As `call_many`, ending as the statement is, so a plug-in's call is canceled (RULES.md D44, D170).
     ///
     /// # Errors
     ///

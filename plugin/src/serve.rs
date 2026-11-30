@@ -61,13 +61,13 @@ impl Cx<'_> {
         self.link.cancelled(self.call)
     }
 
-    /// That the call is not cancelled.
+    /// That the call is not canceled.
     ///
     /// # Errors
     ///
     /// SQLSTATE 57014 if it is.
     pub fn check(&mut self) -> Answer<()> {
-        if self.cancelled() { Err(PluginError::new("57014", "the call was cancelled")) } else { Ok(()) }
+        if self.cancelled() { Err(PluginError::new("57014", "the call was canceled")) } else { Ok(()) }
     }
 
     /// The rows of the query `text`, with `args` for its `?`s, in the

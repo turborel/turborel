@@ -25,7 +25,7 @@
 //! noted by the record's number among the transaction's (`LogPos::Held`):
 //! undoing to a place whose records are all still held drops them, and
 //! nothing is logged; undoing to one written logs the records from it
-//! cancelled, as before (`Change::StatementUndone`), for which a write
+//! canceled, as before (`Change::StatementUndone`), for which a write
 //! notes the places of the records the transaction marked (`wanted`).
 //!
 //! A record of a transaction reaches the log only while the transaction
@@ -76,7 +76,7 @@ pub(crate) enum LogPos {
 pub(crate) enum Undone {
     /// Nothing: they were all held, and are dropped.
     Nothing,
-    /// That those from this position are cancelled (`Change::StatementUndone`).
+    /// That those from this position are canceled (`Change::StatementUndone`).
     From(Lsn),
     /// The position of the first is not known: the transaction can then
     /// only roll back.

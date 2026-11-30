@@ -209,7 +209,7 @@ pub type Entries = Box<dyn Iterator<Item = Result<(RowId, Row)>> + Send>;
 /// index scan or the index scans of an OR's ranges appended, possibly
 /// filtered, possibly under a projection, which is ignored. Each row is
 /// read when it is pulled, and only while the statement is not
-/// cancelled (RULES.md D44). UPDATE, DELETE and updatable cursors need the
+/// canceled (RULES.md D44). UPDATE, DELETE and updatable cursors need the
 /// ids to change the rows. Of any other plan, its object table's scan
 /// located, each row's id is its last column (RULES.md D775).
 ///
@@ -404,7 +404,7 @@ fn index_entries(
 ///
 /// # Errors
 ///
-/// A row's search condition fails, the statement is cancelled or runs past
+/// A row's search condition fails, the statement is canceled or runs past
 /// STATEMENT.TIMEOUT_MS (SQLCODE -920), `plan` names a table or index that
 /// does not exist or a row of a plan not a table access has no id (SQLCODE
 /// -910), or the rows cannot be spilled (SQLCODE -918 if the area cannot

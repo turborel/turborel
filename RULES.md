@@ -6581,7 +6581,7 @@ reaches it back.
 What depends on the module must still analyze and bind with the new
 text, as an ALTER of another object is refused that would break what
 depends on it. Each module that imports it, at any remove, is analyzed as
-a query importing it analyses it. Each view, constraint, assertion,
+a query importing it analyzes it. Each view, constraint, assertion,
 generated column, trigger and routine that keeps it, or one of those, is
 bound again. A failure is SQLCODE -103. So a function or variable they
 use is not taken away, and a target namespace changes only if nothing

@@ -29,7 +29,7 @@
 //! unexpectedly [ISO/IEC 9075:1992 §20.1 GR2a]. It may be lost or failed,
 //! cut by the server stopping, or ended by its operator. A watch on the
 //! socket finds a client gone while its request runs (`transport/watch.rs`,
-//! RULES.md D335). What runs is then cancelled as an operator's ending
+//! RULES.md D335). What runs is then canceled as an operator's ending
 //! cancels it, so its locks go.
 //!
 //! A connection has SERVER.LOGIN_TIMEOUT_MS to authenticate, in messages of
@@ -79,7 +79,7 @@ use crate::told;
 use crate::transport::{Transport, Watch};
 
 /// \[DESIGN\] How often a statement of a connection its operator ended is
-/// cancelled again until it stops. A cancel made before the statement
+/// canceled again until it stops. A cancel made before the statement
 /// began does nothing (RULES.md D44). The period is that of a wait for a
 /// lock.
 const CANCEL_AGAIN: std::time::Duration = std::time::Duration::from_millis(20);
@@ -134,7 +134,7 @@ async fn next(wire: &mut Wire, services: &Services, present: &Present) -> Result
 
 /// What `worked` gives back once it is done. If the operator ends the
 /// connection first, or `watch` finds its client gone (RULES.md D335), what
-/// its session runs is cancelled, again every `CANCEL_AGAIN` until it
+/// its session runs is canceled, again every `CANCEL_AGAIN` until it
 /// stops.
 async fn stopped<T>(worked: impl Future<Output = T>, present: &Present, watch: Option<Watch>) -> T {
     tokio::pin!(worked);
@@ -263,7 +263,7 @@ async fn welcome(wire: &mut Wire, (peer, present): (&Peer, &Present), services: 
 
 /// Authenticates the client of `hello`, its version, user, mechanism and
 /// first bytes. The session is given once Ready is sent with its cancel
-/// key and its user is shown (`Present`), its statements cancelled as an
+/// key and its user is shown (`Present`), its statements canceled as an
 /// operator ends it. The address first waits its turn after failed logins
 /// (`logins.rs`). A Hello refused before any authenticator runs is so
 /// slowed, counted and told as a proof refused is.

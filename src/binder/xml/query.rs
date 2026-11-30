@@ -1,6 +1,6 @@
 //! Binding the SQL/XML operators that evaluate XQuery [ISO/IEC
 //! 9075-14:2006 draft §6.18, §8.4, §7.1]: their arguments bound and
-//! passed [§6.18 SR5, GR1], their query analysed in the static context of
+//! passed [§6.18 SR5, GR1], their query analyzed in the static context of
 //! §10.20 as the statement is bound, each a call of its function
 //! (`functions/xml/query.rs`).
 
@@ -103,7 +103,7 @@ impl Binder<'_> {
         Ok(Bound { values: context.into_iter().chain(variables).collect(), context: has_context, names, one_node, passed })
     }
 
-    /// The query `text` analysed in the static context §10.20 makes \[SR2\]:
+    /// The query `text` analyzed in the static context §10.20 makes \[SR2\]:
     /// the namespaces declared in scope, the variables `names` passed, the
     /// database's functions and collations, the in-scope schema
     /// definitions, and the registered XML Schemas and XQuery modules its

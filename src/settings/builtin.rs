@@ -198,22 +198,22 @@ pub(super) fn builtin() -> Vec<Definition> {
     all.push(defined(
         ("EXECUTOR.BATCHES", Kind::Choice(SWITCHES), text(ON)),
         SESSION,
-        "Whether a query reads its tables a batch of rows at a time where it can: ON; or a row at a time throughout, OFF, as to compare the two.",
+        "Whether a query reads its tables a batch of rows at a time where it can, ON, or a row at a time throughout, OFF, as to compare the two.",
     ));
     all.push(defined(
         ("JOBS.POLICY", Kind::Choice(&crate::threads::JobPolicy::WORDS), text("AUTOMATIC")),
         DATABASE,
-        "How the database's background work, its checkpoints, maintenance, syncs of the log (LOG.SYNC_AFTER_MS), read-ahead (STORAGE.READ_AHEAD_PAGES), the writing of its files again in new formats (STORAGE.REKEY_BYTES_PER_SECOND) and the archiving of its log (ARCHIVE.MODE), runs: on threads of its own as it comes due, AUTOMATIC; only when the program asks, MANUAL; or not until this changes, PAUSED.",
+        "How the database's background work, its checkpoints, maintenance, syncs of the log (LOG.SYNC_AFTER_MS), read-ahead (STORAGE.READ_AHEAD_PAGES), the writing of its files again in new formats (STORAGE.REKEY_BYTES_PER_SECOND) and the archiving of its log (ARCHIVE.MODE), runs. AUTOMATIC runs it on threads of its own as it comes due, MANUAL only when the program asks, and PAUSED not until this changes.",
     ));
     all.push(defined(
         ("FILES.MAX_OPEN", Kind::Integer { min: 0, max: i128::from(u32::MAX) }, whole(i128::try_from(crate::files::DEFAULT_MAX_OPEN).unwrap_or(512))),
         DATABASE,
-        "The most files of the database open at once, 0 for no limit: past it, the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.",
+        "The most files of the database open at once, 0 for no limit. Past it the one used least recently is closed (one with writes not yet synced last, and synced first), and opened again as it is next used.",
     ));
     all.push(defined(
         ("DIAGNOSTICS.LEVEL", Kind::Choice(&crate::diagnostics::Level::WORDS), text("INFO")),
         DATABASE,
-        "The least level of the events told to the diagnostics: ERROR, those alone; WARNING, warnings too; INFO, every event.",
+        "The least level of the events told to the diagnostics. ERROR tells those alone, WARNING warnings too, and INFO every event.",
     ));
     all.push(defined(
         ("SPILL.ENCODINGS", Kind::Encodings, text("")),
@@ -265,7 +265,7 @@ fn static_typing() -> Definition {
     defined(
         ("XQUERY.STATIC_TYPING", Kind::Choice(SWITCHES), text(OFF)),
         SESSION,
-        "Whether the XQuery expressions of XMLQUERY, XMLEXISTS and XMLTABLE are statically typed as a statement is prepared, each type error raised then, before any is evaluated: ON; or as a query declaring the option static-typing of urn:turborel:option asks, OFF. A definition is typed as it is made, as the value of the session making it or its query's option asks, and keeps that typing whenever it is bound again.",
+        "Whether the XQuery expressions of XMLQUERY, XMLEXISTS and XMLTABLE are statically typed as a statement is prepared, each type error raised then, before any is evaluated, ON, or as a query declaring the option static-typing of urn:turborel:option asks, OFF. A definition is typed as it is made, as the value of the session making it or its query's option asks, and keeps that typing whenever it is bound again.",
     )
 }
 
@@ -277,12 +277,12 @@ fn switches() -> [Definition; 2] {
         defined(
             ("LOG.COMMIT_SYNC", Kind::Choice(SWITCHES), text(ON)),
             SESSION,
-            "Whether a commit waits until its commit record is synced to the log, ON; or returns once the record is in the log's buffer, OFF: the transaction is then seen by others at once, and lost if the system fails before the log is next synced, by a commit of ON, a definition, a checkpoint, the database closing, or LOG.SYNC_AFTER_MS passing, or if the database's process fails before the buffer is written, within a second.",
+            "Whether a commit waits until its commit record is synced to the log, ON; or returns once the record is in the log's buffer, OFF. The transaction is then seen by others at once, and lost if the system fails before the log is next synced, by a commit of ON, a definition, a checkpoint, the database closing, or LOG.SYNC_AFTER_MS passing, or if the database's process fails before the buffer is written, within a second.",
         ),
         defined(
             ("SQL.FUNCTION_CALLS", Kind::Choice(SWITCHES), text(ON)),
             SESSION,
-            "Whether a statement may call a function the program registered, of no schema, by NAME(arguments): ON; or takes calls of the schema's own functions alone, as SQL does, OFF. A definition, as a CHECK, is checked as it is written, and keeps its calls whatever the setting is later.",
+            "Whether a statement may call a function of no schema by NAME(arguments), one the program registered or a built-in routine of full-text search or of spatial data, ON, or takes calls of the schema's own functions alone, as SQL does, OFF. A definition, as a CHECK, is checked as it is written, and keeps its calls whatever the setting is later.",
         ),
     ]
 }
@@ -335,7 +335,7 @@ fn read_ahead() -> Definition {
     defined(
         ("STORAGE.READ_AHEAD_PAGES", Kind::Integer { min: 0, max: i128::from(u32::MAX) }, count(crate::disk::buffer::READ_AHEAD_PAGES)),
         DATABASE,
-        "The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages: read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file; 0 for none. A change holds at once, a scan under way included.",
+        "The pages a scan of a table of the built-in stores, or of a B-tree index, has read ahead of it at once, at most an eighth of the buffer pool's pages. They are read by the database's job turborel-read-ahead while the scan goes on, each run of them in one read of the file; 0 for none. A change holds at once, a scan under way included.",
     )
 }
 
@@ -346,7 +346,7 @@ fn system_cache() -> Definition {
     defined(
         ("STORAGE.SYSTEM_CACHE_BYTES", at_least(0), count(crate::engine::rows::SYSTEM_CACHE_BYTES)),
         DATABASE,
-        "The bytes of the data file the planner takes the operating system's cache to hold beyond the buffer pool: a fetch of a page the pool misses is priced as read from that cache by the share of the file past the pool it holds, the rest as read from the disk; 0 prices every such page as read from the disk. Only the planner's costs read it, and not of a database kept in memory; a change holds for statements planned after it.",
+        "The bytes of the data file the planner takes the operating system's cache to hold beyond the buffer pool. A fetch of a page the pool misses is priced as read from that cache by the share of the file past the pool it holds, the rest as read from the disk; 0 prices every such page as read from the disk. Only the planner's costs read it, and not of a database kept in memory; a change holds for statements planned after it.",
     )
 }
 
@@ -388,7 +388,7 @@ fn transaction_isolation() -> Definition {
     defined(
         ("TRANSACTION.ISOLATION", Kind::Choice(ISOLATION_LEVELS), text(READ_COMMITTED)),
         (true, Effect::Transaction),
-        "The isolation level of a transaction SET TRANSACTION gives none: READ COMMITTED, where ISO/IEC 9075 says SERIALIZABLE [ISO/IEC 9075:1992 §14.1 SR2], so SERIALIZABLE here conforms.",
+        "The isolation level of a transaction SET TRANSACTION gives none, READ COMMITTED, where ISO/IEC 9075 says SERIALIZABLE [ISO/IEC 9075:1992 §14.1 SR2], so SERIALIZABLE here conforms.",
     )
 }
 
@@ -411,7 +411,7 @@ fn limits() -> [Definition; 4] {
         defined(
             ("STATEMENT.TIMEOUT_MS", at_least(0), whole(0)),
             SESSION,
-            "The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is cancelled (SQLCODE -920); 0 for no limit.",
+            "The milliseconds a statement may run, each call and each fetch of a cursor alone, before it is canceled (SQLCODE -920); 0 for no limit.",
         ),
         defined(
             ("LOCKS.TIMEOUT_MS", at_least(0), whole(0)),
@@ -426,7 +426,7 @@ fn limits() -> [Definition; 4] {
         defined(
             ("SESSION.TIME_ZONE", Kind::Displacement, text("+00:00")),
             SESSION,
-            "The time zone displacement of an SQL-session, ±HH:MM from -12:59 to +14:00 [ISO/IEC 9075-2:2023 §4.7.2]: of CURRENT_TIME and CURRENT_TIMESTAMP, and implied by a time or timestamp without time zone.",
+            "The time zone displacement of an SQL-session, ±HH:MM from -12:59 to +14:00 [ISO/IEC 9075-2:2023 §4.7.2], of CURRENT_TIME and CURRENT_TIMESTAMP, and implied by a time or timestamp without time zone.",
         ),
     ]
 }
@@ -495,7 +495,7 @@ fn memory() -> [Definition; 3] {
         defined(
             ("MEMORY.WORK_BYTES", at_least(64_i128 << 10_i32), count(crate::spill::DEFAULT_WORK_MEMORY)),
             SESSION,
-            "The most a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds in memory before it spills: half the free MEMORY.BUDGET_BYTES as it starts, reserved, but 4 MiB unreserved where that is less, and itself below 4 MiB. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change chooses and keeps for its checks and referential actions, and a session's temporary tables' pages, the rest spilled.",
+            "The most a sort, hash join, grouping, DISTINCT, EXCEPT, INTERSECT or window holds in memory before it spills. It holds, as it starts, half of what is free of the grants' share, which is half of what the buffer pools leave of MEMORY.BUDGET_BYTES, reserved, but 4 MiB unreserved where that is less, and itself below 4 MiB. The lesser of it and 4 MiB bounds a cursor's rows read ahead or kept to scroll, the rows a change chooses and keeps for its checks and referential actions, and a session's temporary tables' pages, the rest spilled.",
         ),
         defined(
             ("SPILL.BATCH_BYTES", Kind::Integer { min: 4_i128 << 10_i32, max: 1_i128 << 20_i32 }, count(crate::spill::DEFAULT_SPILL_BATCH)),
@@ -573,7 +573,7 @@ fn log_durability() -> Definition {
     defined(
         ("LOG.DURABILITY", Kind::Choice(&Durability::WORDS), text(crate::log::DEFAULT_DURABILITY.word())),
         DATABASE,
-        "How durable a sync of the log makes what it holds: NONE, never synced, so a failure of the system may lose any commit, and TRANSACTION.STRICT takes the log as not durable; DATA, its data on the device with what reading it back needs; FULL, with all of its files' metadata too. A change holds from the log's next sync, which after NONE makes every record before it durable too, and each segment of the log begun after is made as it says; a log plug-in takes it as far as it can.",
+        "How durable a sync of the log makes what it holds. NONE never syncs it, so a failure of the system may lose any commit, and TRANSACTION.STRICT takes the log as not durable. DATA puts its data on the device with what reading it back needs, and FULL all of its files' metadata too. A change holds from the log's next sync, which after NONE makes every record before it durable too, and each segment of the log begun after is made as it says; a log plug-in takes it as far as it can.",
     )
 }
 
@@ -584,12 +584,12 @@ fn durability() -> [Definition; 3] {
         defined(
             ("CHECKPOINT.AFTER_CHANGES", at_least(1), count(CHECKPOINT_AFTER)),
             DATABASE,
-            "The row changes logged after which the end of a transaction takes a checkpoint.",
+            "The row changes logged after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.",
         ),
         defined(
             ("CHECKPOINT.AFTER_BYTES", at_least(1), count(CHECKPOINT_BYTES)),
             DATABASE,
-            "The bytes of the data file's side file, each page once however often it was written, after which the end of a transaction takes a checkpoint.",
+            "The bytes written to the data file's side file, each page once however often it was written, or to the log since the last checkpoint, after which the end of a transaction asks for a checkpoint, which the checkpoint job then takes on its own thread.",
         ),
         defined(
             ("CATALOG.COMPACT_AFTER_IMAGES", Kind::Integer { min: 1, max: 1_000_000 }, count(COMPACT_AFTER)),

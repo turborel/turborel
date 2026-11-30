@@ -260,7 +260,7 @@ fn nested(depth: usize) -> Result<usize> {
     if deeper > MAX_TYPE_NESTING {
         return Err(SqlError::new(
             Code::Unsupported,
-            format!("[DESIGN] the simple type is beyond turborel's limits: lists and unions nest more than {MAX_TYPE_NESTING} deep"),
+            format!("[DESIGN] the simple type is beyond Turborel's limits: lists and unions nest more than {MAX_TYPE_NESTING} deep"),
         ));
     }
     Ok(deeper)
@@ -302,5 +302,5 @@ fn invalid(rule: &str, why: &str) -> SqlError {
 
 /// The error of a schema beyond Turborel's limits, `why` (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the XML Schema is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the XML Schema is beyond Turborel's limits: {why}"))
 }

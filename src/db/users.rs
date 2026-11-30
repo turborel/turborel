@@ -142,7 +142,8 @@ impl State {
             return Err(refused(&format!("there is no user {name}")));
         }
         if act == Act::Drop && self.users.owner() == Some(name) {
-            return Err(refused(&format!("{name} owns the database: give it another owner first")));
+            let why = format!("{name} owns the database, so the user is dropped only once the database has another owner");
+            return Err(refused(&why));
         }
         // [ISO/IEC 9075-2:2023 §12.4 SR1] A role's name is no user's.
         if act == Act::Create && self.catalog.roles().is_role(name) {

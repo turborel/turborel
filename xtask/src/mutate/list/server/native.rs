@@ -183,7 +183,7 @@ pub const NATIVE: [Mutation; 19] = [
     Mutation {
         name: "native-watch-ignores-inbox",
         package: Package::Server,
-        breaks: "a half-closed client taken for gone while its inbox holds requests sent ahead, so what runs is cancelled",
+        breaks: "a half-closed client taken for gone while its inbox holds requests sent ahead, so what runs is canceled",
         file: "server/src/transport/watch.rs",
         original: "Ok(read) => read == 0 && !self.ahead.as_ref().is_some_and(|a| a.load(Ordering::Acquire)),",
         replacement: "Ok(read) => read == 0 && self.ahead.as_ref().is_none_or(|a| !a.load(Ordering::Acquire) || true),",

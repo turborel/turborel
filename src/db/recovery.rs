@@ -14,7 +14,7 @@
 //!    holds.
 //! 2. Undo runs in reverse order. It takes each change that does not stand,
 //!    because its transaction did not commit or a statement undone
-//!    cancelled it, and whose undo the engine may not hold. A `Logged`
+//!    canceled it, and whose undo the engine may not hold. A `Logged`
 //!    table's pages hold every change logged before its `durable_through`,
 //!    called L here. Of such a table it takes a change whose undo, the
 //!    abort record or the statement's undone record, is not before L or
@@ -99,7 +99,7 @@ struct Replaying {
 impl Replaying {
     /// [ISO/IEC 9075-2:2023 §17.8 GR3d] Forgets the definitions `tx` made
     /// from `from` on, because a failed statement or a rollback to a
-    /// savepoint cancelled them.
+    /// savepoint canceled them.
     fn cancel(&mut self, tx: TxId, from: Lsn) {
         if let Some(made) = self.pending.get_mut(&tx) {
             made.retain(|(at, _)| *at < from);

@@ -115,7 +115,7 @@ fn location_hints_choose_among_modules_of_a_namespace() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.11] a module
-/// imported by two others is analysed once into the query, its variable
+/// imported by two others is analyzed once into the query, its variable
 /// evaluated once, so the query does not declare its functions twice.
 #[test]
 fn a_module_imported_twice_is_analysed_once() {
@@ -134,7 +134,7 @@ fn a_module_imported_twice_is_analysed_once() {
 /// err:XQST0059, a function of the name and arity of one imported
 /// err:XQST0034, a variable of the name of one imported err:XQST0049. The
 /// static errors of library modules are also found as a module importing
-/// them is analysed. A function or variable not in the target namespace is
+/// them is analyzed. A function or variable not in the target namespace is
 /// err:XQST0048, and a variable whose initializing expression depends on
 /// itself err:XQST0054.
 #[test]
@@ -159,7 +159,7 @@ fn the_static_errors_of_modules() {
 /// Verifies: [DESIGN] RULES.md R-CF-6, D106 [XQuery §4.11, Appendix F] a
 /// cycle of module imports not all of one namespace is err:XQST0073; a
 /// chain of imports longer than `MAX_IMPORT_DEPTH` is SQLCODE -900, and one
-/// as long is analysed.
+/// as long is analyzed.
 #[test]
 fn cycles_and_chains_of_imports() {
     let a = registered("A", "", "module namespace a = 'urn:a'; import module 'urn:b'; declare function a:f() { 1 };", &["B"]);
@@ -183,7 +183,7 @@ fn cycles_and_chains_of_imports() {
 }
 
 /// Verifies: [EXTENSION] RULES.md D106 [XQuery §4.2, §4.11] a library
-/// module is analysed as it is registered, giving its target namespace and
+/// module is analyzed as it is registered, giving its target namespace and
 /// the modules it imported; a main module is no library module and a
 /// library module no query, err:XPST0003; a query names the modules it
 /// imports itself, not those they import.
@@ -218,7 +218,7 @@ fn library_modules_are_analysed_as_registered() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18] [XQuery §4.11, §4.15] a
-/// cycle of modules of one namespace is allowed. Each is analysed once,
+/// cycle of modules of one namespace is allowed. Each is analyzed once,
 /// the functions of each calling the other's, recursively, and their
 /// variables read across the cycle; of three modules too; a query
 /// importing the cycle at either module calls both; calls across the

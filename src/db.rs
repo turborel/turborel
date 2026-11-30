@@ -352,7 +352,7 @@ pub struct Session {
 struct Call<'a> {
     session: &'a Session,
     snapshot: Arc<State>,
-    /// Open while the call runs, so what it runs may be cancelled.
+    /// Open while the call runs, so what it runs may be canceled.
     _window: Window<'a>,
     /// The statement it runs, timed, to tell if it is slow (`db/slow.rs`).
     timed: Option<slow::Timed<&'a str>>,

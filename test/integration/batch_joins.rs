@@ -232,7 +232,7 @@ fn joins_by_batch_keep_their_left_operands_order() {
 /// Verifies: [DESIGN] RULES.md D31, D44. A product read by batches whose
 /// operands are held in memory, reading no table as it pairs them, looks
 /// for a cancel as it makes each batch. Past its STATEMENT.TIMEOUT_MS it is
-/// cancelled (SQLCODE -920). Regression test (R-TEST-7). Without the fix a
+/// canceled (SQLCODE -920). Regression test (R-TEST-7). Without the fix a
 /// product of held operands made its batches without looking, so a count
 /// of a billion pairs ran on to its end.
 #[test]

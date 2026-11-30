@@ -210,7 +210,7 @@ fn by_index(db: &Database, a: &Session) -> (Vec<String>, Vec<usize>) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d] the rows inserted, updated
-/// and deleted after a savepoint are cancelled in the table and in each
+/// and deleted after a savepoint are canceled in the table and in each
 /// of its indexes, btree, hash and rtree, and its primary key's. Queries
 /// by each find what was there at the savepoint, a key freed again takes
 /// a new row, and the indexes hold what they held.
@@ -232,7 +232,7 @@ fn rollback_to_cancels_changes_in_every_index_17_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d] a temporary table's rows
-/// written after a savepoint are cancelled, those before staying; a
+/// written after a savepoint are canceled, those before staying; a
 /// large object written after one is gone with its row, one before it
 /// reads whole.
 #[test]

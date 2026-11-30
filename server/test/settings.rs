@@ -115,12 +115,31 @@ fn effect_words(effect: turborel::settings::Effect) -> &'static str {
     }
 }
 
+/// The sentence a switch of the optimizer's rule `name` declares, if
+/// `name` is one, the rule's name in lower case.
+fn rule_sentence(name: &str) -> Option<String> {
+    let rule = name.strip_prefix("OPTIMIZER.")?.to_lowercase();
+    Some(format!("Whether the optimizer's rule {rule} rewrites plans, ON, or not, OFF, as to compare plans made without it."))
+}
+
+/// Appendix C's sentence of the switches of the optimizer's rules, the
+/// first `first` and the last `last`, said once for all.
+fn rules_sentence(first: &str, last: &str) -> String {
+    format!(
+        "\nEach setting from {first} to {last} named OPTIMIZER and a rule's name switches that rule of the \
+         optimizer, named in lower case. ON lets it rewrite plans, and OFF stops it, as to compare plans made \
+         without it.\n"
+    )
+}
+
 /// Appendix C's table and sentences of `listed`, as the page prints them.
 /// The default of SERVER.WORKERS, four for each processor, is in words.
+/// The switches of the optimizer's rules share one sentence.
 fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
     use std::fmt::Write as _;
     let mut table = String::from("| Setting | Default | Values | Takes effect | |\n|---|---|---|---|---|\n");
     let mut sentences = String::new();
+    let mut rules: Vec<&str> = Vec::new();
     for l in listed {
         let d = &l.definition;
         let mut default = d.default.to_string();
@@ -138,9 +157,16 @@ fn appendix_section(listed: &[&turborel::settings::Listed]) -> String {
             ""
         };
         writeln!(table, "| {} | {default} | {} | {} | {scope} |", d.name, d.kind.described(), effect_words(d.effect)).unwrap();
-        writeln!(sentences, "- **{}**: {}", d.name, d.doc).unwrap();
+        if rule_sentence(&d.name).is_some_and(|r| r == d.doc) {
+            rules.push(&d.name);
+        } else {
+            writeln!(sentences, "- {}. {}", d.name, d.doc).unwrap();
+        }
     }
-    format!("{table}\nEach in a sentence:\n\n{sentences}")
+    if let (Some(first), Some(last)) = (rules.first(), rules.last()) {
+        sentences.push_str(&rules_sentence(first, last));
+    }
+    format!("{table}\nEach is described in a sentence.\n\n{sentences}")
 }
 
 /// Verifies: [TOOL] R-DOC-8; [DESIGN] RULES.md D36. Appendix C lists every
@@ -166,6 +192,37 @@ fn appendix_c_lists_every_setting_as_declared() {
         assert!(page.contains(&expected), "Appendix C should have, as declared:\n{expected}");
     }
     let rows = page.lines().filter(|l| l.starts_with("| ") && !l.starts_with("| Setting ")).count();
-    let sentences = page.lines().filter(|l| l.starts_with("- **")).count();
-    assert_eq!((rows, sentences), (listed.len(), listed.len()), "no setting listed that is not declared");
+    let named = |l: &str| listed.iter().any(|s| l.starts_with(&format!("- {}. ", s.definition.name)));
+    let sentences = page.lines().filter(|l| named(l)).count();
+    let rules = listed.iter().filter(|l| rule_sentence(&l.definition.name).is_some_and(|r| r == l.definition.doc)).count();
+    assert_eq!((rows, sentences), (listed.len(), listed.len().saturating_sub(rules)), "no setting listed that is not declared");
+}
+
+/// Verifies: [TOOL] R-DOC-8; [EXTENSION] RULES.md D36. Appendix G gives
+/// each option of a table of the built-in stores its sentence as
+/// INFORMATION_SCHEMA.TABLE_OPTIONS has it, and gives no option more.
+#[test]
+fn appendix_g_says_each_table_option_as_declared() {
+    use crate::common::{rows, start};
+    let db = turborel::db::Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION ANN").unwrap();
+    let server = start(&db, &[]);
+    let mut c = server.connect("ann");
+    c.query("CREATE TABLE ANN.R (K INTEGER)").unwrap();
+    c.query("CREATE TABLE ANN.C (K INTEGER) USING COLUMNSTORE").unwrap();
+    let said = rows(
+        &c.query(
+            "SELECT DISTINCT '- ' || TRIM(OPTION_NAME) || '. ' || DESCRIPTION FROM INFORMATION_SCHEMA.TABLE_OPTIONS \
+             WHERE TABLE_NAME IN ('R', 'C') ORDER BY 1",
+        )
+        .unwrap(),
+    );
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../doc/appendix/g-table-options.md");
+    let page = std::fs::read_to_string(path).unwrap();
+    for sentence in &said {
+        assert!(page.lines().any(|l| l.starts_with(sentence.as_str())), "Appendix G should say, as declared:\n{sentence}");
+    }
+    let names: Vec<&str> = said.iter().filter_map(|s| s.split(". ").next()).collect();
+    let listed = page.lines().filter(|l| names.iter().any(|n| l.starts_with(&format!("{n}. ")))).count();
+    assert_eq!(listed, said.len(), "each option said once");
 }

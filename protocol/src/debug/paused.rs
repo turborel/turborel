@@ -3,7 +3,7 @@
 //! routine, place, parameters, variables and cursors, and a breakpoint.
 //!
 //! ```text
-//! event:      what u8: 0 paused, then a pause; 1 timed out; 2 cancelled;
+//! event:      what u8: 0 paused, then a pause; 1 timed out; 2 canceled;
 //!             3 ended
 //! pause:      reason u8: 0 a breakpoint, its number u32; 1 a step; then
 //!             its frames, their count u32, then each

@@ -138,7 +138,7 @@ fn the_statement_running_is_clamped_to_the_savepoint() {
     drop(state);
     t.storage.insert(tx.id, row(4)).unwrap();
     st.fail_statement(&tx, &SqlError::new(Code::Data, "failed")).unwrap();
-    assert_eq!(seen(&tx, &t), ["1", "2"], "the statement's own change since cancelled");
+    assert_eq!(seen(&tx, &t), ["1", "2"], "the statement's own change since canceled");
     st.rollback(&tx).unwrap();
 }
 
@@ -159,7 +159,7 @@ fn a_mark_undone_takes_its_savepoints() {
     st.rollback(&tx).unwrap();
 }
 
-/// Verifies: [DESIGN] the participants whose storage a cancelled change
+/// Verifies: [DESIGN] the participants whose storage a canceled change
 /// of definitions made are rolled back in their engines and are no longer
 /// participants, nor in any savepoint; others stay.
 #[test]

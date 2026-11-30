@@ -55,7 +55,7 @@ DROP USER ANN;
 
 ```
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): ANN owns the database: give it another owner first (at character 10)
+turborel: SQLCODE -103 (SQLSTATE 42000): ANN owns the database, so the user is dropped only once the database has another owner (at character 10)
 ```
 
 ## STANDARD

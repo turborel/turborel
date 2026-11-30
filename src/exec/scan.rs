@@ -3,7 +3,7 @@
 //! probe of an index. A located read follows each row with its id
 //! (`LogicalPlan::Scan`), so a MERGE can change the target row each joined
 //! row was read of [ISO/IEC 9075-2:2023 §14.12 GR6a]. Each row is read only
-//! while the statement is not cancelled (RULES.md D44).
+//! while the statement is not canceled (RULES.md D44).
 
 mod decided;
 mod encoded;

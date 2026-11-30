@@ -19,10 +19,9 @@ const REFUSED: &str = "Connection refused (os error 61)";
 /// `shown` with the operating system's text of a refused connection the
 /// one printed.
 fn masked(shown: &str) -> String {
-    let Some(at) = shown.find(CANNOT) else { return shown.to_owned() };
-    let from = at.saturating_add(CANNOT.len());
-    let to = shown[from..].find(" [").map_or(shown.len(), |i| from.saturating_add(i));
-    format!("{}{REFUSED}{}", &shown[..from], &shown[to..])
+    let Some((before, after)) = shown.split_once(CANNOT) else { return shown.to_owned() };
+    let rest = after.split_once(" [").map_or(String::new(), |(_, cite)| format!(" [{cite}"));
+    format!("{before}{CANNOT}{REFUSED}{rest}")
 }
 
 /// ANN's client of one server, and the other server, BOB's.

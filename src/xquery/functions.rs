@@ -41,7 +41,7 @@ pub const FN_NAMESPACE: &str = "http://www.w3.org/2005/xpath-functions";
 ///   calls of one query alike give one result (its stability, [XQueryFO
 ///   §1.7]); it holds no lock and calls nothing back in the database;
 /// * a call that may run long calls `Context::check` as it goes, so the
-///   statement running it is cancelled (RULES.md D44), and builds no
+///   statement running it is canceled (RULES.md D44), and builds no
 ///   sequence longer, nor string or tree bigger, than `xml::MAX_NODES`
 ///   and `xml::MAX_TEXT` allow.
 pub trait XQueryFunction: Send + Sync {
@@ -100,7 +100,7 @@ pub(super) struct QueryContext<'a> {
     pub(super) collations: &'a Collations,
     /// The base URI, if the static context has one.
     pub(super) base_uri: Option<&'a str>,
-    /// What says whether the statement was cancelled.
+    /// What says whether the statement was canceled.
     pub(super) interrupted: &'a dyn Fn() -> Result<()>,
 }
 
@@ -155,7 +155,7 @@ impl Context<'_> {
         self.query.base_uri
     }
 
-    /// Whether the statement evaluating the query was cancelled, or ran
+    /// Whether the statement evaluating the query was canceled, or ran
     /// past its time (RULES.md D44).
     ///
     /// # Errors

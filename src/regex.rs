@@ -71,7 +71,7 @@ fn invalid(why: &str) -> SqlError {
 
 /// The error of a pattern beyond Turborel's limits, `why` (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the regular expression is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the regular expression is beyond Turborel's limits: {why}"))
 }
 
 /// A regular expression compiled.

@@ -229,7 +229,7 @@ impl Deriving<'_, '_, '_> {
             return Err(SqlError::new(
                 Code::Unsupported,
                 format!(
-                    "[DESIGN] the XML value is beyond turborel's limits: an XML index keys at most {MAX_KEYED_NODES} of its elements and attributes (RULES.md D18, D106)"
+                    "[DESIGN] the XML value is beyond Turborel's limits: an XML index keys at most {MAX_KEYED_NODES} of its elements and attributes (RULES.md D18, D106)"
                 ),
             ));
         }

@@ -63,7 +63,7 @@ fn invalid(why: &str) -> SqlError {
 
 /// The error of a pattern beyond Turborel's limits, `why` (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the pattern of SIMILAR is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the pattern of SIMILAR is beyond Turborel's limits: {why}"))
 }
 
 /// The characters of every string of length 1 \[GR7i\].

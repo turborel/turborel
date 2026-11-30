@@ -16,7 +16,7 @@
 //! plan nests and as functions call functions, one level each operation
 //! evaluated within another and each call, to `MAX_DEPTH` in all, past
 //! which it is SQLCODE -900. Each item of a loop, a path step or a
-//! predicate looks whether the statement was cancelled. A sequence holds
+//! predicate looks whether the statement was canceled. A sequence holds
 //! at most `xml::MAX_NODES` items, a string `xml::MAX_TEXT` octets, and
 //! the trees one evaluation constructs `xml::MAX_STORED` octets together.
 
@@ -57,7 +57,7 @@ type Seq = Vec<Item>;
 /// §6.18 GR1]: its context item, if one is passed; the values of the
 /// variables passed, in the order of `Environment::variables`; its current
 /// dateTime and implicit timezone [XQuery Appendix C.2]; and what says
-/// whether the statement evaluating it was cancelled (RULES.md D44).
+/// whether the statement evaluating it was canceled (RULES.md D44).
 pub struct Input<'a> {
     /// The context item, if one is passed.
     pub context_item: Option<Item>,
@@ -67,7 +67,7 @@ pub struct Input<'a> {
     pub now: Moment,
     /// The implicit timezone, in minutes east of UTC.
     pub timezone: i16,
-    /// What fails if the statement was cancelled or ran past its time.
+    /// What fails if the statement was canceled or ran past its time.
     pub interrupted: &'a dyn Fn() -> Result<()>,
 }
 
@@ -195,7 +195,7 @@ impl Evaluator<'_> {
         Ok(Deeper(&self.depth))
     }
 
-    /// The error if the statement was cancelled (RULES.md D44).
+    /// The error if the statement was canceled (RULES.md D44).
     fn check(&self) -> Result<()> {
         (self.context.interrupted)()
     }

@@ -97,7 +97,7 @@ fn event(e: &Event, null: &str) -> String {
     match e {
         Event::Paused(p) => stack(p, null),
         Event::TimedOut => "Timed out: the session went on by itself.".to_owned(),
-        Event::Cancelled => "Cancelled: the session's statement was cancelled, and it went on.".to_owned(),
+        Event::Cancelled => "Canceled: the session's statement was canceled, and it went on.".to_owned(),
         Event::Ended => "The session ended: detached.".to_owned(),
     }
 }

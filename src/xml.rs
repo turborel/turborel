@@ -97,7 +97,7 @@ pub const MAX_STORED: usize = 64 * 1024 * 1024;
 /// The error of an XML value beyond Turborel's limits, `why` (RULES.md
 /// D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the XML value is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the XML value is beyond Turborel's limits: {why}"))
 }
 
 #[cfg(test)]

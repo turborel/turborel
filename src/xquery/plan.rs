@@ -32,7 +32,7 @@ use super::statics::Type;
 use super::types::SeqType;
 use crate::xml::QName;
 
-/// A query, analysed and compiled [XQuery §2.2.3.1].
+/// A query, analyzed and compiled [XQuery §2.2.3.1].
 pub struct Plan {
     /// The query body.
     pub(super) body: Body,

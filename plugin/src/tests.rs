@@ -15,7 +15,7 @@ use turborel::value::{Decimal, Value};
 use super::*;
 
 /// A scalar of the tests: twice an integer, or a long while until
-/// cancelled, then a string repeated.
+/// canceled, then a string repeated.
 struct Twice;
 
 impl Scalar for Twice {

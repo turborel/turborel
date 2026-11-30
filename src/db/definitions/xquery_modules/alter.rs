@@ -1,10 +1,10 @@
 //! \[EXTENSION\] ALTER XQUERY MODULE (RULES.md D106). It replaces a
-//! registered XQuery module's text, analyses it again, and finds and
+//! registered XQuery module's text, analyzes it again, and finds and
 //! records its imports again. So a module may import a module registered
 //! after it, and modules of one namespace may import one another, the
 //! cycle XQuery allows \[XQuery §4.11\].
 //!
-//! \[DESIGN\] What depends on the module must still analyse and bind with
+//! \[DESIGN\] What depends on the module must still analyze and bind with
 //! the new text (RULES.md D106). That is the modules that import it and the
 //! definitions that keep it. An ALTER of another object that would break
 //! what depends on it is refused in the same way. So its target namespace
@@ -32,7 +32,7 @@ impl State {
     ///
     /// SQLCODE -103 if no registered XQuery module is of its name, if its
     /// target namespace is the zero-length string, or if a module importing
-    /// it or a definition keeping it would no longer analyse or bind. As
+    /// it or a definition keeping it would no longer analyze or bind. As
     /// CREATE XQUERY MODULE of the text, SQLSTATE 10000 for a static error
     /// \[XQuery\] names, and err:XQST0073 for a cycle of imports not all of
     /// one namespace.
@@ -54,7 +54,7 @@ impl State {
         Ok(Defined { locks, ..Defined::default() })
     }
 
-    /// Checks that what depends on registered XQuery module `qn` analyses
+    /// Checks that what depends on registered XQuery module `qn` analyzes
     /// and binds in `after`, the definitions as they are with it altered.
     /// That is the modules that import it, at any remove, and the views,
     /// constraints, assertions, generated columns, triggers and routines
@@ -95,8 +95,8 @@ impl State {
         Ok(())
     }
 
-    /// Checks that the registered XQuery module `name` analyses, with the
-    /// modules it imports, as a query importing it analyses it.
+    /// Checks that the registered XQuery module `name` analyzes, with the
+    /// modules it imports, as a query importing it analyzes it.
     ///
     /// # Errors
     ///
@@ -131,7 +131,7 @@ fn literal(s: &str) -> String {
 }
 
 /// The error that `what`, which depends on registered XQuery module `qn`,
-/// would no longer analyse or bind with it altered, for its error `e`.
+/// would no longer analyze or bind with it altered, for its error `e`.
 fn broken(qn: &QualifiedName, what: &str, e: &SqlError) -> SqlError {
-    rule(format!("[EXTENSION] {what} would no longer analyse or bind with registered XQuery module {qn} altered: {}", e.msg))
+    rule(format!("[EXTENSION] {what} would no longer analyze or bind with registered XQuery module {qn} altered: {}", e.msg))
 }

@@ -96,10 +96,10 @@ fn partitions_past_the_grant_give_their_results_in_order() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44, D1227, D1245. A window split by row
-/// at the smallest MEMORY.WORK_BYTES, cancelled past its
+/// at the smallest MEMORY.WORK_BYTES, canceled past its
 /// STATEMENT.TIMEOUT_MS wherever that lands, while its rows are split,
 /// while its partitions are sorted and computed on their threads, or as
-/// their lists are read, is cancelled (SQLCODE -920) or gives its rows
+/// their lists are read, is canceled (SQLCODE -920) or gives its rows
 /// whole; and either way nothing of its lists is left held as it
 /// returns.
 #[test]
@@ -128,5 +128,5 @@ fn a_window_split_by_row_cancelled_anywhere_leaves_nothing_held() {
         assert_eq!(spill_bytes(&db), 0, "{timeout} ms: nothing left held");
         exec(&a, "SET STATEMENT.TIMEOUT_MS = 0").unwrap();
     }
-    assert!(cancelled > 0, "cancelled at least once");
+    assert!(cancelled > 0, "canceled at least once");
 }

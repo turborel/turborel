@@ -25,7 +25,7 @@
 //!                        3 stack: paused u8, the pause if 1
 //!        'W' event:      what u8, then
 //!                        0 paused: the pause
-//!                        1 timed out, 2 cancelled, 3 ended
+//!                        1 timed out, 2 canceled, 3 ended
 //! ```
 //!
 //! A kind is 0 a procedure, 1 a function, 2 a trigger. An action is 0 into,

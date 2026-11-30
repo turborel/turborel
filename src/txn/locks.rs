@@ -3,7 +3,7 @@
 //! table locked against it is refused at once (`LockWait::NoWait`) or waits
 //! until the holder ends (`LockWait::Wait`), unless waiting would deadlock or
 //! could never end, which is refused at once. A wait ends refused past
-//! `LOCKS.TIMEOUT_MS`, or when its statement is cancelled.
+//! `LOCKS.TIMEOUT_MS`, or when its statement is canceled.
 //!
 //! Each table has a lock of its own (RULES.md D29), so transactions on
 //! different tables never touch the same one. Only a transaction about to
@@ -468,7 +468,7 @@ impl State {
     ///
     /// SQLCODE -911 if the table is locked and the setting is no-wait, or if
     /// waiting would deadlock, could never end, or lasts past `LOCKS.TIMEOUT_MS`;
-    /// SQLCODE -920 if its statement is cancelled or past its deadline
+    /// SQLCODE -920 if its statement is canceled or past its deadline
     /// (`Stop::check_now`); SQLCODE -910 if a lock is
     /// poisoned.
     pub(crate) fn acquire(&self, tx: &Txn, table: &QualifiedName, mode: LockMode) -> Result<()> {
@@ -534,7 +534,7 @@ fn wait_on<'l>(
     let mut waited = false;
     let began = Instant::now();
     let outcome = loop {
-        // A statement cancelled as it waits stops waiting (RULES.md D44).
+        // A statement canceled as it waits stops waiting (RULES.md D44).
         if let Err(e) = tx.stop.check_now() {
             break Err(e);
         }

@@ -46,7 +46,7 @@ pub type SqlRunner<'a> = &'a mut dyn FnMut(bool, &str, &[Value]) -> Result<Vec<V
 #[derive(Default)]
 pub struct CallContext<'a> {
     /// Its statement's cancellation, if a statement runs it: an error once
-    /// it is cancelled.
+    /// it is canceled.
     pub interrupt: Option<&'a dyn Fn() -> Result<()>>,
     /// What runs SQL the program asks for, if it may.
     pub sql: Option<SqlRunner<'a>>,

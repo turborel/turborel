@@ -520,7 +520,7 @@ impl SqlState {
     pub const API: SqlState = SqlState(*b"TB910");
     /// \[DESIGN\] The memory budget is spent (SQLCODE -918).
     pub const RESOURCES: SqlState = SqlState(*b"TB918");
-    /// \[DESIGN\] The statement was cancelled (SQLCODE -920).
+    /// \[DESIGN\] The statement was canceled (SQLCODE -920).
     pub const CANCELLED: SqlState = SqlState(*b"TB920");
     /// \[EXTENSION\] A backup or archived object failed its checksum or
     /// format (SQLCODE -916, RULES.md D161).

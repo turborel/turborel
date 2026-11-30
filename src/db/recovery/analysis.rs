@@ -1,6 +1,6 @@
 //! The first pass of recovery, analysis (RULES.md D25). It finds which
 //! transactions committed and where, which rolled back, and which ranges
-//! of their changes undone statements cancelled.
+//! of their changes undone statements canceled.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,7 +17,7 @@ pub(super) struct Analysis {
     /// Each transaction rolled back, and where its abort record is.
     pub(super) rolled_back: HashMap<TxId, Lsn>,
     /// For each transaction, the ranges of positions its undone statements
-    /// cancelled. Each runs from the statement's first change to its undo
+    /// canceled. Each runs from the statement's first change to its undo
     /// record.
     pub(super) cancelled: HashMap<TxId, Vec<(Lsn, Lsn)>>,
     /// Each transaction that changed a row or a large object, or ended.
@@ -80,7 +80,7 @@ impl Analysis {
         }
     }
 
-    /// Where the undone statement that cancelled `change` was undone, if
+    /// Where the undone statement that canceled `change` was undone, if
     /// one did.
     fn cancelled_at(&self, change: &RowChange) -> Option<Lsn> {
         let ranges = self.cancelled.get(&change.tx)?;
@@ -88,7 +88,7 @@ impl Analysis {
     }
 
     /// Whether `change` stands. It does if its transaction committed and no
-    /// undone statement cancelled it.
+    /// undone statement canceled it.
     pub(super) fn stands(&self, change: &RowChange) -> bool {
         self.committed.contains_key(&change.tx) && self.cancelled_at(change).is_none()
     }

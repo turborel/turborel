@@ -25,7 +25,7 @@ ALTER XQUERY MODULE: replace a registered XQuery module's text *(extension)*
 
 ALTER XQUERY MODULE replaces the text of an XQuery module CREATE XQUERY
 MODULE registered, and its location if LOCATION is written. The new text
-is analyzed as CREATE XQUERY MODULE analyses one, and the modules and XML
+is analyzed as CREATE XQUERY MODULE analyzes one, and the modules and XML
 Schemas its imports import are found again and kept, its USAGE grants
 kept too.
 
@@ -53,7 +53,7 @@ undoes it.
    string, of no static error, nor any module it imports.
 3. No cycle of imports it closes holds modules of more than one
    namespace.
-4. What depends on it still analyses and binds.
+4. What depends on it still analyzes and binds.
 5. The transaction is not READ ONLY.
 
 ## PRIVILEGES
@@ -95,7 +95,7 @@ OK
 ------------
  true
 (1 row)
-turborel: SQLCODE -103 (SQLSTATE 42000): registered XQuery module ANN.ODD would no longer analyse or bind with registered XQuery module ANN.EVEN altered: XQuery error err:XPST0017: no function {urn:m}even of 1 arguments is in the static context [XQuery §3.1.5] (at character 20)
+turborel: SQLCODE -103 (SQLSTATE 42000): registered XQuery module ANN.ODD would no longer analyze or bind with registered XQuery module ANN.EVEN altered: XQuery error err:XPST0017: no function {urn:m}even of 1 arguments is in the static context [XQuery §3.1.5] (at character 20)
 turborel: SQLCODE -103 (SQLSTATE 42000): registered XQuery module ANN.ODD depends on registered XQuery module ANN.EVEN, so it is dropped only with CASCADE (at character 19)
 ```
 

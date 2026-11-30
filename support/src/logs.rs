@@ -353,7 +353,7 @@ pub fn rollbacks_and_reads_are_logged_as_needed(log: Arc<dyn Log>) {
 /// held, are dropped (RULES.md D470); changes rolled back to a savepoint
 /// whose records were written, as a checkpoint writes them, are logged to
 /// `log` as undone from the first, so recovery does not replay what was
-/// cancelled; the transaction goes on and commits.
+/// canceled; the transaction goes on and commits.
 pub fn a_failed_statement_is_logged_undone(log: Arc<dyn Log>) {
     let (db, log) = logged(log);
     let s = db.session("APP");

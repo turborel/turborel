@@ -79,7 +79,7 @@ pub(super) fn definitions() -> [Definition; 9] {
         ),
         database(
             ("PLUGINS.CANCEL_GRACE_MS", COUNT, count(DEFAULT_CANCEL_GRACE_MS)),
-            "The milliseconds a plug-in has to answer a cancelled call before its process is stopped.",
+            "The milliseconds a plug-in has to answer a canceled call before its process is stopped.",
         ),
         database(
             ("PLUGINS.MAX_CALL_BYTES", COUNT, count(DEFAULT_MAX_CALL_BYTES)),

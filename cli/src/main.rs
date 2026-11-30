@@ -63,7 +63,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Ctrl-C before a statement can be cancelled. The program ends, as it
+/// Ctrl-C before a statement can be canceled. The program ends, as it
 /// would have.
 #[expect(clippy::exit, reason = "Ctrl-C ends the program as its default would (RULES.md D46)")]
 fn interrupted() {

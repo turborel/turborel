@@ -89,11 +89,11 @@ impl Work {
     }
 
     /// Whether the statement it works for goes on, which is an error once
-    /// it was cancelled or ran past its time (RULES.md D44, D380).
+    /// it was canceled or ran past its time (RULES.md D44, D380).
     ///
     /// # Errors
     ///
-    /// SQLCODE -920 if it was cancelled or timed out.
+    /// SQLCODE -920 if it was canceled or timed out.
     pub(super) fn look(&self) -> Result<()> {
         self.stop.as_deref().map_or(Ok(()), Stop::check)
     }
@@ -104,7 +104,7 @@ impl Work {
     }
 
     /// The work area of an operator of `db` run by `tx`'s statement, its
-    /// runs read back only while the statement is not cancelled.
+    /// runs read back only while the statement is not canceled.
     pub(super) fn of(db: &State, tx: TxId) -> Work {
         Work { stop: db.tx.stop_of(tx), ..Work::new(db) }
     }
@@ -254,7 +254,7 @@ impl Work {
 }
 
 /// A run whose records are read back only while the statement that wrote
-/// them is not cancelled (`txn::checked`).
+/// them is not canceled (`txn::checked`).
 struct Stopped {
     run: Box<dyn SpillRun>,
     stop: Arc<Stop>,

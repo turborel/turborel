@@ -2,7 +2,7 @@
 //! semantics of XQuery 1.0 and XPath 2.0 Formal Semantics, the Candidate
 //! Recommendation of 3 November 2005, \[XQueryFS\], to a compiled query
 //! (`xquery/plan.rs`). So every type error is detected as the query is
-//! analysed [XQuery §2.2.3.1], and so as the SQL statement it is in is
+//! analyzed [XQuery §2.2.3.1], and so as the SQL statement it is in is
 //! prepared [ISO/IEC 9075-14:2006 draft §6.18 SR6].
 //!
 //! Each expression of the plan is given its static type by the judgment

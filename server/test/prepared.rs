@@ -1,7 +1,7 @@
 //! The protocol over a connection (RULES.md D45). The tests cover prepared
 //! statements and their cursors, read a batch at a time [ISO/IEC 9075:1992
 //! §17], and requests sent before the last is answered. They cover a
-//! running statement cancelled from another connection too.
+//! running statement canceled from another connection too.
 
 use turborel::db::Database;
 use turborel::value::{Decimal, Value};
@@ -277,7 +277,7 @@ fn a_request_may_end_its_transaction_with_its_statement() {
 }
 
 /// Verifies: [DESIGN] RULES.md D44, D45. A statement a connection runs is
-/// cancelled from another thread, over a new connection with the key its
+/// canceled from another thread, over a new connection with the key its
 /// Ready gave. It fails (SQLCODE -920) and the session goes on. A cancel
 /// with a key of no connection does nothing.
 #[test]
@@ -293,7 +293,7 @@ fn a_running_statement_is_cancelled_over_another_connection() {
         let outcome = c.query("SELECT COUNT(*) FROM T A, T B, T C");
         (c, outcome.map(|o| done_or_rows(&o)))
     });
-    // Cancelled once it runs, as a cancel before is of nothing.
+    // Canceled once it runs, as a cancel before is of nothing.
     while !running.is_finished() {
         canceller.cancel().unwrap();
         std::thread::yield_now();
@@ -330,7 +330,7 @@ fn cancelled<S: std::io::Read + std::io::Write + Send + 'static>(
     running.join().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D45. A statement is cancelled over the
+/// Verifies: [DESIGN] RULES.md D44, D45. A statement is canceled over the
 /// way its connection was made. It goes over TLS, with the same trust in
 /// the server, and over its Unix socket or, on Windows, named pipe. A
 /// connection over a stream given to it cannot reach its server again, so

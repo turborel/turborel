@@ -1,4 +1,4 @@
-//! Runs on many threads, past the budget and cancelled.
+//! Runs on many threads, past the budget and canceled.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -81,13 +81,13 @@ fn a_cancelled_run_stops() {
     for width in [1, 4] {
         let looks = AtomicUsize::new(0);
         let cancel = || {
-            if looks.fetch_add(1, Ordering::Relaxed) >= 3 { Err(SqlError::new(Code::Cancelled, "[DESIGN] cancelled")) } else { Ok(()) }
+            if looks.fetch_add(1, Ordering::Relaxed) >= 3 { Err(SqlError::new(Code::Cancelled, "[DESIGN] canceled")) } else { Ok(()) }
         };
         let control = Control::new(width, &memory, &cancel);
         let e = pagerank(&g, &PageRank::default(), &control).unwrap_err();
         assert_eq!(e.code, Code::Cancelled);
         let u = g.undirected(&Control::new(width, &memory, &Never)).unwrap();
-        let again = || Err(SqlError::new(Code::Cancelled, "[DESIGN] cancelled"));
+        let again = || Err(SqlError::new(Code::Cancelled, "[DESIGN] canceled"));
         let stopped = Control::new(width, &memory, &again);
         assert_eq!(louvain(&u, &Louvain::default(), &stopped).unwrap_err().code, Code::Cancelled);
         assert_eq!(scc(&g, &stopped).unwrap_err().code, Code::Cancelled);

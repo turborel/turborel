@@ -9,7 +9,7 @@
 //! match is in `pattern/scene.rs`, shared with a window's row pattern
 //! recognition (`window/matched.rs`).
 //!
-//! Each row is taken only while the statement is not cancelled (RULES.md
+//! Each row is taken only while the statement is not canceled (RULES.md
 //! D44).
 
 mod aggregate;

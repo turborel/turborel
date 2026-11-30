@@ -148,5 +148,5 @@ fn misplaced(at: usize, cited: &str) -> SqlError {
 /// The error of a path expression beyond Turborel's limits, `why`
 /// (RULES.md D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the SQL/JSON path expression is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the SQL/JSON path expression is beyond Turborel's limits: {why}"))
 }

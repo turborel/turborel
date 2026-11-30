@@ -95,7 +95,7 @@ pub const SAVEPOINTS: [Mutation; 9] = [
     Mutation {
         name: "savepoint-recovery-replays-cancelled",
         package: Package::Core,
-        breaks: "recovery and a standby make the definitions a rollback to a savepoint cancelled",
+        breaks: "recovery and a standby make the definitions a rollback to a savepoint canceled",
         file: "src/db/recovery.rs",
         original: "replaying.cancel(tx, from);",
         replacement: "let _ = (tx, from);",

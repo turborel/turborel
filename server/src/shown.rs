@@ -22,7 +22,7 @@
 //! A server not serving shows no connections, and counts of none.
 //!
 //! An operator ends a connection by its ID (`Operator::end`). What it runs
-//! is cancelled, as a client's cancel does (RULES.md D44). It is closed
+//! is canceled, as a client's cancel does (RULES.md D44). It is closed
 //! once that has stopped, and its session rolled back.
 
 mod activity;
@@ -309,7 +309,7 @@ impl Operator {
         Operator(Arc::clone(shown))
     }
 
-    /// Ends the connection `id`. The statement it runs, if any, is cancelled
+    /// Ends the connection `id`. The statement it runs, if any, is canceled
     /// (SQLCODE -920). It is closed and told so (SQLSTATE 08006). Its
     /// session is rolled back, as one lost is [ISO/IEC 9075:1992 §20.1
     /// GR2a]. False if no connection of that ID is served.

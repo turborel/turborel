@@ -359,7 +359,7 @@ turborel: SQLCODE -919 (SQLSTATE 08006): cannot receive: the server did not answ
 ```
 
 ```
-turborel: SQLCODE -920 (SQLSTATE TB920): the statement was cancelled
+turborel: SQLCODE -920 (SQLSTATE TB920): the statement was canceled
 ```
 
 ## Packages

@@ -1,7 +1,7 @@
 //! \[EXTENSION\] What the database does of an external plug-in that
 //! fails, and of extensions across a crash (RULES.md D170 to D173). A
 //! program's ERROR kept by its SQLSTATE, a crash restarted, a call that
-//! never answers timed out or cancelled, malformed and overlong answers,
+//! never answers timed out or canceled, malformed and overlong answers,
 //! determinism, who may load an extension, the settings SQL may not set,
 //! and extensions recovered and reopened.
 
@@ -35,7 +35,7 @@ fn errors_and_crashes_are_mapped_and_restarted() {
 
 /// Verifies: [EXTENSION] RULES.md D170, D44. A call longer than
 /// PLUGINS.CALL_TIMEOUT_MS fails with 38T02, its process stopped; one
-/// cancelled fails as a statement cancelled does; an answer longer than
+/// canceled fails as a statement canceled does; an answer longer than
 /// PLUGINS.MAX_MESSAGE_BYTES fails with 38T04.
 #[test]
 fn timeouts_cancels_and_limits() {
@@ -50,7 +50,7 @@ fn timeouts_cancels_and_limits() {
     db.set_setting("PLUGINS.CALL_TIMEOUT_MS", &number(0)).unwrap();
     let canceller = s.canceller();
     let (done, finished) = std::sync::mpsc::channel::<()>();
-    // Cancelled again and again, so a cancel before the call begins is not
+    // Canceled again and again, so a cancel before the call begins is not
     // the only one.
     let cancelling = std::thread::spawn(move || {
         while finished.recv_timeout(Duration::from_millis(10)).is_err() {

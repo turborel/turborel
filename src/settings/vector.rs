@@ -9,7 +9,7 @@ use super::{Definition, Effect, Key, Kind};
 
 /// VECTOR.SEARCH_LIST: the candidates a search keeps, 0 for the index's own.
 pub const VECTOR_SEARCH_LIST: Key = Key(47);
-/// VECTOR.BEAM_WIDTH: the nodes whose neighbours a beam reads together.
+/// VECTOR.BEAM_WIDTH: the nodes whose neighbors a beam reads together.
 pub const VECTOR_BEAM_WIDTH: Key = Key(48);
 /// VECTOR.BUILD_MEMORY_BYTES: the bytes a build holds before it merges.
 pub const VECTOR_BUILD_MEMORY_BYTES: Key = Key(49);
@@ -50,7 +50,7 @@ pub(super) fn vector() -> [Definition; 5] {
         defined(
             ("VECTOR.BEAM_WIDTH", Kind::Integer { min: 0, max: MOST_BEAM_WIDTH }, whole(0)),
             SESSION,
-            "The nodes whose neighbours a DiskANN search reads together each hop, unless the query names its own; 0 for each index's own.",
+            "The nodes whose neighbors a DiskANN search reads together each hop, unless the query names its own; 0 for each index's own.",
         ),
         defined(
             (BUILD_MEMORY_BYTES, Kind::Integer { min: LEAST_BUILD_MEMORY, max: i128::from(i64::MAX) }, whole(BUILD_MEMORY)),
@@ -60,12 +60,12 @@ pub(super) fn vector() -> [Definition; 5] {
         defined(
             ("VECTOR.APPROX_FALLBACK", Kind::Choice(SWITCHES), text(ON)),
             SESSION,
-            "Whether an approximate search that finds fewer rows than asked, once widened, or whose index declines, reads the whole table exactly: ON; or is refused, OFF.",
+            "Whether an approximate search that finds fewer rows than asked, once widened, or whose index declines, reads the whole table exactly, ON, or is refused, OFF.",
         ),
         defined(
             ("VECTOR.APPROX_DEFAULT", Kind::Choice(SWITCHES), text(OFF)),
             SESSION,
-            "Whether a FETCH FIRST of neither APPROX nor EXACT may read an approximate index, as FETCH APPROX does: ON; or is exact, OFF.",
+            "Whether a FETCH FIRST of neither APPROX nor EXACT may read an approximate index, as FETCH APPROX does, ON, or is exact, OFF.",
         ),
     ]
 }

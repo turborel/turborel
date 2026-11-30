@@ -93,7 +93,7 @@ fn exception(state: SqlState, cited: &str) -> SqlError {
 /// The error of an SQL/JSON item beyond Turborel's limits, `why` (RULES.md
 /// D18).
 fn beyond(why: &str) -> SqlError {
-    SqlError::new(Code::Unsupported, format!("[DESIGN] the SQL/JSON item is beyond turborel's limits: {why}"))
+    SqlError::new(Code::Unsupported, format!("[DESIGN] the SQL/JSON item is beyond Turborel's limits: {why}"))
 }
 
 #[cfg(test)]

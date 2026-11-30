@@ -5,7 +5,7 @@
 //! gives, each column of its own query, as an array of rows.
 //!
 //! \[DESIGN\] RULES.md D44, D106: each is `in_statement`, so an evaluation
-//! looks whether its statement was cancelled as it goes.
+//! looks whether its statement was canceled as it goes.
 
 use std::sync::Arc;
 
@@ -66,7 +66,7 @@ impl Evaluation {
     ///
     /// SQLSTATE 2200V of a context item of more than one item; the
     /// query's, as SQLSTATE 10000 \[GR3\]; SQLCODE -920 if the statement is
-    /// cancelled.
+    /// canceled.
     pub fn evaluate(&self, args: &[Value], statement: &dyn Subqueries) -> Result<Option<Sequence>> {
         let (context_item, variables) = match (self.context, args.split_first()) {
             (true, Some((first, rest))) => {

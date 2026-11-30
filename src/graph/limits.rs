@@ -123,7 +123,7 @@ impl Meter {
         self.used.truncated.load(Ordering::Acquire)
     }
 
-    /// Whether the statement was cancelled (RULES.md D44).
+    /// Whether the statement was canceled (RULES.md D44).
     ///
     /// # Errors
     ///
@@ -149,7 +149,7 @@ impl Meter {
     /// # Errors
     ///
     /// GRF-0061 past MAX_SEARCH_STATES ON LIMIT ERROR; -918 if the memory
-    /// past the work area is refused; -920 if cancelled.
+    /// past the work area is refused; -920 if canceled.
     pub(super) fn state(&mut self, bytes: usize) -> Result<bool> {
         self.check()?;
         if self.truncated() {

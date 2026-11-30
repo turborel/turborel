@@ -1,4 +1,4 @@
-//! A prolog analysed [XQuery §4]. Its setters, namespace declarations,
+//! A prolog analyzed [XQuery §4]. Its setters, namespace declarations,
 //! default namespace declarations and imports change the static context
 //! in order [XQuery §4.3 to §4.13]. Then its variables, functions and
 //! options are declared [XQuery §4.14 to §4.16].
@@ -91,7 +91,7 @@ impl Analysis<'_> {
 
     /// The second part of a prolog [XQuery §4.14 to §4.16]. The functions
     /// are declared first, as every body and initializing expression sees
-    /// all of them. Then each declaration is analysed in order. Gives what
+    /// all of them. Then each declaration is analyzed in order. Gives what
     /// the module declares itself, which a library module exports [XQuery
     /// §4.11].
     pub(super) fn declarations(&mut self, declarations: &[Declaration]) -> Result<Exports> {

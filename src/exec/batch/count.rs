@@ -3,7 +3,7 @@
 //! whose set functions each count rows [X3.135-1986 §5.8 GR4b], of a scan
 //! of one table in no order, with no filter and no row id, is fed the
 //! counts the storage gives in place of the scan's batches, each read
-//! only while the statement is not cancelled (RULES.md D44). The counts
+//! only while the statement is not canceled (RULES.md D44). The counts
 //! are those of the rows the scan would give, so the result is the same.
 //! A storage that cannot count leaves the aggregation to the scan.
 //!

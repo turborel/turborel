@@ -111,7 +111,7 @@ fn a_rows_waiters_are_handed_to_its_next_writer() {
     assert!(all_went);
 }
 
-/// Verifies: [DESIGN] RULES.md D743: a moved waiter cancelled leaves the
+/// Verifies: [DESIGN] RULES.md D743: a moved waiter canceled leaves the
 /// line it was moved to, and the turn passes over it there.
 #[test]
 fn a_moved_waiter_gives_up_where_it_was_moved() {
