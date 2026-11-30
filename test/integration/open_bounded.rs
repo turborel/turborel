@@ -54,6 +54,32 @@ fn insert(s: &Session, (from, to): (u64, u64)) {
     s.commit().unwrap();
 }
 
+/// Rows of a frozen group of S.K.
+const GROUP: u64 = 2048;
+/// Groups of S.K in the smaller database. Each group's summary holds two
+/// texts of `WIDE` characters, its least and its greatest, so its
+/// directory spans a few pages, and `GROWN` times as many in the larger.
+const GROUPS: u64 = 3;
+const WIDE: usize = 3000;
+
+/// Inserts `groups` groups' worth of rows into S.K, committed. The first
+/// row of each group holds its least text and the second its greatest,
+/// both wide.
+fn insert_grouped(s: &Session, groups: u64) {
+    let (least, greatest) = (format!("A{}", "a".repeat(WIDE - 1)), "z".repeat(WIDE));
+    for start in (0..groups * GROUP).step_by(256) {
+        let values: Vec<String> = (start..start + 256)
+            .map(|i| match i % GROUP {
+                0 => format!("({i}, '{least}')"),
+                1 => format!("({i}, '{greatest}')"),
+                _ => format!("({i}, 'b{i}')"),
+            })
+            .collect();
+        s.run(&format!("INSERT INTO K VALUES {}", values.join(","))).unwrap();
+    }
+    s.commit().unwrap();
+}
+
 /// A database of files at `dir`, the jobs run only when asked.
 fn opened(fs: &Arc<dyn turborel::disk::io::FileSystem>, dir: &std::path::Path) -> Database {
     let db = Database::new();
@@ -63,15 +89,20 @@ fn opened(fs: &Arc<dyn turborel::disk::io::FileSystem>, dir: &std::path::Path) -
 }
 
 /// Makes at `dir` a database of S.T of `n` rows, its row store keyed and
-/// indexed, by text, and by each vector index method, maintained and
-/// closed.
+/// indexed, by text, and by each vector index method, and of S.K, of the
+/// column store, its rows frozen in `GROUPS` groups for each `ROWS` of
+/// `n`. It is maintained and closed.
 fn made(dir: &std::path::Path, n: u64) {
     let db = opened(&os(), dir);
     let vectors = "A VECTOR(8, FLOAT32), B VECTOR(8, FLOAT32), E VECTOR(8, FLOAT32)";
-    db.schema(&format!("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (ID INTEGER PRIMARY KEY, {vectors}, D VARCHAR(40), C INTEGER)"))
-        .unwrap();
+    db.schema(&format!(
+        "CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (ID INTEGER PRIMARY KEY, {vectors}, D VARCHAR(40), C INTEGER) \
+         CREATE TABLE K (ID INTEGER, W VARCHAR({WIDE})) USING columnstore WITH (COLUMNSTORE.GROUP_ROWS = {GROUP})"
+    ))
+    .unwrap();
     let s = db.session("S");
     insert(&s, (0, n));
+    insert_grouped(&s, GROUPS * n.div_euclid(ROWS));
     let methods = INDEXED.map(|(c, m)| format!("CREATE INDEX T_{c} ON T ({c}) USING {m} WITH ({}.METRIC = EUCLIDEAN)", m.to_uppercase()));
     for index in ["CREATE INDEX T_C ON T (C)".to_owned(), "CREATE INDEX T_D ON T (D) USING FULLTEXT".to_owned()].iter().chain(&methods) {
         s.run(index).unwrap();
@@ -97,9 +128,11 @@ fn open_reads(dir: &std::path::Path) -> (u64, u64) {
 /// Verifies: [DESIGN] RULES.md D1495, D1496, D1497. A database closed
 /// cleanly opens with as many reads of `GROWN` times the rows as of the
 /// rows, but for the few pages of trees grown a level. Its vector indexes,
-/// one of each method, are read on first use and its zones a segment at a
-/// time, so the open reads no more as they grow. A regression test
-/// (R-TEST-7), it fails if an open reads a vector index whole.
+/// one of each method, are read on first use, its zones a segment at a
+/// time, and its directory of frozen groups on first use, so the open
+/// reads no more as they grow. The first scan of the frozen groups finds
+/// each. A regression test (R-TEST-7), it fails if an open reads a vector
+/// index or a directory of groups whole.
 #[test]
 fn a_clean_open_reads_as_much_however_many_rows() {
     let scratch = Scratch::new("open-bounded");
@@ -110,6 +143,12 @@ fn a_clean_open_reads_as_much_however_many_rows() {
     eprintln!("open reads: {few:?} of {ROWS} rows, {many:?} of {} rows", ROWS * GROWN);
     assert!(many.0 <= few.0 + SLACK, "reads {} against {}", many.0, few.0);
     assert!(many.1 <= few.1 + SLACK * 65_536, "bytes {} against {}", many.1, few.1);
+    let db = opened(&os(), &large);
+    let s = db.session("S");
+    let wide = "SELECT COUNT(*) FROM K WHERE W >= 'z' OR W < 'B'";
+    assert_eq!(rows(&s, wide).unwrap(), [(2 * GROUPS * GROWN).to_string()], "each group's least and greatest");
+    drop(s);
+    db.close().unwrap();
 }
 
 /// The rows nearest row `n`'s vector of each vector index, as FETCH

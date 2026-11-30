@@ -949,7 +949,7 @@ as the core of its verification approach (§8).
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
 | D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
 | D1495 | A vector index reopened is read on first use, or by the maintenance job soon after the database opens |
-| D1496 | A table opened reads its saved zones a segment at a time, as a zone of each is first asked for |
+| D1496 | A table opened reads its saved zones a segment at a time, and its directory of groups, as each is first asked for |
 | D1497 | A database closed cleanly opens reading as much however much it holds |
 | D1498 | A DiskANN index reopens with its last code page holding the codes of its nodes alone |
 | D1499 | The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none |
@@ -30961,7 +30961,7 @@ holds that the first query answers as before the close, that a write
 before any query reaches the index, and that the maintenance job's open
 races queries, writes and a close with every row kept.
 
-#### D1496. A table opened reads its saved zones a segment at a time, as a zone of each is first asked for
+#### D1496. A table opened reads its saved zones a segment at a time, and its directory of groups, as each is first asked for
 
 A table's zones are saved by segments of 64 (D31), and a table opened
 read every segment. That is a page for each 65,536 row ids of each row
@@ -30990,11 +30990,29 @@ maintenance job sums up from the rows as it does a segment saved empty.
 A malformed segment no longer stops the table from opening, as it is not
 read then, and the zones stay right. Formats stay 1.
 
+A table of the column store keeps a directory of its frozen groups
+(D31), a summary of each, on a chain of pages. A table opened read it
+whole, so the more groups, the longer an open took. Now a table opened
+notes where the directory is and reads nothing of it
+(`rows/frozen/unread.rs`). The first call that needs it, a scan, a read
+of a row, a write, a commit, a freeze or the planner's cost, reads it
+whole under a lock, as the open did, and a call that comes meanwhile
+waits for that read. The maintenance job's pass over the table needs it
+too, so it is read off any statement's time once that pass comes. Until
+it is read the table is held to have groups of every row id, so a write
+looks to the directory, which reads it first, and a read by row id pins
+the directory it reads (D1140). A directory that cannot be read refuses
+each call that needs it, as it refused the open before. Formats stay 1.
+
 Unit tests open a table of three segments, and hold that the open reads
 none, a write and a read of visibility each read their own segment, a
 scan reads the rest and prunes as saved, a zone written before its
 segment is read holds both, and writes, scans and sums racing read each
-segment once and find every row.
+segment once and find every row. Others open a table of two frozen
+groups, and hold that the open and a count read no directory, the first
+scan reads it and finds every row, a change of frozen rows before the
+read is seen once, and scans, reads and changes racing read it once
+and find every row as changed.
 
 #### D1497. A database closed cleanly opens reading as much however much it holds
 
@@ -31003,7 +31021,8 @@ server listens only once the database is open. A cleanly closed database
 (D1164) needs nothing redone, so its open is to read its catalog, the
 end of its log (D1143), each pager's header and free list, and the meta
 page of each table and index. What else was read grew with the data,
-the vector indexes (D1495) and the zones (D1496).
+the vector indexes (D1495), and the zones and directories of groups
+(D1496).
 
 So an open after a clean close reads a bounded amount, whatever the
 database holds. Each structure a statement needs past that is read when
@@ -31015,16 +31034,18 @@ the log from the last checkpoint, which bounds it by the checkpoint
 interval rather than by the data.
 
 An integration test makes two databases of a row table keyed, indexed,
-indexed by text and by each vector method, one of four times the rows of
-the other, closes each cleanly and opens it over a file system that
-counts its reads. It holds that the larger's open makes no more than a
-few reads more than the smaller's.
+indexed by text and by each vector method, and of a column store table
+of frozen groups of wide summaries, one of four times the rows of the
+other, closes each cleanly and opens it over a file system that counts
+its reads. It holds that the larger's open makes no more than a few
+reads more than the smaller's, and that the first scan of the groups
+finds each.
 
 The open is measured by `server/examples/open_time`, a benchmark of its
-own. It makes, or grows, a database of a realistic mix, a row table keyed
-and indexed three ways, a column store table loaded in groups, a table indexed by
-text and two tables of vectors indexed by each method, to a size it is
-told. It closes it cleanly and times its open embedded, cold from the
+own. It makes, or grows, a database of a realistic mix, a row table
+keyed and indexed three ways, a column store table loaded in groups, a
+table indexed by text and two tables of vectors indexed by each method,
+to a size it is told. It closes it cleanly and times its open embedded, cold from the
 disk and warm, and the server's start to its first accepted login, by
 its phases, the first diagnostic, the open, the listen and the login.
 It counts the open's reads by kind of file, catalog, data, shadow, log,

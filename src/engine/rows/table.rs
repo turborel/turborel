@@ -77,7 +77,7 @@ impl RowTable {
     }
 
     /// As `open`, its rows sealed as `sealing` says, its frozen row groups'
-    /// pages too, which are read as it opens.
+    /// pages too. Their directory is read on first use (`frozen/unread.rs`).
     pub(super) fn open_with(
         files: &TableFiles,
         (meta, types): (PageId, &[DataType]),
@@ -91,7 +91,7 @@ impl RowTable {
         let tree = BLinkTree::open(Arc::clone(&files.pool), files.file, named.tree)?;
         let (reserved, zones, rows, lobs) = (named.reserved, named.zones, named.rows, named.lobs);
         let table = RowTable::with(files, Found { meta, tree, reserved, zones, rows, lobs }, types, options)?.sealed(sealing)?;
-        table.load_directory(named.directory)?;
+        table.load_directory(named.directory);
         table.zones.load(reserved)?;
         let live = if files.counts_kept() {
             usize::try_from(rows).unwrap_or(usize::MAX)

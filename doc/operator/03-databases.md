@@ -115,7 +115,10 @@ the database's maintenance soon after it opens, whichever comes first.
 A query that comes while the maintenance reads it waits for that read.
 So the first query of a large vector index after a start may take
 longer than the next, and gives the same rows. A table's zone maps are
-read a part at a time, as a statement first asks for them.
+read a part at a time, as a statement first asks for them. A table of
+the column store reads the summaries of its groups as a statement or
+the maintenance first needs them, so its first scan after a start may
+take a little longer than the next.
 
 A database that stopped without closing takes longer, as recovery reads
 its log from the last checkpoint ([Recovery after a

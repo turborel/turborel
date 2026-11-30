@@ -99,10 +99,10 @@ fn rows_are_frozen_when_due() {
     let (_, files) = files();
     let (few, _) = table(&files, 0, 2000);
     ended(&few, 1);
-    assert!(few.frozen.directory().unwrap().groups.is_empty(), "too few");
+    assert!(few.groups().unwrap().groups.is_empty(), "too few");
     let (table, ids) = table(&files, 0, 5000);
     ended(&table, 1);
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     assert_eq!(directory.groups.iter().map(|e| e.summary.rows).collect::<Vec<_>>(), [2048, 2048]);
     assert_eq!(entries(&table), 5000 - 4096, "the frozen rows' entries taken out");
     assert_eq!(table.get(NO_TRANSACTION, ids[7]).unwrap().map(|r| r[1].to_string()), Some("v7".to_owned()));
@@ -123,7 +123,7 @@ fn a_scan_begun_before_a_freeze_misses_no_row() {
     let mut scan = Arc::clone(&table).scan(NO_TRANSACTION, &[0]);
     let first = scan.next().unwrap().unwrap();
     ended(&table, 1);
-    assert_eq!(table.frozen.directory().unwrap().groups.len(), 2);
+    assert_eq!(table.groups().unwrap().groups.len(), 2);
     assert_eq!(entries(&table), 5000, "kept for the scan");
     assert_eq!(scan.count() + 1, 5000);
     assert_eq!(first.1[0].to_string(), "0");
@@ -179,9 +179,9 @@ fn a_freeze_waits_for_its_horizon_and_its_delay() {
     late.validate(10, 5).unwrap();
     late.commit(10, 5);
     ended(&late, 4);
-    assert!(late.frozen.directory().unwrap().groups.is_empty(), "committed after the horizon");
+    assert!(late.groups().unwrap().groups.is_empty(), "committed after the horizon");
     ended(&late, 5);
-    assert_eq!(late.frozen.directory().unwrap().groups.len(), 2, "tried again at once at a later horizon");
+    assert_eq!(late.groups().unwrap().groups.len(), 2, "tried again at once at a later horizon");
     let (delayed, _) = table(&files, 3600, 0);
     delayed.begin(20, 1).unwrap();
     for n in 0..5000 {
@@ -190,7 +190,7 @@ fn a_freeze_waits_for_its_horizon_and_its_delay() {
     delayed.validate(20, 6).unwrap();
     delayed.commit(20, 6);
     ended(&delayed, 7);
-    assert!(delayed.frozen.directory().unwrap().groups.is_empty(), "within its delay");
+    assert!(delayed.groups().unwrap().groups.is_empty(), "within its delay");
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D25, recovery's writes of frozen rows
@@ -210,7 +210,7 @@ fn frozen_rows_are_recovered_and_reopened() {
     assert_eq!(table.row_count(), 4998);
     let meta = table.meta();
     let reopened = Arc::new(RowTable::open(&files, meta, &TYPES, options(0)).unwrap());
-    assert_eq!(reopened.frozen.directory().unwrap().groups.len(), 2);
+    assert_eq!(reopened.groups().unwrap().groups.len(), 2);
     assert_eq!((reopened.row_count(), reopened.count_newest().unwrap()), (4998, 4998));
     let values: Vec<Option<String>> =
         [1, 2, 6, 7, 8].iter().map(|&n| reopened.get(NO_TRANSACTION, ids[n]).unwrap().map(|r| r[1].to_string())).collect();
@@ -218,7 +218,8 @@ fn frozen_rows_are_recovered_and_reopened() {
     assert_eq!(scanned(&reopened, NO_TRANSACTION).len(), 4998);
     // Two groups named, one listed.
     let bad = crate::engine::columns::group::write_chain(&reopened.group_pages().unwrap(), &[2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]).unwrap();
-    assert_eq!(reopened.load_directory(bad[0].0).err().map(|e| e.code), Some(Code::Corrupt));
+    reopened.load_directory(bad[0].0);
+    assert_eq!(reopened.groups().err().map(|e| e.code), Some(Code::Corrupt), "refused as it is first used");
 }
 
 /// Verifies: [EXTENSION] RULES.md D31, D33, a dropped table of frozen
@@ -264,9 +265,9 @@ fn groups_are_written_again() {
     let (_, held) = files();
     let (table, ids) = table(&held, 0, 5000);
     ended(&table, 1);
-    let before = table.frozen.directory().unwrap();
+    let before = table.groups().unwrap();
     changed(&table, (&ids[0..400], &ids[400..500]), 10);
-    let after = table.frozen.directory().unwrap();
+    let after = table.groups().unwrap();
     assert_eq!(after.groups.iter().map(|e| e.summary.rows).collect::<Vec<_>>(), [2048 - 100, 2048]);
     assert!(Arc::ptr_eq(&before.groups[1], &after.groups[1]), "the other group as it was");
     drop(before);
@@ -276,7 +277,7 @@ fn groups_are_written_again() {
     assert!(table.get(NO_TRANSACTION, ids[450]).unwrap().is_none());
     assert_eq!(scanned(&table, NO_TRANSACTION).len(), 4900);
     changed(&table, (&[], &ids[2048..4096]), 20);
-    assert_eq!(table.frozen.directory().unwrap().groups.len(), 1, "a group of no rows taken out");
+    assert_eq!(table.groups().unwrap().groups.len(), 1, "a group of no rows taken out");
     let reopened = Arc::new(RowTable::open(&held, table.meta(), &TYPES, options(0)).unwrap());
     assert_eq!((scanned(&reopened, NO_TRANSACTION).len(), reopened.row_count()), (2852, 2852));
     let (never, more) = {
@@ -287,7 +288,7 @@ fn groups_are_written_again() {
         (never, more)
     };
     changed(&never, (&more[0..1000], &[]), 30);
-    assert_eq!(never.frozen.directory().unwrap().groups.iter().map(|e| e.summary.rows).collect::<Vec<_>>(), [2048, 2048], "never");
+    assert_eq!(never.groups().unwrap().groups.iter().map(|e| e.summary.rows).collect::<Vec<_>>(), [2048, 2048], "never");
 }
 
 /// The pages of the groups a table of rows `0..4096` of `types`, made by
@@ -303,7 +304,7 @@ fn group_pages_of(types: &[DataType], make: impl Fn(i128) -> Row, compress: bool
         table.insert(NO_TRANSACTION, make(n)).unwrap();
     }
     ended(&table, 1);
-    let pages = table.frozen.directory().unwrap().groups.iter().map(|e| table.group_of(e, None).unwrap().pages().unwrap().len()).sum();
+    let pages = table.groups().unwrap().groups.iter().map(|e| table.group_of(e, None).unwrap().pages().unwrap().len()).sum();
     let all: Vec<usize> = (0..types.len()).collect();
     let read = Arc::clone(&table)
         .scan(NO_TRANSACTION, &all)
@@ -367,7 +368,7 @@ fn a_deletion_during_a_freeze_is_kept() {
 fn a_read_by_batch_misses_no_entry_taken_out() {
     let (_, files) = files();
     let (table, _) = table(&files, 0, 5000);
-    let held = table.frozen.directory().unwrap();
+    let held = table.groups().unwrap();
     ended(&table, 1);
     assert_eq!(entries(&table), 5000, "kept for the directory held");
     let mut batches = Arc::clone(&table).scan_batches(NO_TRANSACTION, &[0], None, &[]);
@@ -381,7 +382,7 @@ fn a_read_by_batch_misses_no_entry_taken_out() {
 
 /// Whether `table`'s first group's rows are in order of their texts.
 fn sorted_by_text(table: &RowTable) -> bool {
-    let directory = table.frozen.directory().unwrap();
+    let directory = table.groups().unwrap();
     let group = &*table.group_of(&directory.groups[0], None).unwrap();
     let texts = crate::engine::columns::scan::values(
         group,
@@ -416,7 +417,7 @@ fn groups_are_sorted_by_their_order() {
     assert_eq!(batched, 5000);
     changed(&table, (&ids[0..400], &ids[400..500]), 10);
     assert!(sorted_by_text(&table), "sorted as written again");
-    assert_eq!(table.frozen.directory().unwrap().groups[0].summary.rows, 2048 - 100);
+    assert_eq!(table.groups().unwrap().groups[0].summary.rows, 2048 - 100);
     assert_eq!(table.get(NO_TRANSACTION, ids[3]).unwrap().map(|r| r[1].to_string()), Some("v-3".to_owned()));
     assert!(table.get(NO_TRANSACTION, ids[450]).unwrap().is_none());
 }
@@ -435,7 +436,7 @@ fn groups_are_sorted_again_when_their_order_changes() {
     let ids: Vec<RowId> = (0..7000).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
     ended(&table, 1);
     let orders =
-        |t: &RowTable| -> Vec<Vec<usize>> { t.frozen.directory().unwrap().groups.iter().map(|e| e.summary.order.clone()).collect() };
+        |t: &RowTable| -> Vec<Vec<usize>> { t.groups().unwrap().groups.iter().map(|e| e.summary.order.clone()).collect() };
     assert_eq!(orders(&table), vec![Vec::<usize>::new(); 3], "frozen in row id order");
     let mut sorted = options(0).columns.unwrap();
     sorted.order = Places::of(&[1]);
@@ -470,7 +471,7 @@ fn headers_are_read_as_they_are_needed() {
     let cold = TableFiles { headers: Arc::default(), ..files.clone() };
     let opened = Arc::new(RowTable::open(&cold, table.meta(), &TYPES, options(0)).unwrap());
     assert_eq!(cold.headers.held(), (0, 0), "summaries only");
-    let directory = opened.frozen.directory().unwrap();
+    let directory = opened.groups().unwrap();
     assert_eq!(directory.groups.iter().map(|e| (e.summary.first, e.summary.rows)).collect::<Vec<_>>(), [(1024, 2048), (3072, 2048)]);
     let over = |n: i128| {
         Conjunction::of(Condition { columns: vec![0], probe: Probe::Compare { op: CompOp::Gt, value: Value::Exact(Decimal::new(n, 0)) } })
@@ -507,7 +508,7 @@ fn a_group_is_read_ahead_of_its_scan() {
     let file = pool.add_pager(pager);
     let cold = TableFiles { pool: Arc::clone(&pool), file, headers: Arc::default(), ..files.clone() };
     let opened = Arc::new(RowTable::open(&cold, table.meta(), &TYPES, options(0)).unwrap());
-    let directory = opened.frozen.directory().unwrap();
+    let directory = opened.groups().unwrap();
     let (stored, group) = (opened.group_pages().unwrap(), opened.group_of(&directory.groups[0], None).unwrap());
     let mut ahead = GroupAhead::default();
     ahead.take_up(&group, &[0, 1], &[(0, group.rows)]);
@@ -566,7 +567,7 @@ fn groups_are_written_again_when_their_layout_changes() {
     let table = Arc::new(RowTable::create(&files, &TYPES, options(0)).unwrap());
     let ids: Vec<RowId> = (0..7000).map(|n| table.insert(NO_TRANSACTION, row(n)).unwrap()).collect();
     ended(&table, 1);
-    let layouts = |t: &RowTable| -> Vec<bool> { t.frozen.directory().unwrap().groups.iter().map(|e| e.summary.pax).collect() };
+    let layouts = |t: &RowTable| -> Vec<bool> { t.groups().unwrap().groups.iter().map(|e| e.summary.pax).collect() };
     assert_eq!(layouts(&table), [false; 3], "frozen in the column layout");
     let mut hybrid = options(0).columns.unwrap();
     hybrid.pax = true;
@@ -577,7 +578,7 @@ fn groups_are_written_again_when_their_layout_changes() {
     let _: Vec<bool> = (0_u32..4).map(|_| table.maintain(1, true).unwrap()).collect();
     assert_eq!(layouts(&table), [true; 3], "every group of the hybrid layout");
     assert!(!table.maintenance_due(), "none left to write again");
-    let group = table.group_of(&table.frozen.directory().unwrap().groups[0], None).unwrap();
+    let group = table.group_of(&table.groups().unwrap().groups[0], None).unwrap();
     let (texts, keys) = (group.zones(1).unwrap().unwrap(), group.zones(0).unwrap().unwrap());
     assert!(texts.iter().zip(keys).all(|(text, key)| text.run.page == key.run.page && text.run.len > 0));
     assert_eq!(table.get(NO_TRANSACTION, ids[4321]).unwrap().map(|r| r[1].to_string()), Some("v4321".to_owned()));

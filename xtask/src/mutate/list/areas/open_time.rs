@@ -2,7 +2,8 @@
 //! database holds (R-TEST-9, RULES.md D1495, D1496, D1497, D1498). A vector
 //! index reopened is opened on first use or by the maintenance job, once,
 //! and tried again after a failed open. A table opened reads its zones'
-//! segments as each is first asked for. A DiskANN index loaded alone
+//! segments as each is first asked for, and its directory of groups on
+//! first use. A DiskANN index loaded alone
 //! reopens with its last code page short. A server's decoy verifier is
 //! random, derived from no password (D1499).
 
@@ -12,9 +13,11 @@ use super::super::{Mutation, Package};
 const DEFERRED: &str = "src/index/vector/deferred.rs";
 /// Where a table's zones are read a segment at a time.
 const UNREAD: &str = "src/engine/rows/zones/unread.rs";
+/// Where a table's directory of groups is read on first use.
+const GROUPS: &str = "src/engine/rows/frozen/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 9] = [
+pub const OPEN_TIME: [Mutation; 10] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -84,6 +87,16 @@ pub const OPEN_TIME: [Mutation; 9] = [
         replacement: "drop(&self.stale);",
         integration: &[],
         unit: &["engine::rows::zones::unread::tests::racing_first_asks_read_each_segment_once_and_find_every_row"],
+    },
+    Mutation {
+        name: "groups-read-at-open",
+        package: Package::Core,
+        breaks: "a table opened reads its directory of groups whole",
+        file: GROUPS,
+        original: "self.frozen.unread.store(first, Ordering::Release);",
+        replacement: "self.frozen.unread.store(first, Ordering::Release);\n        let _ = self.groups();",
+        integration: &["open_bounded::a_clean_open_reads_as_much_however_many_rows"],
+        unit: &["engine::rows::frozen::unread::tests::a_table_opened_reads_its_groups_directory_on_first_use"],
     },
     Mutation {
         name: "diskann-code-page-whole",

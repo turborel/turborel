@@ -152,7 +152,7 @@ impl RowTable {
     /// load of another transaction still open made its group. So a key check
     /// rests on no row that may yet be rolled back (RULES.md D1236).
     pub(in crate::engine::rows) fn frozen_newest(&self, tx: TxId, id: RowId) -> Result<Newest> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let maker = directory.holding(id).map(|e| self.group_maker(e));
         let row = self.frozen_in(&directory, id, None)?;
         let writer = match maker {
@@ -171,7 +171,7 @@ impl RowTable {
     ///
     /// SQLCODE -910 if its lock is poisoned.
     pub(in crate::engine::rows) fn directory_for(&self, reader: Reader) -> Result<Arc<Directory>> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         if !directory.pending {
             return Ok(directory);
         }
@@ -182,7 +182,7 @@ impl RowTable {
     /// Row `id`'s frozen values, `columns` of them or all, if a group
     /// `reader` sees holds it.
     pub(in crate::engine::rows) fn frozen_seen(&self, id: RowId, columns: Option<&[usize]>, reader: Reader) -> Result<Option<Row>> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let seen = directory.holding(id).is_some_and(|e| e.stamp() == 0 || reader.sees(self.group_maker(e)));
         if !seen {
             return Ok(None);
@@ -197,7 +197,7 @@ impl RowTable {
         if self.frozen.plain() {
             return;
         }
-        let Ok(directory) = self.frozen.directory() else { return };
+        let Ok(directory) = self.groups() else { return };
         if directory.pending {
             for e in directory.groups.iter().filter(|e| e.stamp() == OPEN | tx) {
                 e.made.store(at, Ordering::Release);
@@ -216,7 +216,7 @@ impl RowTable {
     ///
     /// SQLCODE -910 if its lock is poisoned.
     pub(in crate::engine::rows) fn settle_groups(&self, horizon: Timestamp) -> Result<()> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         if !directory.pending {
             return Ok(());
         }
@@ -238,7 +238,7 @@ impl RowTable {
     /// Whether a group is stamped committed, so the maintenance thread
     /// settles it.
     pub(in crate::engine::rows) fn groups_pending(&self) -> bool {
-        self.frozen.directory().is_ok_and(|d| d.pending && d.groups.iter().any(|e| e.stamp() != 0 && e.stamp() & OPEN == 0))
+        self.groups().is_ok_and(|d| d.pending && d.groups.iter().any(|e| e.stamp() != 0 && e.stamp() & OPEN == 0))
     }
 
     /// Ends the load of `tx` straight to groups, if one is under way. Every
@@ -269,7 +269,7 @@ impl RowTable {
     ///
     /// As storing the directory.
     pub(in crate::engine::rows) fn unpublish_group(&self, tx: TxId, first: RowId) -> Result<()> {
-        let directory = self.frozen.directory()?;
+        let directory = self.groups()?;
         let Some(entry) = directory.holding(first).filter(|e| e.stamp() == OPEN | tx) else { return Ok(()) };
         let rows = usize::try_from(entry.summary.rows).unwrap_or(usize::MAX);
         self.publish_entry((Some(entry), None), Vec::new())?;
@@ -336,7 +336,7 @@ impl Loading for RowTable {
             LoadTo::Tree => false,
         };
         let Some(columns) = (*read(&self.frozen.columns)?).filter(to_groups) else { return Ok(None) };
-        let past = self.frozen.directory()?.last().map(|l| key(l.saturating_add(1)));
+        let past = self.groups()?.last().map(|l| key(l.saturating_add(1)));
         let lower = past.as_ref().map_or(Bound::Unbounded, |k| Bound::Included(&k[..]));
         if self.tree.scan(lower, Bound::Unbounded, Direction::Forward).next().is_some() {
             return Ok(None);
@@ -385,7 +385,7 @@ impl Loading for RowTable {
             self.publish_entry((None, Some((entry, pages))), Vec::new())?;
         }
         // Stored without them before their pages are freed.
-        self.store_directory(&*self.frozen.directory()?)?;
+        self.store_directory(&*self.groups()?)?;
         for entry in dropped {
             let pages = self.group_of(&entry, None)?.pages()?;
             entry.retire(pages);

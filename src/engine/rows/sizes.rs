@@ -30,7 +30,7 @@ impl RowTable {
     /// Its bytes, and its columns' if `by_column`. None if a group, a chunk
     /// or a node of its tree cannot be read, or its bytes pass a count's.
     pub(super) fn measured(&self, by_column: bool) -> Option<TableSizes> {
-        let directory = self.frozen.directory().ok()?;
+        let directory = self.groups().ok()?;
         let (_, page) = self.pool.page_count(self.file).ok()?;
         let page = u64::try_from(page).ok()?;
         let mut frozen = 0_u64;
