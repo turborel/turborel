@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use turborel::db::{Database, OpenOptions, Opened};
+use turborel::db::{Database, OpenOptions, Opened, UserLimits};
 use turborel::error::Code;
 use turborel::files::FileOwner;
 use turborel::index::BTreeMethod;
@@ -189,6 +189,13 @@ const WRITERS: [Writer; 26] = [
         },
     },
     Writer { kind: 27, run: group_loaded },
+    Writer {
+        kind: 28,
+        run: |db| {
+            db.create_user("D", b"verifier").unwrap();
+            db.set_user_limits("D", UserLimits { connections: Some(2), statements: Some(0), workers: None }).unwrap();
+        },
+    },
 ];
 
 /// A group a load writes straight to a segment of a table of the column
@@ -219,9 +226,13 @@ fn large_object(db: &Database, name: &str) {
 }
 
 /// What the database holds, as its users see it, through a session of each
-/// of `READERS`.
+/// of `READERS`, and each user's limits (RULES.md D1485).
 fn state(db: &Database) -> Vec<String> {
-    contents(db, &READERS)
+    let mut found = contents(db, &READERS);
+    for user in db.users().unwrap() {
+        found.push(format!("user {user}: {:?}", db.user_limits(&user).unwrap()));
+    }
+    found
 }
 
 /// The kinds of record in the log in `dir`, read as recovery will read
