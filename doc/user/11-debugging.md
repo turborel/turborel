@@ -50,18 +50,29 @@ OK
 This is connection 2.
 ```
 
-ANN's second session attaches to it and sets a breakpoint at line 4 of
-the procedure's text, its UPDATE. The breakpoint names the procedure by
-its specific name, RAISE_PAY_1 here, as a routine's name may be
-overloaded.
+ANN's second session attaches to it, reads the procedure's text with
+its lines numbered, and sets a breakpoint at line 4, its UPDATE. The
+text and the breakpoint name the procedure by its specific name,
+RAISE_PAY_1 here, as a routine's name may be overloaded.
+INFORMATION_SCHEMA.ROUTINES.ROUTINE_TEXT holds the same text, and
+TRIGGERS.TRIGGER_TEXT a trigger's, each shown only to a user who may
+debug it.
 
 ```sql
 \debug attach 2
+\debug text procedure RAISE_PAY
 \debug break procedure RAISE_PAY 4
 ```
 
 ```
 Attached to connection 2.
+ANN.RAISE_PAY_1:
+  1  CREATE PROCEDURE RAISE_PAY(IN PCT INTEGER) MODIFIES SQL DATA
+  2  BEGIN
+  3    DECLARE N INTEGER DEFAULT 0;
+  4    UPDATE STAFF SET SALARY = SALARY * (100 + PCT) / 100;
+  5    SET N = (SELECT COUNT(*) FROM STAFF);
+  6  END
 Breakpoint 1 at ANN.RAISE_PAY_1 line 4.
 ```
 
@@ -108,7 +119,7 @@ Paused.
 
 `\debug continue` lets the session run to its next breakpoint, or here
 to the end of its CALL, which completes in the first session. The
-debugger detaches.
+debugger detaches, and another may attach at once.
 
 ```sql
 \debug continue
@@ -137,6 +148,21 @@ the condition is true.
 \debug break procedure RAISE_PAY 5 PCT > 5
 ```
 
+The session judges the condition itself, each time it comes to the
+line, over the values its frame then holds. Where the condition is not
+true the session goes on at once, and the debugger hears nothing. A
+condition that cannot be judged there, as one that names a variable not
+in scope or divides by zero, pauses the session all the same. The
+stack then says why, with the error, so a wrong condition is seen
+rather than never true. The condition is evaluated with the privileges
+of the debugger's user, and pauses in nothing it invokes.
+
+Each pause is numbered, from 1. A step or a continue goes to the pause
+the session is in when it is sent, and one sent to a pause that has
+ended, as one that timed out, is refused. So it never lets a later
+pause go. The `turborel` command reads the stack before each step or
+continue and resumes the pause it shows.
+
 `\debug breakpoints` lists the breakpoints, `\debug clear N` clears one,
 and `\debug stack` shows the paused session's frames again. Each command
 is in [Working in the turborel
@@ -149,7 +175,9 @@ its debugger at most DEBUGGER.PAUSE_TIMEOUT_MS, five minutes unless set
 ([Appendix C](../appendix/c-settings.md)). It then goes on by itself,
 and its debugger is told it timed out. A cancel of its statement ends a
 pause too. A debugger that detaches, or whose connection ends, lets its
-session go on as if never debugged. A session that ends detaches its
+session go on at once, as if never debugged. A breakpoint whose
+condition is not true makes no pause, so nothing waits and nothing
+times out there. A session that ends detaches its
 debugger, which is told so.
 
 ## In a program

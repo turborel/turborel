@@ -223,6 +223,23 @@ pub trait Log: Send + Sync {
             "[EXTENSION] RULES.md D57: the database is kept by no group of replicas, so it has no members to reconfigure",
         ))
     }
+    /// \[EXTENSION\] Asks the group of replicas keeping it to hand primacy
+    /// to `member` by one view change (RULES.md D1490), and returns once
+    /// this replica, its primary, has given its view up for the member's.
+    /// The default refuses, for a database kept by no group.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if the log is no group's, or its replica serves as no
+    /// primary. SQLCODE -910 (SQLSTATE TBR03) if `member` is no member, is
+    /// the primary, or is not caught up. SQLCODE -919 (SQLSTATE 08006) if
+    /// the replica stopped serving first.
+    fn hand_over(&self, _member: u32) -> Result<()> {
+        Err(SqlError::new(
+            Code::Api,
+            "[EXTENSION] RULES.md D1490: the database is kept by no group of replicas, so it has no primacy to hand over",
+        ))
+    }
     /// The position after the last record appended.
     fn end(&self) -> Lsn;
     /// \[EXTENSION\] Through where the group of replicas keeping it knows

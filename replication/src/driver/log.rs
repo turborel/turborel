@@ -18,12 +18,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use turborel::db::{LogStorage, OpenedLog, StorePlace};
 use turborel::disk::io::Durability;
-use turborel::error::{Code, Result, SqlError};
+use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::log::{FileLog, FileLogOptions, Log, LogCapabilities, Records};
 
 use super::{Core, Driver, Inbox, Parts, Remake, Ticker, Wait, Watch, misuse, position};
 use crate::storage::{journal_dir, told};
-use crate::{Configuration, Consensus, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
+use crate::{Configuration, Consensus, HandOver, Input, Journal, LogJournal, Lsn, Member, Recovered, ReplicaId, StateTransfer, Transport};
 
 /// \[EXTENSION\] A replica's log, over its driver, as the module's
 /// documentation describes.
@@ -39,15 +39,18 @@ impl GroupLog {
 }
 
 impl Driver {
-    /// Appends `record`, at the position the consensus gives it.
+    /// Appends `record`, at the position the consensus gives it. One the
+    /// replica takes no record for is refused as a connection lost, so its
+    /// client connects again, to the primary of the view then (RULES.md
+    /// D1490). The replica's service is ending, or it hands its view on.
     fn append(&self, record: &[u8]) -> Result<Lsn> {
         let mut core = self.core()?;
         core.assigned = None;
         if core.serving.is_none() {
-            return Err(misuse("the log's replica serves as no primary"));
+            return Err(not_taken());
         }
         core.step(Input::Append(record.to_vec()))?;
-        let at = core.assigned.take().ok_or_else(|| misuse("the log's replica serves as no primary"))?;
+        let at = core.assigned.take().ok_or_else(not_taken)?;
         core.own.insert(at.0, record.to_vec());
         Ok(at)
     }
@@ -70,6 +73,33 @@ impl Driver {
         })?;
         core.own.insert(at.0, record.to_vec());
         Ok(at)
+    }
+
+    /// \[EXTENSION\] Asks the consensus to hand its primacy to member `to`
+    /// (RULES.md D1490), and waits for its answer, as a sync waits. It is
+    /// begun once this replica stopped serving, its view given up for the
+    /// member's.
+    fn hand_over(self: &Arc<Self>, to: ReplicaId) -> Result<()> {
+        {
+            let mut core = self.core()?;
+            if core.serving.is_none() {
+                return Err(misuse("the log's replica serves as no primary"));
+            }
+            core.handed = None;
+            core.step(Input::HandOver(to))?;
+        }
+        self.changed.notify_all();
+        loop {
+            let mut core = self.core()?;
+            if let Some(answer) = core.handed.take() {
+                return answered(answer, to);
+            }
+            if core.serving.is_none() {
+                return Err(not_taken());
+            }
+            drop(core);
+            self.wait.wait(self)?;
+        }
     }
 
     /// Whether `through` is committed, or its sync fails, and `None` while
@@ -146,6 +176,10 @@ impl Log for GroupLog {
         self.driver.reconfigure(record, configuration)
     }
 
+    fn hand_over(&self, member: u32) -> Result<()> {
+        self.driver.hand_over(ReplicaId(member))
+    }
+
     fn end(&self) -> Lsn {
         self.driver.core.lock().unwrap_or_else(PoisonError::into_inner).end()
     }
@@ -167,6 +201,30 @@ impl Log for GroupLog {
     fn confirm_reads(&self) -> Result<()> {
         if self.driver.confirms_reads() { Ok(()) } else { Err(super::reads::unconfirmed()) }
     }
+}
+
+/// \[DESIGN\] The refusal of a record the replica takes none for now,
+/// as a connection lost (SQLSTATE 08006), which clients connect again
+/// after (RULES.md D1413, D1490).
+fn not_taken() -> SqlError {
+    let why = "[DESIGN] RULES.md D1490: the replica takes no record now, as it stops serving or hands its view on, so connect again";
+    SqlError::new(Code::Connection, why).with_state(SqlState::CONNECTION_FAILURE)
+}
+
+/// \[EXTENSION\] The hand-over to `to` as its consensus answered it
+/// (RULES.md D1490). A member refused is SQLSTATE TBR03.
+fn answered(answer: HandOver, to: ReplicaId) -> Result<()> {
+    let why = match answer {
+        HandOver::Begun { .. } => return Ok(()),
+        HandOver::NotServing => return Err(misuse("the log's replica serves as no primary, or reconfigures or hands its view on already")),
+        HandOver::NoMember => format!("member {} is no member of the group", to.0),
+        HandOver::Primary => format!("member {} is the primary already", to.0),
+        HandOver::Behind => format!(
+            "member {} was not heard holding every record committed, or did not come to hold every record within a view timeout",
+            to.0
+        ),
+    };
+    Err(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D1490: {why}")).with_state(SqlState::HAND_OVER_REFUSED))
 }
 
 /// \[EXTENSION\] What makes a replica's consensus, of the group's

@@ -127,7 +127,7 @@ pub use invocation::{
 };
 pub use merge::{BoundAction, BoundMerge, BoundWhen, bind_merge};
 pub use parameters::{assigned_argument, bind_argument};
-pub(crate) use psm::{Frame, bind_program};
+pub(crate) use psm::{Frame, bind_program, bind_watched};
 use query::bind_query_specification;
 pub use set_operations::{ObjectColumn, bind_insert_query};
 pub(crate) use statements::assignable;
