@@ -265,10 +265,9 @@ pub struct Context<'a> {
 /// that. A view or a routine body's own text is bound afresh, so no other
 /// limit counts them across each other. It is 16, as many as triggers and
 /// procedures nest as they run. Each level may hold the deepest text the
-/// parser takes, whose binding was measured to need about a quarter of a
-/// MiB of a test build's stack, so the deepest statement it allows needs
-/// about 4 MiB, half the stack every thread is given (D1472). A level for
-/// each level of text, 64, would need four times that.
+/// parser takes. Sixteen views so, the deepest statement it allows, were
+/// measured to need less than half the stack every thread is given in a
+/// test build on each platform (D1472). Sixty-four overflowed it.
 pub const MAX_EXPANDED: usize = 16;
 
 pub use noted::{Counting, DrawnFrom, Invoked, Selected, Uses};

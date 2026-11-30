@@ -325,6 +325,6 @@ fn found(nested: impl Fn(usize) -> String, most: usize) -> Deep {
 
 /// A recursive query of a hundred thousand iterations, which is a loop.
 fn recursive() -> Deep {
-    let sql = "WITH RECURSIVE R (N) AS (VALUES (1) UNION ALL SELECT N + 1 FROM R WHERE N < 100000) SELECT COUNT(*) FROM R";
+    let sql = "WITH RECURSIVE R (N) AS (VALUES (CAST(1 AS INTEGER)) UNION ALL SELECT N + 1 FROM R WHERE N < 100000) SELECT COUNT(*) FROM R";
     Deep { db: tables(), user: "APP", statements: vec![sql.to_owned()], refused: None }
 }
