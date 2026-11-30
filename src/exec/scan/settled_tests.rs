@@ -39,7 +39,7 @@ fn a_covering_scan_makes_no_row_of_an_entry_taken_back_since_it_began() {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, Q INTEGER)").unwrap();
     let s = db.session("S");
-    let values: Vec<String> = (0..ROWS).map(|k| format!("({k}, {})", k % 10)).collect();
+    let values: Vec<String> = (0_i32..ROWS).map(|k| format!("({k}, {})", k % 10_i32)).collect();
     s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
     s.commit().unwrap();
     db.create_index("T_Q", "S.T", &["Q"], crate::index::BTREE_METHOD).unwrap();
