@@ -161,7 +161,7 @@ mod tests {
         );
         assert!(parse("").unwrap().is_empty());
         for wrong in ["sales", "sales=", "sales= ", "1x=/d", "select=/d", "a=/x,A=/y"] {
-            assert_eq!(parse(wrong).map_err(|e| e.sqlcode()), Err(-102), "{wrong}");
+            assert_eq!(parse(wrong).map_err(|e| e.sqlcode()), Err(-102_i32), "{wrong}");
         }
     }
 }
