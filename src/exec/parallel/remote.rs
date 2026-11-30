@@ -137,10 +137,11 @@ impl Remote {
                 shared.lose(i);
             }
         }
-        let remote = Remote { shared };
-        // Dropped, it ends the links of the members that opened it.
-        remote.shared.answered()?;
-        Some(remote)
+        // Every member answers before a morsel is read here, so none a
+        // member opens is read twice. One declined or lost is read here and
+        // noted so, as EXPLAIN ANALYZE shows.
+        shared.answered();
+        Some(Remote { shared })
     }
 
     /// The rows morsel `n` gave on a member and what its counted steps
@@ -221,18 +222,16 @@ impl Shared {
     }
 
     /// Waits until every member answered the part, opening it, declining
-    /// it or lost, looking at the statement's cancellation as it waits.
-    /// None if no member opened it, or the statement was canceled.
-    fn answered(&self) -> Option<()> {
+    /// it or lost, or the statement is canceled, which its morsels then
+    /// find as they are taken.
+    fn answered(&self) {
         let mut slots = self.slots();
         while self.fed.iter().any(|f| f.answer.load(Ordering::Acquire) == ASKING) {
             if self.stop.as_ref().is_some_and(|s| s.check().is_err()) {
-                return None;
+                return;
             }
             slots = self.landed.wait_timeout(slots, LOOK).unwrap_or_else(PoisonError::into_inner).0;
         }
-        drop(slots);
-        self.fed.iter().any(|f| f.answer.load(Ordering::Acquire) == OPENED).then_some(())
     }
 
     /// Takes every morsel of the member of place `i` not yet given whole
