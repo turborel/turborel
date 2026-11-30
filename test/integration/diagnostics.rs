@@ -34,7 +34,8 @@ fn a_setting_given_before_opening_is_told_once() {
     db.open_files(&os(), &scratch.path("db"), &OpenOptions::default()).unwrap();
     let told = kept.taken().into_iter().filter(|(_, e)| e.starts_with("SettingChanged")).count();
     assert_eq!(told, 1);
-    assert_eq!(db.setting("LISTENER.HOST").unwrap(), Value::Char("0.0.0.0".into()));
+    let Value::Char(host) = db.setting("LISTENER.HOST").unwrap() else { panic!("a character string") };
+    assert_eq!(host.to_string(), "0.0.0.0");
     db.close().unwrap();
 }
 
