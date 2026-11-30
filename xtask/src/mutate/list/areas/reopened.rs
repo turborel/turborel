@@ -61,7 +61,7 @@ pub const REOPENED: [Mutation; 6] = [
             "reopen_changes::a_user_created_while_its_database_is_opened_again_is_refused",
             "reopen_changes::a_definition_made_while_its_database_is_opened_again_is_refused",
         ],
-        unit: &[],
+        unit: &["db::database::tests::a_change_is_refused_only_for_a_call_of_a_service_ended"],
     },
     Mutation {
         name: "session-end-commits-a-failed-transaction",
