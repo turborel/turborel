@@ -10,9 +10,12 @@
 //!   each version, so those alike are adjacent and counted;
 //! * a chunk of a term's places past its block, followed by 1, the term,
 //!   its end, the chunk's number and its bytes;
-//! * a term's posting, followed by 2, the term, its end, its frequency in
-//!   four bytes, and then 1 and its places if they follow, or 0 if they
-//!   are past its block.
+//! * a term's posting, followed by 2, the term, its end, its stem, its
+//!   end, its frequency in four bytes, and then 1 and its places if they
+//!   follow, or 0 if they are past its block.
+//!
+//! The stem is made with the record, by the thread reading the document,
+//! so the thread loading the tree stems nothing (RULES.md D1528).
 //!
 //! Read in order, versions alike are kept once, and each document is
 //! numbered as it comes, so documents are numbered in row order. Each
@@ -83,8 +86,13 @@ fn doc_record(doc: Doc, kind: u8) -> Vec<u8> {
 }
 
 impl FullTextIndex {
-    /// The first record of one event of `doc`'s runs.
-    fn event_record(doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
+    /// The first record of one event of `doc`'s runs. A posting's holds
+    /// its term's stem, the one its runs give or else `stem_of`'s.
+    ///
+    /// # Errors
+    ///
+    /// The runs'; `stem_of`'s.
+    fn event_record(&self, doc: Doc, event: Result<Event>) -> Result<Vec<u8>> {
         Ok(match event? {
             Event::Overflow(term, chunk, bytes) => {
                 let mut record = doc_record(doc, OF_CHUNK);
@@ -94,9 +102,12 @@ impl FullTextIndex {
                 record.extend_from_slice(&bytes);
                 record
             }
-            Event::End(term, frequency, inline, _) => {
+            Event::End(term, frequency, inline, stem) => {
+                let stem = stem.map_or_else(|| self.stem_of(&term), Ok)?;
                 let mut record = doc_record(doc, OF_POSTING);
                 record.extend_from_slice(&term);
+                record.push(0);
+                record.extend_from_slice(&stem);
                 record.push(0);
                 record.extend_from_slice(&frequency.to_be_bytes());
                 record.push(u8::from(inline.is_some()));
@@ -125,7 +136,7 @@ impl FullTextIndex {
             Ok(None) => (None, None),
             Err(e) => (Some(Err(e)), None),
         };
-        let runs = runs.into_iter().flat_map(|(doc, runs)| runs.map(move |event| Self::event_record(doc, event)));
+        let runs = runs.into_iter().flat_map(move |(doc, runs)| runs.map(move |event| self.event_record(doc, event)));
         head.into_iter().chain(runs)
     }
 }
@@ -145,8 +156,7 @@ impl SortedLoad for FullTextIndex {
     /// The first records are numbered and sorted again by key. The tree is
     /// then loaded from them, and the totals are written.
     fn load_sorted(&self, by_document: Records, _kind: LoadKind, (areas, area): (&WorkAreas, Area)) -> Result<()> {
-        let mut numbered =
-            Numbered { index: self, records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
+        let mut numbered = Numbered { records: by_document.peekable(), last: Vec::new(), doc: None, counts: Counts::default() };
         let mut keyed = std::iter::from_fn(|| numbered.next_records()).flatten();
         let by_key = sorted_records(areas, area, &mut keyed)?;
         let counts = numbered.counts;
@@ -162,8 +172,7 @@ impl SortedLoad for FullTextIndex {
 
 /// The first records read in order, versions alike kept once and each
 /// document numbered, making the second's.
-struct Numbered<'a> {
-    index: &'a FullTextIndex,
+struct Numbered {
     records: Peekable<Records>,
     /// The record before, so one alike is passed over.
     last: Vec<u8>,
@@ -173,7 +182,7 @@ struct Numbered<'a> {
     counts: Counts,
 }
 
-impl Numbered<'_> {
+impl Numbered {
     /// The second records of the next first record, none past the last.
     fn next_records(&mut self) -> Option<Vec<Result<Vec<u8>>>> {
         loop {
@@ -208,14 +217,15 @@ impl Numbered<'_> {
             out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_be_bytes());
             return Ok(vec![Ok(out)]);
         }
+        let (stem, rest) = term_at(rest)?;
         let mut posting = block_key(term, docno);
         posting.extend_from_slice(rest);
         let mut statistic = statistic_key(term);
         statistic.extend_from_slice(&docno.to_be_bytes());
         statistic.extend_from_slice(rest.get(..FOUR).ok_or_else(corrupt)?);
-        let mut stem = stem_key(&self.index.stem_of(term)?, term);
-        stem.extend_from_slice(&docno.to_be_bytes());
-        Ok(vec![Ok(posting), Ok(statistic), Ok(stem)])
+        let mut stemmed = stem_key(stem, term);
+        stemmed.extend_from_slice(&docno.to_be_bytes());
+        Ok(vec![Ok(posting), Ok(statistic), Ok(stemmed)])
     }
 
     /// The second records of a document of `doc` whose first record is

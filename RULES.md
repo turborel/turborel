@@ -31120,6 +31120,12 @@ made ready by that thread as it reads them back, so the work area bounds
 what is held. The full-text and json indexes give the split beside
 writers. Their whole loads are cut at their sorts (D1521).
 
+Stemming writes nothing too. A full-text index's entry made ready holds
+each term's stem, and each posting record of its whole load's first
+sort holds its term's stem, each made by the thread reading the
+document. So the thread filling the index stems no term, beside writers
+or in a whole load.
+
 #### D1529. A test reads everything an index holds, and its structure's invariants, through a read built for tests alone
 
 An index built on many threads is to hold what one built on one holds.

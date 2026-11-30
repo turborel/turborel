@@ -156,10 +156,19 @@ impl FullTextIndex {
     ///
     /// As `read_document` and `stem_of`.
     fn prepared(&self, value: &Value) -> Result<Read> {
-        let read = self.read_document(value)?;
         if !matches!(self.reading.language, Language::Served(_)) {
-            return Ok(read);
+            return self.read_document(value);
         }
+        self.read_stemmed(value)
+    }
+
+    /// The document `value` read, each term's stem with it (`stemmed`).
+    ///
+    /// # Errors
+    ///
+    /// As `read_document` and `stem_of`.
+    fn read_stemmed(&self, value: &Value) -> Result<Read> {
+        let read = self.read_document(value)?;
         let areas = self.spill.areas();
         stemmed(read, &|term| self.stem_of(term), (&areas, self.spill.area))
     }
@@ -181,15 +190,16 @@ impl FullTextIndex {
     }
 
     /// \[DESIGN\] (RULES.md D1528) The document of `row` under `key` read
-    /// ahead of its add, which writes nothing.
+    /// ahead of its add, which writes nothing, each term's stem with it,
+    /// so the thread adding it stems nothing.
     ///
     /// # Errors
     ///
-    /// As `add`'s read of the document.
+    /// As `read_stemmed`.
     pub(super) fn ready(&self, key: Key, row: RowId) -> Result<Ready> {
         let value = single(&key)?;
         let Some(hash) = hash_of(value, &self.reading)? else { return Ok(Ready { key, doc: None, read: None }) };
-        let read = self.prepared(value)?;
+        let read = self.read_stemmed(value)?;
         Ok(Ready { doc: Some(Doc { row, hash }), read: Some(read), key })
     }
 
