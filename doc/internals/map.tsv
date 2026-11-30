@@ -74,7 +74,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 02-invariants	rule	R-SAFE-5	c2af0bb5cfa8396d	
 03-statements	chapter	-	daaba271428da7c6	
 03-statements	decision	D105	dcc30fe3cc9567f8	
-03-statements	decision	D106	b2f5d7dad2ad7b20	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+03-statements	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 03-statements	decision	D1086	cec1ea4b7148384c	
 03-statements	decision	D1089	8a4942c9c2435253	
 03-statements	decision	D1092	7aef66f41bd65b2b	
@@ -202,7 +202,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 04-execution	decision	D369	66f06e0989b0703f	
 04-execution	decision	D376	86889fefc42ba35a	
 04-execution	decision	D378	16887255efab5c3c	
-04-execution	decision	D379	da0ba1400bef8d35	
+04-execution	decision	D379	ed0d499e48ef3e33	D379 states the late share as a third, measured, and the chapter states no share
 04-execution	decision	D38	2274628ff1bacfe1	
 04-execution	decision	D389	a5b3267f69f273e8	
 04-execution	decision	D44	b9b90085ec7f7425	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -265,7 +265,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	tree	src/system	c9100b5be275e846	
 06-tables	chapter	-	0240170d704fba79	
 06-tables	decision	D100	843615caa252f0ff	
-06-tables	decision	D106	b2f5d7dad2ad7b20	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
+06-tables	decision	D106	26d84d43bc5ac879	D106 names the XML search's methods by their trait, XmlSearch, which the chapter does not name
 06-tables	decision	D1092	7aef66f41bd65b2b	
 06-tables	decision	D1142	693ac927069953cb	
 06-tables	decision	D1146	84d1268ade12aa87	
