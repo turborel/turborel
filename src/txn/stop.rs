@@ -40,7 +40,7 @@ use crate::error::{Code, Result, SqlError, Warnings};
 use crate::hash::xxhash::Xxh3Map;
 use crate::sync::{Alone, lock_builtin};
 
-pub use activity::{Activity, Now, Tallied, Tallies, Tally, Waiting};
+pub use activity::{Activity, Counted, Now, SessionCounts, Tallied, Tallies, Tally, Waiting};
 pub(crate) use changed::Changed;
 pub(crate) use debugged::{Debugged, attached as debuggers_attached};
 pub use served::{MAX_NOTES, Served};

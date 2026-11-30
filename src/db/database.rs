@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError, RwLock, Weak};
 use std::thread::{self, ThreadId};
 
 mod admitted;
+mod counts;
 pub(super) mod ended;
 mod events;
 mod handles;
@@ -15,6 +16,7 @@ mod service;
 mod turn;
 
 pub(super) use admitted::Admitted;
+pub use counts::{Counting, DatabaseCounts};
 pub use ended::{EndedCounts, TransactionsEnded};
 use handles::Program;
 pub(crate) use handles::WeakDatabase;
@@ -99,6 +101,8 @@ struct Shared {
     /// Its transactions committed and rolled back, as its snapshots share
     /// them (`database/ended.rs`).
     ended: Arc<ended::Ended>,
+    /// What it counts of its work, as SERVER shows it (`database/counts.rs`).
+    counts: counts::Counts,
     /// How it was first opened from its files, to open it again in place
     /// (`db/standby/reopen.rs`).
     opening: Mutex<Option<Arc<super::standby::Opening>>>,
@@ -161,6 +165,7 @@ impl Database {
             reopening: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             ended: Arc::default(),
+            counts: counts::Counts::default(),
             prepared: super::prepared::Shared::default(),
             gauges: super::users::Gauges::default(),
         });
@@ -484,6 +489,10 @@ impl Database {
     /// setting it declares is refused (RULES.md D36).
     pub fn set_log(&self, log: Arc<dyn Log>) -> Result<()> {
         let told = Arc::clone(&log);
+        // [EXTENSION] Its bytes are counted from here, the last one's first,
+        // with no lock held as either is asked (RULES.md D1487, R-ERR-4).
+        let before = self.snapshot().ok().and_then(|st| st.log.clone());
+        self.0.counts.log_set(before.as_deref(), &*log);
         self.change(|st| {
             st.declare_plugin(log.name(), log.configurable())?;
             st.log = Some(log);

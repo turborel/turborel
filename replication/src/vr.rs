@@ -572,6 +572,10 @@ impl Consensus for Vr {
     fn changing_view(&self) -> bool {
         self.status == Status::ViewChange
     }
+    fn progress(&self) -> Option<(Lsn, Vec<(ReplicaId, Lsn)>)> {
+        self.acknowledged()
+    }
+
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {
         match input {
             Input::Append(record) => self.append(record, out),

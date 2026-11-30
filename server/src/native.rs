@@ -192,6 +192,7 @@ async fn serve(connection: Connection) {
     // database's (RULES.md D53).
     let types = services.database().types().unwrap_or_default();
     let mut wire = Wire::new(transport, max_body.min(LOGIN_MESSAGE_BYTES), types);
+    wire.counted(present.traffic());
     let (mut wire, ended) = match services.login(arrived, welcome(&mut wire, (&peer, &present), &services)).await {
         Ok(Some(admitted)) => {
             wire.set_max_body(max_body);

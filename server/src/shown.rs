@@ -14,12 +14,11 @@
 //! * INFORMATION_SCHEMA.CONNECTION_ATTRIBUTES has the attributes each
 //!   connection's client gave in Hello (`shown/attributes.rs`, RULES.md
 //!   D191).
-//! * INFORMATION_SCHEMA.SERVER has one row of counts, for the owner alone.
-//!   It counts workers running a statement, statements waiting for one,
-//!   connections, and those refused past SERVER.MAX_CONNECTIONS or their
-//!   user's CONNECTION LIMIT, told or closed at once. It counts the database's transactions committed and
-//!   rolled back since it was opened, of every session, served or not
-//!   (RULES.md D334).
+//! * INFORMATION_SCHEMA.SERVER has one row of counts, for the owner alone
+//!   (`shown/server.rs`). Its REFUSED counts the connections refused past
+//!   SERVER.MAX_CONNECTIONS or their user's CONNECTION LIMIT.
+//! * CONNECTIONS and SERVER show the bytes each connection's wire received
+//!   and sent (`shown/traffic.rs`, RULES.md D1488).
 //!
 //! A server not serving shows no connections, and counts of none.
 //!
@@ -30,6 +29,8 @@
 mod activity;
 mod attributes;
 mod requests;
+mod server;
+mod traffic;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
@@ -38,7 +39,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::watch;
 
 use turborel::catalog::ColumnDesc;
-use turborel::db::{EndedCounts, ServedConnections};
+use turborel::db::ServedConnections;
 use turborel::error::{Code, Result, SqlError, SqlState};
 use turborel::storage::Row;
 use turborel::system::{Seen, SystemTable};
@@ -50,6 +51,8 @@ use crate::auth::Peer;
 pub(crate) use attributes::ConnectionAttributes;
 use attributes::application;
 pub(crate) use requests::{QueryAttribute, Requests, trace};
+pub(crate) use server::Server;
+pub(crate) use traffic::Traffic;
 
 /// The states of a connection, as CONNECTIONS names them, for logging in,
 /// idle and running a statement. A state is kept as its place here.
@@ -93,6 +96,8 @@ pub(crate) struct Shown {
     pub(crate) closed: AtomicU64,
     /// The attributes of the requests running (`shown/requests.rs`).
     pub(crate) requests: Arc<Requests>,
+    /// \[EXTENSION\] The bytes of the connections closed (RULES.md D1488).
+    closed_traffic: Traffic,
 }
 
 /// One more of a count of the server's, while it is held.
@@ -131,6 +136,9 @@ struct Entry {
     /// Whether a request of it waits for a worker, shared with its
     /// `Present`, which sets it with no lock.
     queued: Arc<AtomicBool>,
+    /// \[EXTENSION\] The bytes its wire received and sent, shared with its
+    /// `Present`, whose wire counts them with no lock (RULES.md D1488).
+    traffic: Arc<Traffic>,
 }
 
 /// \[DESIGN\] A connection's row of CONNECTIONS, while it is served. What
@@ -147,6 +155,8 @@ pub struct Present {
     queued: Arc<AtomicBool>,
     /// Its state, as its row's.
     state: Arc<AtomicU8>,
+    /// The bytes its wire received and sent, as its row's.
+    traffic: Arc<Traffic>,
 }
 
 impl Shown {
@@ -164,10 +174,20 @@ impl Shown {
             stop: None,
             attributes: Arc::default(),
             queued: Arc::default(),
+            traffic: Arc::default(),
         };
-        let (queued, state) = (Arc::clone(&entry.queued), Arc::clone(&entry.state));
+        let (queued, state, traffic) = (Arc::clone(&entry.queued), Arc::clone(&entry.state), Arc::clone(&entry.traffic));
         self.locked().insert(id, entry);
-        (Present { shown: Arc::clone(self), id, ended, queued, state }, Listed { shown: Arc::clone(self), id })
+        (Present { shown: Arc::clone(self), id, ended, queued, state, traffic }, Listed { shown: Arc::clone(self), id })
+    }
+
+    /// Takes the row of the connection `id` out, its bytes added to those
+    /// of the connections closed (RULES.md D1488).
+    fn remove(&self, id: u64) {
+        let gone = self.locked().remove(&id);
+        if let Some(entry) = gone {
+            self.closed_traffic.add(&entry.traffic);
+        }
     }
 
     /// Cancels what the connection `id` runs. False if it is not served.
@@ -203,7 +223,7 @@ impl Present {
     /// client that reads that it closed never finds it listed after
     /// (RULES.md D42). The `Listed` then has nothing left to take out.
     pub fn unlisted(&self) {
-        self.shown.locked().remove(&self.id);
+        self.shown.remove(self.id);
     }
 
     /// Its user, `user`, authenticated, so it is idle from now. It is
@@ -291,6 +311,12 @@ impl Present {
         self.queued.store(true, Ordering::Relaxed);
     }
 
+    /// \[EXTENSION\] What counts the bytes its wire receives and sends
+    /// (RULES.md D1488).
+    pub(crate) fn traffic(&self) -> Arc<Traffic> {
+        Arc::clone(&self.traffic)
+    }
+
     /// \[EXTENSION\] Its ID, as CONNECTIONS shows it, which a debugger
     /// attaches to it by (RULES.md D1031).
     pub(crate) fn id(&self) -> u64 {
@@ -315,7 +341,7 @@ pub(crate) struct Listed {
 
 impl Drop for Listed {
     fn drop(&mut self) {
-        self.shown.locked().remove(&self.id);
+        self.shown.remove(self.id);
     }
 }
 
@@ -424,6 +450,7 @@ impl SystemTable for Connections {
             application,
         ];
         columns.extend(activity::columns());
+        columns.extend([counted("BYTES_RECEIVED"), counted("BYTES_SENT")]);
         // [EXTENSION] Its user's limits, null where it has none (RULES.md D1485).
         columns.extend(["CONNECTION_LIMIT", "STATEMENT_LIMIT", "WORKER_LIMIT"].map(counted_or_null));
         columns
@@ -453,47 +480,14 @@ impl SystemTable for Connections {
                     application(&e.attributes),
                 ];
                 row.extend(activity::values(&doing, &holders));
+                let (received, sent) = e.traffic.now();
+                row.extend([count(received), count(sent)]);
                 let limits = user.as_deref().map(|u| seen.user_limits(u)).unwrap_or_default();
                 let limit = |most: Option<u32>| most.map_or(Value::Null, |n| count(u64::from(n)));
                 row.extend([limit(limits.connections), limit(limits.statements), limit(limits.workers)]);
                 row
             })
             .collect())
-    }
-}
-
-/// \[EXTENSION\] INFORMATION_SCHEMA.SERVER.
-pub(crate) struct Server(pub(crate) Arc<Shown>, pub(crate) EndedCounts);
-
-impl SystemTable for Server {
-    fn name(&self) -> &'static str {
-        "SERVER"
-    }
-
-    fn columns(&self) -> Vec<ColumnDesc> {
-        ["WORKERS_BUSY", "STATEMENTS_WAITING", "CONNECTIONS", "REFUSED", "CLOSED_UNTOLD", "COMMITTED", "ROLLED_BACK"]
-            .into_iter()
-            .map(counted)
-            .collect()
-    }
-
-    fn rows(&self, seen: &Seen<'_>) -> Result<Vec<Row>> {
-        if !seen.is_owner() {
-            return Ok(Vec::new());
-        }
-        let shown = &self.0;
-        let connections = u64::try_from(shown.locked().len()).unwrap_or(u64::MAX);
-        let read = |n: &AtomicU64| count(n.load(Ordering::Relaxed));
-        let ended = self.1.now();
-        Ok(vec![vec![
-            read(&shown.busy),
-            read(&shown.waiting),
-            count(connections),
-            read(&shown.refused),
-            read(&shown.closed),
-            count(ended.committed),
-            count(ended.rolled_back),
-        ]])
     }
 }
 

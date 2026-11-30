@@ -139,6 +139,15 @@ and these services. Its contract is to authenticate within the sign-in
 time limit, to run each statement on a worker through the services, and
 to end its session on a worker.
 
+The rows shown of a connection hold its counts of bytes received and
+sent, a block of its own that only the thread holding its wire writes.
+As a connection's row goes, its bytes are added to the sum of those
+closed. The database's own counts, of rows, pages and the log, are kept
+where their work is, and are summed through a handle that keeps the
+database alive only through a read. So no statement and no reply takes a
+lock to be counted, and the sums are made as the server's table of
+counts is read.
+
 The server's limits are the database's settings, read as they are
 needed, so a change takes effect without a restart (D36). The program's
 command line says where the database, the log and the keys are, never
