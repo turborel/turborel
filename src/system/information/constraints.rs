@@ -59,7 +59,7 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND CONSTRAINT_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.16] KEY_COLUMN_USAGE; with
+    // [ISO/IEC 9075:1992 §21.2.16] KEY_COLUMN_USAGE, with
     // POSITION_IN_UNIQUE_CONSTRAINT, as ISO/IEC 9075-11:2006 draft §5.32
     // adds it.
     SystemView {
@@ -94,7 +94,7 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND CONSTRAINT_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.18] CHARACTER_SETS; with
+    // [ISO/IEC 9075:1992 §21.2.18] CHARACTER_SETS, with
     // CHARACTER_REPERTOIRE, as ISO/IEC 9075-11:2006 draft §5.12 adds it.
     SystemView {
         name: "CHARACTER_SETS",
@@ -129,8 +129,11 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND COLLATION_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [EXTENSION] SEQUENCES: each sequence generator the current user, or
-    // PUBLIC, holds USAGE on, as COLLATIONS shows collations.
+    // [EXTENSION] SEQUENCES shows each sequence generator the current user,
+    // PUBLIC or an enabled role holds USAGE on, as COLLATIONS shows
+    // collations. It is ISO/IEC 9075-11:2006 draft §5.51's view, read from
+    // a base table that holds the type's columns itself, with START_VALUE
+    // added.
     SystemView {
         name: "SEQUENCES",
         query: r"SELECT
@@ -147,7 +150,7 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND SEQUENCE_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.20] TRANSLATIONS; with the translation
+    // [ISO/IEC 9075:1992 §21.2.20] TRANSLATIONS, with the translation
     // source, as ISO/IEC 9075-11:2006 draft §5.63 adds it.
     SystemView {
         name: "TRANSLATIONS",
@@ -200,8 +203,8 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND VIEW_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.23] CONSTRAINT_TABLE_USAGE; corrected: the derived table given the
-    // correlation name U, which §6.3 Format requires.
+    // [ISO/IEC 9075:1992 §21.2.23] CONSTRAINT_TABLE_USAGE, corrected. The
+    // derived table is given the correlation name U, which §6.3 Format requires.
     SystemView {
         name: "CONSTRAINT_TABLE_USAGE",
         query: r"SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME,
@@ -232,8 +235,9 @@ pub(super) const VIEWS: &[SystemView] = &[
          AND CONSTRAINT_CATALOG
            = ( SELECT CATALOG_NAME FROM INFORMATION_SCHEMA_CATALOG_NAME )",
     },
-    // [ISO/IEC 9075:1992 §21.2.24] CONSTRAINT_COLUMN_USAGE; corrected: the UNION put inside the
-    // derived table it is written beside, named U, as §6.3 Format requires.
+    // [ISO/IEC 9075:1992 §21.2.24] CONSTRAINT_COLUMN_USAGE, corrected. The
+    // UNION is put inside the derived table it is written beside, named U,
+    // as §6.3 Format requires.
     SystemView {
         name: "CONSTRAINT_COLUMN_USAGE",
         query: r"SELECT TABLE_CATALOG, TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME,

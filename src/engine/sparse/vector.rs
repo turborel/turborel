@@ -11,6 +11,7 @@
 
 use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::xxh3_128_with_seed;
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK, SIGN_SHIFT};
 use crate::vector::{Element, Layout, VectorRef};
 
 /// The image's format version (§4.1 offset 0).
@@ -205,16 +206,14 @@ impl SparseVector {
 /// Past the singles' range it is the greatest finite single of its sign,
 /// as an index weight must stay finite.
 pub fn narrow(wide: f64) -> f32 {
-    const DOUBLE_MANTISSA_BITS: u32 = 52;
     const DROPPED: u32 = 29;
-    const DOUBLE_EXPONENT: u64 = 0x7ff;
     const REBIAS: u64 = 896;
     const LEAST_NORMAL: u64 = 897;
     const MOST_FINITE: u64 = 1150;
     let bits = wide.to_bits();
-    let negative = bits >> 63_u32 == 1;
-    let exponent = (bits >> DOUBLE_MANTISSA_BITS) & DOUBLE_EXPONENT;
-    let mantissa = bits & ((1_u64 << DOUBLE_MANTISSA_BITS).wrapping_sub(1));
+    let negative = bits >> SIGN_SHIFT == 1;
+    let exponent = (bits >> FRACTION_BITS) & EXPONENT_MASK;
+    let mantissa = bits & FRACTION_MASK;
     let magnitude = if exponent > MOST_FINITE {
         f32::MAX
     } else if exponent >= LEAST_NORMAL {

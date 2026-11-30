@@ -1,9 +1,9 @@
-//! \[EXTENSION\] PARTITION BY RANGE (RULES.md D154): each partition holds
+//! \[EXTENSION\] PARTITION BY RANGE (RULES.md D154). Each partition holds
 //! the keys from its lower bound, included, to its upper bound, excluded,
 //! compared part by part as rows are [ISO/IEC 9075:1992 §8.2 GR7]. A part
 //! of MINVALUE or MAXVALUE is below or above every value, and the parts
 //! after it are MINVALUE or MAXVALUE too, as they no longer matter. A null
-//! key part is in no range: such a row belongs to the DEFAULT partition.
+//! key part is in no range, so such a row belongs to the DEFAULT partition.
 
 use std::cmp::Ordering;
 
@@ -85,7 +85,7 @@ fn typed_datums(datums: Vec<RangeDatum>, types: &[DataType]) -> Result<Vec<Range
     Ok(out)
 }
 
-/// The two ends of a range bound; none of another bound.
+/// The two ends of a range bound, and none of another bound.
 fn ends(bound: &PartitionBound) -> Option<(&[RangeDatum], &[RangeDatum])> {
     match bound {
         PartitionBound::Range { from, to } => Some((from, to)),
@@ -93,7 +93,7 @@ fn ends(bound: &PartitionBound) -> Option<(&[RangeDatum], &[RangeDatum])> {
     }
 }
 
-/// The order of one datum against another: MINVALUE below every value,
+/// The order of one datum against another, MINVALUE below every value and
 /// MAXVALUE above.
 fn datum_order(a: &RangeDatum, b: &RangeDatum) -> Ordering {
     match (a, b) {
@@ -113,7 +113,7 @@ fn order(a: &[RangeDatum], b: &[RangeDatum]) -> Ordering {
     a.iter().zip(b).map(|(x, y)| datum_order(x, y)).find(|o| *o != Ordering::Equal).unwrap_or(Ordering::Equal)
 }
 
-/// A key's order against a bound, part by part; none if a part of the
+/// A key's order against a bound, part by part, and none if a part of the
 /// key is null, which compares to nothing.
 fn against(key: &[Value], bound: &[RangeDatum]) -> Option<Ordering> {
     for (v, d) in key.iter().zip(bound) {
@@ -130,8 +130,8 @@ fn against(key: &[Value], bound: &[RangeDatum]) -> Option<Ordering> {
 }
 
 /// The spans of keys meeting the restrictions, each its lowest and
-/// highest key as bounds, both included: the parts equal to one value
-/// make a prefix, the next part's restriction its ends, MINVALUE and
+/// highest key as bounds, both included. The parts equal to one value make
+/// a prefix, the next part's restriction its ends, and MINVALUE and
 /// MAXVALUE the rest. A part equal to several values gives a span each.
 fn spans(restrictions: &[Option<Restriction>]) -> Vec<(Vec<RangeDatum>, Vec<RangeDatum>)> {
     let mut prefix = Vec::new();

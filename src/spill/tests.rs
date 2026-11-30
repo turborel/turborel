@@ -7,13 +7,13 @@ use crate::value::interval::{Interval, Qualifier};
 use crate::value::types::unregistered;
 use crate::value::{Binary, Datetime, Decimal, Value, bucket};
 
-/// Verifies: [DESIGN] RULES.md D38, normalized keys: a value's key made in
+/// Verifies: [DESIGN] RULES.md D38, normalized keys. A value's key made in
 /// place (`put_norm`) is the bytes of the key of its normalized value
-/// (`norm_key`), for nulls, texts with and without trailing spaces, exact
-/// numbers with and without trailing zeros, integers within 64 bits and
-/// past them, approximate zeros of either sign and other numbers, and bit
-/// strings; values the comparison rules find equal have one key; and an
-/// integer within 64 bits keys by a fixed width.
+/// (`norm_key`). This holds for nulls, texts with and without trailing
+/// spaces, exact numbers with and without trailing zeros, integers within
+/// 64 bits and past them, approximate zeros of either sign and other
+/// numbers, and bit strings. Values the comparison rules find equal have
+/// one key. An integer within 64 bits keys by a fixed width.
 #[test]
 fn keys_made_in_place_are_normalized_keys() {
     let values = [
@@ -47,7 +47,8 @@ fn keys_made_in_place_are_normalized_keys() {
     assert_eq!(key(&values[7]), key(&values[8]), "zeros of either sign");
     assert_ne!(key(&values[0]), key(&values[3]), "null is not empty");
     // An integer within 64 bits keys by those 8 bytes beside its tag, of
-    // any scale it is written at; one past them by its units and scale.
+    // any scale it is written at. One past them keys by its units and
+    // scale.
     assert_eq!(key(&values[11]), key(&Value::Exact(Decimal::new(7_i128, 0_u32))), "7.0 is 7");
     assert_eq!((key(&values[6]).len(), key(&values[13]).len()), (9_usize, 9_usize), "integers of a fixed width");
     assert_eq!(key(&values[12]).len(), 21_usize, "past 64 bits: units and scale");
@@ -56,10 +57,11 @@ fn keys_made_in_place_are_normalized_keys() {
 }
 
 /// Verifies: [DESIGN] RULES.md D38, normalized keys and buckets of the
-/// other kinds: datetimes, intervals, binary strings and values of a kind
-/// beyond the standard key as their normalized values do, and the keys of
-/// the buckets of those that have them, as a hash join's spilled rows are
-/// keyed, are alike of values alike and differ of values that differ.
+/// other kinds. Datetimes, intervals, binary strings and values of a kind
+/// beyond the standard key as their normalized values do. A hash join keys
+/// its spilled rows by their buckets. The keys of the buckets of those
+/// that have them are alike of values alike and differ of values that
+/// differ.
 #[test]
 fn keys_of_every_kind() {
     let day_hour = Qualifier { start: Field::Day, end: Field::Hour, leading: 2, fraction: 0 };
@@ -77,23 +79,22 @@ fn keys_of_every_kind() {
         put_norm(v, &mut made);
         assert_eq!(made, norm_key(&[v.norm()]), "{v:?}");
     }
-    // Of those with buckets: an unregistered kind gives none, so is never
-    // hashed.
+    // An unregistered kind gives no bucket, so it is never hashed.
     let keyed: Vec<(usize, Vec<u8>)> = values.iter().enumerate().filter_map(|(n, v)| bucket(v).map(|b| (n, bucket_key(&[b])))).collect();
     assert!(keyed.len() >= 5, "datetimes, intervals and binary strings have buckets");
     for (n, key) in &keyed {
-        assert_eq!(Some(key.clone()), bucket(&values[*n].clone()).map(|b| bucket_key(&[b])), "alike of {n}");
+        assert_eq!(Some(key.clone()), bucket(&values[*n]).map(|b| bucket_key(&[b])), "alike of {n}");
         assert!(keyed.iter().all(|(m, other)| m == n || other != key), "{n} differs of the others");
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38, a row's bytes: what a value holds
-/// apart from itself counts toward its row's, as an operator bounds its
-/// work area by them, of strings, binary strings and values of a kind beyond
-/// the standard alike; the values that hold nothing apart count none.
-/// Regression test (R-TEST-7): a binary string or a plug-in's value counted
-/// as the size of a value alone, however many bytes it held, so rows of
-/// them overran MEMORY.WORK_BYTES.
+/// Verifies: [DESIGN] RULES.md D38, a row's bytes. What a value holds apart
+/// from itself counts toward its row's, because an operator bounds its
+/// work area by them. This holds of strings, binary strings and values of
+/// a kind beyond the standard alike. The values that hold nothing apart
+/// count none. Regression test (R-TEST-7). A binary string or a plug-in's
+/// value counted as the size of a value alone, however many bytes it held,
+/// so rows of them overran MEMORY.WORK_BYTES.
 #[test]
 fn rows_count_the_bytes_their_values_hold() {
     let bits = Value::Binary(Binary::new(vec![0xFF; 1000usize]));

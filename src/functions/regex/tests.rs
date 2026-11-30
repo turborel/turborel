@@ -13,8 +13,9 @@ fn chars(s: &str) -> Value {
     Value::Char(s.into())
 }
 
-/// Values of a column, the third null: with a match, without, the empty
-/// string, one not of ASCII.
+/// Values of a column, the third null. They are one with a match, one
+/// without, the empty string, one not of ASCII, and one with a CR and an
+/// LF.
 const VALUES: [&str; 6] = ["http://a.test/", "ftp://a.test/", "", "", "aéb", "a\r\nb"];
 
 /// `VALUES` as a vector of texts.
@@ -33,11 +34,11 @@ fn values() -> Column {
 }
 
 /// Verifies: [DESIGN] RULES.md D1188, D363 [ISO/IEC 9075-2:2023 §8.7
-/// GR1]: LIKE_REGEX over a vector of values, its pattern and flag
-/// constants, gives each row what a call of that row gives, Unknown of a
-/// null value, and of every row if the pattern or the flag is null; a
-/// pattern or a flag of each row has no call over vectors, and one that
-/// is no regular expression fails as a row's call does.
+/// GR1] LIKE_REGEX over a vector of values, its pattern and flag
+/// constants, gives each row what a call of that row gives. It gives
+/// Unknown of a null value, and of every row if the pattern or the flag is
+/// null. A pattern or a flag of each row has no call over vectors, and one
+/// that is no regular expression fails as a row's call does.
 #[test]
 fn a_vector_of_values_is_matched_as_each_row_is() {
     let column = values();
@@ -63,7 +64,7 @@ fn a_vector_of_values_is_matched_as_each_row_is() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1189 [ISO/IEC 9075-2:2023 §6.31 GR18b
-/// ii, §9.28 GR11b]: a subject not of ASCII is read where it lies, its
+/// ii, §9.28 GR11b] a subject not of ASCII is read where it lies, its
 /// positions the octets its characters begin at. A start position in
 /// characters names that character's position; one in octets the
 /// character the octet is of, or the next if it is within one, and the
@@ -120,7 +121,7 @@ fn plain(entries: &[&str], codes: &[u32], nulls: &[usize]) -> Column {
     Column::Texts(Texts::new(strings.concat(), ends, mask.any().then_some(mask)))
 }
 
-/// TRANSLATE_REGEX's operands but its subject: the units, ALL or
+/// TRANSLATE_REGEX's operands but its subject. They are the units, ALL or
 /// OCCURRENCE, the pattern, the flag, the replacement, the start position
 /// and the occurrence.
 type Asked = [Value; 7];
@@ -156,8 +157,9 @@ fn translated_alone(asked: &Asked, subject: &Value) -> Result<Value> {
     Translate::default().call(&[units, every, pattern, flag, subject.clone(), replacement, from, occurrence])
 }
 
-/// Entries of a dictionary: links with and without a host, the empty
-/// string, strings not of ASCII, a CR before an LF, a string no row reads.
+/// Entries of a dictionary. They are links with and without a host, the
+/// empty string, strings not of ASCII, a CR before an LF, and a string no
+/// row reads.
 const ENTRIES: [&str; 9] = [
     "http://www.a.test/x",
     "https://b.test/y/z",
@@ -176,12 +178,12 @@ const CODES: [u32; 14] = [0, 1, 0, 3, 4, 2, 5, 6, 7, 0, 4, 1, 3, 6];
 /// Verifies: [DESIGN] (RULES.md D1291) [ISO/IEC 9075-2:2023 §6.33 GR9,
 /// §8.7 GR1] TRANSLATE_REGEX and LIKE_REGEX over a vector of a
 /// dictionary's codes give each row what a call of that row's string
-/// gives, and what the same strings as texts one after another give: a
-/// null of a null row, and of a row whose start position is not of its
-/// string. TRANSLATE_REGEX's rows keep their codes, of entries each
-/// translated once. So of every match or one occurrence, a start
-/// position, either units, and a pattern whose match of no characters
-/// fails every row alike.
+/// gives, and what the same strings as texts one after another give. That
+/// is a null of a null row, and of a row whose start position is not of
+/// its string. TRANSLATE_REGEX's rows keep their codes, of entries each
+/// translated once. This holds of every match and of one occurrence, of a
+/// start position, of either units, and of a pattern whose match of no
+/// characters fails every row alike.
 #[test]
 fn a_vector_of_codes_is_run_as_each_row_is() {
     let nulls = [2_usize, 11];
@@ -298,9 +300,10 @@ fn a_dictionary_of_more_entries_than_rows_is_run_a_row_at_a_time() {
     assert!(Translate::default().eval_batch(&per_row, CODES.len()).is_none(), "a replacement of each row has no call over vectors");
 }
 
-/// Strings of ASCII and not, side by side in one vector: an octet past
-/// ASCII first, last, after a long run and in a host; strings of ASCII
-/// right after such a one; the empty string; one with no match.
+/// Strings of ASCII and not, side by side in one vector. An octet past
+/// ASCII comes first, last, after a long run and in a host. Strings of
+/// ASCII come right after such a one. The empty string is there, and one
+/// with no match.
 const SIDE_BY_SIDE: [&str; 12] = [
     "aéb",
     "axb",
@@ -320,10 +323,10 @@ const SIDE_BY_SIDE: [&str; 12] = [
 /// TRANSLATE_REGEX over a vector of texts one after another, its strings'
 /// ASCII read once for the vector, its matches' groups read where the
 /// matcher left them and its result made in one string, gives each row
-/// what the row's own call gives: of strings not of ASCII among strings
-/// of it, an empty string, a null and strings with no match; of every
-/// match and of one occurrence, a start position past the first, and
-/// either units.
+/// what the row's own call gives. This holds of strings not of ASCII
+/// among strings of it, an empty string, a null and strings with no
+/// match. It holds of every match and of one occurrence, of a start
+/// position past the first, and of either units.
 #[test]
 fn texts_of_ascii_and_not_side_by_side_are_each_translated_as_alone() {
     let codes: Vec<u32> = (0..u32::try_from(SIDE_BY_SIDE.len()).unwrap()).collect();
@@ -341,4 +344,14 @@ fn texts_of_ascii_and_not_side_by_side_are_each_translated_as_alone() {
             assert_eq!(format!("{:?}", made.values()[n]), format!("{alone:?}"), "{pattern:?} {way:?} row {n}");
         }
     }
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.31, §6.33] each regular expression
+/// function is made of its own name, and no other name makes one.
+#[test]
+fn each_regex_function_is_made_of_its_name() {
+    for name in REGEX_FUNCTIONS {
+        assert_eq!(regex_function(name).map(|f| f.name().to_owned()).as_deref(), Some(name));
+    }
+    assert!(regex_function(LIKE_REGEX).is_none());
 }

@@ -1,12 +1,12 @@
-//! Unit tests of xxHash: the reference's published sanity vectors
-//! (`sanity.vectors`, made from its `tests/sanity_test_vectors.h`), every
-//! split of a streamed input against the input at once, and the hash
+//! Unit tests of xxHash. They check the reference's published sanity
+//! vectors (`sanity.vectors`, made from its `tests/sanity_test_vectors.h`),
+//! every split of a streamed input against the input at once, and the hash
 //! functions' contract (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::hash::crc::{CRC32_ISO_HDLC, Crc};
 
-/// The published vectors: a subset whole, and a fold of every one.
+/// The published vectors, a subset whole and a fold of every one.
 const VECTORS: &str = include_str!("sanity.vectors");
 
 /// The reference's `SANITY_BUFFER_SIZE`.
@@ -15,7 +15,7 @@ const SANITY_BUFFER_SIZE: usize = 4096 + 64 + 1;
 const SECRET_AT: usize = 7;
 const SECRET_LEN: usize = SECRET_SIZE_MIN + 11;
 
-/// The reference's `fillTestBuffer`: each byte the top of a product of
+/// The reference's `fillTestBuffer`. Each byte is the top of a product of
 /// powers of 2654435761 and 11400714785074694797.
 fn sanity_buffer() -> Vec<u8> {
     let mut generator: u64 = 2_654_435_761;
@@ -29,7 +29,7 @@ fn sanity_buffer() -> Vec<u8> {
 }
 
 /// The result of `table`'s function of `input` and `seed`, as the table
-/// writes it: a 64-bit value, or a 128-bit one's low and high halves.
+/// writes it, as a 64-bit value or a 128-bit one's low and high halves.
 fn computed(table: &str, input: &[u8], seed: u64, secret: Secret<'_>) -> Vec<u64> {
     let halves = |v: u128| vec![u64::try_from(v & u128::from(u64::MAX)).unwrap(), u64::try_from(v >> 64_u32).unwrap()];
     match table {
@@ -46,10 +46,10 @@ fn hex(word: &str) -> u64 {
     u64::from_str_radix(word, 16).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D460: XXH64, XXH3-64 and XXH3-128,
+/// Verifies: [DESIGN] RULES.md D30, D460. XXH64, XXH3-64 and XXH3-128,
 /// seeded and of a secret, give the reference's published sanity vectors
-/// at every length boundary of their paths (0 to 20, around 32, 64, 128,
-/// 240, a stripe, a block and the buffer's end).
+/// at every length boundary of their paths. These are 0 to 20, around 32,
+/// 64, 128 and 240, a stripe, a block and the buffer's end.
 #[test]
 fn published_vectors_at_the_boundaries() {
     let buffer = sanity_buffer();
@@ -65,9 +65,10 @@ fn published_vectors_at_the_boundaries() {
     assert!(checked > 700_usize, "{checked} vectors");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D460: every one of the reference's
-/// published sanity vectors, of every table, length and seed: the CRC-32
-/// of the results in the table's order equals that of the published ones.
+/// Verifies: [DESIGN] RULES.md D30, D460. Every one of the reference's
+/// published sanity vectors holds, of every table, length and seed. The
+/// CRC-32 of the results in the table's order equals that of the published
+/// ones.
 #[test]
 fn every_published_vector_folds_alike() {
     let buffer = sanity_buffer();
@@ -90,12 +91,12 @@ fn every_published_vector_folds_alike() {
     }
 }
 
-/// Lengths whose every split is streamed: each path's ends, a stripe's,
-/// the buffer's, a block's.
+/// Lengths whose every split is streamed. They are each path's ends, a
+/// stripe's, the buffer's and a block's.
 const SPLIT_LENGTHS: [usize; 24] =
     [0, 1, 3, 4, 8, 9, 16, 17, 128, 129, 240, 241, 255, 256, 257, 320, 511, 512, 513, 1023, 1024, 1025, 1089, 2049];
 
-/// Verifies: [DESIGN] RULES.md D30, D460: XXH3 streamed, 64 and 128 bits,
+/// Verifies: [DESIGN] RULES.md D30, D460. XXH3 streamed, 64 and 128 bits,
 /// of no seed, a seed and a secret, gives what the input gives at once, at
 /// every split into two pieces and into three, of lengths at every
 /// boundary.
@@ -122,7 +123,7 @@ fn xxh3_streamed_equals_at_once_at_every_split() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D460: a long input streamed in pieces
+/// Verifies: [DESIGN] RULES.md D30, D460. A long input streamed in pieces
 /// of every size from 1 to 300 bytes gives what it gives at once, and a
 /// digest leaves the state to go on.
 #[test]
@@ -139,7 +140,7 @@ fn xxh3_streamed_in_pieces_of_every_size() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D460: XXH64 streamed gives what the
+/// Verifies: [DESIGN] RULES.md D30, D460. XXH64 streamed gives what the
 /// input gives at once, at every split.
 #[test]
 fn xxh64_streamed_equals_at_once_at_every_split() {
@@ -155,7 +156,7 @@ fn xxh64_streamed_equals_at_once_at_every_split() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D460: a word hashed by `Words` is XXH3-64
+/// Verifies: [DESIGN] RULES.md D460. A word hashed by `Words` is XXH3-64
 /// of its 8 bytes, little-endian, by the same seed, and a pair of words of
 /// their 16.
 #[test]
@@ -170,8 +171,8 @@ fn words_hash_as_their_bytes() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30: a secret shorter than 136 bytes is
-/// refused; of seed 0 the derived secret is the default one, and of
+/// Verifies: [DESIGN] RULES.md D30. A secret shorter than 136 bytes is
+/// refused. Of seed 0 the derived secret is the default one, and of
 /// another seed its words move by the seed.
 #[test]
 fn secrets_are_checked_and_derived() {
@@ -184,10 +185,10 @@ fn secrets_are_checked_and_derived() {
     assert_eq!(word(&derived, 8), word(&DEFAULT_SECRET, 8).wrapping_sub(5));
 }
 
-/// Verifies: [DESIGN] RULES.md D30 (the `HashFunction` contract): XXH3-64
+/// Verifies: [DESIGN] RULES.md D30, the `HashFunction` contract. XXH3-64
 /// and XXH3-128 as hash functions give their canonical big-endian bytes,
-/// of their own lengths and ids, and the digest of parts is that of the
-/// parts concatenated.
+/// of their own lengths and ids. The digest of parts is that of the parts
+/// concatenated.
 #[test]
 fn xxh3_hash_functions_keep_the_contract() {
     let buffer = sanity_buffer();
@@ -203,9 +204,10 @@ fn xxh3_hash_functions_keep_the_contract() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D460: a secret long enough for blocks of
+/// Verifies: [DESIGN] RULES.md D460. A secret long enough for blocks of
 /// more stripes than the default's hashes long inputs as the reference
-/// does: streamed or at once alike, and apart from the default's.
+/// does. Streamed or at once, they hash alike, and apart from the
+/// default's.
 #[test]
 fn a_longer_secret_makes_longer_blocks() {
     let buffer = sanity_buffer();
@@ -218,9 +220,9 @@ fn a_longer_secret_makes_longer_blocks() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D460: `Xxh3Hasher` gives XXH3-64 of the
+/// Verifies: [DESIGN] RULES.md D460. `Xxh3Hasher` gives XXH3-64 of the
 /// bytes written, by its seed, every integer little-endian, whether the
-/// bytes stay within its buffer or pass it; a map keyed so finds its keys.
+/// bytes stay within its buffer or pass it. A map keyed so finds its keys.
 #[test]
 fn the_hasher_is_xxh3_of_the_bytes_written() {
     use std::hash::{BuildHasher, Hasher};

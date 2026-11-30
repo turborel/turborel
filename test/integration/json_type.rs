@@ -221,6 +221,21 @@ fn simplified_accessor_6_36() {
     assert_eq!(fails(&a, "SELECT ID.'a' FROM DOCS").0, -103);
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §7.16, §14.7] a `.*` before the INTO
+/// of a `<select statement: single row>` is an `<all fields reference>`,
+/// no wildcard member accessor. It is the regression test of one read as
+/// an accessor of the table's name.
+#[test]
+fn all_fields_before_into_7_16() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K VARCHAR(5))").unwrap();
+    let a = db.session("A");
+    a.run("INSERT INTO T VALUES ('abc')").unwrap();
+    let mut p = turborel::params::Params::new().declare("OUT", DataType::character(3), Value::Null);
+    a.execute("SELECT T.* INTO OUT FROM T", &mut p).unwrap();
+    assert_eq!(p.value("OUT").to_string(), "abc");
+}
+
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR10, §4.8.2; Features T879,
 /// T880] values of the JSON type compare. They are equal of equivalent items,
 /// whatever their members' order or the form of a number; ordered null,

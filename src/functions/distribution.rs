@@ -1,6 +1,7 @@
-//! The inverse distribution functions [ISO/IEC 9075-2:2023 §10.9]:
-//! PERCENTILE_CONT and PERCENTILE_DISC, of a group's values not null,
-//! sorted, the value at a fraction of the way through them \[GR10\].
+//! The inverse distribution functions [ISO/IEC 9075-2:2023 §10.9],
+//! PERCENTILE_CONT and PERCENTILE_DISC. Of a group's values not null,
+//! sorted, each gives the value at a fraction of the way through them
+//! \[GR10\].
 //!
 //! Their values are sorted by their grouping (`exec/group/distribution.rs`)
 //! or window (`exec/window/distribution.rs`), which may spill them, so no
@@ -22,7 +23,8 @@ pub const PERCENTILE_CONT: &str = "PERCENTILE_CONT";
 pub const PERCENTILE_DISC: &str = "PERCENTILE_DISC";
 
 /// \[DESIGN\] The decimal places a DECFLOAT fraction is taken to, as rows
-/// are counted by it: those of an exact number of one digit before them.
+/// are counted by it. They are those of an exact number of one digit
+/// before them.
 const DECFLOAT_FRACTION_SCALE: u32 = NARROW_EXACT_PRECISION - 1;
 
 /// The exact type a DECFLOAT fraction is cast to, of
@@ -32,7 +34,8 @@ pub const FRACTION: DataType =
     DataType::Exact { precision: NARROW_EXACT_PRECISION, scale: DECFLOAT_FRACTION_SCALE, spelled: Spelled::Numeric };
 
 /// [ISO/IEC 9075-2:2023 §10.9 SR12, GR10] A call of an inverse
-/// distribution function: which, and of what result type \[SR12e\].
+/// distribution function. It says which, and of what result type
+/// \[SR12e\].
 pub struct InverseDistribution {
     /// PERCENTILE_CONT rather than PERCENTILE_DISC.
     pub continuous: bool,
@@ -69,28 +72,28 @@ fn unfed() -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] an inverse distribution function's values are sorted by its grouping, not fed to it")
 }
 
-/// Which of a group's sorted values a fraction picks, each counted from 0:
-/// of PERCENTILE_CONT, ROW0 and ROW1 and FACTOR, how far from the first
-/// to the second; of PERCENTILE_DISC, one value twice.
+/// Which of a group's sorted values a fraction picks, each counted from 0.
+/// Of PERCENTILE_CONT they are ROW0 and ROW1, and FACTOR says how far from
+/// the first to the second. Of PERCENTILE_DISC it is one value twice.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Picked {
     /// ROW0, or PERCENTILE_DISC's row.
     pub low: u64,
     /// ROW1, or PERCENTILE_DISC's row.
     pub high: u64,
-    /// FACTOR, NVE·(N−1) − ROW0; 0 of PERCENTILE_DISC.
+    /// FACTOR, NVE·(N−1) − ROW0, and 0 of PERCENTILE_DISC.
     pub factor: f64,
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR10] Which of `n` sorted values the
-/// fraction NVE `fraction` picks: none of a null fraction or of no values,
+/// fraction NVE `fraction` picks. None of a null fraction or of no values,
 /// whose result is null. Of PERCENTILE_CONT, ROW0 = ⌊NVE·(N−1)⌋ and ROW1
-/// = ⌈NVE·(N−1)⌉. Of PERCENTILE_DISC, the first value whose CUME_DIST,
-/// the share of the values not after it, is at least NVE: the ⌈NVE·N⌉th,
-/// the first if NVE is 0, as its peers after it share its CUME_DIST.
-/// \[DESIGN\] Of an exact fraction the rows are found exactly, so a share
-/// equal to NVE is at least it; of an approximate one in approximate
-/// arithmetic, as NVE·(N−1) is computed.
+/// = ⌈NVE·(N−1)⌉. Of PERCENTILE_DISC it is the first value whose
+/// CUME_DIST, the share of the values not after it, is at least NVE. That
+/// is the ⌈NVE·N⌉th, or the first if NVE is 0, as its peers after it share
+/// its CUME_DIST. \[DESIGN\] Of an exact fraction the rows are found
+/// exactly, so a share equal to NVE is at least it. Of an approximate one
+/// they are found in approximate arithmetic, as NVE·(N−1) is computed.
 ///
 /// # Errors
 ///
@@ -121,10 +124,10 @@ pub fn picked(continuous: bool, fraction: &Value, n: u64) -> Result<Option<Picke
     Ok(Some(Picked { low: row, high: row, factor: 0.0_f64 }))
 }
 
-/// The fraction `fraction`, from 0 to 1, times `count`: its whole part,
-/// and what is left, as an approximate number. Exactly of an exact or
-/// DECFLOAT fraction, the latter taken to `DECFLOAT_FRACTION_SCALE`
-/// places; else in approximate arithmetic.
+/// The fraction `fraction`, from 0 to 1, times `count`. It gives the whole
+/// part, and what is left as an approximate number. It is exact of an
+/// exact or DECFLOAT fraction, the latter taken to `DECFLOAT_FRACTION_SCALE`
+/// places. Else it is found in approximate arithmetic.
 fn product(fraction: &Value, count: u64) -> Result<(u64, f64)> {
     let exact = match fraction {
         Value::Exact(d) => *d,
@@ -135,7 +138,7 @@ fn product(fraction: &Value, count: u64) -> Result<(u64, f64)> {
         Value::Approx(x) => {
             let times = x * Decimal::new(i128::from(count), 0).to_f64();
             let floor = times.floor();
-            let whole = format!("{floor:.0}").parse::<u64>().map_err(|_| not_a_fraction(fraction))?;
+            let whole = crate::vector::integral(floor).and_then(|w| u64::try_from(w).ok()).ok_or_else(|| not_a_fraction(fraction))?;
             return Ok((whole, times - floor));
         }
         Value::Null
@@ -168,10 +171,10 @@ fn not_a_fraction(v: &Value) -> SqlError {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.9 GR10h] The result, of type `result`, of the
-/// values `low` and `high` at the rows `picked` gives: of PERCENTILE_DISC,
-/// `low`; of PERCENTILE_CONT, CAST ( T0.Y + FACTOR * ( T1.Y − T0.Y ) AS
-/// DT ), FACTOR an approximate number, in the arithmetic of SQL, so of
-/// intervals an interval.
+/// values `low` and `high` at the rows `picked` gives. Of PERCENTILE_DISC
+/// it is `low`. Of PERCENTILE_CONT it is CAST ( T0.Y + FACTOR * ( T1.Y −
+/// T0.Y ) AS DT ), FACTOR an approximate number, in the arithmetic of SQL,
+/// so of intervals an interval.
 ///
 /// # Errors
 ///

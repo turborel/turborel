@@ -1,6 +1,6 @@
 //! \[EXTENSION\] CREATE VECTOR INDEX in vector_standard's two
 //! forms (§10.2, §10.3), and what ALTER INDEX adds of §10.6, desugared to
-//! the index statements of RULES.md D41: a method and its options. In the
+//! the index statements of RULES.md D41, a method and its options. In the
 //! standard's notation:
 //!
 //! ```text
@@ -30,21 +30,21 @@
 //! ```
 //!
 //! The organizations are the methods `hnsw`, `ivf`, `diskann` and
-//! `inverted`, DISK NEIGHBOR GRAPH the default. Each clause becomes an
-//! option of the method's group, its name the method's in upper case:
-//! DISTANCE its METRIC, TARGET ACCURACY its TARGET_ACCURACY, QUANTIZATION
-//! its QUANTIZER (INVERTED's QUANTIZATION), PQ(m) a QUANTIZER of PQ and a
-//! PQ_BYTES of m, RERANK its RERANK, and each parameter its own name, the
-//! PARAMETERS names for HNSW and IVF taken as theirs. In WITH, METRIC, TYPE,
-//! TARGET_ACCURACY, QUANTIZATION, RERANK, MAXDOP and ONLINE are the
-//! options' words, a name with a period an option as it is. LOCAL and
-//! GLOBAL choose nothing of a table that is not partitioned, as no table
-//! is; ONLINE nothing, as every build lets writers go on (RULES.md D34);
-//! PARALLEL and MAXDOP allow a build that many threads, and a build takes
-//! one.
+//! `inverted`. DISK NEIGHBOR GRAPH is the default. Each clause becomes an
+//! option of the method's group, named by the method in upper case.
+//! DISTANCE sets its METRIC, TARGET ACCURACY its TARGET_ACCURACY,
+//! QUANTIZATION its QUANTIZER (INVERTED's QUANTIZATION), and RERANK its
+//! RERANK. PQ(m) sets a QUANTIZER of PQ and a PQ_BYTES of m. Each parameter
+//! sets the option of its own name, and the PARAMETERS names of HNSW and
+//! IVF become those methods' own names (`option_of`). In WITH, METRIC,
+//! TYPE, TARGET_ACCURACY, QUANTIZATION, RERANK, MAXDOP and ONLINE are the
+//! options' words, and a name with a period is an option as written. LOCAL
+//! and GLOBAL choose nothing, because no table is partitioned. ONLINE
+//! changes nothing, because every build lets writers go on (RULES.md D34).
+//! PARALLEL and MAXDOP change nothing, because a build runs on one thread.
 
 use crate::ast::{IndexMaintenance, IndexStatement, Literal, OptionValue, SqlStatement, TableName, TableOptionValue, TableStorage};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, delim, kw};
 use crate::parser::Parser;
 
@@ -56,7 +56,7 @@ use crate::parser::Parser;
 pub const HNSW: &str = "hnsw";
 /// IVF, lists of vectors by their nearest centroid.
 pub const IVF: &str = "ivf";
-/// DiskANN, a graph on disk: the default organization.
+/// DiskANN, a graph on disk. It is the default organization.
 pub const DISKANN: &str = "diskann";
 /// The inverted index of sparse vectors.
 pub const INVERTED: &str = "inverted";
@@ -97,11 +97,12 @@ mod words {
     pub const ON: &str = "ON";
 }
 
-/// [§7] The only code width of PQ: a byte of each subspace.
+/// The only code width of PQ, a byte of each subspace (vector_standard
+/// §7.2).
 const PQ_BITS: u32 = 8;
 
-/// \[EXTENSION\] The method of the index type `word` names, in any case:
-/// HNSW, IVF, DISKANN, INVERTED or SPARSE.
+/// \[EXTENSION\] The method of the index type `word` names, in any case.
+/// It is HNSW, IVF, DISKANN, INVERTED or SPARSE.
 pub fn method_of_type(word: &str) -> Option<&'static str> {
     [HNSW, IVF, DISKANN, INVERTED]
         .into_iter()
@@ -109,9 +110,10 @@ pub fn method_of_type(word: &str) -> Option<&'static str> {
         .or_else(|| word.eq_ignore_ascii_case(SPARSE).then_some(INVERTED))
 }
 
-/// \[EXTENSION\] The option of `method` a parameter `word` names (§10.2):
-/// the PARAMETERS names of HNSW and IVF as the methods name them, every other
-/// under the method's group; a name with a period as it is.
+/// \[EXTENSION\] The option of `method` that a parameter `word` names
+/// (§10.2). The PARAMETERS names of HNSW and IVF become the methods' own
+/// names, and every other word goes under the method's group. A name with
+/// a period stays as written.
 pub fn option_of(method: &str, word: &str) -> String {
     if word.contains('.') {
         return word.to_ascii_uppercase();
@@ -138,8 +140,8 @@ struct Given {
     value: OptionValue,
 }
 
-/// What a CREATE VECTOR INDEX has read: its method, if named, where, and
-/// its options.
+/// What a CREATE VECTOR INDEX has read. It is its method, if named, where,
+/// and its options.
 #[derive(Default)]
 struct Read {
     method: Option<(&'static str, usize)>,
@@ -160,7 +162,7 @@ impl Read {
         self.given.push(Given { word: word.to_owned(), at, value });
     }
 
-    /// The statement: its method's options of what was given.
+    /// The statement, with its method's options made of what was given.
     fn statement(self, name: (String, usize), table: TableName, columns: Vec<(String, usize)>) -> SqlStatement {
         let (method, at) = self.method.unwrap_or((DISKANN, name.1));
         let options =
@@ -235,7 +237,7 @@ impl Parser {
             let on = if self.accept_kw(kw::ON) { words::ON } else { self.expect_word(words::OFF).map(|()| words::OFF)? };
             read.give(words::RERANK, at, word(on));
         } else if self.accept_kw(kw::LOCAL) || self.accept_kw(kw::GLOBAL) || self.accept_word(words::ONLINE) {
-            // Of no partitioned table, and of every build online: nothing.
+            // No table is partitioned and every build is online, so these change nothing.
         } else if self.accept_word(words::PARALLEL) {
             self.unsigned_integer()?;
         } else {
@@ -279,8 +281,8 @@ impl Parser {
         self.expect_delim(delim::RIGHT_PAREN)
     }
 
-    /// A `<vector index parameter>`: its words, where it begins, and its
-    /// value.
+    /// A `<vector index parameter>`. It gives its words, where it begins, and
+    /// its value.
     pub(super) fn vector_index_parameter(&mut self) -> Result<(String, usize, OptionValue)> {
         let at = self.here();
         let mut name = self.option_word()?;
@@ -314,20 +316,30 @@ impl Parser {
     /// The options of WITH ( ... ), after WITH.
     fn with_options(&mut self, read: &mut Read) -> Result<()> {
         for option in self.table_options()? {
-            let Some(value) = option.value else { continue };
+            let Some(value) = option.value else {
+                let msg = format!("[EXTENSION] the vector index option {} is given a value, not DEFAULT", option.name);
+                return Err(SqlError::at(Code::SyntaxRule, option.at, msg));
+            };
+            // TYPE, METRIC and QUANTIZATION name what they choose, by a word
+            // or a character string.
             let text = match &value {
-                OptionValue::Word(w) => w.clone(),
-                OptionValue::Literal(Literal::Character(s)) => s.clone(),
-                OptionValue::Literal(_) => String::new(),
+                OptionValue::Word(w) => Some(w.clone()),
+                OptionValue::Literal(Literal::Character(s)) => Some(s.clone()),
+                OptionValue::Literal(_) => None,
+            };
+            let named = || {
+                let msg = format!("[EXTENSION] the vector index option {} is a word or a character string", option.name);
+                text.clone().ok_or_else(|| SqlError::at(Code::SyntaxRule, option.at, msg))
             };
             match option.name.to_ascii_uppercase().as_str() {
                 words::TYPE => {
-                    let method = method_of_type(&text).ok_or_else(|| self.rule(format!("[EXTENSION] {text} is no vector index type")))?;
+                    let kind = named()?;
+                    let method = method_of_type(&kind).ok_or_else(|| self.rule(format!("[EXTENSION] {kind} is no vector index type")))?;
                     read.method(self, method, option.at)?;
                 }
                 words::METRIC | words::QUANTIZATION => {
                     let name = if option.name.eq_ignore_ascii_case(words::METRIC) { words::METRIC } else { words::QUANTIZER };
-                    read.give(name, option.at, word(&text));
+                    read.give(name, option.at, word(&named()?));
                 }
                 words::MAXDOP | words::ONLINE => {}
                 _ => read.given.push(Given { word: option.name, at: option.at, value }),

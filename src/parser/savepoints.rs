@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §17.5 to §17.8] The SQL-transaction statements
-//! that end a transaction or name a savepoint: COMMIT and ROLLBACK, each
-//! with AND \[NO\] CHAIN, ROLLBACK with a `<savepoint clause>`, the
+//! that end a transaction or name a savepoint. They are COMMIT and
+//! ROLLBACK, each with AND \[NO\] CHAIN, ROLLBACK with a `<savepoint clause>`, the
 //! `<savepoint statement>` and the `<release savepoint statement>`.
 //! SAVEPOINT, RELEASE and CHAIN are no key words of SQL-92, so each is
 //! read as a word and stays a `<regular identifier>` elsewhere.
@@ -19,12 +19,13 @@ const RELEASE: &str = "RELEASE";
 /// The word of AND \[NO\] CHAIN [§17.7, §17.8].
 const CHAIN: &str = "CHAIN";
 
-/// Whether the tokens `first` and `second` begin a savepoint's statement:
-/// SAVEPOINT, then a `<savepoint name>`, or RELEASE, then SAVEPOINT.
+/// Whether the tokens `first` and `second` begin a savepoint's statement.
+/// They do as SAVEPOINT, then a `<savepoint name>`, or RELEASE, then
+/// SAVEPOINT.
 pub(crate) fn begins_savepoint_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let (Some(Tok::Identifier(word)), Some(next)) = (first, second) else { return false };
     let named = matches!(next, Tok::Identifier(_));
-    let released = next == &Tok::Identifier(SAVEPOINT.to_owned());
+    let released = if let Tok::Identifier(s) = next { s == SAVEPOINT } else { false };
     (word == SAVEPOINT && named) || (word == RELEASE && released)
 }
 
@@ -71,7 +72,7 @@ impl Parser {
         }
     }
 
-    /// AND \[NO\] CHAIN, if written: whether AND CHAIN.
+    /// AND \[NO\] CHAIN, if written. Whether AND CHAIN.
     fn chain_clause(&mut self) -> Result<bool> {
         if !self.accept_kw(kw::AND) {
             return Ok(false);
@@ -82,7 +83,7 @@ impl Parser {
     }
 
     /// [§17.8] `<savepoint clause>` ::= TO SAVEPOINT `<savepoint
-    /// specifier>`, if written: its `<savepoint name>`.
+    /// specifier>`, if written. It gives its `<savepoint name>`.
     fn savepoint_clause(&mut self) -> Result<Option<String>> {
         if !self.accept_kw(kw::TO) {
             return Ok(None);
@@ -92,7 +93,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each form read, AND CHAIN refused, the words still
-// identifiers elsewhere (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests. Each form is read, AND CHAIN is refused, and the words are
+// still identifiers elsewhere (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

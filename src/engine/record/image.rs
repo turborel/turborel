@@ -21,7 +21,8 @@ impl RecordFormat {
     /// # Errors
     ///
     /// SQLCODE -916 if `bytes` are not a record of this format, a value is
-    /// not one of its column's type, or one is kept out of line.
+    /// not one of its column's type, or one is kept out of line; SQLCODE
+    /// -900 if a string is longer than `value::codec` writes.
     pub fn image(&self, bytes: &[u8], set: &[usize], image: &mut AfterImage) -> Result<()> {
         self.check(bytes)?;
         image.clear();
@@ -73,11 +74,12 @@ fn put_field(field: &Field<'_>, (i, data_type): (usize, &DataType), out: &mut Ve
         | DataType::Xml(_)
         | DataType::Extension(_) => None,
     };
-    match pad {
-        Some(pad) => put_spaced(out, bytes, pad),
-        None => put_value(out, &decode_value(bytes, data_type).ok_or_else(unfit)?),
+    if let Some(pad) = pad {
+        put_spaced(out, bytes, pad)
+    } else {
+        put_value(out, &decode_value(bytes, data_type).ok_or_else(unfit)?);
+        Ok(())
     }
-    Ok(())
 }
 
 // Unit tests that a record's image is its row's (RULES.md R-TEST-1).

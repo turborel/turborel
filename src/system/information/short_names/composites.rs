@@ -1,12 +1,12 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! arrays and row types: ELEMENT_TYPES_S and FIELDS_S, each with the
+//! arrays and row types. They are ELEMENT_TYPES_S and FIELDS_S, each with the
 //! columns of an XML type ISO/IEC 9075-14:2006 draft §20.15 appends.
 
 use super::SystemView;
 
 /// The views, in the order of the views they read.
 pub(super) const VIEWS: &[SystemView] = &[
-    // [ISO/IEC 9075-11:2006 draft §5.77] ELEMENT_TYPES_S; with the XML
+    // [ISO/IEC 9075-11:2006 draft §5.77] ELEMENT_TYPES_S, with the XML
     // columns [ISO/IEC 9075-14:2006 draft §20.15].
     SystemView {
         name: "ELEMENT_TYPES_S",
@@ -27,7 +27,7 @@ pub(super) const VIEWS: &[SystemView] = &[
            XML_SCHEMA_NAMESPACE AS XML_SCHEMA_NSPACE, XML_SCHEMA_ELEMENT
     FROM INFORMATION_SCHEMA.ELEMENT_TYPES",
     },
-    // [ISO/IEC 9075-11:2006 draft §5.77] FIELDS_S; with the XML columns
+    // [ISO/IEC 9075-11:2006 draft §5.77] FIELDS_S, with the XML columns
     // [ISO/IEC 9075-14:2006 draft §20.15].
     SystemView {
         name: "FIELDS_S",

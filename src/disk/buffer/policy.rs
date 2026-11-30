@@ -1,7 +1,7 @@
 //! \[DESIGN\] An eviction policy programmed from outside the pool (RULES.md
-//! D283, D284): a policy of weights and a small table of priorities,
-//! which what programs it pushes now and then, and which the pool's own
-//! evictor (`Weighted`) reads with no lock and no call as it chooses.
+//! D283, D284). It is a policy of weights and a small table of priorities.
+//! What programs it pushes it now and then. The pool's own evictor
+//! (`Weighted`) reads it with no lock and no call as it chooses.
 //!
 //! Each frame keeps the interval its page was last used in, the one
 //! before, how many intervals it was used in, and the weight the table
@@ -29,12 +29,14 @@ use super::{Eviction, Key};
 
 /// The most ranges of a policy's table.
 pub const RANGES: usize = 64;
-/// The frames looked at for one victim when a policy names none: enough
-/// to find an old page, few enough that a miss costs a bounded time.
+/// The frames looked at for one victim when a policy names none. They are
+/// enough to find an old page, and few enough that a miss costs a bounded
+/// time.
 pub const DEFAULT_SAMPLE: u32 = 32;
-/// The weight of a page no range names: its score as computed.
+/// The weight of a page no range names, which leaves its score as
+/// computed.
 pub const NEUTRAL: u32 = 100;
-/// The pages evicted a report holds, the last.
+/// The pages evicted that a report holds, the last ones.
 pub const EVICTED_KEPT: usize = 256;
 
 /// A range of pages of one file, and the weight the table gives them.
@@ -46,15 +48,16 @@ pub struct Range {
     pub first: u64,
     /// The last page.
     pub last: u64,
-    /// Its weight, in hundredths: 0 a hint to keep, more than 100 sooner
-    /// evicted.
+    /// Its weight, in hundredths. 0 is a hint to keep, and more than 100 is
+    /// evicted sooner.
     pub weight: u32,
 }
 
 /// A policy, as what programs the pool pushes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Policy {
-    /// Which use a page's age is counted from: 1 its last, 2 the one before.
+    /// Which use a page's age is counted from, 1 for its last and 2 for the
+    /// one before.
     pub history: u8,
     /// The weight of a page's age.
     pub recency: u32,
@@ -70,7 +73,7 @@ pub struct Policy {
 }
 
 impl Default for Policy {
-    /// Least recently used, by intervals: what a pool evicts by until a
+    /// Least recently used, by intervals. A pool evicts by it until a
     /// policy is pushed.
     fn default() -> Policy {
         Policy { history: 1, recency: 1, frequency: 0, once: 0, sample: 0, ranges: Vec::new() }
@@ -95,7 +98,7 @@ pub struct Sampled {
 /// What the pool reports of itself to what programs its policy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
-    /// The interval now: pages brought in since the pool was made.
+    /// The interval now, the pages brought in since the pool was made.
     pub interval: u64,
     /// Its frames.
     pub frames: u64,
@@ -106,8 +109,8 @@ pub struct Report {
     pub sampled: Vec<Sampled>,
 }
 
-/// The policy as the evictors read it: each field atomic, so read with no
-/// lock, and replaced whole by `push`.
+/// The policy as the evictors read it. Each field but the ranges is atomic,
+/// so read with no lock. `push` replaces it whole.
 #[derive(Debug)]
 pub struct Table {
     history: AtomicU32,
@@ -246,11 +249,13 @@ impl Weighted {
         Report { interval: now, frames: u64::try_from(frames).unwrap_or(u64::MAX), evicted: self.evicted_since(), sampled }
     }
 
-    /// The pages evicted since the last report, at most `EVICTED_KEPT`.
+    /// The pages evicted since the last report, at most `EVICTED_KEPT`. The
+    /// mark of the last report moves in one swap, so two reports at once
+    /// share the evictions and neither sees the whole ring again.
     fn evicted_since(&self) -> Vec<(u32, u64)> {
-        let (now, before) = (self.evictions.load(Ordering::Acquire), self.reported.swap(0, Ordering::AcqRel));
+        let now = self.evictions.load(Ordering::Acquire);
+        let before = self.reported.swap(now, Ordering::AcqRel);
         let from = now.saturating_sub(EVICTED_KEPT).max(before.min(now));
-        self.reported.store(now, Ordering::Release);
         (from..now)
             .filter_map(|n| self.evicted.get(n.checked_rem(EVICTED_KEPT)?))
             .map(|(f, p)| (f.load(Ordering::Relaxed), p.load(Ordering::Relaxed)))
@@ -343,8 +348,8 @@ impl Eviction for Arc<Weighted> {
 pub type MakeEviction = Arc<dyn Fn(usize) -> Box<dyn Eviction> + Send + Sync>;
 
 /// \[DESIGN\] What a database's pools are made to evict by (RULES.md
-/// D283): CLOCK, unless a host plug-in's policy was set before the pool
-/// is made.
+/// D283). It is CLOCK, unless a host plug-in's policy was set before the
+/// pool is made.
 #[derive(Default)]
 pub struct EvictionSlot(std::sync::RwLock<Option<MakeEviction>>);
 
@@ -368,6 +373,5 @@ impl EvictionSlot {
     }
 }
 
-// Unit tests: the evictor's choices by its policy (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

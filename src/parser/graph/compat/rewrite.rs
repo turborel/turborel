@@ -1,5 +1,5 @@
 //! \[EXTENSION\] [GS §10.3] How a PGQL or Cypher query's expressions,
-//! outside its pattern, read the pattern's variables: as columns of the
+//! outside its pattern, read the pattern's variables. They read them as columns of the
 //! GRAPH_TABLE the query reads, each a column of what it reads of the
 //! match.
 //!
@@ -41,7 +41,7 @@ const ALIASES: [(&str, GraphFunctionName); 4] = [
 ];
 
 impl Rewrite {
-    /// What variable `name` is, if a pattern has it: as the first that
+    /// What variable `name` is, if a pattern has it. It is as the first pattern that
     /// has it binds it.
     fn var(&self, name: &str) -> Option<Exposed> {
         self.tables.iter().find_map(|b| b.vars.get(name).copied())
@@ -57,9 +57,10 @@ impl Rewrite {
 }
 
 impl Bound {
-    /// The column of `value`, of the text `key`: one already made of the
-    /// same text, else a new one, named `preferred` if no other is, so a
-    /// select list's column of it is named so, else by its place.
+    /// The column of `value`, of the text `key`. It is the one already
+    /// made of the same text, else a new one. A new one is named
+    /// `preferred` if no other column is, so a select list's column of it
+    /// is named so; else it is named `$n` by its place.
     pub(super) fn column(&mut self, (key, preferred): (String, Option<&str>), value: ValueExpression, at: usize) -> ValueExpression {
         let found = self.columns.iter().find(|(k, _)| *k == key).map(|(_, c)| c.clone());
         let column = match found {
@@ -93,7 +94,7 @@ fn group_read(name: &str, at: usize) -> SqlError {
 
 impl Parser {
     /// [GS §10] A primary of the compatibility syntax, if one begins
-    /// here: a WITHIN GROUP (GRAPH PATH) aggregate; or, in a PGQL or
+    /// here. It is a WITHIN GROUP (GRAPH PATH) aggregate; or, in a PGQL or
     /// Cypher query, what reads its pattern's variables.
     ///
     /// # Errors
@@ -126,7 +127,7 @@ impl Parser {
     }
 
     /// A grouping column of a PGQL query that reads a variable of its
-    /// pattern, if one begins here: the column of the match it reads.
+    /// pattern, if one begins here. The result is the column of the match it reads.
     ///
     /// # Errors
     ///
@@ -138,8 +139,8 @@ impl Parser {
         if let Some(ValueExpression::Column(c)) = self.variable_read()? { Ok(Some(c)) } else { Ok(None) }
     }
 
-    /// The rewrite of the frame at hand. Of none, as `compat_primary`
-    /// sees to, an error.
+    /// The rewrite of the frame at hand. Each caller is reached only in a
+    /// frame that has one, so none is an internal error.
     pub(super) fn rewrite(&mut self) -> Result<&mut Rewrite> {
         let found = self.compat.last_mut().and_then(|f| f.rewrite.as_mut());
         found.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a PGQL or Cypher query is read in a frame of its own"))
@@ -155,7 +156,7 @@ impl Parser {
         (operand && call).then_some(f)
     }
 
-    /// Graph function `f` of the variable here: itself inside the pattern
+    /// Graph function `f` of the variable here. It is itself inside the pattern
     /// or a horizontal aggregate, else a column of it.
     fn variable_function(&mut self, f: GraphFunctionName) -> Result<ValueExpression> {
         let at = self.here();
@@ -171,7 +172,7 @@ impl Parser {
         self.rewrite()?.column(&var, (key, None), value, at)
     }
 
-    /// Cypher's `collect ( x )`: ARRAY_AGG ( x ), its argument read as an
+    /// Cypher's `collect ( x )`. It is ARRAY_AGG ( x ), its argument read as an
     /// aggregate's is.
     fn collect(&mut self) -> Result<ValueExpression> {
         let horizontal = self.horizontal_of();
@@ -240,7 +241,7 @@ impl Parser {
         (2..past).find_map(group)
     }
 
-    /// The aggregate here, of each match's group of variable `group`: a
+    /// The aggregate here, of each match's group of variable `group`. It is a
     /// column of it.
     fn horizontal(&mut self, group: &str) -> Result<ValueExpression> {
         let at = self.here();
@@ -252,8 +253,8 @@ impl Parser {
         self.rewrite()?.column(group, (key, None), value, at)
     }
 
-    /// A read of a variable here, `v.p` or `v` alone, if one begins here:
-    /// a column of it.
+    /// A read of a variable here, `v.p` or `v` alone, if one begins here,
+    /// as a column of it.
     fn variable_read(&mut self) -> Result<Option<ValueExpression>> {
         let Tok::Identifier(name) = self.peek() else { return Ok(None) };
         let name = name.clone();

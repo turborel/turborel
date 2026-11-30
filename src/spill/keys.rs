@@ -1,16 +1,17 @@
-//! The byte keys of spilled rows: the same bytes exactly when the
-//! operator would find the keys equal (`spill.rs`).
+//! The byte keys of spilled rows. Two keys are the same bytes exactly when
+//! the operator would find them equal (`spill.rs`).
 
 use crate::value::{Bucket, Decimal, NormKey, Value};
 
-/// The key of buckets `key`: the same bytes exactly when the buckets are.
+/// The key of buckets `key`. Two keys are the same bytes exactly when the
+/// buckets are.
 pub fn bucket_key(key: &[Bucket]) -> Vec<u8> {
     let mut out = Vec::new();
     for b in key {
         match b {
-            Bucket::Char(s) => text(&mut out, 0, s),
+            Bucket::Char(s) => text(&mut out, CHAR_BUCKET, s),
             Bucket::Number(bits) => {
-                out.push(1);
+                out.push(NUMBER_BUCKET);
                 out.extend_from_slice(&bits.to_le_bytes());
             }
             Bucket::Bool(b) => {
@@ -18,20 +19,20 @@ pub fn bucket_key(key: &[Bucket]) -> Vec<u8> {
                 out.push(u8::from(*b));
             }
             Bucket::Instant(utc) => {
-                out.push(4);
+                out.push(INSTANT_BUCKET);
                 out.extend_from_slice(&utc.to_le_bytes());
             }
             Bucket::Span(units) => {
-                out.push(5);
+                out.push(SPAN_BUCKET);
                 out.extend_from_slice(&units.to_le_bytes());
             }
             Bucket::Binary(held) => {
-                out.push(3);
+                out.push(BINARY_BUCKET);
                 out.extend_from_slice(&u64::try_from(held.len()).unwrap_or(u64::MAX).to_le_bytes());
                 out.extend_from_slice(held);
             }
             Bucket::Extension(bytes) => {
-                out.push(2);
+                out.push(EXTENSION_BUCKET);
                 out.extend_from_slice(&u64::try_from(bytes.len()).unwrap_or(u64::MAX).to_le_bytes());
                 out.extend_from_slice(bytes);
             }
@@ -50,7 +51,22 @@ pub fn bucket_key(key: &[Bucket]) -> Vec<u8> {
     out
 }
 
-/// The tag of a truth value's bucket in a key of buckets (`bucket_key`).
+// The tags of the buckets in a key of buckets (`bucket_key`).
+
+/// The tag of a character string's bucket, then its length and text.
+const CHAR_BUCKET: u8 = 0;
+/// The tag of a number's bucket, then its bits.
+const NUMBER_BUCKET: u8 = 1;
+/// The tag of a value of a type beyond the standard, then its length and
+/// bytes.
+const EXTENSION_BUCKET: u8 = 2;
+/// The tag of a binary string's bucket, then its length and octets.
+const BINARY_BUCKET: u8 = 3;
+/// The tag of a datetime's bucket, then its instant.
+const INSTANT_BUCKET: u8 = 4;
+/// The tag of an interval's bucket, then its units.
+const SPAN_BUCKET: u8 = 5;
+/// The tag of a truth value's bucket.
 const BOOL_BUCKET: u8 = 6;
 /// The tag of an array's or a row's bucket, then its parts' count and
 /// their keys, each of which ends where it says.
@@ -70,7 +86,7 @@ const EXTENSION_TAG: u8 = 4;
 const BITS_TAG: u8 = 5;
 const INSTANT_TAG: u8 = 6;
 const SPAN_TAG: u8 = 7;
-/// The tag of an exact number that is an integer within 64 bits: its key
+/// The tag of an exact number that is an integer within 64 bits. Its key
 /// is the tag and those 8 bytes, a fixed width, not its units and scale.
 const INTEGER_TAG: u8 = 8;
 /// The tag of a truth value, then its byte.
@@ -83,16 +99,16 @@ const COMPOSITE_TAG: u8 = 11;
 /// (`LobIdentity::put_key`).
 const LOB_TAG: u8 = 12;
 /// The tag of a multiset, then its elements' count and their keys, each
-/// after its length, in the order of their bytes: one order of any
-/// order of the elements.
+/// after its length, in the order of their bytes. So any order of the
+/// elements gives one key.
 const BAG_TAG: u8 = 13;
-/// [ISO/IEC 9075-2:2023 §8.2 GR10] A value of the JSON type: its
-/// comparison key, after its length.
+/// [ISO/IEC 9075-2:2023 §8.2 GR10] The tag of a value of the JSON type,
+/// then its comparison key after its length.
 const JSON_TAG: u8 = 14;
 
 /// Appends the normalized key of `v`, a value of a type beyond the
-/// standard or an XML value, as `NormKey::Extension` holds it: its kind's
-/// name, then its bytes after their count.
+/// standard or an XML value, as `NormKey::Extension` holds it. That is its
+/// kind's name, then its bytes after their count.
 fn put_norm_named(v: &Value, out: &mut Vec<u8>) {
     let (name, bytes) = if let Value::Extension(e) = v {
         (e.kind.name(), e.bytes.to_vec())
@@ -106,8 +122,8 @@ fn put_norm_named(v: &Value, out: &mut Vec<u8>) {
     out.extend_from_slice(&bytes);
 }
 
-/// Appends `v`'s normalized key to `out`: the bytes `norm_key` gives of
-/// `v.norm()`, made without making it.
+/// Appends `v`'s normalized key to `out`. These are the bytes `norm_key`
+/// gives of `v.norm()`, made without making it.
 pub fn put_norm(v: &Value, out: &mut Vec<u8>) {
     match v {
         Value::Null => out.push(NULL_TAG),
@@ -164,9 +180,9 @@ fn norm_key_of(v: &Value) -> Vec<u8> {
     key
 }
 
-/// Appends the normalized key of the value of a structured type `st`: of
-/// one ordered by MAP, its comparison key's; else its type's name and its
-/// attributes', as a row's (RULES.md D81).
+/// Appends the normalized key of the value of a structured type `st`. A
+/// value ordered by MAP keys as its comparison key. Any other keys as a
+/// row of its type's name and its attributes (RULES.md D81).
 fn put_norm_structured(st: &crate::value::types::Structured, out: &mut Vec<u8>) {
     if let Some(k) = &st.key {
         put_norm(k, out);
@@ -178,7 +194,7 @@ fn put_norm_structured(st: &crate::value::types::Structured, out: &mut Vec<u8>) 
     }
 }
 
-/// Appends a multiset's key of its elements' `keys`: `BAG_TAG`, their
+/// Appends a multiset's key of its elements' `keys`. It is `BAG_TAG`, their
 /// count, then each after its length, sorted, so the key is the same in
 /// any order of the elements.
 fn put_bag(mut keys: Vec<Vec<u8>>, out: &mut Vec<u8>) {
@@ -192,14 +208,15 @@ fn put_bag(mut keys: Vec<Vec<u8>>, out: &mut Vec<u8>) {
 }
 
 /// Appends the normalized key of the character string `s`, as `put_norm`
-/// writes it of the value: without its trailing spaces, as strings
-/// compare padded [X3.135-1986 §5.11 GR5].
+/// writes it of the value. Its trailing spaces are left out, because
+/// strings compare padded [X3.135-1986 §5.11 GR5].
 pub fn put_norm_text(s: &str, out: &mut Vec<u8>) {
     text(out, CHAR_TAG, s.trim_end_matches(' '));
 }
 
 /// Appends the normalized key of the approximate number `f`, as
-/// `put_norm` writes it of the value: -0 as 0, as they compare equal.
+/// `put_norm` writes it of the value. -0 is written as 0, because they
+/// compare equal.
 pub fn put_norm_approx(f: f64, out: &mut Vec<u8>) {
     out.push(APPROX_TAG);
     out.extend_from_slice(&(if f == 0.0 { 0f64.to_bits() } else { f.to_bits() }).to_le_bytes());
@@ -213,9 +230,9 @@ pub fn put_norm_exact(units: i128, scale: u32, out: &mut Vec<u8>) {
     put_exact(units, scale, out);
 }
 
-/// Appends the key of the normalized exact number of `units` at `scale`:
-/// an integer within 64 bits as those 8 bytes, any other as its units and
-/// scale. Each value has one normalized form, so one key.
+/// Appends the key of the normalized exact number of `units` at `scale`.
+/// An integer within 64 bits is written as those 8 bytes, any other as its
+/// units and scale. Each value has one normalized form, so one key.
 fn put_exact(units: i128, scale: u32, out: &mut Vec<u8>) {
     if let (0, Ok(integer)) = (scale, i64::try_from(units)) {
         out.push(INTEGER_TAG);
@@ -227,10 +244,9 @@ fn put_exact(units: i128, scale: u32, out: &mut Vec<u8>) {
     out.extend_from_slice(&scale.to_le_bytes());
 }
 
-/// The key of `values`: the bytes `norm_key` gives of their normalized
-/// values, made without making them.
+/// The key of `values`. These are the bytes `norm_key` gives of their
+/// normalized values, made without making them.
 pub fn norm_row(values: &[Value]) -> Vec<u8> {
-    // Most values' keys are a tag and 16 bytes or fewer.
     let mut out = Vec::with_capacity(values.len().saturating_mul(NORM_BYTES));
     for v in values {
         put_norm(v, &mut out);
@@ -238,7 +254,8 @@ pub fn norm_row(values: &[Value]) -> Vec<u8> {
     out
 }
 
-/// The bytes `norm_row` makes room for of each value.
+/// The bytes `norm_row` makes room for of each value. Most values' keys
+/// are a tag and 16 bytes or fewer.
 const NORM_BYTES: usize = 24;
 
 /// Appends a JSON value's comparison key `key`, after its tag and length.
@@ -248,8 +265,8 @@ fn put_json(key: &[u8], out: &mut Vec<u8>) {
     out.extend_from_slice(key);
 }
 
-/// The key of normalized values `key`: the same bytes exactly when the
-/// values are identical (`Value::norm`).
+/// The key of normalized values `key`. Two keys are the same bytes exactly
+/// when the values are identical (`Value::norm`).
 pub fn norm_key(key: &[NormKey]) -> Vec<u8> {
     let mut out = Vec::new();
     for k in key {

@@ -80,9 +80,9 @@ pub fn same_history((same_fs, same_path): (bool, bool)) -> bool {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D161, R-TEST-8: a record is in
-    /// order past the last (pair 1, 2), at or past the start (1, 3) and
-    /// before the stop (1, 4); with none before, the first condition holds.
+    /// Verifies: [EXTENSION] RULES.md D161, R-TEST-8. A record is in order
+    /// past the last (pair 1, 2), at or past the start (1, 3) and before the
+    /// stop (1, 4). With none before, the first condition holds.
     #[test]
     fn record_order_shows_mcdc() {
         let span = (Lsn(10), Lsn(20));
@@ -93,9 +93,9 @@ mod tests {
         assert!(record_in_order(None, Lsn(10), span), "none before");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D161, R-TEST-8: a chunk matches by
-    /// its digest (pair 1, 2) and its length (1, 3); a chunk not listed
-    /// never does.
+    /// Verifies: [EXTENSION] RULES.md D161, R-TEST-8. A chunk matches by its
+    /// digest (pair 1, 2) and its length (1, 3). A chunk not listed never
+    /// does.
     #[test]
     fn chunk_match_shows_mcdc() {
         assert!(chunk_matches((Some(7_u8), 7_u8), (100, 100)), "1");
@@ -104,8 +104,8 @@ mod tests {
         assert!(!chunk_matches((None, 7_u8), (100, 100)), "not listed");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D163, R-TEST-8: a segment is removed
-    /// once old (pair 1, 2) and not needed (1, 3); one the history has no
+    /// Verifies: [EXTENSION] RULES.md D163, R-TEST-8. A segment is removed
+    /// once old (pair 1, 2) and not needed (1, 3). One the history has no
     /// time for is kept.
     #[test]
     fn retention_shows_mcdc() {
@@ -115,7 +115,7 @@ mod tests {
         assert!(!segment_expired(None, 10, (Lsn(3), Lsn(4))), "no time");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D163, R-TEST-8: records are archived
+    /// Verifies: [EXTENSION] RULES.md D163, R-TEST-8. Records are archived
     /// short of a segment when forced (pair 1, 3) or waited long enough
     /// (2, 3).
     #[test]
@@ -126,7 +126,7 @@ mod tests {
         assert!(!waited_enough(false, Duration::from_millis(99), timeout), "3");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D163, R-TEST-8: the log is archived
+    /// Verifies: [EXTENSION] RULES.md D163, R-TEST-8. The log is archived
     /// with ARCHIVE.MODE ON (pair 1, 2) and no transaction held (1, 3).
     #[test]
     fn archiving_shows_mcdc() {
@@ -135,7 +135,7 @@ mod tests {
         assert!(!archiving((true, true)), "3");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D164, R-TEST-8: a seed's record is
+    /// Verifies: [EXTENSION] RULES.md D164, R-TEST-8. A seed's record is
     /// served as the first (pair 1, 3) or past the last served (2, 3).
     #[test]
     fn serving_shows_mcdc() {
@@ -144,7 +144,7 @@ mod tests {
         assert!(!serves(1, Lsn(9), Lsn(9)), "3");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D162, R-TEST-8: a restore is refused
+    /// Verifies: [EXTENSION] RULES.md D162, R-TEST-8. A restore is refused
     /// by files open (pair 1, 3) or log storage set (2, 3).
     #[test]
     fn restore_refusal_shows_mcdc() {
@@ -153,11 +153,11 @@ mod tests {
         assert!(!restore_refused((false, false)), "3");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D165, D166, R-TEST-8: a history is
-    /// read past the first timeline (pair 1, 2) and listed (1, 3); a
-    /// segment went if recorded (4, 5) and not found (4, 6); the history
-    /// is absent unless made (7, 8) or there (7, 9); a held one is the one
-    /// asked for by its file system (10, 11) and path (10, 12).
+    /// Verifies: [EXTENSION] RULES.md D165, D166, R-TEST-8. A history is read
+    /// past the first timeline (pair 1, 2) and listed (1, 3). A segment went
+    /// if recorded (4, 5) and not found (4, 6). The history is absent unless
+    /// made (7, 8) or there (7, 9). A held one is the one asked for by its
+    /// file system (10, 11) and path (10, 12).
     #[test]
     fn history_decisions_show_mcdc() {
         assert!(has_history((false, true)), "1");
@@ -174,7 +174,7 @@ mod tests {
         assert!(!same_history((true, false)), "12");
     }
 
-    /// Verifies: [EXTENSION] RULES.md D166, R-TEST-8: a location names a
+    /// Verifies: [EXTENSION] RULES.md D166, R-TEST-8. A location names a
     /// scheme of two characters or more (pair 1, 2), each a letter, digit,
     /// `+`, `-` or `.` (1, 3).
     #[test]

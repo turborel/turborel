@@ -1,7 +1,7 @@
-//! \[DESIGN\] Selections on AVX2 and AVX-512 (RULES.md D570): a vector's
-//! rows compared four (AVX2, `vpcmpgtq`, `vcmppd`, `vmovmskpd`) or eight
+//! \[DESIGN\] Selections on AVX2 and AVX-512 (RULES.md D570). A vector's
+//! rows are compared four (AVX2, `vpcmpgtq`, `vcmppd`, `vmovmskpd`) or eight
 //! (AVX-512, `vpcmpq` and `vcmppd` into a mask) at a time into words of
-//! truth bits (`rows.rs`); their places stored eight a byte widened from
+//! truth bits (`rows.rs`). Their places are stored eight a byte widened from
 //! `rows::offsets` (AVX2), or sixteen a half-word compressed by
 //! `vpcompressd` (AVX-512), as Polychroniou et al. (2015) §4 store a
 //! selection's places. A function of a set is called only by an `Isa` of
@@ -20,7 +20,7 @@ use turborel::value::CompOp;
 use super::Isa;
 use crate::rows::{self, WORD_BITS, chunk_of, holds_f64, holds_i64, tail_bits, too_long};
 
-/// The operators, as the loops' constants: `=`.
+/// The operators, as the loops' constants. This is `=`.
 const EQ: u8 = 0;
 /// `<>`.
 const NE: u8 = 1;
@@ -38,10 +38,10 @@ const GE: u8 = 5;
 fn emit(isa: Isa, words: &[u64], base: u32, slots: &mut [u32]) -> usize {
     match isa {
         Isa::Portable | Isa::Sse2 => rows::emit_scalar(words, base, slots),
-        // SAFETY: an `Isa` of AVX2 is made only where the processor has it
-        // (`x86::isa`); the stores write within `slots`, checked.
+        // SAFETY: an `Isa` of AVX2 is made only where the processor has
+        // AVX2 and POPCNT (`x86::has_avx2`), all `emit_avx2` enables.
         Isa::Avx2 => unsafe { emit_avx2(words, base, slots) },
-        // SAFETY: as above, of AVX-512.
+        // SAFETY: as above, of AVX-512 F and POPCNT (`x86::has_avx512`).
         Isa::Avx512 => unsafe { emit_avx512(words, base, slots) },
     }
 }
@@ -155,7 +155,7 @@ fn bits_i64_avx2<const OP: u8>(values: &[i64], (op, c): (CompOp, i64), words: &m
 #[target_feature(enable = "avx2")]
 fn truth_f64_avx2(values: &[f64], (op, c): (CompOp, f64), words: &mut [u64]) {
     // `_CMP_EQ_OQ`, `_CMP_NEQ_OQ`, `_CMP_LT_OQ`, `_CMP_GT_OQ`,
-    // `_CMP_LE_OQ`, `_CMP_GE_OQ`: ordered, so a NaN holds of none.
+    // `_CMP_LE_OQ`, `_CMP_GE_OQ` are ordered, so a NaN holds of none.
     match op {
         CompOp::Eq => bits_f64_avx2::<0x00>(values, (op, c), words),
         CompOp::Ne => bits_f64_avx2::<0x0C>(values, (op, c), words),
@@ -246,7 +246,7 @@ fn bits_f64_avx512<const P: i32>(values: &[f64], (op, c): (CompOp, f64), words: 
 }
 
 /// The places of the bits set of `words`, from row `base`, into `slots`,
-/// eight a byte, on AVX2: none written past `slots`.
+/// eight a byte, on AVX2. None is written past `slots`.
 #[target_feature(enable = "avx2,popcnt")]
 fn emit_avx2(words: &[u64], base: u32, slots: &mut [u32]) -> usize {
     if slots.len() < words.len().saturating_mul(WORD_BITS).saturating_add(8) {
@@ -278,7 +278,7 @@ fn emit_avx2(words: &[u64], base: u32, slots: &mut [u32]) -> usize {
 }
 
 /// The places of the bits set of `words`, from row `base`, into `slots`,
-/// sixteen a half-word compressed, on AVX-512: none written past `slots`.
+/// sixteen a half-word compressed, on AVX-512. None is written past `slots`.
 #[target_feature(enable = "avx512f,popcnt")]
 fn emit_avx512(words: &[u64], base: u32, slots: &mut [u32]) -> usize {
     if slots.len() < words.len().saturating_mul(WORD_BITS).saturating_add(16) {

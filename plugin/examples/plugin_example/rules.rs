@@ -1,7 +1,7 @@
-//! The example's optimizer rules (kind 37): CONTRADICTION, which finds a
-//! filter no row passes, as `C > 5 AND C < 3`, and makes it and what it
-//! reads an empty VALUES of its columns; BROKEN, which gives a plan that
-//! loses every column, and ERRING, which fails: the two the planner skips.
+//! The example's optimizer rules (kind 37). CONTRADICTION finds a filter
+//! no row passes, as `C > 5 AND C < 3`, and makes it and what it reads an
+//! empty VALUES of its columns. BROKEN gives a plan that loses every
+//! column, and ERRING fails. The planner skips those two.
 //! SKEW, a procedure, writes what the database keeps of a table's column
 //! into a table, as a program asks for statistics (STATISTICS).
 
@@ -23,16 +23,16 @@ pub struct Broken {
 /// SKEW.
 pub struct Skew;
 
-/// The column and value of `e`, a comparison of a column with a literal
-/// by `op`, and whether `op` is strict.
+/// The operator, column and value of `e`, if it compares a column with a
+/// literal.
 fn bound(e: &Expression) -> Option<(Operator, u32, &Value)> {
     let Expression::Operator { op, args } = e else { return None };
     let [Expression::Column(c), Expression::Literal { value, .. }] = args.as_slice() else { return None };
     Some((*op, *c, value))
 }
 
-/// Whether `low` and `high`, a lower and an upper bound of one column, no
-/// value is between.
+/// Whether no value is between `low` and `high`, a lower and an upper
+/// bound of one column.
 fn empty((low_op, low): (Operator, &Value), (high_op, high): (Operator, &Value)) -> bool {
     let strict = low_op == Operator::Gt || high_op == Operator::Lt;
     let lows = [Operator::Gt, Operator::Ge].contains(&low_op);
@@ -41,8 +41,8 @@ fn empty((low_op, low): (Operator, &Value), (high_op, high): (Operator, &Value))
     lows && highs && order.is_some_and(|o| o == Ordering::Greater || (strict && o == Ordering::Equal))
 }
 
-/// Whether `e` is a condition no row is true of: a column above one
-/// literal and below another no value is between.
+/// Whether `e` is a condition no row is true of. Such a condition is a
+/// column above one literal and below another, with no value between them.
 fn contradicts(e: &Expression) -> bool {
     let Expression::Operator { op: Operator::And, args } = e else { return false };
     let [a, b] = args.as_slice() else { return false };
@@ -50,8 +50,8 @@ fn contradicts(e: &Expression) -> bool {
     col_a == col_b && (empty((op_a, a), (op_b, b)) || empty((op_b, b), (op_a, a)))
 }
 
-/// `n` with each filter no row passes made an empty VALUES; whether one
-/// was, at `depth`.
+/// `n`, at `depth`, with each filter no row passes made an empty VALUES.
+/// It answers whether one was.
 fn emptied(n: &mut Node, depth: usize) -> bool {
     if depth >= MAX_DEPTH {
         return false;

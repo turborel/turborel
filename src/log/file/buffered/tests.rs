@@ -1,5 +1,5 @@
-//! Writes in and out of order, reads over the file, the buffer's bounds
-//! and a failed write (RULES.md D921, R-TEST-1).
+//! Unit tests of writes in and out of order, reads over the file, the
+//! buffer's bounds and a failed write (RULES.md D921, R-TEST-1).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -58,9 +58,9 @@ fn bytes_of(file: &dyn DiskFile, offset: u64, len: usize) -> Vec<u8> {
     out
 }
 
-/// Verifies: [DESIGN] RULES.md D921, writes that follow one another are
-/// held in memory, read back at once though the file holds none, and
-/// reach the file in one write at the sync.
+/// Verifies: [DESIGN] RULES.md D921. Writes that follow one another are
+/// held in memory. They are read back at once though the file holds none,
+/// and reach the file in one write at the sync.
 #[test]
 fn appended_writes_reach_the_file_in_one_write_at_a_sync() {
     let (file, beside, writes, _) = buffered(64);
@@ -78,9 +78,9 @@ fn appended_writes_reach_the_file_in_one_write_at_a_sync() {
     assert_eq!(writes.load(Ordering::SeqCst), 1, "nothing held, nothing written");
 }
 
-/// Verifies: [DESIGN] RULES.md D921, a write that arrives before the one
-/// reserved behind it shares the buffer with it; the bytes between read
-/// as zeros until they are written, as the file's would.
+/// Verifies: [DESIGN] RULES.md D921. A write that arrives before the one
+/// reserved behind it shares the buffer with it. The bytes between read as
+/// zeros until they are written, as the file's would.
 #[test]
 fn writes_out_of_order_share_the_buffer() {
     let (file, beside, writes, _) = buffered(64);
@@ -94,8 +94,8 @@ fn writes_out_of_order_share_the_buffer() {
     assert_eq!((writes.load(Ordering::SeqCst), bytes_of(&*beside, 0, 6)), (1, b"aabbcc".to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D921, the buffer full, what it holds is
-/// written, in one write; a write as long as the buffer goes to the file.
+/// Verifies: [DESIGN] RULES.md D921. When the buffer is full, what it holds
+/// is written in one write. A write as long as the buffer goes to the file.
 #[test]
 fn a_full_buffer_is_written() {
     let (file, beside, writes, _) = buffered(8);
@@ -111,11 +111,11 @@ fn a_full_buffer_is_written() {
     assert_eq!(bytes_of(&*beside, 0, 28), b"abcdefghijklmnopqr0123456789");
 }
 
-/// Verifies: [DESIGN] RULES.md D1141, a record as long as the buffer goes
-/// to the file after what is held: a segment's header held, then a record
-/// longer than the buffer, leaves the file holding both, the header first,
-/// though nothing synced it. A regression test (R-TEST-7) that fails if
-/// such a record goes to the file alone: the process then failing leaves
+/// Verifies: [DESIGN] RULES.md D1141. A record as long as the buffer goes
+/// to the file after what is held. A segment's header held, then a record
+/// longer than the buffer, leave the file holding both, the header first,
+/// though nothing synced it. It is a regression test (R-TEST-7) that fails
+/// if such a record goes to the file alone. The process then failing leaves
 /// a segment whose header reads as zeros, which the log cannot open.
 #[test]
 fn a_long_record_goes_to_the_file_after_what_is_held() {
@@ -126,11 +126,11 @@ fn a_long_record_goes_to_the_file_after_what_is_held() {
     assert_eq!(bytes_of(&*beside, 0, 14), b"HEAD0123456789");
 }
 
-/// Verifies: [DESIGN] RULES.md D921, writes apart are held apart, nothing
-/// held for the bytes between them, which the file keeps; a write as long
-/// as the buffer, as zeros written ahead, goes to the file and leaves what
-/// is held; a write over bytes held has them written first, a write a
-/// run, so the file takes both in the order written.
+/// Verifies: [DESIGN] RULES.md D921. Writes apart are held apart, and
+/// nothing is held for the bytes between them, which the file keeps. A
+/// write as long as the buffer, as zeros written ahead, goes to the file and
+/// leaves what is held. A write over bytes held has them written first, a
+/// write a run, so the file takes both in the order written.
 #[test]
 fn writes_apart_are_held_apart() {
     let (file, beside, writes, _) = buffered(8);
@@ -149,16 +149,16 @@ fn writes_apart_are_held_apart() {
     assert_eq!((writes.load(Ordering::SeqCst), bytes_of(&*beside, 2, 12)), (4, b"23AB678XYZcd".to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D921, differential: the same writes, cuts
-/// and syncs made through a buffer and directly leave the same file, and
-/// every read between them gives the same bytes and the same count.
+/// Verifies: [DESIGN] RULES.md D921, as a differential test. The same
+/// writes, cuts and syncs made through a buffer and directly leave the same
+/// file. Every read between them gives the same bytes and the same count.
 #[test]
 fn a_buffered_file_reads_as_one_written_directly() {
     for limit in [1_usize, 7, 16, 64, 1024] {
         let (file, _, _, _) = buffered(limit);
         let fs = MemoryFileSystem::new();
         let direct = fs.open(Path::new("direct"), OpenMode::CreateNew).unwrap();
-        // A fixed sequence (R-TEST-5): a linear congruential step.
+        // A fixed sequence (R-TEST-5), made by a linear congruential step.
         let mut state = 0x9E37_79B9_u64;
         let mut next = |bound: u64| {
             state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
@@ -168,7 +168,7 @@ fn a_buffered_file_reads_as_one_written_directly() {
         for step in 0..400_u64 {
             let len = usize::try_from(next(24)).unwrap() + 1;
             let data: Vec<u8> = (0..len).map(|i| u8::try_from((step + u64::try_from(i).unwrap()) % 251).unwrap() + 1).collect();
-            // Mostly appends; some writes back over what was written, some ahead.
+            // Mostly appends, with some writes back over what was written and some ahead.
             let offset = match next(10) {
                 0 => next(end + 1),
                 1 => end + next(40),
@@ -199,9 +199,9 @@ fn a_buffered_file_reads_as_one_written_directly() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D921, a write of what is held that fails is
-/// kept: the sync fails, and every write, cut and sync after it, though
-/// the file would take them again; what was held is still read.
+/// Verifies: [DESIGN] RULES.md D921. A write of what is held that fails is
+/// kept. The sync fails, and so does every write, cut and sync after it,
+/// though the file would take them again. What was held is still read.
 #[test]
 fn a_failed_write_of_the_buffer_fails_every_later_one() {
     let (file, _, writes, refusing) = buffered(64);
@@ -216,8 +216,26 @@ fn a_failed_write_of_the_buffer_fails_every_later_one() {
     assert_eq!(bytes_of(&file, 0, 4), b"abcd");
 }
 
-/// Verifies: [DESIGN] RULES.md D921, a file dropped writes what it holds;
-/// a cut writes it first, then cuts the file as written.
+/// Verifies: [DESIGN] RULES.md D921. A write as long as the buffer, which
+/// goes to the file and fails there, is kept as a write of the buffer is.
+/// Every write and sync after it fails, though the file would take them
+/// again.
+///
+/// Regression test (R-TEST-7): the failure of a write past the buffer was
+/// returned and then forgotten, so the next sync succeeded.
+#[test]
+fn a_failed_write_past_the_buffer_fails_every_later_one() {
+    let (file, _, writes, refusing) = buffered(8);
+    refusing.store(true, Ordering::SeqCst);
+    assert_eq!(file.write_all_at(b"abcdefgh", 0).err().map(|e| e.code), Some(Code::Io));
+    refusing.store(false, Ordering::SeqCst);
+    assert_eq!(file.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
+    assert_eq!(file.write_all_at(b"ij", 8).err().map(|e| e.code), Some(Code::Io));
+    assert_eq!(writes.load(Ordering::SeqCst), 0);
+}
+
+/// Verifies: [DESIGN] RULES.md D921. A file dropped writes what it holds.
+/// A cut writes it first, then cuts the file as written.
 #[test]
 fn a_drop_and_a_cut_write_what_is_held() {
     let (file, beside, writes, _) = buffered(64);
@@ -230,8 +248,8 @@ fn a_drop_and_a_cut_write_what_is_held() {
     assert_eq!(bytes_of(&*beside, 0, 8), b"abcdgh");
 }
 
-/// Verifies: [DESIGN] RULES.md D921, what is held is late once its oldest
-/// record has been held `WRITE_AFTER`, and not before; nothing held is
+/// Verifies: [DESIGN] RULES.md D921. What is held is late once its oldest
+/// record has been held `WRITE_AFTER`, and not before. Nothing held is
 /// never late.
 #[test]
 fn what_is_held_is_late_after_the_bound() {
@@ -242,9 +260,9 @@ fn what_is_held_is_late_after_the_bound() {
     assert!(!late(None, since + WRITE_AFTER));
 }
 
-/// Verifies: [DESIGN] RULES.md D921, a file system that buffers wraps the
-/// files it opens for writing, and none when it buffers no bytes, nor one
-/// opened for reading alone.
+/// Verifies: [DESIGN] RULES.md D921. A file system that buffers wraps the
+/// files it opens for writing. It wraps none when it buffers no bytes, nor
+/// one opened for reading alone.
 #[test]
 fn only_files_written_are_buffered() {
     let fs = MemoryFileSystem::new();

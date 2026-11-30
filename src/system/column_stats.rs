@@ -1,7 +1,7 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.COLUMN_STATISTICS
-//! (RULES.md D990, D991): what the planner's statistics hold of each column
-//! of each base table, as the planner reads them (`State::statistics`,
-//! `stats.rs`).
+//! (RULES.md D990, D991) shows what the planner's statistics hold of each
+//! column of each base table, as the planner reads them
+//! (`State::statistics`, `stats.rs`).
 //!
 //! A row is of a column. It shows the rows the last pass found and when
 //! that pass was made, the share of the column's rows that is NULL, its
@@ -11,25 +11,27 @@
 //! of the rows each holds, and the bounds of its histogram. Each is NULL
 //! while its table's engine knows none.
 //!
-//! A view's column has one declared type, the same in every row, so the
-//! values of the table's columns are each shown as a character string,
-//! its text as a client shows it, from which a CAST to the column's type
-//! reads it back [ISO/IEC 9075-2:2023 §6.13], cut at `TEXT_LENGTH`
-//! characters; the most common and the bounds are arrays of them.
+//! A view's column has one declared type, the same in every row. So each
+//! value of a table's column is shown as a character string, its text as a
+//! client shows it, cut at `TEXT_LENGTH` characters. A CAST to the column's
+//! type reads it back [ISO/IEC 9075-2:2023 §6.13]. The most common values
+//! and the bounds are arrays of such strings.
 //!
-//! Reading the view reads the statistics as a plan does: a table's not
-//! gathered yet are due, and the database's maintenance gathers them.
+//! Reading the view reads the statistics as a plan does. A table's
+//! statistics not gathered yet are due, and the database's maintenance
+//! gathers them.
 //!
 //! The database's owner, and a user granted the role MONITOR the owner
-//! created (`Seen::may_monitor`, RULES.md D520), see every column's row;
-//! any other user those of the columns on which it holds a privilege, as
-//! COLUMNS shows the columns "accessible to a given user" [ISO/IEC
+//! created (`Seen::may_monitor`, RULES.md D520), see every column's row.
+//! Any other user sees those of the columns on which it holds a privilege,
+//! as COLUMNS shows the columns "accessible to a given user" [ISO/IEC
 //! 9075:1992 §21.2.9; ISO/IEC 9075-11:2006 draft §5.21].
 
 use std::sync::Arc;
 
-use super::statements::{TEXT_LENGTH, cut, time, time_column};
-use super::{Seen, SystemTable, cardinal, catalog_name, identifier, number, text};
+use super::sizes::when;
+use super::statements::{TEXT_LENGTH, time_column};
+use super::{Seen, SystemTable, cardinal, catalog_name, cut_at, identifier, number, text};
 use crate::catalog::{Actions, ColumnDesc, TableDesc, Who, applicable};
 use crate::error::Result;
 use crate::stats::Statistics;
@@ -56,34 +58,35 @@ fn nullable(name: &str, data_type: DataType) -> ColumnDesc {
     ColumnDesc { data_type, ..identifier(name, false) }
 }
 
-/// The type of a count: BIGINT.
+/// The type of a count, NUMERIC(18), as of every column of counts
+/// (`counted`).
 fn whole_type() -> DataType {
-    DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Bigint }
+    DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }
 }
 
-/// The type of a share or a width: DECIMAL(18, 4).
+/// The type of a share or a width, DECIMAL(18, 4).
 fn share_type() -> DataType {
     DataType::Exact { precision: BIGINT_PRECISION, scale: PLACES, spelled: Spelled::Decimal }
 }
 
-/// The type of a value's text: CHARACTER VARYING(`TEXT_LENGTH`).
+/// The type of a value's text, CHARACTER VARYING(`TEXT_LENGTH`).
 fn text_type() -> DataType {
     DataType::Varying { length: TEXT_LENGTH, units: CharUnits::Characters }
 }
 
-/// `x`, an estimate, rounded to a whole number; NULL if not known.
+/// `x`, an estimate, rounded to a whole number, or NULL if not known.
 pub(super) fn whole(x: Option<f64>) -> Value {
     x.and_then(|x| approximate_to_exact(x, (BIGINT_PRECISION, 0), "[DESIGN] a statistic shown").ok()).unwrap_or(Value::Null)
 }
 
-/// `x` to `PLACES` places; NULL if not known.
+/// `x` to `PLACES` places, or NULL if not known.
 fn share(x: Option<f64>) -> Value {
     x.and_then(|x| approximate_to_exact(x, (BIGINT_PRECISION, PLACES), "[DESIGN] a statistic shown").ok()).unwrap_or(Value::Null)
 }
 
 /// `value` as its text, cut.
 fn as_text(value: &Value) -> Value {
-    cut(&value.to_string())
+    cut_at(&value.to_string(), TEXT_LENGTH)
 }
 
 /// An array of `values`, at most the most an array holds.
@@ -91,23 +94,23 @@ fn array(values: impl Iterator<Item = Value>) -> Value {
     Value::Array(values.take(usize::try_from(MAX_ARRAY_CARDINALITY).unwrap_or(usize::MAX)).collect())
 }
 
-/// \[DESIGN\] Whether `held` is a privilege on the column at `column`: a
-/// column privilege, SELECT, INSERT, UPDATE or REFERENCES on it [ISO/IEC
-/// 9075-2:2023 §4.42.2], SELECT on the table being SELECT on each of its
-/// columns.
+/// \[DESIGN\] Whether `held` is a privilege on the column at `column`. That
+/// is a column privilege, SELECT, INSERT, UPDATE or REFERENCES on it
+/// [ISO/IEC 9075-2:2023 §4.42.2]. SELECT on the table is SELECT on each of
+/// its columns.
 pub(super) fn on_column(held: &Actions, column: usize) -> bool {
     held.select || held.insert.contains(&column) || held.update.contains(&column) || held.references.contains(&column)
 }
 
 /// The figures of the column at `column` in `stats`, its table's last
-/// pass made at `gathered`; each NULL if `stats` are none.
+/// pass made at `gathered`. Each is NULL if `stats` are none.
 fn figures(stats: Option<&dyn Statistics>, column: usize, gathered: Option<i64>) -> [Value; FIGURES] {
     let Some(s) = stats else { return std::array::from_fn(|_| Value::Null) };
     let (least, greatest) = s.bounds(column).map_or((Value::Null, Value::Null), |(l, g)| (as_text(&l), as_text(&g)));
     let common = s.common(column);
     [
         whole(s.rows()),
-        gathered.map_or(Value::Null, |at| time(crate::value::datetime::utc_of_unix(at))),
+        when(gathered),
         share(s.nulls(column)),
         whole(s.distinct(column)),
         share(s.width(&[column])),

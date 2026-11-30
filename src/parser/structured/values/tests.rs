@@ -1,7 +1,7 @@
 //! Unit tests of the expressions of user-defined types and references
-//! [ISO/IEC 9075-2:2023 §6.4, §6.18 to §6.24, §6.40], and of the `<type
-//! predicate>` [§8.19]: each form read into its syntax tree, and the forms
-//! a method is not, which stay what they were.
+//! [ISO/IEC 9075-2:2023 §6.4, §6.17 to §6.24, §6.33], and of the `<type
+//! predicate>` [§8.19]. Each form is read into its syntax tree. The forms
+//! that are no method keep their own readings.
 
 use crate::ast::{Composite, Predicate, SearchCondition, StructuredExpression, TypeName, ValueExpression};
 use crate::lexer::Tok;
@@ -38,10 +38,10 @@ fn method_invocations_6_18() {
     assert!(matches!(inner, ValueExpression::Structured(s, _) if matches!(*s, StructuredExpression::Method { .. })));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.18, §10.4, §6.16] the forms that stay
-/// what they were: A.B( a routine invocation of a schema, A.B a column, and
-/// (X).F a field reference, which the binder takes for a method or an
-/// attribute of a structured type.
+/// Verifies: [ISO/IEC 9075-2:2023 §6.18, §10.4, §6.16] the forms that keep
+/// their own readings. A.B( is a routine invocation of a schema, A.B a
+/// column, and (X).F a field reference, which the binder takes for a
+/// method or an attribute of a structured type.
 #[test]
 fn chains_and_calls_stay_6_18() {
     assert!(matches!(value("S.F(1)"), ValueExpression::Call { schema: Some(s), .. } if s == "S"));
@@ -75,10 +75,10 @@ fn static_methods_and_new_6_19() {
     assert_eq!(*parser.peek(), Tok::Identifier("X".to_owned()));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.24, §6.23, §6.40] TREAT, DEREF, and
+/// Verifies: [ISO/IEC 9075-2:2023 §6.17, §6.24, §6.33] TREAT, DEREF, and
 /// SPECIFICTYPE with and without ( ), of a column chain and of a value.
 #[test]
-fn treat_deref_specifictype_6_24() {
+fn treat_deref_specifictype_6_17() {
     assert!(matches!(structured("TREAT(X AS EMP)"), StructuredExpression::Treat { target: TypeName::Domain(_), .. }));
     assert!(matches!(structured("TREAT(R AS REF(EMP))"), StructuredExpression::Treat { target: TypeName::Reference(..), .. }));
     assert!(matches!(structured("DEREF(R)"), StructuredExpression::Deref(_)));

@@ -3,7 +3,7 @@
 //! Snyder 1987), and round trips to a tenth of a millimetre.
 
 use super::super::projection::wrap;
-use super::{dms, projects};
+use super::{base, dms, projects, system};
 
 const AIRY: &str = r#"GEOGCS["OSGB 1936",DATUM["OSGB_1936",SPHEROID["Airy 1830",6377563.396,299.3249646]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]"#;
 const CLARKE_1866: &str = r#"GEOGCS["NAD27",DATUM["North_American_Datum_1927",SPHEROID["Clarke 1866",6378206.4,294.9786982]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]"#;
@@ -54,6 +54,24 @@ fn mercator_variants_match_the_worked_examples() {
     projects(&projcs(krassowsky, "Mercator_2SP", &b, METRE), [53.0_f64, 53.0_f64], [165_704.29_f64, 5_171_848.07_f64], 0.006_f64);
     let point = [-dms(100.0_f64, 20.0_f64, 0.0_f64), dms(24.0_f64, 22.0_f64, 54.433_f64)];
     projects(&projcs(WGS84, "Popular Visualisation Pseudo Mercator", &[], METRE), point, [-11_169_055.58_f64, 2_800_000.00_f64], 0.006_f64);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 §14.1.9 Description 1i] Mercator
+/// variant B without its standard parallel fails to transform (F15), as a
+/// conic projection without its does; with it, the projection is made.
+/// Regression test (R-TEST-7): the missing parallel was read as 0, the
+/// equator, and the projection made of a scale it does not define.
+#[test]
+fn mercator_variant_b_needs_its_standard_parallel() {
+    let lacking = system(&projcs(WGS84, "Mercator_2SP", &[("central_meridian", 51.0_f64)], METRE));
+    let Err(fault) = super::Transform::new(&base(&lacking), &lacking) else { panic!("made without its parallel") };
+    assert_eq!(fault.condition, super::super::Condition::FailedToTransform);
+    assert!(fault.message.contains("lacks its standard parallel"), "{}", fault.message);
+    let conic = system(&projcs(WGS84, "Lambert_Conformal_Conic_2SP", &[("central_meridian", 51.0_f64)], METRE));
+    let Err(cone) = super::Transform::new(&base(&conic), &conic) else { panic!("a cone made without its parallel") };
+    assert_eq!(cone.condition, fault.condition, "the conic methods' condition");
+    let given = system(&projcs(WGS84, "Mercator_2SP", &[("standard_parallel_1", 0.0_f64)], METRE));
+    assert!(super::Transform::new(&base(&given), &given).is_ok(), "a parallel at the equator, given");
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 §14.1.9 Description 1d] Lambert Conic
@@ -180,8 +198,8 @@ fn lambert_azimuthal_equal_area_matches_the_worked_example() {
     for pole in [90.0_f64, -90.0_f64] {
         let polar = projcs(grs80, "Lambert_Azimuthal_Equal_Area", &[("latitude_of_center", pole)], METRE);
         let point = [30.0_f64, pole * 0.75_f64];
-        let projected = super::system(&polar);
-        let geographic = super::base(&projected);
+        let projected = system(&polar);
+        let geographic = base(&projected);
         let there = super::Transform::new(&geographic, &projected).unwrap().apply_2d(point).unwrap();
         super::near(super::Transform::new(&projected, &geographic).unwrap().apply_2d(there).unwrap(), point, 1e-9_f64);
     }

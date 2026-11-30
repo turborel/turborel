@@ -1,6 +1,6 @@
 //! The `<search or cycle clause>` of a `<with list element>` [ISO/IEC
-//! 9075-2:2023 §7.18]: a `<search clause>`, a `<cycle clause>`, or both
-//! in that order.
+//! 9075-2:2023 §7.18]. It is a `<search clause>`, a `<cycle clause>`, or
+//! both in that order.
 
 use super::Parser;
 use crate::ast::{CycleClause, SearchClause, SearchOrder};
@@ -8,7 +8,8 @@ use crate::error::Result;
 use crate::lexer::{delim, kw};
 
 // [ISO/IEC 9075-2:2023 §5.2, §7.18] Words of a <search or cycle clause>
-// that SQL-92 does not reserve: identifiers, read as these only there.
+// that SQL-92 does not reserve. They are identifiers, read as these only
+// there.
 /// SEARCH, which begins a `<search clause>`.
 pub(super) const SEARCH: &str = "SEARCH";
 /// CYCLE, which begins a `<cycle clause>`.
@@ -20,8 +21,8 @@ const BREADTH: &str = "BREADTH";
 
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §7.18] `<search or cycle clause>` ::= `<search
-    /// clause>` | `<cycle clause>` | `<search clause>` `<cycle clause>`:
-    /// the clauses written, none if neither is next.
+    /// clause>` | `<cycle clause>` | `<search clause>` `<cycle clause>`. It
+    /// gives the clauses written, none if neither is next.
     pub(super) fn search_or_cycle_clause(&mut self) -> Result<(Option<SearchClause>, Option<CycleClause>)> {
         let search = if self.is_word(SEARCH) { Some(self.search_clause()?) } else { None };
         let cycle = if self.is_word(CYCLE) { Some(self.cycle_clause()?) } else { None };

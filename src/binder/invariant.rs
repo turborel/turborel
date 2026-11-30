@@ -1,11 +1,12 @@
 //! [ISO/IEC 9075-2:2023 §6.7 SR7, SR8, GR1e] A column reference of a
-//! group: a grouping column's, the group's value of it; or a group-invariant
-//! column reference, whose column is functionally dependent on the
-//! grouping columns of each grouping set [§4.26], its value that of the
-//! group's first row, a set function the grouping computes with the others
-//! (`functions/any_value.rs`). The functional dependencies are those of the
-//! query's FROM and WHERE (`binder/dependencies.rs`), found the first time
-//! a column is not a grouping column.
+//! group. A reference to a grouping column gives the group's value of it.
+//! A group-invariant column reference names a column functionally
+//! dependent on the grouping columns of each grouping set [§4.26]. Its
+//! value is that of the group's first row, kept by a set function the
+//! grouping computes with the others (`functions/any_value.rs`). The
+//! functional dependencies are those of the query's FROM and WHERE
+//! (`binder/dependencies.rs`), found the first time a column is not a
+//! grouping column.
 
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ use super::from::{Tree, from_plan};
 use super::{Binder, Grouping, Scope, nondeterministic, rule};
 use crate::ast::{ColumnSpecification, ValueExpression};
 use crate::error::Result;
-use crate::functions::{AggregateRef, GroupValue, RowOf, ScalarRef};
+use crate::functions::{AggregateRef, GroupValue, RowOf, ScalarRef, carried_column};
 use crate::logical::{AggCall, Cond, Expr, LogicalPlan};
 use crate::value::DataType;
 use crate::value::collation::CollationRef;
@@ -43,12 +44,12 @@ impl Binder<'_> {
     }
 
     /// FROM-row column `pos`, referenced by `cs`, of type `t`, in the rows
-    /// `scope` sees. In a group it is a grouping column, its value of the
-    /// group, which of grouping sets is null in a set that leaves it out
-    /// [§7.13 SR17]; or one functionally dependent on them (`invariant`).
-    /// In a constraint, such a column of a character string is possibly
-    /// non-deterministic [ISO/IEC 9075:1992 §11.9 SR6, §7.8 SR3b, §7.9
-    /// SR13c ii].
+    /// `scope` sees. In a group it is a grouping column, and its value is
+    /// the group's. Of grouping sets, it is null in a set that leaves it
+    /// out [§7.13 SR17]. Else it is a column functionally dependent on the
+    /// grouping columns (`invariant`). In a constraint, a grouping column
+    /// of a character string is possibly non-deterministic [ISO/IEC
+    /// 9075:1992 §11.9 SR6, §7.8 SR3b, §7.9 SR13c ii].
     pub(super) fn column_in(&self, cs: &ColumnSpecification, (pos, t): (usize, &DataType), scope: Scope<'_>) -> Result<Expr> {
         if let Some(graph) = self.graph_column(pos, scope) {
             return Ok(graph);
@@ -69,12 +70,12 @@ impl Binder<'_> {
     }
 
     /// [§6.7 SR8] The FROM-row column `pos`, referenced by `cs`, of type
-    /// `t`, no grouping column of `g`: functionally dependent on the
-    /// grouping columns of each of its grouping sets, else the error `why`
-    /// says. Its value is the group's first row's [GR1e], which of a
-    /// character string, a datetime with time zone or a user-defined type
-    /// is implementation-dependent (UV070), so in a constraint possibly
-    /// non-deterministic.
+    /// `t`, which is no grouping column of `g`. It shall be functionally
+    /// dependent on the grouping columns of each of its grouping sets, else
+    /// the error `why` says is raised. Its value is the group's first
+    /// row's [GR1e]. Of a character string, a datetime with time zone or a
+    /// user-defined type that value is implementation-dependent (UV070), so
+    /// in a constraint it is possibly non-deterministic.
     fn invariant(&self, cs: &ColumnSpecification, (pos, t): (usize, &DataType), (g, why): (&Grouping, &str)) -> Result<Expr> {
         if !self.dependent(pos, &g.determinants)? {
             return Err(rule(format!("{why} (found {})", self.names.get(pos).map_or("", String::as_str))));
@@ -90,7 +91,8 @@ impl Binder<'_> {
 
     /// [§6.7 SR8, §4.26.2] Whether the FROM-row column `pos` is
     /// functionally dependent on the columns of each of `sets` in the rows
-    /// of its query's FROM and WHERE: found once, of their plan.
+    /// of its query's FROM and WHERE. The dependencies are found once, of
+    /// their plan, and kept.
     fn dependent(&self, pos: usize, sets: &[Vec<usize>]) -> Result<bool> {
         // Taken out while found, so no borrow is held as plans are made,
         // and put back whatever is found.
@@ -127,9 +129,9 @@ impl Grouping {
         }
     }
 
-    /// [§7.13 GR2a] Whether a group of it may have no rows: one of no
-    /// GROUP BY, of GROUP BY (), or of an empty grouping set, in which a
-    /// group-invariant column's value is null.
+    /// [§7.13 GR2a] Whether a group of it may have no rows. Such is the
+    /// group of no GROUP BY, of GROUP BY () or of an empty grouping set,
+    /// and in it a group-invariant column's value is null.
     pub(super) fn may_be_empty(&self) -> bool {
         match &self.sets {
             Some(sets) => sets.has_empty(),
@@ -138,20 +140,13 @@ impl Grouping {
     }
 }
 
-/// Whether the set function `a` keeps the value of the FROM-row column
-/// `pos`: its argument is a row of that column alone.
-fn carries(a: &AggCall, pos: usize) -> bool {
-    let Some(Expr::Call(_, args)) = &a.arg else { return false };
-    if let [Expr::Column(c)] = args.as_slice() { *c == pos } else { false }
-}
-
 /// [§6.7 GR1e] The value of the group-invariant column `pos`, of type `t`
-/// and display name `name`, in a group of `g`: the column of the set
-/// function that keeps it, added once, compared by `collation`, as a
-/// grouping column of it would be.
+/// and display name `name`, in a group of `g`. It is the column of the
+/// set function that keeps it, added once and compared by `collation` as
+/// a grouping column of it would be.
 fn carried(g: &Grouping, (pos, t): (usize, &DataType), name: String, collation: Option<CollationRef>) -> Expr {
     let mut aggs = g.aggs.borrow_mut();
-    let k = if let Some(k) = aggs.iter().position(|a| a.label == name && carries(a, pos)) {
+    let k = if let Some(k) = aggs.iter().position(|a| a.label == name && carried_column(a) == Some(pos)) {
         k
     } else {
         aggs.push(group_value(pos, t, name));
@@ -163,8 +158,9 @@ fn carried(g: &Grouping, (pos, t): (usize, &DataType), name: String, collation: 
 
 /// [§6.7 GR1e] The set function that keeps a group's value of its input's
 /// column `pos`, of type `t` and display name `name`, which is
-/// functionally dependent on the grouping columns: the column's in the
-/// group's first row, a null too (`functions/any_value.rs`).
+/// functionally dependent on the grouping columns. The value is the
+/// column's in the group's first row, a null too
+/// (`functions/any_value.rs`).
 pub(crate) fn group_value(pos: usize, t: &DataType, name: String) -> AggCall {
     let row = DataType::row(vec![Field { name: name.clone(), data_type: t.clone(), unnamed: false }]);
     let arg = Expr::Call(ScalarRef(Arc::new(RowOf(row))), vec![Expr::Column(pos)]);

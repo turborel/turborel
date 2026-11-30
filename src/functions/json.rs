@@ -1,20 +1,20 @@
-//! [ISO/IEC 9075-2:2023 §4.48.4] The SQL/JSON query operators: JSON_EXISTS
-//! [§8.23], JSON_VALUE [§6.28] and JSON_QUERY [§6.35], each call a
+//! [ISO/IEC 9075-2:2023 §4.48.4] The SQL/JSON query operators JSON_EXISTS
+//! [§8.23], JSON_VALUE [§6.28] and JSON_QUERY [§6.35]. Each call is a
 //! function of its own (`JsonCall`), as each regular expression function's
-//! is (RULES.md D61), holding its path expression parsed once, as the
+//! is (RULES.md D61). It holds its path expression, parsed once as the
 //! statement is bound (RULES.md D84), and its clauses, each explicit or
 //! implicit. It applies the operator's General Rules (`json.rs`) to its
 //! operands' values.
 //!
 //! The constructor functions, the aggregates and IS JSON are in
-//! `functions/json/construct.rs` and `functions/json/aggregate.rs`, and
-//! the Syntax Rules of their operands' types and the query operators' in
-//! `functions/json/operands.rs`.
+//! `functions/json/construct.rs` and `functions/json/aggregate.rs`. The
+//! Syntax Rules of their operands' types, and of the query operators', are
+//! in `functions/json/operands.rs`.
 //!
-//! A call's arguments are its operands' values in this order: the context
-//! item's, each PASSING argument's, then the DEFAULT values of ON EMPTY
-//! and of ON ERROR, of those that are DEFAULT and that the binder passes
-//! as arguments: those that can raise no exception nor draw a value. The
+//! A call's arguments are its operands' values in order. The context
+//! item's comes first, then each PASSING argument's. Last come the DEFAULT
+//! values of ON EMPTY and of ON ERROR that the binder passes as arguments.
+//! It passes those that can raise no exception and draw no value. The
 //! others are evaluated only when taken (`functions/json/lazy.rs`).
 
 mod aggregate;
@@ -52,8 +52,8 @@ pub const JSON_VALUE: &str = "JSON_VALUE";
 pub const JSON_QUERY: &str = "JSON_QUERY";
 
 /// [§6.28] A `<JSON value empty behavior>` or `<JSON value error
-/// behavior>`, bound: a DEFAULT's value is an argument of the call, after
-/// the PASSING arguments', ON EMPTY's first.
+/// behavior>`, bound. A DEFAULT's value is an argument of the call, after
+/// the PASSING arguments', with ON EMPTY's first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ValueSlot {
     /// ERROR.
@@ -93,14 +93,14 @@ pub enum JsonOperation {
     },
 }
 
-/// A call of an SQL/JSON query operator: its path expression parsed, the
-/// identifier and FORMAT JSON of each PASSING argument, and its
-/// operation.
+/// A call of an SQL/JSON query operator. It holds its path expression
+/// parsed, the identifier and FORMAT JSON of each PASSING argument, and
+/// its operation.
 pub struct JsonCall {
-    /// What the call shows as its name: the operator's, and every clause
-    /// but its operands, so that two calls of the same operands are one
-    /// expression only if they are one call (as a set function's label
-    /// tells them apart).
+    /// What the call shows as its name. It is the operator's, with every
+    /// clause but its operands. So two calls of the same operands are one
+    /// expression only if they are one call, as a set function's label
+    /// tells them apart.
     label: String,
     /// The `<JSON path specification>`, parsed.
     path: Path,
@@ -132,7 +132,8 @@ impl JsonCall {
 }
 
 /// The name a call of `operation` shows, of the path expression `text` and
-/// of the arguments `passing`: as it is written, each clause explicit.
+/// of the arguments `passing`. It is the call as written, each clause
+/// explicit.
 fn label(text: &str, passing: &[(String, bool)], operation: &JsonOperation) -> String {
     let name = match operation {
         JsonOperation::Exists(_) => JSON_EXISTS,
@@ -171,8 +172,8 @@ fn exists_word(behavior: ExistsBehavior) -> &'static str {
     }
 }
 
-/// [§6.28] A `<JSON value empty behavior>` as written, DEFAULT without
-/// its value, an argument.
+/// [§6.28] A `<JSON value empty behavior>` as written. DEFAULT is written
+/// without its value, which is an argument.
 fn slot_word(slot: ValueSlot) -> &'static str {
     match slot {
         ValueSlot::Error => "ERROR",
@@ -240,7 +241,7 @@ impl ScalarFunction for JsonCall {
     fn index_safe(&self, args: &[crate::index::expression::KeyArgument<'_>]) -> bool {
         self.key_safe(args)
     }
-    /// [§8.23] BOOLEAN; [§6.28 SR3, §6.35 SR2] the returned type. The
+    /// [§8.23] BOOLEAN, or [§6.28 SR3, §6.35 SR2] the returned type. The
     /// binder checks the operands' types, by the operator's Syntax Rules.
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
         Ok(match &self.operation {
@@ -249,10 +250,10 @@ impl ScalarFunction for JsonCall {
         })
     }
     /// \[EXTENSION\] [§20.7 GR5a] No rule types a `?` here, and a JSON text
-    /// is a character string: the context item, or an argument FORMAT
-    /// JSON, CHARACTER VARYING; a DEFAULT the returned type, as CAST's
-    /// operand takes its target's \[GR5a i\]; an argument without FORMAT
-    /// JSON none, so it is refused \[GR5b\].
+    /// is a character string. So the context item, or an argument FORMAT
+    /// JSON, is CHARACTER VARYING. A DEFAULT is the returned type, as CAST's
+    /// operand takes its target's \[GR5a i\]. An argument without FORMAT
+    /// JSON has no type, so it is refused \[GR5b\].
     fn parameter_type(&self, position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         let Some(argument) = position.checked_sub(1) else { return Some(ParameterType::Varying) };
         if let Some((_, format_json)) = self.passing.get(argument) {

@@ -1,19 +1,18 @@
 //! \[DESIGN\] What a statement's writes of one table resolve once (RULES.md
 //! D872). A row written needs its table's storage and what it can do, its
 //! lock, the generation and the seal its changes are logged with, and its
-//! indexes with the columns their keys read. Each was looked up by the
-//! table's name for every row, some several times. A `Writing` holds them,
-//! found once in the definitions its statement reads, and each write of a
-//! row takes it (`insert_row_in`, `rewrite_row_in` and the others of
+//! indexes with the columns their keys read. A `Writing` holds them, found
+//! once in the definitions its statement reads, and each write of a row
+//! takes it (`insert_row_in`, `rewrite_row_in` and the others of
 //! `txn/write.rs`). The entry points that take a table's name make one for
-//! their row, so a caller that writes one row pays what it paid.
+//! their row.
 //!
-//! What a write does in its transaction the first time, its policy checks,
-//! its table's lock, its joining of the engine and its statement's
-//! savepoint, is found done in the transaction's own bookkeeping, under
-//! its lock taken once (`Txn::prepared`), so it is never taken as done
-//! past a statement's end, a mark undone or a savepoint gone back to,
-//! which each take it back there.
+//! A write does some things in its transaction the first time. These are
+//! its policy checks, its table's lock, its joining of the engine and its
+//! statement's savepoint. They are found done in the transaction's own
+//! bookkeeping, under its lock taken once (`Txn::prepared`). So they are
+//! never taken as done past a statement's end, a mark undone or a
+//! savepoint gone back to, which each take them back there.
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -28,24 +27,24 @@ use crate::index::Index;
 use crate::storage::{COLUMN_BITS, Row, TableStorage, unchanged};
 
 /// One index a table's rows have entries in, as a statement's writes find
-/// it: the table's own, or \[EXTENSION\] a global index over a partition,
-/// whose entries carry the partition's id (RULES.md D157).
+/// it. It is the table's own, or \[EXTENSION\] a global index over a
+/// partition, whose entries carry the partition's id (RULES.md D157).
 pub(crate) struct Entries<'s> {
     /// Its description.
     pub(crate) ix: Cow<'s, IndexDesc>,
     /// The partition's id its entries are packed with, of a global index.
     pub(crate) partition: Option<u64>,
     /// The columns its key reads, as bits, which an update that keeps them
-    /// shares its entry by (RULES.md D443); none of a global index, or of
-    /// one reading a column past the last bit.
+    /// shares its entry by (RULES.md D443). It is none of a global index,
+    /// or of one reading a column past the last bit.
     pub(super) columns: u64,
     /// The index, if the definitions hold it.
     index: Option<&'s Arc<dyn Index>>,
 }
 
 impl<'s> Entries<'s> {
-    /// The entries of `ix` alone, in `index` if the definitions hold it:
-    /// of a caller that adds or removes one index's entries by its
+    /// The entries of `ix` alone, in `index` if the definitions hold it.
+    /// They serve a caller that adds or removes one index's entries by its
     /// description, each under the id it gives.
     pub(super) fn of(ix: &'s IndexDesc, index: Option<&'s Arc<dyn Index>>) -> Entries<'s> {
         Entries { ix: Cow::Borrowed(ix), partition: None, columns: 0, index }
@@ -64,37 +63,43 @@ impl<'s> Entries<'s> {
 /// \[DESIGN\] What the writes of one table resolve once, for as long as
 /// the definitions they were found in are read (RULES.md D872).
 pub(crate) struct Writing<'s> {
+    /// The table's name, as the definitions share it.
     name: &'s Arc<QualifiedName>,
+    /// The table's storage.
     pub(super) storage: &'s Arc<dyn TableStorage>,
+    /// The table's lock.
     pub(super) lock: &'s Arc<TableLock>,
+    /// What its storage can do.
     pub(super) caps: TxCapabilities,
     /// The generation of its storage, which its row changes are logged with.
     pub(super) generation: u32,
     /// The pipeline its rows are sealed through, if it names encodings.
     pub(super) seal: Option<Arc<Pipeline>>,
+    /// The indexes its rows have entries in.
     pub(super) indexes: Vec<Entries<'s>>,
     /// The columns the keys of its own indexes read, together.
     pub(super) key_columns: u64,
     /// Whether a row written is checked against what the catalog registers
-    /// beside the table: a spatial column's system, a partition's bounds.
+    /// beside the table, such as a spatial column's system or a partition's
+    /// bounds.
     pub(super) checked: bool,
     /// Whether it has a system-time period, whose columns a write stamps.
     pub(super) stamped: bool,
-    /// The columns its statement may change, if it said (`setting`):
-    /// every other column an update leaves as it was.
+    /// The columns its statement may change, if it said (`setting`). An
+    /// update leaves every other column as it was.
     set: Option<Set>,
 }
 
 /// \[DESIGN\] The columns a statement said it sets (RULES.md D875), and
 /// what an update that sets no other reads of the row it replaces.
 pub(super) struct Set {
-    /// The columns set, as bits (`storage::column_bit`): those whose
-    /// values before an update's log record may hold
+    /// The columns set, as bits (`storage::column_bit`). They are those
+    /// whose values before an update's log record may hold
     /// (`record::put_update_of`).
     mask: u64,
-    /// The columns read of the row replaced, as bits: those set, and the
-    /// key columns of each index whose key reads one set, so the key the
-    /// row had in such an index can be made of them.
+    /// The columns read of the row replaced, as bits. They are those set,
+    /// and the key columns of each index whose key reads one set, so the
+    /// key the row had in such an index can be made of them.
     read: u64,
 }
 
@@ -111,10 +116,12 @@ impl Set {
 }
 
 /// \[DESIGN\] The columns of a mask, in ascending order, held where they
-/// are made (RULES.md D917): each write of a row names the columns it
-/// sets and reads, and a list made for each would be an allocation a row.
+/// are made (RULES.md D917). Each write of a row names the columns it sets
+/// and reads, and a list made for each would be an allocation a row.
 pub(crate) struct Columns {
+    /// The columns, the first `len` of them used.
     list: [usize; COLUMN_BITS],
+    /// How many there are.
     len: usize,
 }
 
@@ -144,11 +151,11 @@ impl std::ops::Deref for Columns {
     }
 }
 
-/// RULES.md D875: of a statement setting the columns `set`, the columns
-/// an update reads of the row it replaces, as bits: those set, with every
-/// column of each key of `keys`, an index's key columns as bits, that
-/// reads one set. A key reading none set is not read, as its entry is
-/// kept with no value compared.
+/// RULES.md D875. Of a statement setting the columns `set`, the columns
+/// an update reads of the row it replaces, as bits. They are those set,
+/// with every column of each key of `keys` that reads one set. Each key is
+/// an index's key columns as bits. A key reading none set is not read, as
+/// its entry is kept with no value compared.
 fn read_columns(set: u64, keys: impl Iterator<Item = u64>) -> u64 {
     keys.filter(|key| key & set != 0).fold(set, |read, key| read | key)
 }
@@ -159,7 +166,7 @@ impl<'s> Writing<'s> {
     /// setting a column past the last bit has no such mask and says
     /// nothing (RULES.md D875). What the statement's rows keep of the
     /// columns it does not set is then known with no row looked at. The
-    /// caller answers for `set`: a column a trigger, a generated column or
+    /// caller answers for `set`. A column a trigger, a generated column or
     /// a period's stamp changes is one the statement changes.
     #[must_use]
     pub(crate) fn setting(mut self, set: u64) -> Writing<'s> {
@@ -168,7 +175,7 @@ impl<'s> Writing<'s> {
         self
     }
 
-    /// \[DESIGN\] RULES.md D875: the columns its statement said it sets,
+    /// \[DESIGN\] RULES.md D875. The columns its statement said it sets,
     /// if an update of its table may read of the row it replaces those of
     /// `Set::read` alone. That is so where the table's engine keeps
     /// versions and undoes its own changes. The coordinator then reads the
@@ -182,7 +189,7 @@ impl<'s> Writing<'s> {
         self.set.as_ref().filter(|_| lean)
     }
 
-    /// \[DESIGN\] RULES.md D917: whether an update of its table may be
+    /// \[DESIGN\] RULES.md D917. Whether an update of its table may be
     /// written as a patch, its row holding the columns set and those given
     /// here, the columns its index keys read, and null in every other. So
     /// it is where the row replaced is read by its columns alone
@@ -199,7 +206,7 @@ impl<'s> Writing<'s> {
         self.set.as_ref().map(Set::columns)
     }
 
-    /// RULES.md D443, D875: of `row` written over `old`, the columns the
+    /// RULES.md D443, D875. Of `row` written over `old`, the columns the
     /// keys of the table's indexes read that both hold alike. Only those
     /// the statement sets are compared, the others taken as kept.
     pub(super) fn kept_columns(&self, old: &Row, row: &Row) -> u64 {
@@ -217,8 +224,8 @@ impl<'s> Writing<'s> {
         self.name
     }
 
-    /// Whether a write joins the table's engine: one that undoes its own
-    /// changes, or isolates its transactions itself.
+    /// Whether a write joins the table's engine. It does where the engine
+    /// undoes its own changes, or isolates its transactions itself.
     pub(super) fn joins(&self) -> bool {
         self.caps.undo == Undo::Native || self.caps.concurrency != Concurrency::Coordinator
     }
@@ -266,18 +273,19 @@ impl State {
 
 impl Txn {
     /// \[DESIGN\] Whether it has done already, and still holds, all a
-    /// write through `writing` does the first time (`State::prepare_in`):
-    /// it wrote the table under its lock, no table it wrote has had its
-    /// definitions changed since, it has joined the table's engine if a
-    /// write joins it, and its statement has the engine's savepoint if the
-    /// engine undoes its own changes. Read from its own bookkeeping, under
-    /// its lock taken once, so nothing is remembered apart from it. Only
-    /// of a table whose changes the log holds, first written as such: the
-    /// policy's refusals of any other are judged at every write.
+    /// write through `writing` does the first time (`State::prepare_in`).
+    /// That is so if it wrote the table under its lock, no table it wrote
+    /// has had its definitions changed since, it has joined the table's
+    /// engine if a write joins it, and its statement has the engine's
+    /// savepoint if the engine undoes its own changes. It is read from its
+    /// own bookkeeping, under its lock taken once, so nothing is remembered
+    /// apart from it. It holds only of a table whose changes the log holds,
+    /// first written as such. The policy's refusals of any other are judged
+    /// at every write.
     ///
-    /// MC/DC pairs, in `writing::tests`: written or not, joined or not, the
-    /// statement's savepoint taken or not, a table's definitions changed or
-    /// not, each alone deciding.
+    /// The MC/DC pairs are in `writing::tests`. Written or not, joined or
+    /// not, the statement's savepoint taken or not, and a table's
+    /// definitions changed or not each decide alone.
     ///
     /// # Errors
     ///
@@ -297,7 +305,7 @@ impl Txn {
     }
 }
 
-// Unit tests: what a write finds done, and what takes it back (RULES.md
-// R-TEST-1, R-TEST-8).
+// Unit tests of what a write finds done, and of what takes it back
+// (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

@@ -1,10 +1,11 @@
-//! \[EXTENSION\] Partition strategies (RULES.md D154): how a partitioned
-//! table's rows are divided among its partitions. A strategy is a plug-in
-//! registered by name on the database, as an index method is; RANGE, LIST
-//! and HASH are built in (`partition/range.rs`, `partition/list.rs`,
-//! `partition/hash.rs`). The framework around them routes rows
-//! (`db/partitions/write.rs`) and prunes reads (`partition/prune.rs`),
-//! and owns the DEFAULT partition, which no strategy sees.
+//! \[EXTENSION\] Partition strategies (RULES.md D154). A strategy says how
+//! a partitioned table's rows are divided among its partitions. It is a
+//! plug-in registered by name on the database, as an index method is;
+//! RANGE, LIST and HASH are built in (`partition/range.rs`,
+//! `partition/list.rs`, `partition/hash.rs`). The framework around them
+//! routes rows (`db/partitions/write.rs`) and prunes reads
+//! (`partition/prune.rs`), and owns the DEFAULT partition, which no
+//! strategy sees.
 
 pub mod hash;
 mod list;
@@ -41,10 +42,10 @@ pub const REMAINDER: &str = "REMAINDER";
 /// restricts is given as none.
 #[derive(Debug, Clone)]
 pub enum Restriction {
-    /// The part equals one of these values: `=` or IN.
+    /// The part equals one of these values, by `=` or IN.
     Equal(Vec<Value>),
     /// The part lies in this range, each end a value and whether it is
-    /// included; an end not given is unbounded.
+    /// included. An end not given is unbounded.
     Range {
         /// The lower end.
         low: Option<(Value, bool)>,
@@ -59,18 +60,19 @@ pub enum Restriction {
 /// partitions (RULES.md D154). Registered on the database by its name
 /// (`Database::register_partition_strategy`), which PARTITION BY gives.
 ///
-/// Contract (RULES.md R-SAFE-3; checked of every built-in strategy by
-/// `test/integration/partitioning/contract.rs`):
+/// Its contract (RULES.md R-SAFE-3) is checked of every built-in strategy
+/// by `test/integration/partitioning/contract.rs`.
 /// * `bound` accepts only the forms it reads, never `Default`, and gives
-///   a bound every other method takes;
+///   a bound every other method takes.
 /// * `contains` of a key is true for at most one of siblings whose bounds
-///   do not `overlaps`, and `route` gives that one;
+///   do not `overlaps`, and `route` gives that one.
 /// * `admits` is true of every bound that `contains` a key meeting every
-///   restriction: it may be true of others, never false of one of these;
-/// * every method is deterministic, the same on any machine, as stored
+///   restriction. It may be true of others, but never false of one of
+///   these.
+/// * Every method is deterministic, the same on any machine, as stored
 ///   rows depend on it.
 pub trait PartitionStrategy: Send + Sync + fmt::Debug {
-    /// Its name, an upper-case `<identifier>`: what PARTITION BY gives.
+    /// Its name, an upper-case `<identifier>`, as PARTITION BY gives it.
     fn name(&self) -> &str;
 
     /// That a key of parts of `types` can be divided this way.
@@ -86,7 +88,7 @@ pub trait PartitionStrategy: Send + Sync + fmt::Debug {
     /// # Errors
     ///
     /// SQLCODE -103 of a form it does not read, or of values it cannot
-    /// take; an assignment's errors.
+    /// take, and an assignment's errors.
     fn bound(&self, types: &[DataType], spec: PartitionBound) -> Result<PartitionBound>;
 
     /// Whether two siblings' bounds, each as `bound` gave it, could both
@@ -104,8 +106,8 @@ pub trait PartitionStrategy: Send + Sync + fmt::Debug {
     /// Only a value it cannot read, SQLCODE -910.
     fn contains(&self, bound: &PartitionBound, key: &[Value]) -> Result<bool>;
 
-    /// Of siblings' bounds, the one holding `key`, if any: by default the
-    /// first that `contains` it.
+    /// Of siblings' bounds, the one holding `key`, if any. By default it is
+    /// the first that `contains` it.
     ///
     /// # Errors
     ///
@@ -120,22 +122,22 @@ pub trait PartitionStrategy: Send + Sync + fmt::Debug {
     }
 
     /// Whether a partition of `bound` may hold a row meeting every
-    /// restriction, one for each key part, none of a part unrestricted;
-    /// true when it cannot tell.
+    /// restriction, one for each key part, none of a part unrestricted. It
+    /// is true when it cannot tell.
     ///
     /// # Errors
     ///
     /// As `contains`.
     fn admits(&self, bound: &PartitionBound, restrictions: &[Option<Restriction>]) -> Result<bool>;
 
-    /// Whether a DEFAULT partition may be a sibling of its partitions:
-    /// by default, yes.
+    /// Whether a DEFAULT partition may be a sibling of its partitions, by
+    /// default yes.
     fn takes_default(&self) -> bool {
         true
     }
 }
 
-/// The built-in strategies: RANGE, LIST and HASH.
+/// The built-in strategies, RANGE, LIST and HASH.
 pub fn builtin() -> Vec<Arc<dyn PartitionStrategy>> {
     vec![Arc::new(RangeStrategy), Arc::new(ListStrategy), Arc::new(HashStrategy)]
 }
@@ -146,8 +148,8 @@ pub(crate) fn refused<T>(msg: impl Into<String>) -> Result<T> {
 }
 
 /// Whether a key part of type `t` can be compared, hashed and kept in a
-/// bound: of a scalar type the standard defines, compared as values are
-/// [X3.135-1986 §5.11].
+/// bound, as one of a scalar type the standard defines can, compared as
+/// values are [X3.135-1986 §5.11].
 pub(crate) fn scalar(t: &DataType) -> bool {
     matches!(
         t,
@@ -181,7 +183,7 @@ pub(crate) fn scalar_key(name: &str, types: &[DataType]) -> Result<()> {
 ///
 /// # Errors
 ///
-/// SQLCODE -103 of a count not the key's; an assignment's errors.
+/// SQLCODE -103 of a count not the key's, and an assignment's errors.
 pub(crate) fn typed(values: Vec<Value>, types: &[DataType]) -> Result<Vec<Value>> {
     if values.len() != types.len() {
         return refused(format!("[EXTENSION] a bound of {} values for a key of {} parts", values.len(), types.len()));
@@ -189,7 +191,7 @@ pub(crate) fn typed(values: Vec<Value>, types: &[DataType]) -> Result<Vec<Value>
     values.into_iter().zip(types).map(|(v, t)| assign(v, t, "EXTENSION")).collect()
 }
 
-/// Whether two values are the same key part: equal, or both null.
+/// Whether two values are the same key part, equal or both null.
 pub(crate) fn same(a: &Value, b: &Value) -> bool {
     match (a.is_null(), b.is_null()) {
         (true, true) => true,
@@ -198,7 +200,7 @@ pub(crate) fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Whether `v` meets `r`: of no restriction, any value does.
+/// Whether `v` meets `r`. Of no restriction, any value does.
 pub(crate) fn meets(v: &Value, r: Option<&Restriction>) -> bool {
     match r {
         None => true,

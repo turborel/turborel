@@ -1,46 +1,50 @@
-//! [ISO/IEC 9075:1992 §21.3] The Definition Schema, DEFINITION_SCHEMA:
-//! system tables whose rows describe what the catalog holds, which the
-//! views of the Information Schema read (`system/information.rs`). "An
-//! implementation need do no more than simulate the existence of the
+//! [ISO/IEC 9075:1992 §21.3] The Definition Schema, DEFINITION_SCHEMA. Its
+//! system tables have rows that describe what the catalog holds, and the
+//! views of the Information Schema read them (`system/information.rs`).
+//! "An implementation need do no more than simulate the existence of the
 //! Definition Schema, as viewed through the Information Schema views"
-//! \[§21.1\]: each table's rows are made from the definitions as the view
-//! reads it, and no statement but such a view's names one \[§21.1\].
+//! \[§21.1\]. So each table's rows are made from the definitions as the
+//! view reads it, and no statement but such a view's names one \[§21.1\].
 //!
 //! Each table has the columns §21.3 defines, of the domains of §21.2.27 to
-//! §21.2.29: SQL_IDENTIFIER, CHARACTER VARYING(128) (`system::identifier`);
-//! CARDINAL_NUMBER, INTEGER; CHARACTER_DATA, CHARACTER VARYING(ML), ML
-//! implementation-defined \[§21.2.28\], here the longest character string,
-//! 32767 characters: a text longer is shown as the null value, as
+//! §21.2.29. SQL_IDENTIFIER is CHARACTER VARYING(128)
+//! (`system::identifier`), and CARDINAL_NUMBER is INTEGER. CHARACTER_DATA
+//! is CHARACTER VARYING(ML), where ML is implementation-defined
+//! \[§21.2.28\]. Here ML is the longest character string, 32767
+//! characters. A longer text is shown as the null value, as
 //! VIEW_DEFINITION's and CHECK_CLAUSE's are when they "cannot be
 //! represented without truncation" [§21.3.9 Description 3, §21.3.16
-//! Description 2]. There are no translations, so TRANSLATIONS has no
-//! rows. SQL_LANGUAGES has one, of the conformance claimed: to ISO 9075
-//! of 1987, the text of X3.135-1986, at Level 2, by direct invocation
+//! Description 2]. There are no translations, so TRANSLATIONS has no rows.
+//! SQL_LANGUAGES has one row, of the conformance claimed. That is to ISO
+//! 9075 of 1987, the text of X3.135-1986, at Level 2, by direct invocation
 //! (CONFORMANCE.md) [§21.3.26].
 //!
 //! The objects described are the base tables and views of the catalog,
 //! the system tables but the Definition Schema's own, and the views of the
-//! Information Schema; and the one character set, SQL_TEXT [§10.4 SR3],
-//! and the collations [§21.3.23, §21.3.24], whose tables are in
-//! `definition/characters.rs`. The data type descriptors are
-//! in `definition/descriptors.rs`, the constraint tables in
-//! `definition/constraints.rs`, the privilege tables and USERS in
-//! `definition/privileges.rs`, and \[EXTENSION\] the tables of table and
-//! index options and of indexes in `definition/options.rs`, of sequence
-//! generators in `definition/sequences.rs`, of user-defined types in
-//! `definition/user_types.rs`, and of SQL-invoked routines in
-//! `definition/routines.rs`, with the routines each type's definition
-//! makes in `definition/implicit.rs`; and, of ISO/IEC 9075-11, the base
-//! table of role authorizations in `definition/roles.rs`, those of
-//! triggers in `definition/triggers.rs`, of structured types in
-//! `definition/structured.rs`, of typed tables in `definition/typed.rs`
-//! and of what routines, views, check constraints and generated columns
-//! depend on in `definition/usage.rs`; and, of ISO/IEC 9075-14, those of
-//! registered XML Schemas in
-//! `definition/xml_schemas.rs`; and, of ISO/IEC 9075-11, the tables of
-//! the parts, features, implementation information and sizing items
-//! supported in `definition/conformance.rs` and `definition/sizing.rs`
-//! (RULES.md R-SIZE-2).
+//! Information Schema. The one character set is SQL_TEXT [§10.4 SR3]. The
+//! tables are split by subject across `definition/` (RULES.md R-SIZE-2).
+//!
+//! * `characters.rs` has the character set and collations [§21.3.23,
+//!   §21.3.24], `descriptors.rs` the data type descriptors,
+//!   `constraints.rs` the constraint tables, and `privileges.rs` the
+//!   privilege tables and USERS.
+//! * \[EXTENSION\] `options.rs` has the tables of table and index options
+//!   and of indexes, `sequences.rs` those of sequence generators,
+//!   `periods.rs` those of periods and `partitions.rs` those of partitions.
+//! * `user_types.rs` has the user-defined types and `routines.rs` the
+//!   SQL-invoked routines, with the routines each type's definition makes
+//!   in `implicit.rs`.
+//! * Of ISO/IEC 9075-11, `roles.rs` has the role authorizations,
+//!   `triggers.rs` the triggers, `structured.rs` the structured types,
+//!   `typed.rs` the typed tables, and `usage.rs` what routines, views,
+//!   check constraints and generated columns depend on. `conformance.rs`
+//!   and `sizing.rs` have the parts, features, implementation information
+//!   and sizing items supported.
+//! * Of ISO/IEC 9075-4, `modules.rs` has the SQL-server modules. Of
+//!   ISO/IEC 9075-14, `xml_schemas.rs` has the registered XML Schemas.
+//! * \[EXTENSION\] `graphs.rs`, `graph_statistics.rs`, `native.rs` and
+//!   `graph_types.rs` have the property graphs, their statistics, the node
+//!   and edge tables, and the graph types.
 
 mod characters;
 mod conformance;
@@ -69,6 +73,7 @@ mod usage;
 mod user_types;
 mod xml_schemas;
 
+use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
 
 use super::{
@@ -83,13 +88,13 @@ use crate::storage::Row;
 use crate::value::Value;
 use crate::value::datetime::Moment;
 
-/// [ISO/IEC 9075:1992 §21.2.28] ML, the length of CHARACTER_DATA: the
-/// longest character string.
+/// [ISO/IEC 9075:1992 §21.2.28] ML, the length of CHARACTER_DATA, which is
+/// the length of the longest character string.
 pub(super) const LONG: u32 = crate::value::MAX_CHARACTER_LENGTH;
 
 /// [ISO/IEC 9075:1992 §10.4 SR3, §21.3.23 Description 5] The one
-/// character set, and its collation [§21.3.24 Description 4]: SQL_TEXT,
-/// of INFORMATION_SCHEMA.
+/// character set, and its collation [§21.3.24 Description 4]. Both are
+/// SQL_TEXT, of INFORMATION_SCHEMA.
 const SQL_TEXT: &str = "SQL_TEXT";
 
 /// The Definition Schema's tables.
@@ -163,7 +168,7 @@ impl Columns {
     }
 
     /// Then `prefix`_CATALOG, `prefix`_SCHEMA and `prefix`_NAME, of
-    /// SQL_IDENTIFIER: the name of an object.
+    /// SQL_IDENTIFIER, which name an object.
     pub(super) fn ids(self, prefix: &str, not_null: bool) -> Columns {
         ["CATALOG", "SCHEMA", "NAME"].iter().fold(self, |c, part| c.id(&format!("{prefix}_{part}"), not_null))
     }
@@ -175,7 +180,7 @@ impl Columns {
     }
 
     /// Then a column `name` of CARDINAL_NUMBER of a length, as wide as
-    /// BIGINT: \[DESIGN\] a large object's length in characters, and in
+    /// BIGINT. \[DESIGN\] A large object's length in characters, and in
     /// octets, passes INTEGER's greatest value (RULES.md D79).
     pub(super) fn length(mut self, name: &str, not_null: bool) -> Columns {
         let mut column = cardinal(name, not_null);
@@ -215,7 +220,7 @@ pub(super) fn information(ident: &str) -> QualifiedName {
     QualifiedName { auth: INFORMATION_SCHEMA.to_owned(), ident: ident.to_owned() }
 }
 
-/// `s` in a column of CHARACTER_DATA: the null value if it is longer.
+/// `s` in a column of CHARACTER_DATA, or the null value if it is longer.
 pub(super) fn long(s: &str) -> Value {
     if s.chars().count() > usize::try_from(LONG).unwrap_or(usize::MAX) { Value::Null } else { text(s) }
 }
@@ -224,67 +229,70 @@ pub(super) fn long(s: &str) -> Value {
 // The objects described
 // ---------------------------------------------------------------------------
 
-/// A table the Definition Schema describes: its name, whether it is a
-/// view, and its columns.
-pub(super) struct Object {
+/// A table the Definition Schema describes, with its name, whether it is
+/// a view, and its columns.
+pub(super) struct Object<'a> {
     pub(super) name: QualifiedName,
     pub(super) view: bool,
-    pub(super) columns: Vec<ColumnDesc>,
+    pub(super) columns: Cow<'a, [ColumnDesc]>,
 }
 
-/// [ISO/IEC 9075:1992 §21.3.8] Every table: the base tables and views of
-/// the catalog; the system tables, the Definition Schema's own not among
-/// them, in order of name; and the views of the Information Schema.
+/// [ISO/IEC 9075:1992 §21.3.8] Every table. First come the base tables and
+/// views of the catalog. Then come the system tables in order of name,
+/// without the Definition Schema's own. Last come the views of the
+/// Information Schema.
 ///
 /// # Errors
 ///
-/// A view of the Information Schema does not bind: a defect.
-pub(super) fn objects(seen: &Seen<'_>) -> Result<Vec<Object>> {
+/// A view of the Information Schema does not bind, which is a defect.
+pub(super) fn objects<'a>(seen: &Seen<'a>) -> Result<Vec<Object<'a>>> {
     let st = seen.state;
-    // Not the database's own tables of DEFINITION_SCHEMA, of an assertion's
-    // kept totals, as none of its system tables is.
+    // The database's own tables of DEFINITION_SCHEMA, which keep an
+    // assertion's totals, are left out, as its system tables there are.
     let tables = st.catalog.tables().into_iter().filter(|t| t.name.auth != DEFINITION_SCHEMA).map(|t| Object {
         name: t.name.clone(),
         view: false,
-        columns: t.columns.clone(),
+        columns: Cow::Borrowed(t.columns.as_slice()),
     });
-    let views = st.catalog.views().into_iter().map(|v| Object { name: v.name.clone(), view: true, columns: v.columns.clone() });
-    let mut system: Vec<Object> = st
+    let views =
+        st.catalog.views().into_iter().map(|v| Object { name: v.name.clone(), view: true, columns: Cow::Borrowed(v.columns.as_slice()) });
+    let mut system: Vec<Object<'_>> = st
         .system
         .values()
         .filter(|t| t.schema() != DEFINITION_SCHEMA && t.schema() != super::ST_DEFINITION_SCHEMA)
         .map(|t| {
             let desc = desc_of(&**t);
-            Object { name: desc.name, view: false, columns: desc.columns }
+            Object { name: desc.name, view: false, columns: Cow::Owned(desc.columns) }
         })
         .collect();
     system.sort_by(|a, b| (&a.name.auth, &a.name.ident).cmp(&(&b.name.auth, &b.name.ident)));
-    let mut all: Vec<Object> = tables.chain(views).chain(system).collect();
+    let mut all: Vec<Object<'_>> = tables.chain(views).chain(system).collect();
     for (v, columns) in super::information::views().iter().zip(information_columns(seen)?) {
-        all.push(Object { name: super::spatial::name_of(v), view: true, columns });
+        all.push(Object { name: super::spatial::name_of(v), view: true, columns: Cow::Borrowed(columns.as_slice()) });
     }
     Ok(all)
 }
 
 /// The columns of each view of the Information Schema, in order. They are
 /// those of its query over the Definition Schema, whose columns are
-/// constant, so the same in every database: found once, binding them.
+/// constant, so the same in every database. They are found once, by
+/// binding the views, and lent, never copied.
 ///
 /// # Errors
 ///
-/// A view does not bind: a defect.
-fn information_columns(seen: &Seen<'_>) -> Result<Vec<Vec<ColumnDesc>>> {
+/// A view does not bind, which is a defect.
+fn information_columns(seen: &Seen<'_>) -> Result<&'static [Vec<ColumnDesc>]> {
     static FOUND: OnceLock<Vec<Vec<ColumnDesc>>> = OnceLock::new();
     if let Some(found) = FOUND.get() {
-        return Ok(found.clone());
+        return Ok(found);
     }
     let found = super::information::views().iter().map(|v| system_view_columns(seen.state, v)).collect::<Result<Vec<_>>>()?;
-    Ok(FOUND.get_or_init(|| found).clone())
+    Ok(FOUND.get_or_init(|| found))
 }
 
-/// [ISO/IEC 9075:1992 §21.3.4] Every schema: the catalog's, in the order
-/// created, then the system tables', ST_INFORMTN_SCHEMA and
-/// SF_INFORMTN_SCHEMA, in order of name.
+/// [ISO/IEC 9075:1992 §21.3.4] Every schema. The catalog's come first, in
+/// the order created. Then come those of the system tables,
+/// ST_INFORMTN_SCHEMA and SF_INFORMTN_SCHEMA, in order of name.
 pub(super) fn schemas(seen: &Seen<'_>) -> Vec<String> {
     let mut all: Vec<String> = seen.state.catalog.schemas().into_iter().map(str::to_owned).collect();
     let views = [super::ST_INFORMTN_SCHEMA, super::SF_INFORMTN_SCHEMA].map(str::to_owned);
@@ -352,7 +360,8 @@ fn domain_constraints(seen: &Seen<'_>) -> Vec<Row> {
     rows
 }
 
-/// A default as its `<default option>` is written [§11.5]; none, null.
+/// A default as its `<default option>` is written [§11.5], or null if
+/// there is none.
 fn default_text(default: Option<&ColumnDefault>) -> Value {
     match default {
         None => Value::Null,
@@ -396,9 +405,9 @@ fn languages_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// [§21.3.26] The conformance claimed: ISO 9075:1987, at Level 2, of the
-/// binding style DIRECT, of no programming language; its integrity none,
-/// of 1987 \[SQL_LANGUAGES_STANDARD_VALID_CHECK\].
+/// [§21.3.26] The conformance claimed. It is ISO 9075:1987, at Level 2, of
+/// the binding style DIRECT, of no programming language. Its integrity is
+/// none, as of 1987 \[SQL_LANGUAGES_STANDARD_VALID_CHECK\].
 fn languages(_: &Seen<'_>) -> Vec<Row> {
     vec![vec![text("ISO 9075"), text("1987"), text("2"), Value::Null, Value::Null, text("DIRECT"), Value::Null]]
 }
@@ -415,17 +424,17 @@ fn tables_columns() -> Vec<ColumnDesc> {
 /// [ISO/IEC 9075-2:2023 §4.17.6, §7.16 SR25, SR28, SR29] Whether `o` is
 /// simply updatable, so insertable-into, as Feature T111 is not supported
 /// [ISO/IEC 9075-11:2006 draft §6.50 Description 7b], and so each of its
-/// columns is updatable: a base table of the catalog, or an updatable view
-/// of it. A system table, whose rows are made as it is read, and a view of
-/// the Information Schema are neither \[§21.1\].
-fn updatable(seen: &Seen<'_>, o: &Object) -> bool {
+/// columns is updatable. A base table of the catalog is, and so is an
+/// updatable view of it. A system table, whose rows are made as it is read,
+/// and a view of the Information Schema are neither \[§21.1\].
+fn updatable(seen: &Seen<'_>, o: &Object<'_>) -> bool {
     let catalog = &*seen.state.catalog;
     if o.view { catalog.view(&o.name).is_some_and(|v| v.updates.is_some()) } else { catalog.table(&o.name).is_some() }
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.50 Description 4] The commit action of
-/// table `name`: DELETE or PRESERVE of a temporary table, as its ON COMMIT
-/// says, null of another.
+/// table `name`. It is DELETE or PRESERVE for a temporary table, as its ON
+/// COMMIT says, and null for any other.
 fn commit_action(seen: &Seen<'_>, name: &QualifiedName) -> Value {
     let temporary = seen.state.catalog.table(name).and_then(|t| t.temporary);
     temporary.map_or(Value::Null, |t| text(if t.delete_rows { "DELETE" } else { "PRESERVE" }))
@@ -433,13 +442,13 @@ fn commit_action(seen: &Seen<'_>, name: &QualifiedName) -> Value {
 
 /// Each table, a BASE TABLE, a VIEW, or a GLOBAL or LOCAL TEMPORARY table
 /// [§21.3.8], or \[EXTENSION\] SYSTEM VERSIONED, a system-versioned table
-/// [ISO/IEC 9075-2:2023 §4.17.2.3]: a system table is a base table, as
-/// INFORMATION_SCHEMA_CATALOG_NAME is \[§21.2.2\]; of a typed table or
-/// view, what makes it typed (`typed::table_values`); whether it is
-/// insertable-into (`updatable`); and its commit action.
+/// [ISO/IEC 9075-2:2023 §4.17.2.3]. A system table is a base table, as
+/// INFORMATION_SCHEMA_CATALOG_NAME is \[§21.2.2\]. A row also gives what
+/// makes a typed table or view typed (`typed::table_values`), whether the
+/// table is insertable-into (`updatable`), and its commit action.
 fn described_tables(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
-    let kind = |o: &Object| match (o.view, seen.state.catalog.table(&o.name).and_then(|t| t.temporary).map(|t| t.kind)) {
+    let kind = |o: &Object<'_>| match (o.view, seen.state.catalog.table(&o.name).and_then(|t| t.temporary).map(|t| t.kind)) {
         (true, _) => "VIEW",
         (false, None) => {
             let versioned = seen.state.catalog.table(&crate::db::write::system_time::history_name(&o.name)).is_some();
@@ -448,7 +457,7 @@ fn described_tables(seen: &Seen<'_>) -> Result<Vec<Row>> {
         (false, Some(TemporaryKind::Global)) => "GLOBAL TEMPORARY",
         (false, Some(TemporaryKind::CreatedLocal | TemporaryKind::Declared)) => "LOCAL TEMPORARY",
     };
-    let row = |o: Object| {
+    let row = |o: Object<'_>| {
         let typed = typed::table_values(&catalog, typed::typed(seen, &o.name));
         let more = vec![yes(updatable(seen, &o)), commit_action(seen, &o.name)];
         [ids(&catalog, &o.name).to_vec(), vec![text(kind(&o))], typed, more].concat()
@@ -460,10 +469,11 @@ fn views_columns() -> Vec<ColumnDesc> {
     Columns::of().ids("TABLE", true).data("VIEW_DEFINITION", false).data("CHECK_OPTION", true).data("IS_UPDATABLE", true).done()
 }
 
-/// Each view, its query as written; WITH CHECK OPTION of its `<levels
-/// clause>`, CASCADED when none is written [§11.19 SR13];
-/// updatable or not [X3.135-1986 §6.5 SR3]. A view of the Information
-/// Schema is not updatable \[§21.1\].
+/// Each view, with its query as written, and its check option. That is the
+/// `<levels clause>` of WITH CHECK OPTION, or CASCADED when none is written
+/// [§11.19 SR13]. A row also tells whether the view is updatable
+/// [X3.135-1986 §6.5 SR3]. A view of the Information Schema is not
+/// updatable \[§21.1\].
 fn views(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows: Vec<Row> = seen
@@ -495,18 +505,19 @@ fn columns_columns() -> Vec<ColumnDesc> {
         .data("COLUMN_DEFAULT", false)
         .data("IS_NULLABLE", false)
         .data("IS_SELF_REFERENCING", true);
-    // [EXTENSION] (§4.2) whether it is a pseudo-column, which `*` skips.
+    // [EXTENSION] IS_HIDDEN tells whether the column is a pseudo-column,
+    // which `*` skips (the property graph implementation standard's §4.2).
     sequences::generation_columns(columns).data("IS_UPDATABLE", true).data("IS_HIDDEN", true).done()
 }
 
-/// Each column of each table, at its position, from 1, with its domain;
-/// its own default as its `<default option>` would be written [§11.5],
-/// none if it has its domain's alone; nullable unless constrained NOT
-/// NULL; whether it is a typed table's self-referencing column
-/// (`typed::self_referencing`); its identity and generation
-/// (`sequences::generation_values`); whether it is updatable, as each
-/// column of its table is or none is (`updatable`) [ISO/IEC 9075-2:2023
-/// §4.17.6]; and whether it is hidden.
+/// Each column of each table, at its position from 1, with its domain. A
+/// row gives the column's own default as its `<default option>` would be
+/// written [§11.5], or none if it has only its domain's. The column is
+/// nullable unless constrained NOT NULL. A row also tells whether it is a
+/// typed table's self-referencing column (`typed::self_referencing`), its
+/// identity and generation (`sequences::generation_values`), whether it is
+/// updatable (`updatable`) [ISO/IEC 9075-2:2023 §4.17.6], and whether it is
+/// hidden. Each column of a table is updatable, or none is.
 fn columns(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();

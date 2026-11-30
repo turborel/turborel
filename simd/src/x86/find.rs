@@ -5,10 +5,10 @@
 //! byte and the second with its last, and keeps a bit for each place where
 //! both are equal. Each place so marked is compared with the whole needle,
 //! in order, and the first that holds it is the answer. The places past
-//! the last whole step are searched by one step more, loaded to end where
-//! the last place the needle may start ends, its places searched before
-//! left out (RULES.md D1383); of a haystack shorter than a step and the
-//! needle, by the portable body. A function of a
+//! the last whole step are searched by one step more. It is loaded to end
+//! where the last place the needle may start ends, and the places searched
+//! before are left out of it (RULES.md D1383). A haystack shorter than a
+//! step and the needle is searched by the portable body. A function of a
 //! set is called only by an `Isa` of it, made only where the processor has
 //! it (`x86::isa`).
 
@@ -19,10 +19,7 @@ use std::arch::x86_64::{
 
 use turborel::kernels::portable::find::{find_bytes, holds};
 
-/// The `N` bytes of `bytes` from `at`, if it has them.
-fn block<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
-    bytes.get(at..at.checked_add(N)?)?.try_into().ok()
-}
+use super::block;
 
 /// The first place from `at` on of `haystack` that holds `needle`, by the
 /// portable body.
@@ -55,13 +52,13 @@ pub(super) fn find_avx512(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     unsafe { avx512(haystack, needle) }
 }
 
-/// \[DESIGN\] (RULES.md D1383) Where the last step of `N` places is loaded
-/// of a haystack of `len` bytes, the needle reaching `reach` past its first
-/// byte, once the steps stopped at `at`: at the last place a step of the
-/// two loads may start, so its places end where the last place the needle
-/// may start ends; and the marks to keep of it, those from `at` on, as the
-/// places below were searched by the steps before. None if the haystack is
-/// shorter than a step and the needle.
+/// \[DESIGN\] Where the last step of `N` places is loaded, and the marks
+/// of it to keep (RULES.md D1383). The haystack is `len` bytes, the needle
+/// reaches `reach` past its first byte, and the steps stopped at `at`. The
+/// step starts at the last place a step of the two loads may start, so its
+/// places end where the last place the needle may start ends. Its marks
+/// from `at` on are kept, as the steps before searched the places below.
+/// None if the haystack is shorter than a step and the needle.
 fn last_step<const N: usize>(len: usize, reach: usize, at: usize) -> Option<(usize, u64)> {
     let from = len.checked_sub(reach.checked_add(N)?)?;
     let searched = u32::try_from(at.checked_sub(from)?).ok()?;
@@ -69,8 +66,9 @@ fn last_step<const N: usize>(len: usize, reach: usize, at: usize) -> Option<(usi
     Some((from, !below))
 }
 
-/// The marks of the 32 places from `at`: each whose byte is the needle's
-/// first, `first`, and whose byte `reach` further on is its last, `last`.
+/// The marks of the 32 places from `at`. A place is marked whose byte is
+/// the needle's first, `first`, and whose byte `reach` further on is its
+/// last, `last`.
 #[target_feature(enable = "avx2")]
 fn marks_avx2(haystack: &[u8], (at, reach): (usize, usize), (first, last): (__m256i, __m256i)) -> Option<u64> {
     let (ahead, behind) = (block::<32>(haystack, at)?, block::<32>(haystack, at.checked_add(reach)?)?);

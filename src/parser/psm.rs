@@ -8,9 +8,9 @@
 //! executed statement [§4.10.7], which is read as the body of a procedure
 //! of no parameters, so its statements end where their Formats do.
 //!
-//! The parser keeps the control statements it is in (`Block`): their
-//! labels, which LEAVE and ITERATE name [§14.8 SR1, §14.9 SR1], and the
-//! SQL variables, conditions and cursors each declares, so that a `<target
+//! The parser keeps the control statements it is in (`Block`). It keeps
+//! their labels, which LEAVE and ITERATE name [§14.8 SR1, §14.9 SR1], and
+//! the SQL variables, conditions and cursors each declares, so that a `<target
 //! specification>` that names a variable, or `L`.`V` of a label, is read
 //! as one, and OPEN, FETCH and CLOSE of a declared cursor are allowed.
 //! Whether a name is a variable, a parameter or a column is decided as the
@@ -44,13 +44,13 @@ const DO: &str = "DO";
 const LEAVE: &str = "LEAVE";
 /// ITERATE, of an `<iterate statement>` [§14.8].
 const ITERATE: &str = "ITERATE";
-/// SIGNAL, of a `<signal statement>` [§17.2].
-/// Why a DECLARE is out of place: none is a statement, and a compound
-/// statement's come first, in order.
+/// Why a DECLARE is out of place. A declaration is no statement, and a
+/// compound statement's declarations come first, in order.
 pub(super) const DECLARED_FIRST: &str = "[ISO/IEC 9075-4:2006 draft §14.1] a compound statement declares its variables and conditions, then its \
                                          cursors, then its handlers, before its statements";
 /// The tokens of a qualified SQL variable reference, `L`.`V`.
 const QUALIFIED_TOKENS: usize = 3;
+/// SIGNAL, of a `<signal statement>` [§17.2].
 pub(crate) const SIGNAL: &str = "SIGNAL";
 /// RESIGNAL, of a `<resignal statement>` [§17.3].
 pub(crate) const RESIGNAL: &str = "RESIGNAL";
@@ -58,7 +58,7 @@ pub(crate) const RESIGNAL: &str = "RESIGNAL";
 const ATOMIC: &str = "ATOMIC";
 
 /// [ISO/IEC 9075-4:2006 draft §5.2] The `<reserved word>`s Part 4 adds,
-/// which no `<correlation name>` written without AS is: so `FROM T DO`
+/// which no `<correlation name>` written without AS is, so `FROM T DO`
 /// ends a FOR statement's query.
 const RESERVED: [&str; 12] = [DO, ELSEIF, "HANDLER", IF, ITERATE, LEAVE, LOOP, REPEAT, RESIGNAL, SIGNAL, UNTIL, WHILE];
 
@@ -72,7 +72,7 @@ impl Parser {
 /// A control statement being read, which encloses what is read now.
 #[derive(Debug, Default)]
 pub(super) struct Block {
-    /// Its `<beginning label>`, if written: of a FOR, its `<for loop
+    /// Its `<beginning label>`, if written. Of a FOR, it is its `<for loop
     /// variable name>` here, and its label on the block within.
     label: Option<String>,
     /// What kind of statement it is.
@@ -97,7 +97,7 @@ pub(super) enum BlockKind {
     /// A compound statement NOT ATOMIC.
     #[default]
     Compound,
-    /// A compound statement ATOMIC, where no COMMIT or ROLLBACK is \[SR6\].
+    /// A compound statement ATOMIC, where no COMMIT or ROLLBACK is [§14.1 SR6].
     Atomic,
     /// An iterated statement, which ITERATE may name.
     Iterated,
@@ -122,20 +122,36 @@ impl Block {
     fn open(&self) -> bool {
         self.kind == BlockKind::ForVariable
     }
+
     /// A block labelled `label`, which LEAVE may name.
     fn labelled(label: Option<&crate::ast::Label>) -> Block {
         Block { label: label.map(|l| l.name.clone()), ..Block::default() }
     }
 }
 
-/// The cursor `statement` names, and whether it opens, fetches from or
-/// closes it, rather than changing its row; none if it names none.
-fn cursor_of(statement: &SqlStatement) -> Option<(&String, bool)> {
-    if let SqlStatement::Open(c) | SqlStatement::Close(c) | SqlStatement::Fetch { cursor: c, .. } = statement {
-        return Some((c, true));
+/// Of a statement that names a cursor, the rule that its cursor be
+/// declared in scope [ISO/IEC 9075-2:2023 §14.4 SR1, §14.5 SR3, §14.6 SR1,
+/// §14.8 SR1, §14.13 SR1], and the statement's name.
+type ScopeRule = (&'static str, &'static str);
+
+/// The cursor `statement` names, whether it opens, fetches from or closes
+/// it, rather than changing its row, and the rule of its scope; none if it
+/// names none.
+fn cursor_of(statement: &SqlStatement) -> Option<(&String, bool, ScopeRule)> {
+    if let SqlStatement::Open(c) = statement {
+        return Some((c, true, ("§14.4 SR1", "an <open statement>")));
     }
-    if let SqlStatement::UpdatePositioned { cursor: (c, _), .. } | SqlStatement::DeletePositioned { cursor: (c, _), .. } = statement {
-        return Some((c, false));
+    if let SqlStatement::Fetch { cursor: c, .. } = statement {
+        return Some((c, true, ("§14.5 SR3", "a <fetch statement>")));
+    }
+    if let SqlStatement::Close(c) = statement {
+        return Some((c, true, ("§14.6 SR1", "a <close statement>")));
+    }
+    if let SqlStatement::DeletePositioned { cursor: (c, _), .. } = statement {
+        return Some((c, false, ("§14.8 SR1", "a <delete statement: positioned>")));
+    }
+    if let SqlStatement::UpdatePositioned { cursor: (c, _), .. } = statement {
+        return Some((c, false, ("§14.13 SR1", "an <update statement: positioned>")));
     }
     None
 }
@@ -178,8 +194,9 @@ impl Parser {
         self.is_word(SIGNAL) || self.is_word(RESIGNAL)
     }
 
-    /// Whether a control statement begins here: a label, or its first
-    /// word; SET only in a body, where it assigns a variable or parameter.
+    /// Whether a control statement begins here. It does at a label, or at
+    /// its first word. SET does only in a body, where it assigns a variable
+    /// or parameter.
     fn begins_control(&self) -> bool {
         let labelled = matches!(self.peek(), Tok::Identifier(_)) && *self.peek_at(1) == Tok::Delimiter(delim::COLON);
         if labelled || self.at_signal() || self.is_kw(kw::BEGIN) || self.is_kw(kw::CASE) || self.is_kw(kw::FOR) {
@@ -216,8 +233,8 @@ impl Parser {
         Ok(SqlStatement::Control(Box::new(control)))
     }
 
-    /// The control statement next that takes no label: CASE, IF, LEAVE,
-    /// ITERATE, or an assignment.
+    /// The control statement next that takes no label. It is CASE, IF,
+    /// LEAVE, ITERATE, or an assignment.
     fn unlabelled(&mut self) -> Result<crate::ast::ControlStatement> {
         use crate::ast::ControlStatement as C;
         if self.is_kw(kw::CASE) {
@@ -238,8 +255,8 @@ impl Parser {
         Err(self.syntax("expected an <SQL control statement> [ISO/IEC 9075-4:2006 draft §11.2]"))
     }
 
-    /// `<beginning label>` `<colon>`, if one is next: not the label of a
-    /// statement it is in [§14.1 SR4].
+    /// `<beginning label>` `<colon>`, if one is next. It is not the label
+    /// of a statement it is in [§14.1 SR4].
     fn beginning_label(&mut self) -> Result<Option<crate::ast::Label>> {
         let Tok::Identifier(name) = self.peek() else { return Ok(None) };
         if *self.peek_at(1) != Tok::Delimiter(delim::COLON) {
@@ -255,8 +272,8 @@ impl Parser {
         Ok(Some(crate::ast::Label { name, at }))
     }
 
-    /// The `<ending label>` after END, if one is written: the beginning
-    /// label `label` [§14.1 SR3, §14.10 to §14.13].
+    /// The `<ending label>` after END, if one is written. It is the
+    /// beginning label `label` [§14.1 SR3, §14.10 to §14.13].
     fn ending_label(&mut self, label: Option<&crate::ast::Label>) -> Result<Option<crate::ast::Label>> {
         let Tok::Identifier(name) = self.peek() else { return Ok(None) };
         let (name, at) = (name.clone(), self.here());
@@ -270,9 +287,9 @@ impl Parser {
         }
     }
 
-    /// The `<statement label>` of LEAVE, or of ITERATE if `iterate`: of a
-    /// statement it is in [§14.9 SR1], an iterated one for ITERATE [§14.8
-    /// SR1], and not a FOR's `<for loop variable name>` [§14.13 SR8].
+    /// The `<statement label>` of LEAVE, or of ITERATE if `iterate`. It is
+    /// of a statement it is in [§14.9 SR1], an iterated one for ITERATE
+    /// [§14.8 SR1], and not a FOR's `<for loop variable name>` [§14.13 SR8].
     fn left_label(&mut self, iterate: bool) -> Result<crate::ast::Label> {
         let at = self.here();
         let name = self.identifier()?;
@@ -294,13 +311,13 @@ impl Parser {
     }
 
     /// `<SQL statement list>` ::= {`<SQL procedure statement>`
-    /// `<semicolon>`}..., ended by one of the words `ends`: each statement
-    /// with where it begins (RULES.md D1003).
+    /// `<semicolon>`}..., ended by one of the words `ends`. It gives each
+    /// statement with where it begins (RULES.md D1003).
     fn statement_list(&mut self, ends: &[&str]) -> Result<StatementList> {
         let mut list = Vec::new();
         loop {
-            // END ends no statement of the list here: an empty list, or one
-            // whose end word is missing [§14.6 to §14.13 Format].
+            // END ends no statement of the list here. The list is empty, or
+            // its end word is missing [§14.6 to §14.13 Format].
             if self.is_kw(kw::END) {
                 let wanted = if list.is_empty() { "an <SQL procedure statement>".to_owned() } else { ends.join(" or ") };
                 return Err(self.syntax(format!("expected {wanted}")));
@@ -314,10 +331,10 @@ impl Parser {
         }
     }
 
-    /// An `<SQL procedure statement>` within a control statement: of the
-    /// kinds a triggered action may hold, in one; OPEN, FETCH, CLOSE and a
-    /// positioned UPDATE or DELETE only of a cursor declared in a compound
-    /// statement it is in [ISO/IEC 9075-4:2006 draft §12.1].
+    /// An `<SQL procedure statement>` within a control statement. It is of
+    /// the kinds a triggered action may hold, in one. OPEN, FETCH, CLOSE and
+    /// a positioned UPDATE or DELETE are only of a cursor declared in a
+    /// compound statement it is in [ISO/IEC 9075-4:2006 draft §12.1].
     pub(super) fn body_statement(&mut self) -> Result<SqlStatement> {
         if self.is_kw(kw::DECLARE) {
             return Err(self.syntax(DECLARED_FIRST));
@@ -325,7 +342,7 @@ impl Parser {
         if self.begins_control() {
             return self.nested(Parser::control);
         }
-        // A triggered action's refuses them by its own rule [ISO/IEC
+        // A triggered action refuses them by its own rule [ISO/IEC
         // 9075-2:2023 §11.49 SR13].
         if (self.is_kw(kw::COMMIT) || self.is_kw(kw::ROLLBACK)) && self.trigger.is_none() {
             let (at, refused) = (self.here(), self.transaction_end_refused());
@@ -363,7 +380,7 @@ impl Parser {
         Ok(statement)
     }
 
-    /// Why the COMMIT or ROLLBACK next is refused, if it is: none is in an
+    /// Why the COMMIT or ROLLBACK next is refused, if it is. None is in an
     /// ATOMIC compound statement [§14.1 SR6] or a FOR [§14.13 SR9], and a
     /// routine's body holds none (IA078) [ISO/IEC 9075-2:2023 §11.60
     /// SR23f]. An SQL control statement NOT ATOMIC run directly may hold
@@ -381,13 +398,13 @@ impl Parser {
         None
     }
 
-    /// That `statement`, at `at`, may be where it is: its cursor declared
-    /// in scope.
+    /// That `statement`, at `at`, may be where it is. Its cursor is
+    /// declared in scope.
     fn statement_allowed(&self, statement: &SqlStatement, at: usize) -> Result<()> {
-        let Some((cursor, opens)) = cursor_of(statement) else { return Ok(()) };
+        let Some((cursor, opens, (rule, what))) = cursor_of(statement) else { return Ok(()) };
         if !self.blocks.iter().any(|b| b.cursors.contains(cursor)) {
             if self.routine.is_some() || self.trigger.is_some() {
-                return Err(cursor_refused("§14.4 SR1", &format!("a statement of cursor {cursor}"), at));
+                return Err(cursor_refused(rule, &format!("{what} of cursor {cursor}"), at));
             }
             return Ok(());
         }
@@ -400,9 +417,9 @@ impl Parser {
         Ok(())
     }
 
-    /// Whether SET next begins an `<assignment statement>`: in a body, of
-    /// a target list, or of an SQL variable, an SQL parameter or a new
-    /// transition variable's column.
+    /// Whether SET next begins an `<assignment statement>`. It does in a
+    /// body, of a target list, or of an SQL variable, an SQL parameter or a
+    /// new transition variable's column.
     fn at_assignment(&self) -> bool {
         if self.routine.is_none() && self.trigger.is_none() {
             return false;
@@ -416,8 +433,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §6.2] The SQL variable reference next as
-    /// a target, `V` or `L`.`V` of a label `L`, if one is: of a variable a
-    /// statement it is in declares, or a FOR's column.
+    /// a target, `V` or `L`.`V` of a label `L`, if one is. It is of a
+    /// variable a statement it is in declares, or a FOR's column.
     pub(super) fn variable_target(&mut self) -> Option<ParameterSpecification> {
         let Tok::Identifier(first) = self.peek() else { return None };
         let at = self.here();
@@ -444,7 +461,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each statement parsed, and each Syntax Rule refused
+// Unit tests. Each statement is parsed, and each Syntax Rule is refused
 // (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

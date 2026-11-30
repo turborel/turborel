@@ -528,11 +528,11 @@ SELECT ID FROM NOTES WHERE BODY.Contains('"%"') = 1;
 ```
 
 ```
-turborel: SQLCODE -301 (SQLSTATE 2FF01): [ISO/IEC 13249-2:2002 §5.3.1 Description 3] a token list holds words, not phrases, at character 12 of the search pattern
-turborel: SQLCODE -301 (SQLSTATE 2FF01): [ISO/IEC 13249-2:2002 §5.3.1 Description 3] a context is a SENTENCE or a PARAGRAPH, at character 15 of the search pattern
-turborel: SQLCODE -301 (SQLSTATE 2FF01): [ISO/IEC 13249-2:2002 §5.3.1 Description 3d, 3e] a stemmed or expanded word takes no wild card or escape, at character 13 of the search pattern
-turborel: SQLCODE -301 (SQLSTATE 2FF01): [ISO/IEC 13249-2:2002 §5.3.1 Description 3] the search expression ends before this, at character 50 of the search pattern
-turborel: SQLCODE -301 (SQLSTATE 2FF01): [ISO/IEC 13249-2:2002 §5.3.1 Description 3a] a word must hold a character that is not a wild card, at character 1 of the search pattern
+turborel: SQLCODE -301 (SQLSTATE 2FF01): a token list holds words, not phrases, at character 12 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3]
+turborel: SQLCODE -301 (SQLSTATE 2FF01): a context is a SENTENCE or a PARAGRAPH, at character 15 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3]
+turborel: SQLCODE -301 (SQLSTATE 2FF01): a stemmed or expanded word takes no wild card or escape, at character 13 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3d, 3e]
+turborel: SQLCODE -301 (SQLSTATE 2FF01): the search expression ends before this, at character 50 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3]
+turborel: SQLCODE -301 (SQLSTATE 2FF01): a word must hold a character that is not a wild card, at character 1 of the search pattern [ISO/IEC 13249-2:2002 §5.3.1 Description 3a]
 ```
 
 | SQLSTATE | SQLCODE | When |

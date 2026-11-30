@@ -1,7 +1,7 @@
-//! Unit tests of packages: the archive, packing a project, installing
-//! and checking one, resolution, licenses and the lock file, over a stand-in
-//! for the cryptography (the real one is the protocol crate's, tested
-//! there and by the command-line client's tests).
+//! Unit tests of packages. They cover the archive, packing a project,
+//! installing and checking one, resolution, licenses and the lock file.
+//! They run over a stand-in for the cryptography. The real one is the
+//! protocol crate's, tested there and by the command-line client's tests.
 
 use std::path::{Path, PathBuf};
 
@@ -15,7 +15,7 @@ use super::semver::{Range, Version};
 use super::*;
 use crate::plugin::limits::Directories;
 
-/// A stand-in digest: two XXH3-128 hashes of differing seeds.
+/// A stand-in digest, two XXH3-128 hashes of differing seeds.
 fn toy(bytes: &[u8]) -> Digest {
     let mut out = [0_u8; 32];
     for (lane, chunk) in out.chunks_mut(16).enumerate() {
@@ -25,7 +25,7 @@ fn toy(bytes: &[u8]) -> Digest {
     out
 }
 
-/// The stand-in cryptography: anyone with a public key could forge its
+/// The stand-in cryptography. Anyone with a public key could forge its
 /// signatures, which a test of the checks around them does not mind.
 struct Toy;
 
@@ -67,8 +67,8 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-/// Writes a plug-in's directory: its manifest of `name`, `version` and
-/// `extra` items, an executable `run`, a doc, a data file, an upgrade
+/// Writes a plug-in's directory. It holds a manifest of `name`, `version`
+/// and `extra` items, an executable `run`, a doc, a data file, an upgrade
 /// script and a source file.
 fn plugin(at: &Path, name: &str, version: &str, extra: &str) {
     std::fs::create_dir_all(at.join("doc")).unwrap();
@@ -93,11 +93,10 @@ fn trust(keys: &[&ToyKey], require: bool) -> Trust {
     Trust { keys: keys.iter().map(|k| k.public_key()).collect(), require_signed: require }
 }
 
-/// Verifies: [EXTENSION] RULES.md D173, D264:
-/// hexadecimal round trips; a package packed from a project holds the
-/// manifest first and each file it names, and those under `doc/` and
-/// `data/`, of its kind, and no source file; it writes and reads back
-/// the same, signed or not; an
+/// Verifies: [EXTENSION] RULES.md D173, D264. Hexadecimal round trips. A
+/// package packed from a project holds the manifest first, each file it
+/// names, and those under `doc/` and `data/`, each of its kind, and no
+/// source file. It writes and reads back the same, signed or not. An
 /// entry changed is refused with SQLSTATE 38T07, as is another format, a
 /// second manifest or a path that leaves the package.
 #[test]
@@ -112,9 +111,9 @@ fn a_package_packs_writes_and_reads_back() {
     assert!(kinds.contains(&("run", EntryKind::Executable)) && kinds.contains(&("doc/readme.txt", EntryKind::Doc)));
     assert!(kinds.contains(&("up/1.sql", EntryKind::Upgrade)) && kinds.contains(&("data/data.bin", EntryKind::Data)));
     assert!(!kinds.iter().any(|(p, _)| *p == "main.rs"), "{kinds:?}");
-    assert_eq!(Package::read(&package.write(), &Toy).unwrap(), package);
+    assert_eq!(Package::read(&package.write().unwrap(), &Toy).unwrap(), package);
     package.sign(&ToyKey(1)).unwrap();
-    let bytes = package.write();
+    let bytes = package.write().unwrap();
     assert_eq!(Package::read(&bytes, &Toy).unwrap(), package);
     let mut tampered = bytes.clone();
     let at = tampered.windows(7).position(|w| w == b"program").unwrap();
@@ -129,12 +128,13 @@ fn a_package_packs_writes_and_reads_back() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D173: a package installs into
+/// Verifies: [EXTENSION] RULES.md D173. A package installs into
 /// `<first directory>/<name>/<version>/` with its digests and state, and
-/// checks clean; installing it again is kept, and other files of the same
-/// version refused (38T07); a file changed after is refused at load
-/// (38T07); unsigned, or signed by a key not trusted, is refused when a
-/// signature is required (38T08), and its signer told when trusted.
+/// checks clean. Installing it again keeps it, and other files of the
+/// same version are refused (38T07). A file changed after is refused at
+/// load (38T07). A package unsigned, or signed by a key not trusted, is
+/// refused when a signature is required (38T08). Its signer is told when
+/// trusted.
 #[test]
 fn installing_checks_digests_and_signatures() {
     let root = scratch("install");
@@ -166,9 +166,9 @@ fn installing_checks_digests_and_signatures() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D171: the upgrade scripts are
-/// those whose range holds the old version, in the order of the lowest
-/// version each range names.
+/// Verifies: [EXTENSION] RULES.md D171. The upgrade scripts are those
+/// whose range holds the old version, in the order of the lowest version
+/// each range names.
 #[test]
 fn upgrade_scripts_run_in_version_order() {
     let text = "NAME DEMO; VERSION '2.0.0'; PROTOCOL 1; EXECUTABLE 'run'; \
@@ -208,13 +208,14 @@ fn solve(all: &[Candidate], roots: &[(&str, &str)], pinned: &[(&str, &str)]) -> 
     Ok(resolve(&Fixed(all.to_vec()), &request)?.into_iter().map(|c| format!("{} {}", c.name, c.version)).collect())
 }
 
-/// Verifies: [EXTENSION] RULES.md D171: resolution takes the
-/// newest version in range, dependencies first; backtracks to an older
-/// version when the newest conflicts; meets a diamond with one version;
-/// keeps a version pinned; passes over a version whose TURBOREL range
-/// leaves out this release and a prerelease not asked for; and refuses a
-/// conflict, a missing package, naming the requirement and the file to
-/// add, and a cycle with SQLSTATE 38T09.
+/// Verifies: [EXTENSION] RULES.md D171. Resolution takes the newest
+/// version in range, dependencies first. It backtracks to an older
+/// version when the newest conflicts. It meets a diamond with one
+/// version and keeps a version pinned. It passes over a version whose
+/// TURBOREL range leaves out this release, and a prerelease not asked
+/// for. It refuses a conflict, a cycle, and a missing package with
+/// SQLSTATE 38T09, naming for the last the requirement and the file to
+/// add.
 #[test]
 fn resolution_picks_the_newest_compatible_set() {
     let all = vec![
@@ -257,8 +258,8 @@ fn resolution_picks_the_newest_compatible_set() {
     assert!(cycle.msg.contains("A requires B requires A"), "{}", cycle.msg);
 }
 
-/// Verifies: [EXTENSION] RULES.md D261: resolution over the
-/// packages installed finds each `<directory>/<name>/<version>/`.
+/// Verifies: [EXTENSION] RULES.md D171, D261. Resolution over the packages
+/// installed finds each `<directory>/<name>/<version>/`.
 #[test]
 fn installed_packages_resolve_by_name() {
     let root = scratch("resolve");
@@ -273,11 +274,11 @@ fn installed_packages_resolve_by_name() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D262, D267: a
-/// lock writes and reads back, keeping the range of a package asked for
-/// by name and each license, expression and file, of a package that
-/// declares one; a lock of no license lines reads; one of another format,
-/// or that begins with a license, is refused.
+/// Verifies: [EXTENSION] RULES.md D262, D267. A lock writes and reads
+/// back. It keeps the range of a package asked for by name, and the
+/// license expression and file of a package that declares them. A lock
+/// of no license lines reads. One of another format, or one that begins
+/// with a license, is refused.
 #[test]
 fn a_lock_round_trips() {
     let mut lock = Lock::default();
@@ -311,12 +312,21 @@ fn a_lock_round_trips() {
     assert!(Lock::parse("turborel-lock 1\nlicense MIT\n").is_err());
 }
 
-/// Verifies: [EXTENSION] RULES.md D265, D266, D268: a manifest's LICENSE
-/// and LICENSE FILE are read, and the file is packed and its text read
-/// back from the package installed by `package_license`; a LICENSE FILE
-/// not in the project refuses the package (38T06), as do a LICENSE not of
-/// the SPDX grammar, one written twice and a LICENSE FILE that leaves the
-/// directory; a manifest of neither still reads, declaring no license.
+/// Verifies: [EXTENSION] RULES.md D262, R-TEST-7. A line of a package
+/// installed by name always holds its range. One without it is malformed
+/// (38T07). Before, it was read as `*`.
+#[test]
+fn an_explicit_line_without_a_range_is_refused() {
+    let bare = format!("turborel-lock 1\nTOP 1.2.0 {} explicit\n", hex(&toy(b"a")));
+    assert_eq!(Lock::parse(&bare).unwrap_err().sqlstate(), errors::CHANGED);
+}
+
+/// Verifies: [EXTENSION] RULES.md D265, D266, D268. A manifest's LICENSE
+/// and LICENSE FILE are read. The file is packed, and `package_license`
+/// reads its text back from the package installed. A LICENSE FILE not in
+/// the project refuses the package (38T06). So do a LICENSE not of the
+/// SPDX grammar, one written twice, and a LICENSE FILE that leaves the
+/// directory. A manifest of neither still reads, declaring no license.
 #[test]
 fn licenses_are_read_packed_and_shown() {
     let root = scratch("license");

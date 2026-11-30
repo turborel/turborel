@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-14:2006 draft §20.15] The short name views of the views
-//! of registered XML Schemas: XML_SCH_ELEMENTS_S, XML_SCH_NSPACES_S and
+//! of registered XML Schemas. They are XML_SCH_ELEMENTS_S, XML_SCH_NSPACES_S and
 //! XML_SCHEMAS_S, in the draft's order.
 
 use super::SystemView;

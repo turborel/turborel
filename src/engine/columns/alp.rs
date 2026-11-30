@@ -26,6 +26,7 @@ use super::fields::Cells;
 use super::packed::{bits_for, pack, packed_len};
 use super::{WORD, corrupt, read_word, word};
 use crate::error::Result;
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS, FRACTION_MASK};
 
 pub(super) use decode::Alp;
 
@@ -88,13 +89,13 @@ fn rounded(x: f64) -> Option<i64> {
         return None;
     }
     let bits = r.to_bits();
-    let biased = i32::try_from((bits >> 52_u32) & 0x7ff).ok()?;
+    let biased = i32::try_from((bits >> FRACTION_BITS) & EXPONENT_MASK).ok()?;
     if biased == 0_i32 {
         return Some(0);
     }
     // r is mantissa × 2^(biased - 1075) and an integer, so the shift is
     // exact. It shifts left only for 2^53 itself.
-    let mantissa = i64::try_from((bits & 0x000f_ffff_ffff_ffff) | (1_u64 << 52_u32)).ok()?;
+    let mantissa = i64::try_from((bits & FRACTION_MASK) | (1_u64 << FRACTION_BITS)).ok()?;
     let magnitude = if biased > 1075_i32 {
         mantissa.checked_shl(u32::try_from(biased.checked_sub(1075)?).ok()?)?
     } else {

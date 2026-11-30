@@ -1,5 +1,5 @@
-//! [X3.135-1986 §5.25] `<query specification>`: its FROM, WHERE, GROUP BY,
-//! HAVING and select list, bound and built into a plan in the order the
+//! [X3.135-1986 §5.25] `<query specification>`. Its FROM, WHERE, GROUP BY,
+//! HAVING and select list are bound and built into a plan in the order the
 //! General Rules give.
 
 mod graph_match;
@@ -27,7 +27,7 @@ pub(super) fn bind_query_specification(cx: Context<'_>, spec: &QuerySpecificatio
     bind_query(cx, spec, order_by, &Nesting::Query)
 }
 
-/// What a query is bound as: a query, the query of an INSERT, or a
+/// What a query is bound as. It is a query, the query of an INSERT, or a
 /// subquery of the query `outer` binds, its `*` replaced by `result` if
 /// given (`binder/subquery.rs`).
 pub(super) enum Nesting<'a> {
@@ -41,9 +41,10 @@ pub(super) enum Nesting<'a> {
 }
 
 impl<'a> Nesting<'a> {
-    /// How an operand of a set operation it binds is bound: as it is, but
-    /// for the `*` of a subquery under EXISTS, which only a `<query
-    /// specification>` the subquery is has [ISO/IEC 9075:1992 §7.9 SR3a].
+    /// How an operand of a set operation it binds is bound. It is bound as
+    /// it is, but with no `*` replaced. Only a subquery under EXISTS that is
+    /// itself a `<query specification>` has its `*` replaced [ISO/IEC
+    /// 9075:1992 §7.9 SR3a].
     pub(super) fn operand(&self) -> Nesting<'a> {
         match self {
             Nesting::Query => Nesting::Query,
@@ -63,15 +64,15 @@ pub(super) fn bind_query(
     Ok(bind_ordered(cx, spec, order_by, nesting)?.sorted())
 }
 
-/// A query specification, bound as `nesting` says: its rows and the keys
-/// of `order_by` that sort them, not yet sorted.
+/// A query specification, bound as `nesting` says. It gives its rows and
+/// the keys of `order_by` that sort them, not yet sorted.
 pub(super) fn bind_ordered(
     cx: Context<'_>,
     spec: &QuerySpecification,
     order_by: &[SortSpecification],
     nesting: &Nesting<'_>,
 ) -> Result<Ordered> {
-    // [GS §10.1] MATCH in the WHERE clause: the query of a GRAPH_TABLE.
+    // [GS §10.1] MATCH in the WHERE clause makes the query of a GRAPH_TABLE.
     if let Some(lowered) = graph_match::lowered(cx, spec)? {
         return bind_ordered(cx, &lowered, order_by, nesting);
     }
@@ -97,7 +98,7 @@ pub(super) fn bind_ordered(
         *binder.windowing.borrow_mut() = Some(super::window::Windowing::new(&te.window)?);
     }
 
-    // [X3.135-1986 §5.21] <where clause>: applied to rows.
+    // [X3.135-1986 §5.21] <where clause>, applied to rows.
     let where_scope = Scope::Rows(
         "[X3.135-1986 §5.21 SR3] a <set function specification> is in a <where clause> only in a <having clause>'s <subquery>, of an outer reference",
     );
@@ -116,7 +117,7 @@ pub(super) fn bind_ordered(
         return Err(nondeterministic("§7.9 SR13a", "DISTINCT with a character string column"));
     }
 
-    // [X3.135-1986 §5.23] <having clause>: applied to groups.
+    // [X3.135-1986 §5.23] <having clause>, applied to groups.
     let having_rule = "[X3.135-1986 §5.23 SR1; ISO/IEC 9075-2:2023 §6.7 SR8] outside a set function, HAVING may only reference grouping columns and columns functionally dependent on them";
     let having = match (&te.having, &grouping) {
         (Some(h), Some(g)) => Some(binder.search_condition(h, Scope::Groups(g, having_rule))?),
@@ -175,8 +176,8 @@ fn selected_and_keys(
 
 /// [X3.135-1986 §5.25 GR2, GR3] The select list `exprs`, of `columns`, of
 /// the rows `plan`, grouped by `grouping` and `having` if so, DISTINCT if
-/// `once`: of a grouped windowed query, its groups are [ISO/IEC 9075-2:2023
-/// §9.20 SR22] (`grouping_sets::grouped`).
+/// `once`. A grouped windowed query is made DISTINCT where its groups are
+/// built [ISO/IEC 9075-2:2023 §9.20 SR22] (`grouping_sets::grouped`).
 fn selected_plan(
     binder: &Binder<'_>,
     plan: LogicalPlan,
@@ -202,7 +203,7 @@ fn selected_plan(
     Ok(distinct(plan, (binder.db, binder.session_collation), columns))
 }
 
-/// `plan`, of `columns`, DISTINCT: rows the same by each column's collation
+/// `plan`, of `columns`, DISTINCT, rows being the same by each column's collation
 /// [ISO/IEC 9075:1992 §8.2 GR3c], grouped if one is not the default, which
 /// gives the first of each, as DISTINCT does.
 pub(super) fn distinct(plan: LogicalPlan, (db, session): (&State, Option<&CollationRef>), columns: &[OutColumn]) -> LogicalPlan {
@@ -259,11 +260,12 @@ fn select_items(binder: &Binder<'_>, list: &SelectList) -> Result<Vec<SelectItem
 }
 
 /// The select list `selected` of a query of table expression `te`, bound
-/// with its grouping, if the query is `grouped` or its select list has a set
-/// function of its own: or, if a subquery of it has a set function over an
-/// outer reference to the query, which aggregates it [ISO/IEC 9075:1992
-/// §6.5 SR5a, §7.9 SR7], bound again as one group. The grouping it is bound
-/// with, its expressions and its columns.
+/// with its grouping if the query is `grouped` or its select list has a set
+/// function of its own. A subquery of it may have a set function over an
+/// outer reference to the query, which aggregates the query [ISO/IEC
+/// 9075:1992 §6.5 SR5a, §7.9 SR7]. Then the list is bound again as one
+/// group. Gives the grouping it is bound with, its expressions and its
+/// columns.
 fn bind_selected(
     binder: &Binder<'_>,
     selected: &[SelectItem],
@@ -294,8 +296,8 @@ fn bind_selected(
     Ok((one, exprs, columns))
 }
 
-/// What a column reference in the select list means: a row, or a group of a
-/// grouped or aggregated query.
+/// What a column reference in the select list means. It is a row, or a
+/// group of a grouped or aggregated query.
 fn select_scope(grouping: Option<&Grouping>, grouped: bool) -> Scope<'_> {
     let Some(g) = grouping else {
         // Not aggregated, so the select list has no set function to refuse.
@@ -309,8 +311,8 @@ fn select_scope(grouping: Option<&Grouping>, grouped: bool) -> Scope<'_> {
     Scope::Groups(g, why)
 }
 
-/// [X3.135-1986 §5.25] `<select list>`: an expression and a result column
-/// for each item, its window functions bound with it [ISO/IEC 9075-2:2023
+/// [X3.135-1986 §5.25] `<select list>`. It gives an expression and a result
+/// column for each item, its window functions bound with it [ISO/IEC 9075-2:2023
 /// §6.10 SR2b] (`binder/window.rs`).
 fn bind_select_list(binder: &Binder<'_>, select: &[SelectItem], scope: Scope<'_>) -> Result<(Vec<Expr>, Vec<OutColumn>)> {
     binder.open_windows();
@@ -323,7 +325,7 @@ fn bind_select_list(binder: &Binder<'_>, select: &[SelectItem], scope: Scope<'_>
 fn bound_select_list(binder: &Binder<'_>, select: &[SelectItem], scope: Scope<'_>) -> Result<(Vec<Expr>, Vec<OutColumn>)> {
     let mut exprs = Vec::new();
     let mut columns = Vec::new();
-    // Bound again, aggregated, it notes them again (`bind_selected`).
+    // A list bound again as one group notes its uses again (`bind_selected`).
     let noted = binder.selected.zip(binder.uses);
     if let Some((selected, _)) = noted {
         selected.borrow_mut().clear();
@@ -394,8 +396,8 @@ pub(in crate::binder) fn named(
 }
 
 /// Whether the FROM row's column `pos` may be null in a group of the
-/// groups `scope` is of: a grouping set leaves it out; or it is no
-/// grouping column, and a group may have no rows [ISO/IEC 9075-2:2023
+/// groups `scope` is of. It may if a grouping set leaves it out, or if it
+/// is no grouping column and a group may have no rows [ISO/IEC 9075-2:2023
 /// §6.7 GR1e] (`binder/invariant.rs`).
 fn left_out(scope: Scope<'_>, pos: usize) -> bool {
     match scope {

@@ -1,14 +1,15 @@
-//! \[DESIGN\] Settings (RULES.md D36): the registry of every setting the
-//! database has, each declared once, with its kind, its default, whether a
-//! session may set it for itself, and when a change takes effect; and the
-//! values set, the database's and a session's own.
+//! \[DESIGN\] Settings (RULES.md D36), the registry of every setting and
+//! the values set, the database's and a session's own. Each setting is
+//! declared once, with its kind, its default, whether a session may set it
+//! for itself, and when a change takes effect.
 //!
-//! The built-in settings are declared here; a plug-in declares its own
-//! (`Configurable`). A database setting is a definition, logged and
-//! replayed with the others (RULES.md D25), unless it is a node's
-//! (`Definition::node`, D57), never logged nor in an image; one replayed
-//! before the plug-in that declares it is kept until then. A session's end
-//! with it. A name is an upper case `<identifier>`, parts joined by periods.
+//! The built-in settings are declared here, and a plug-in declares its own
+//! (`Configurable`). A database's value of a setting is a definition,
+//! logged and replayed with the others (RULES.md D25). A node's setting is
+//! the exception (`Definition::node`, D57), never logged nor in an image.
+//! A value replayed before the plug-in that declares its setting is kept
+//! until then. A session's values end with it. A name is an upper case
+//! `<identifier>`, its parts joined by periods.
 
 mod backup;
 mod builtin;
@@ -67,6 +68,7 @@ pub use plugins::{
     HOST_ONLY, PLUGINS_CALL_TIMEOUT_MS, PLUGINS_CANCEL_GRACE_MS, PLUGINS_DIRECTORIES, PLUGINS_MAX_CALL_BYTES, PLUGINS_MAX_MESSAGE_BYTES,
     PLUGINS_MEMORY_BYTES, PLUGINS_PROCESSES, PLUGINS_REQUIRE_SIGNED, PLUGINS_TRUSTED_KEYS,
 };
+use started::OPENED;
 pub use started::Started;
 pub use vector::{
     BUILD_MEMORY_BYTES, VECTOR_APPROX_DEFAULT, VECTOR_APPROX_FALLBACK, VECTOR_BEAM_WIDTH, VECTOR_BUILD_MEMORY_BYTES, VECTOR_SEARCH_LIST,
@@ -83,10 +85,11 @@ pub enum Effect {
     Transaction,
     /// For every connection a server takes after it, read as it is taken.
     Connection,
-    /// When what reads it starts next: a server, as it starts listening; a database kept in a directory, as it is opened.
+    /// When what reads it starts next. A server reads it as it starts
+    /// listening, and a database kept in a directory as it is opened.
     Start,
-    /// When the database is created in its directory: given before, and
-    /// fixed after, kept in its files' formats.
+    /// When the database is created in its directory, fixed after in its
+    /// files' formats.
     Creation,
 }
 
@@ -101,10 +104,10 @@ pub struct Definition {
     pub default: Value,
     /// Whether a session may set it for itself, over the database's value.
     pub per_session: bool,
-    /// \[DESIGN\] Whether it is the node's (RULES.md D36, D57): its value,
-    /// never logged nor written to an image, which the replicas of a
-    /// database share, is given as the node starts, and lasts while it
-    /// runs. Neither a session's nor fixed at creation.
+    /// \[DESIGN\] Whether it is the node's (RULES.md D36, D57). Its value
+    /// is given as the node starts and lasts while it runs, never logged
+    /// nor in the image replicas share. It is neither a session's nor fixed
+    /// at creation.
     pub node: bool,
     /// When a change takes effect.
     pub effect: Effect,
@@ -112,26 +115,26 @@ pub struct Definition {
     pub doc: String,
 }
 
-/// \[DESIGN\] A setting of the registry: its place, found from its name once.
+/// \[DESIGN\] A setting of the registry, its place found from its name once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Key(usize);
 
 /// Where a setting's value comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// Its default: it is not set.
+    /// Its default, because it is not set.
     Default,
     /// The database's.
     Database,
     /// The session's own.
     Session,
-    /// \[DESIGN\] The node's, of a node's setting (`Definition::node`): set
-    /// as the node started or since, kept nowhere.
+    /// \[DESIGN\] The node's, of a node's setting (`Definition::node`). It
+    /// was set as the node started or since, and is kept nowhere.
     Node,
 }
 
-/// A setting as a listing shows it: its definition, its value, and where
-/// the value comes from.
+/// A setting as a listing shows it, with its definition, its value, and
+/// where the value comes from.
 #[derive(Debug, Clone)]
 pub struct Listed {
     /// The setting.
@@ -140,24 +143,19 @@ pub struct Listed {
     pub value: Value,
     /// Where the value comes from.
     pub source: Source,
-    /// Of one taken as what reads it starts (`Effect::Start`), the value
-    /// it was started with, if it started: a value apart from it waits
-    /// for a restart.
+    /// Of one taken as what reads it starts (`Effect::Start`), the value it
+    /// started with, if it did. Any other value waits for a restart.
     pub started: Option<Value>,
 }
 
 /// \[DESIGN\] Whether a setting's value is read as a database is created
-/// or opened, so is set before it is (RULES.md D36): one fixed at creation
-/// or taken at the next start, and the formats of its files,
-/// STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY, which a database made takes
-/// for its first files, and one opened for what it writes from then on,
-/// over the values recorded in it (D48); and MEMORY.BUDGET_BYTES, which
-/// the buffer pool a database made or opened takes is reserved of.
+/// or opened, so it is set before (RULES.md D36). These are the settings
+/// fixed at creation or taken at the next start, and the formats of its
+/// files. A database made takes STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY
+/// for its first files, and one opened for what it writes from then on
+/// (D48). The buffer pool is reserved of MEMORY.BUDGET_BYTES.
 pub fn read_as_opened(definition: &Definition) -> bool {
-    matches!(definition.effect, Effect::Creation | Effect::Start)
-        || definition.name == "STORAGE.ENCODINGS"
-        || definition.name == "STORAGE.CHECKSUM_KEY"
-        || definition.name == "MEMORY.BUDGET_BYTES"
+    matches!(definition.effect, Effect::Creation | Effect::Start) || OPENED.contains(&definition.name.as_str())
 }
 
 /// The bytes a value of MEMORY.BUDGET_BYTES says.
@@ -176,9 +174,9 @@ pub fn work_bytes(value: &Value) -> usize {
 }
 
 /// \[DESIGN\] (RULES.md D298) The bytes held in memory by what holds rows
-/// apart from a query's operators, as a cursor's read ahead or a change's
-/// chosen rows, of a value of MEMORY.WORK_BYTES: at most `WORK_FLOOR`, as
-/// they take no grant.
+/// apart from a query's operators, of a value of MEMORY.WORK_BYTES. A
+/// cursor's read ahead and a change's chosen rows are such holders. They
+/// hold at most `WORK_FLOOR`, because they take no grant.
 pub fn held_bytes(value: &Value) -> usize {
     work_bytes(value).min(crate::spill::WORK_FLOOR)
 }
@@ -212,19 +210,19 @@ fn bytes(value: &Value, default: usize) -> usize {
     }
 }
 
-/// An error of a setting: an API misuse (SQLCODE -910).
+/// An error of a setting, an API misuse (SQLCODE -910).
 fn misuse(msg: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] {msg}"))
 }
 
-/// `name` as a setting's name: upper case, without surrounding spaces.
+/// `name` as a setting's name, upper case, without surrounding spaces.
 fn canonical(name: &str) -> String {
     name.trim().to_ascii_uppercase()
 }
 
-/// `value` as a value of `kind`, for the setting `name`: a whole number as
-/// an exact number of scale 0, a number as an approximate one, a word upper
-/// case, or a name, names or text as a character string, its ends trimmed.
+/// `value` as a value of `kind`, for the setting `name`. A whole number is
+/// an exact number of scale 0, and a number an approximate one. A word is
+/// upper case. A name, names or text is a string, its ends trimmed.
 ///
 /// # Errors
 ///
@@ -242,7 +240,7 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
             }
             Ok(whole(n))
         }
-        // A character string is no number: `as_f64` gives it none.
+        // A character string is no number, so `as_f64` gives it none.
         Kind::Number { min, max } => {
             let x = value.as_f64().filter(|x| x.is_finite() && *x >= *min && *x <= *max).ok_or_else(refused)?;
             Ok(Value::Approx(x))
@@ -256,7 +254,7 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
             let names: Vec<&str> = given.ok_or_else(refused)?.split(',').map(str::trim).filter(|n| !n.is_empty()).collect();
             Ok(Value::Char(names.join(",").into()))
         }
-        // Each a column of the table: `stored` checks them.
+        // Each is a column of the table, which `stored` checks.
         Kind::Columns { most } => {
             let names = given.and_then(column_names).filter(|n| n.len() <= *most).ok_or_else(refused)?;
             Ok(Value::Char(column_list(&names).into()))
@@ -274,23 +272,23 @@ pub(crate) fn accepted(name: &str, kind: &Kind, value: &Value) -> Result<Value> 
     }
 }
 
-/// \[DESIGN\] The registry and the database's values: shared by the
-/// snapshots of the definitions (`db/state.rs`), changed by copying.
+/// \[DESIGN\] The registry and the database's values. The snapshots of the
+/// definitions share it (`db/state.rs`), and it is changed by copying.
 #[derive(Debug, Clone)]
 pub struct Settings {
     definitions: Arc<Vec<Definition>>,
-    /// Each setting's place, by its name: what reads a setting often, as
-    /// a server for each request, reads it by name.
+    /// Each setting's place, by its name. What reads a setting often, as a
+    /// server does for each request, reads it by name.
     places: Arc<HashMap<String, usize>>,
     /// The database's value of each setting at its key's place, or none.
     values: Vec<Option<Value>>,
-    /// Values set before their settings were declared: replayed from the
-    /// log before the plug-in declaring them was registered.
+    /// Values set before their settings were declared. They were replayed
+    /// from the log before the plug-in declaring them was registered.
     pending: Vec<(String, Value)>,
     /// The values the settings read as what reads them starts were
     /// started with.
     started: Arc<Started>,
-    /// Whose each setting a plug-in's manifest declared is (`extension.rs`).
+    /// The plug-in whose manifest declared each setting (`extension.rs`).
     owners: extension::Owners,
 }
 
@@ -362,7 +360,7 @@ impl Settings {
         Ok(Key(key))
     }
 
-    /// Makes `value` the default of `key`, kept nowhere: what serves the
+    /// Makes `value` the default of `key`, kept nowhere. What serves the
     /// database gives it (`Database::set_setting_default`).
     ///
     /// # Errors
@@ -386,8 +384,8 @@ impl Settings {
     }
 
     /// \[DESIGN\] Sets the value of `key` to `value`, of its kind, in a
-    /// copy made for a part of a statement: a work area's share of a
-    /// parallel query's partitions (`exec/parallel.rs`).
+    /// copy made for a part of a statement, such as a work area's share of
+    /// a parallel query's partitions (`exec/parallel.rs`).
     pub(crate) fn set_key(&mut self, key: Key, value: Value) {
         if let Some(slot) = self.values.get_mut(key.0) {
             *slot = Some(value);
@@ -427,9 +425,9 @@ impl Settings {
         set.filter_map(|(_, (d, v))| Some((d.name.clone(), v.clone()?))).collect()
     }
 
-    /// The database's values, each with its setting's name: those of the
-    /// settings declared, then those set before theirs were. A node's are
-    /// not the database's: an image never holds them (RULES.md D57).
+    /// The database's values, each with its setting's name, those set before
+    /// their settings were declared last. A node's are not the database's,
+    /// so an image never holds them (RULES.md D57).
     pub(crate) fn database_values(&self) -> Vec<(String, Value)> {
         let kept = self.definitions.iter().zip(&self.values).enumerate().filter(|(at, (d, _))| !d.node && self.live(*at));
         let set = kept.filter_map(|(_, (d, v))| Some((d.name.clone(), v.clone()?)));
@@ -466,8 +464,8 @@ impl Settings {
             .collect()
     }
 
-    /// Records the database's value of `key` as the one what reads it was
-    /// started with, or `value` if given: what it took, if not what is set.
+    /// Records the value of `key` what reads it was started with, `value` if
+    /// given, else the database's.
     pub fn mark_started(&self, key: Key, value: Option<Value>) {
         if let Some(d) = self.definition(key) {
             self.started.record(&d.name, value.unwrap_or_else(|| self.get(key).clone()));
@@ -475,8 +473,8 @@ impl Settings {
     }
 
     /// The value of `key` what reads it started with, if it has started
-    /// (`mark_started`): what a plug-in keeps of a setting it takes as it
-    /// starts (`Effect::Start`), though a reader other than itself starts.
+    /// (`mark_started`). A plug-in keeps so a setting it takes as it starts
+    /// (`Effect::Start`), even when a reader other than itself starts.
     pub fn started_with(&self, key: Key) -> Option<Value> {
         self.started.get(&self.definition(key)?.name)
     }
@@ -487,7 +485,7 @@ impl Settings {
     }
 
     /// The same registry and values, each of `own`'s values over the
-    /// database's: what a session's statement reads (RULES.md D36).
+    /// database's. A session's statement reads these (RULES.md D36).
     #[must_use]
     pub fn overlaid(&self, own: &Own) -> Settings {
         let mut out = self.clone();
@@ -499,7 +497,7 @@ impl Settings {
         out
     }
 
-    /// The whole number of `key` as a count: 0 if it is none or below 0,
+    /// The whole number of `key` as a count, 0 if it is none or below 0, and
     /// `usize::MAX` if it is more.
     pub fn count(&self, key: Key) -> usize {
         usize::try_from(self.integer(key).max(0)).unwrap_or(usize::MAX)
@@ -533,12 +531,12 @@ impl Settings {
 }
 
 /// A session's own values of the settings it may set for itself, and its
-/// transform group names [ISO/IEC 9075-2:2023 §4.48.1], which SET
+/// transform group names [ISO/IEC 9075-2:2023 §4.45.3], which SET
 /// TRANSFORM GROUP sets [§19.9].
 #[derive(Debug, Clone, Default)]
 pub struct Own(Vec<(Key, Value)>, TransformNames);
 
-/// No values of one's own: a statement of no session's.
+/// No values of one's own, as of a statement of no session's.
 pub static NONE: Own = Own(Vec::new(), TransformNames { default: String::new(), for_type: Vec::new() });
 
 impl Own {
@@ -595,6 +593,6 @@ impl Own {
     }
 }
 
-// Unit tests: the registry's kinds and scopes (RULES.md R-TEST-1).
+// Unit tests of the registry's kinds and scopes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -155,7 +155,11 @@ record before it durable too, the change of the setting made under NONE
 among them.
 
 ```sql
-SET DATABASE LOG.DURABILITY = 'FULL'
+SET DATABASE LOG.DURABILITY = 'FULL';
+```
+
+```
+OK
 ```
 
 A replicated database's log is its node's, synced before the node
@@ -243,6 +247,16 @@ and the `--keys` directory, with a read for each key taken from it.
 SELECT KIND, CLASS, COUNT(*) FROM INFORMATION_SCHEMA.FILES GROUP BY KIND, CLASS;
 ```
 
+```
+ KIND    | CLASS             |
+---------+-------------------+----------------------
+ CATALOG | DURABLE           |                    1
+ DATA    | DURABLE           |                    1
+ LOG     | DURABLE           |                    1
+ UNDO    | UNSYNCED          |                    1
+(4 rows)
+```
+
 ## Background work
 
 The database does some of its work in the background.
@@ -272,10 +286,17 @@ JOBS.POLICY says how this work is done.
   due.
 - MANUAL does it only when the program embedding the database asks.
 
-A change takes effect at once.
+A change takes effect at once. SET DATABASE runs outside a transaction,
+so COMMIT first ends the one the query of FILES began.
 
 ```sql
-SET DATABASE JOBS.POLICY = 'PAUSED'
+COMMIT;
+SET DATABASE JOBS.POLICY = 'PAUSED';
+```
+
+```
+OK
+OK
 ```
 
 A table's statistics are gathered from every row of a table of up to

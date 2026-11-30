@@ -3,13 +3,13 @@
 //! of its own.
 
 use super::{CaseExpression, Predicate, SearchCondition, Subquery, ValueExpression, WhenOperand};
-use crate::ast::{PeriodOperand, SetArg};
+use crate::ast::{GraphPredicate, PeriodOperand, SetArg};
 
 impl ValueExpression {
-    /// Calls `f` with each value expression this one is made of: operands,
-    /// arguments, a set function's argument and those its filter compares,
-    /// the parts of a CASE and the values its conditions compare; not those
-    /// of a subquery.
+    /// Calls `f` with each value expression this one is made of. These are
+    /// operands, arguments, a set function's argument and those its filter
+    /// compares, the parts of a CASE and the values its conditions compare.
+    /// Those of a subquery are not among them.
     pub fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         match self {
             ValueExpression::Value(_)
@@ -62,8 +62,10 @@ impl ValueExpression {
         }
     }
 
-    /// Calls `f` with each subquery in it, not those nested in them: its
-    /// scalar subqueries, and those of the conditions of its CASEs.
+    /// Calls `f` with each subquery in it, not those nested in them. These
+    /// are its scalar subqueries, those of its arrays, multisets, JSON and
+    /// XMLMAP, and those the conditions of its CASEs, Boolean values and
+    /// filters apply to.
     pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         if let ValueExpression::Subquery(s) = self {
             f(s);
@@ -78,12 +80,8 @@ impl ValueExpression {
         {
             f(s);
         }
-        if let ValueExpression::Case(case) = self
-            && let CaseExpression::Searched { whens, .. } = &**case
-        {
-            for (c, _) in whens {
-                c.for_each_own_subquery(f);
-            }
+        if let ValueExpression::Case(case) = self {
+            case.for_each_own_subquery(f);
         }
         if let ValueExpression::Boolean(c) = self {
             c.for_each_own_subquery(f);
@@ -151,6 +149,23 @@ impl CaseExpression {
             }
         }
     }
+
+    /// Calls `f` with each subquery its WHEN conditions apply to, those of
+    /// a simple CASE's predicate parts among them [ISO/IEC 9075-2:2023 §6.12
+    /// SR2f ii].
+    fn for_each_own_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
+        match self {
+            CaseExpression::NullIf(..) | CaseExpression::Coalesce(_) => {}
+            CaseExpression::Simple { whens, .. } => {
+                for when in whens.iter().flat_map(|(list, _)| list) {
+                    if let WhenOperand::Condition(c) = when {
+                        c.for_each_own_subquery(f);
+                    }
+                }
+            }
+            CaseExpression::Searched { whens, .. } => whens.iter().for_each(|(c, _)| c.for_each_own_subquery(f)),
+        }
+    }
 }
 
 impl SearchCondition {
@@ -168,15 +183,17 @@ impl SearchCondition {
         }
     }
 
-    /// Calls `f` with each subquery in it, not those nested in them: those
-    /// its predicates apply to, and those in the values it compares.
+    /// Calls `f` with each subquery in it, not those nested in them. These
+    /// are those its predicates apply to, and those in the values it
+    /// compares.
     pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         self.for_each_own_subquery(f);
         self.for_each_value(&mut |v| v.for_each_subquery(f));
     }
 
-    /// Calls `f` with each subquery its predicates apply to, and those of
-    /// the aggregates a MATCH predicate is given.
+    /// Calls `f` with each subquery its predicates apply to, those of the
+    /// pattern of each EXISTS IN PATH in it, and those of the aggregates a
+    /// MATCH predicate is given.
     fn for_each_own_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
         match self {
             SearchCondition::Or(a, b) | SearchCondition::And(a, b) => {
@@ -186,6 +203,11 @@ impl SearchCondition {
             SearchCondition::Not(a) | SearchCondition::Is(a, ..) => a.for_each_own_subquery(f),
             SearchCondition::Predicate(p, _) => {
                 p.subquery().into_iter().for_each(&mut *f);
+                if let Predicate::Graph(g) = &**p
+                    && let GraphPredicate::InPath { pattern, .. } = &**g
+                {
+                    pattern.for_each_subquery(f);
+                }
                 if let Predicate::GraphMatch(m) = &**p {
                     m.for_each_subquery(f);
                 }
@@ -196,8 +218,8 @@ impl SearchCondition {
 }
 
 impl PeriodOperand {
-    /// Calls `f` with each of its value expressions: a period's start and
-    /// end, or the value.
+    /// Calls `f` with each of its value expressions. These are a period's
+    /// start and end, or the value.
     pub fn for_each_value<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         match self {
             PeriodOperand::Written(start, end) => {

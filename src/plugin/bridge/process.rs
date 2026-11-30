@@ -1,14 +1,14 @@
 //! \[EXTENSION\] A plug-in's objects that serve the database as a whole
-//! (RULES.md D222): what makes users' verifiers (`Credentials`), which
-//! an extension's state puts in place of the host's; and a sink of the
-//! database's events (`Diagnostics`), beside the host's.
+//! (RULES.md D222). One makes users' verifiers (`Credentials`), which an
+//! extension's state puts in place of the host's. The other is a sink of
+//! the database's events (`Diagnostics`), beside the host's.
 //!
-//! A sink's events go to a queue, at most `QUEUE` of them, never waiting
-//! on the program: the database tells events under locks, where a call
-//! may not be made (R-ERR-4). A thread of the sink's own hands its
-//! program the queue a batch at a time; events past a full queue, or of
-//! a call that failed, are counted as dropped and the count told with
-//! the next batch.
+//! A sink's events go to a queue of at most `QUEUE`, never waiting on the
+//! program, because the database tells events under locks where a call
+//! may not be made (R-ERR-4). A thread of the sink's own hands its program
+//! the queue a batch at a time. Events past a full queue, or of a call
+//! that failed, are counted as dropped, and the count is told with the
+//! next batch.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -24,7 +24,8 @@ use crate::sync::lock_builtin;
 
 use super::{Link, answer, leaked};
 
-/// \[DESIGN\] The events a sink holds unsent at most; past them, dropped.
+/// \[DESIGN\] The events a sink holds unsent at most. Past them, events are
+/// dropped.
 pub const QUEUE: usize = 4096;
 /// The events a call carries when the manifest says no BATCH.
 pub const DEFAULT_BATCH: usize = 256;
@@ -64,7 +65,6 @@ struct Queue {
     held: Mutex<VecDeque<Told>>,
     told: Condvar,
     dropped: AtomicU64,
-    sent: AtomicU64,
     gone: AtomicBool,
     /// Whether the thread is handing the program a batch it took.
     sending: AtomicBool,
@@ -119,14 +119,9 @@ impl PluginDiagnostics {
         let (_held, waited) = self.queue.sent_one.wait_timeout_while(held, within, busy).unwrap_or_else(std::sync::PoisonError::into_inner);
         !waited.timed_out()
     }
-
-    /// The events sent and dropped so far.
-    pub fn counts(&self) -> (u64, u64) {
-        (self.queue.sent.load(Ordering::Relaxed), self.queue.dropped.load(Ordering::Relaxed))
-    }
 }
 
-/// The thread's work: each batch held handed to the program, until the
+/// The thread's work. It hands the program each batch held, until the
 /// sink is dropped.
 fn send(queue: &Queue, link: &Link, batch: usize) {
     while !queue.gone.load(Ordering::Relaxed) {
@@ -146,10 +141,10 @@ fn send(queue: &Queue, link: &Link, batch: usize) {
         let dropped = queue.dropped.swap(0, Ordering::Relaxed);
         let mut payload = Vec::new();
         put_events(&mut payload, &taken, dropped);
-        let n = u64::try_from(taken.len()).unwrap_or(u64::MAX);
-        match link.plain(DIAGNOSTICS_EVENTS, payload) {
-            Ok(_) => drop(queue.sent.fetch_add(n, Ordering::Relaxed)),
-            Err(_) => drop(queue.dropped.fetch_add(n.saturating_add(dropped), Ordering::Relaxed)),
+        let told = link.plain(DIAGNOSTICS_EVENTS, payload);
+        if told.is_err() {
+            let n = u64::try_from(taken.len()).unwrap_or(u64::MAX);
+            queue.dropped.fetch_add(n.saturating_add(dropped), Ordering::Relaxed);
         }
         // Under the queue's lock, so a flush waiting sees it at once.
         let _held = lock_builtin(&queue.held);

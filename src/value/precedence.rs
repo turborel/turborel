@@ -1,25 +1,25 @@
-//! [ISO/IEC 9075-2:2023 §9.7] Type precedence lists: which types a value
-//! of a type may be given to a parameter of, by the type designators it
-//! precedes, and in what order. A user-defined cast is appropriate to a
-//! value only if its parameter's designator is in the value's list [§4.13,
-//! §6.13 SR12]; of the routines of a name, an argument's list picks the
-//! one whose parameter's designator comes first in it [§9.6].
+//! [ISO/IEC 9075-2:2023 §9.7] Type precedence lists. They say which types
+//! a value of a type may be given to a parameter of, by the type
+//! designators it precedes, and in what order. A user-defined cast is
+//! appropriate to a value only if its parameter's designator is in the
+//! value's list [§4.13, §6.13 SR12]. Of the routines of a name, an
+//! argument's list picks the one whose parameter's designator comes first
+//! in it [§9.6].
 //!
 //! \[DESIGN\] Each exact numeric type is of the designator NUMERIC and each
-//! approximate one of FLOAT (RULES.md D74): every exact type is one type
+//! approximate one of FLOAT (RULES.md D74). Every exact type is one type
 //! of a precision and a scale here, whatever its name, and every
-//! approximate one a type of a binary precision, so SMALLINT, INTEGER,
+//! approximate one a type of a binary precision. So SMALLINT, INTEGER,
 //! BIGINT, NUMERIC and DECIMAL hold the same values alike and take each
 //! other's [§9.7 SR9b vi, vii]. Without Feature F054, DATE's list is DATE
-//! alone [§9.7 CR1]. No type has JSON, which turborel does not have, in its
-//! list.
+//! alone [§9.7 CR1]. JSON's list is JSON alone [§9.7 SR16].
 
 use super::DataType;
 use super::types::family::family_of;
 
-/// The places in a type precedence list [ISO/IEC 9075-2:2023 §9.7]: the
-/// first, of the type's own designator, and those after it; no list here
-/// has more than three (DECFLOAT's, third of an exact type's).
+/// The first place in a type precedence list [ISO/IEC 9075-2:2023 §9.7],
+/// that of the type's own designator. No list here has more than three
+/// places, and DECFLOAT's is the third of an exact type's.
 const FIRST: u8 = 0;
 /// The second place.
 const SECOND: u8 = 1;
@@ -40,7 +40,10 @@ pub fn position(p: &DataType, t: &DataType) -> Option<u8> {
         | DataType::Lob { .. } => of_string(p, t),
         DataType::Exact { .. } | DataType::Approximate { .. } | DataType::DecFloat { .. } => of_number(p, t),
         // [SR10, SR11] an interval type of its class.
-        DataType::Interval(q) => matches!(t, DataType::Interval(r) if r.year_month() == q.year_month()).then_some(FIRST),
+        DataType::Interval(q) => {
+            let same_class = if let DataType::Interval(r) = t { r.year_month() == q.year_month() } else { false };
+            same_class.then_some(FIRST)
+        }
         // [SR12 to SR15] each of these of itself alone.
         DataType::Boolean => matches!(t, DataType::Boolean).then_some(FIRST),
         DataType::Date => matches!(t, DataType::Date).then_some(FIRST),
@@ -74,7 +77,8 @@ pub fn position(p: &DataType, t: &DataType) -> Option<u8> {
             }
         }
         // [SR4] a user-defined type's own name, as no distinct type has a
-        // proper supertype; [SR19] a row type is no parameter's type.
+        // proper supertype; [SR19] a row type is no parameter's type;
+        // [SR16] JSON of JSON alone.
         DataType::Distinct(_) | DataType::Row(_) | DataType::Json => (p == t).then_some(FIRST),
         DataType::Extension(_) => extension(p, t),
         // [ISO/IEC 9075-14:2006 draft §10.4 SR1] XML, of every XML type.
@@ -115,20 +119,20 @@ pub fn in_precedence_list(p: &DataType, t: &DataType) -> bool {
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR10a, SR10d iv] Whether a function whose
 /// parameters are of the types `parameters` takes arguments of the types
-/// `args`, none of a `<dynamic parameter specification>`: as many, the
-/// type precedence list of each typed argument holding the designator of
-/// its parameter's type (no parameter has a default, Feature T525 not
-/// supported).
+/// `args`, none of a `<dynamic parameter specification>`. They must be as
+/// many, and the type precedence list of each typed argument must hold
+/// the designator of its parameter's type. No parameter has a default, as
+/// Feature T525 is not supported.
 pub fn takes(parameters: &[DataType], args: &[Option<DataType>]) -> bool {
     parameters.len() == args.len() && parameters.iter().zip(args).all(|(p, a)| a.as_ref().is_none_or(|t| in_precedence_list(p, t)))
 }
 
 /// [ISO/IEC 9075-2:2023 §9.6] Of the routines whose parameters are of the
 /// types `routines`, each taking `args` (`takes`), the subject routines,
-/// by their places in `routines`: for each argument in turn but a
-/// `<dynamic parameter specification>`, while more than one is left,
-/// those whose parameter's designator comes first in the argument's type
-/// precedence list \[SR6b\].
+/// by their places in `routines`. For each argument in turn but a
+/// `<dynamic parameter specification>`, while more than one is left, it
+/// keeps those whose parameter's designator comes first in the argument's
+/// type precedence list \[SR6b\].
 pub fn subject_routines(routines: &[&[DataType]], args: &[Option<DataType>]) -> Vec<usize> {
     let mut left: Vec<usize> = (0..routines.len()).collect();
     for (r, arg) in args.iter().enumerate() {
@@ -145,8 +149,8 @@ pub fn subject_routines(routines: &[&[DataType]], args: &[Option<DataType>]) -> 
 
 /// [ISO/IEC 9075-2:2023 §11.60 SR20b] Whether a function whose parameters
 /// are of the types `parameters` is told apart from `others`, the other
-/// functions of its name in its schema: of arguments of its parameters'
-/// types, of those that take them [SR20b iii] it alone is the subject
+/// functions of its name in its schema. Of arguments of its parameters'
+/// types, of those that take them [SR20b iii], it alone is the subject
 /// routine [SR20b iv]. \[DESIGN\] The values "arbitrarily selected" of a
 /// type compatible with each parameter's [SR20b ii] are of the
 /// parameter's type itself, as of values of another type a function might
@@ -159,16 +163,16 @@ pub fn told_apart(parameters: &[DataType], others: &[&[DataType]]) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.7 SR5 to SR8] Where the designator of `p`, a
-/// string type, is in the list of `t`, a string type of its family:
-/// CHARACTER, then CHARACTER VARYING, then CHARACTER LARGE OBJECT, of a
-/// fixed-length string; CHARACTER VARYING, then CHARACTER LARGE OBJECT, of
-/// a varying one; CHARACTER LARGE OBJECT of a large object [§4.3.1]; and
-/// so of binary strings.
+/// string type, is in the list of `t`, a string type of its family. The
+/// list of a fixed-length string is CHARACTER, then CHARACTER VARYING,
+/// then CHARACTER LARGE OBJECT. That of a varying one is CHARACTER
+/// VARYING, then CHARACTER LARGE OBJECT. That of a large object is
+/// CHARACTER LARGE OBJECT [§4.3.1]. Binary strings are alike.
 fn of_string(p: &DataType, t: &DataType) -> Option<u8> {
     if p.is_character() != t.is_character() || p.is_binary() != t.is_binary() {
         return None;
     }
-    // The place of each length a string type is of: fixed, varying, large.
+    // The place of each length a string type is of, as fixed, varying, large.
     let rank = |d: &DataType| match d {
         DataType::Character { .. } | DataType::Binary { .. } => Some(0_u8),
         DataType::Varying { .. } | DataType::VarBinary { .. } => Some(1),
@@ -196,9 +200,10 @@ fn of_string(p: &DataType, t: &DataType) -> Option<u8> {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.7 SR9] Where the designator of `p`, a number
-/// type, is in the list of `t`: of an exact type, NUMERIC, then FLOAT,
-/// then DECFLOAT [SR9b ii to v] (RULES.md D74); of an approximate type,
-/// FLOAT, then DECFLOAT; of DECFLOAT, DECFLOAT alone [SR9b i].
+/// type, is in the list of `t`. Of an exact type it is NUMERIC, then
+/// FLOAT, then DECFLOAT [SR9b ii to v] (RULES.md D74). Of an approximate
+/// type it is FLOAT, then DECFLOAT. Of DECFLOAT it is DECFLOAT alone
+/// [SR9b i].
 fn of_number(p: &DataType, t: &DataType) -> Option<u8> {
     let exact = matches!(t, DataType::Exact { .. });
     let approximate = matches!(t, DataType::Approximate { .. });
@@ -242,7 +247,7 @@ fn of_number(p: &DataType, t: &DataType) -> Option<u8> {
     }
 }
 
-// Unit tests: each designator's place in the lists §9.7 gives (RULES.md
+// Unit tests of each designator's place in the lists §9.7 gives (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -251,8 +256,8 @@ mod tests {
     use crate::value::datetime::Field;
     use crate::value::interval::Qualifier;
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.7 SR5 to SR17] a parameter of a
-    /// varying string takes a fixed one, but not the reverse; NUMERIC takes
+    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.7 SR5 to SR17] a parameter
+    /// of a varying string takes a fixed one, but not the reverse; NUMERIC takes
     /// each exact type and no approximate one; FLOAT takes both; DECFLOAT
     /// takes every number; an interval takes its class alone; DATE takes no
     /// TIMESTAMP (F054); an array takes an array whose element its element
@@ -280,9 +285,9 @@ mod tests {
         assert!(in_precedence_list(&money, &money) && !in_precedence_list(&money, &integer) && !in_precedence_list(&integer, &money));
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.7 SR5, SR6, SR9; RULES.md D74] the
-    /// places of the designators in a list: CHARACTER before CHARACTER
-    /// VARYING of a fixed-length string, and BINARY before BINARY VARYING;
+    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.7 SR5, SR6, SR9; RULES.md
+    /// D74] the places of the designators in a list. CHARACTER is before
+    /// CHARACTER VARYING of a fixed-length string, and BINARY before BINARY VARYING;
     /// of an exact number NUMERIC, then FLOAT, then DECFLOAT, each exact type
     /// in NUMERIC's place whatever its name; of an approximate one FLOAT,
     /// then DECFLOAT; an array's designators in its element's places.
@@ -341,8 +346,8 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR20b; RULES.md D74] a
     /// function is told apart from the others of its name if of arguments
-    /// of its own parameters' types it alone is the subject routine: INTEGER
-    /// from DOUBLE PRECISION, CHARACTER from CHARACTER VARYING, either
+    /// of its own parameters' types it alone is the subject routine. So is
+    /// INTEGER from DOUBLE PRECISION, CHARACTER from CHARACTER VARYING, either
     /// order, and any of another arity; INTEGER not from BIGINT nor NUMERIC,
     /// of one place.
     #[test]

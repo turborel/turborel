@@ -1,35 +1,25 @@
-//! A transaction's end, as its locks see it: what it holds released, and
-//! those waiting for it woken.
+//! A transaction's end, as its locks see it. What it holds is released,
+//! and those waiting for it are woken.
 //!
-//! \[DESIGN\] And its end when it is dropped without one (RULES.md
-//! D1259). A transaction is ended by its commit or its rollback, which
-//! clear `open` as they release. One dropped still open, as an error
-//! before either leaves it, would leave its versions in the engines with
-//! its locks gone, no engine told and no end record. So the drop ends it.
-//! If it joined an engine it is rolled back, as `State::rollback` rolls
-//! one back, under the gate. If that cannot be done, as while a panic
-//! unwinds, with its state's lock poisoned, its commit under way or a
-//! change that cannot be undone, the tables it holds are marked damaged
-//! and the database stops taking changes, so no checkpoint captures a
-//! version it left and nothing is committed over one.
+//! \[DESIGN\] This is also its end when it is dropped without one
+//! (RULES.md D1259). A commit or a rollback clears `open` as it releases.
+//! One dropped still open would leave its versions in the engines with its
+//! locks gone, no engine told and no end record. So the drop ends it. If
+//! it joined an engine it is rolled back under the gate, as
+//! `State::rollback` rolls one back. If that cannot be done, the tables it
+//! holds are marked damaged and the database stops taking changes. That is
+//! so while a panic unwinds, with its state's lock poisoned, with its
+//! commit under way, or with a change that cannot be undone.
 //!
 //! The rollback takes the gate, the transaction's own state, its engines
-//! and the log, so it must run where the thread holds none of them but
-//! the gate, which its holder takes again without waiting (`sync::Gate`).
-//! A transaction is held by its session alone, as its own, as the one its
-//! running call notes and in a routine's host, and by the database's list
-//! of commits in doubt, which are not open. No executor, cursor or plan
-//! holds one. So the last reference to an open transaction that joined
-//! an engine is dropped in one of three places, the thread in no engine
-//! at any of them.
-//! A session dropped with no call to enter ends its transaction itself,
-//! its cursors closed first, at the start of its drop
-//! (`Session::end_unentered`). A call that ends a transaction drops it as
-//! the end returns, when the end returned early with nothing undone
-//! (`Session::rollback_in`, `Session::commit_in`). And a function that
-//! begins a transaction of its own drops it as it returns. Those that
-//! only hold locks joined nothing, and the others end theirs on every
-//! path (`db/assertions.rs`).
+//! and the log. So it must run where the thread holds none of them but the
+//! gate, which its holder takes again without waiting (`sync::Gate`).
+//! RULES.md D1259 names the three places the last reference to an open
+//! transaction that joined an engine is dropped, each in no engine. They
+//! are a session's drop (`Session::end_unentered`), a call whose end
+//! returned early with nothing undone (`Session::rollback_in`,
+//! `Session::commit_in`), and a function that begins a transaction of its
+//! own (`db/assertions.rs`).
 
 use std::mem;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -42,17 +32,16 @@ use crate::sync::lock_builtin;
 
 /// What a transaction dropped still open left to end.
 enum Left {
-    /// It joined no engine and holds no undo, as one that only holds
-    /// locks does.
+    /// It joined no engine and holds no undo, as one that only holds locks.
     Nothing,
     /// Changes or reads in the engines it joined.
     Joined,
-    /// Undo entries and no participant, its commit having taken them.
+    /// Undo entries and no participant, because its commit took them.
     Committing,
 }
 
-/// The failure that stops the database: a transaction dropped before its
-/// end could not be rolled back, `why`.
+/// The failure that stops the database when a transaction dropped before
+/// its end could not be rolled back, for the reason `why`.
 fn unended(why: &str) -> SqlError {
     let told = format!("[DESIGN] a transaction dropped before its end could not be rolled back, so the tables it held are damaged: {why}");
     SqlError::new(Code::Damaged, told)
@@ -62,7 +51,7 @@ impl Drop for Txn {
     fn drop(&mut self) {
         self.abandon();
         // Only one whose records were written before its end has a first
-        // to forget.
+        // record to forget.
         if self.forget_held() {
             lock_builtin(&self.origin.shared.firsts).remove(&self.id);
         }
@@ -72,10 +61,10 @@ impl Drop for Txn {
 }
 
 impl Txn {
-    /// \[DESIGN\] RULES.md D1259: ends it if it is still open, as its
-    /// drop does, and releases what it holds: for a session dropped with
-    /// no call to enter, which ends its transaction while it still holds
-    /// it, whoever else does. One that has ended is left as it is.
+    /// \[DESIGN\] RULES.md D1259. Ends it if it is still open, as its drop
+    /// does, and releases what it holds. This is for a session dropped with
+    /// no call to enter, which ends its transaction while others may still
+    /// hold it. One that has ended is left as it is.
     pub(crate) fn abandon(&self) {
         if self.open.load(Ordering::Acquire) {
             self.end_dropped();
@@ -94,8 +83,8 @@ impl Txn {
         }
     }
 
-    /// Ends it, dropped still open: see the module's documentation. Its
-    /// locks are released by the drop after.
+    /// Ends it, dropped still open, as the module's documentation says. Its
+    /// locks are released after.
     fn end_dropped(&self) {
         let ended = match self.left() {
             Left::Nothing => return,
@@ -110,10 +99,10 @@ impl Txn {
         }
     }
 
-    /// Rolls it back, dropped still open, unless that cannot be trusted:
-    /// while a panic unwinds, when a second panic would end the process,
-    /// or with its state's lock poisoned, its bookkeeping left half
-    /// changed. A panic of the rollback itself is caught.
+    /// Rolls it back, dropped still open, unless that cannot be trusted. It
+    /// cannot while a panic unwinds, when a second panic would end the
+    /// process. Nor can it with its state's lock poisoned, its bookkeeping
+    /// left half changed. A panic of the rollback itself is caught.
     ///
     /// # Errors
     ///
@@ -140,7 +129,7 @@ impl Txn {
             let mut st = lock_builtin(&self.state);
             (mem::take(&mut st.escrowed), mem::take(&mut st.held), mem::take(&mut st.pinned))
         };
-        // [DESIGN] RULES.md D452: its increments reserved end with it,
+        // [DESIGN] RULES.md D452. Its increments reserved end with it,
         // before the writers waiting for them go on.
         for escrow in escrowed {
             escrow.end(self.id);
@@ -148,7 +137,7 @@ impl Txn {
         for table in held {
             table.release(self.id);
         }
-        // [DESIGN] RULES.md D442: the waiters for its rows go on, in turn.
+        // [DESIGN] RULES.md D442. The waiters for its rows go on, in turn.
         self.origin.shared.ends.end(self.id);
         if self.open.swap(false, Ordering::AcqRel) {
             self.origin.shared.clock.end(self.id, self.snapshot());

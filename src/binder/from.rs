@@ -1,20 +1,21 @@
 //! [X3.135-1986 §5.20; ISO/IEC 9075:1992 §6.3, §7.4, §7.5] The `<from
-//! clause>`, bound: its table references, each a table or view, a derived
-//! table, or a joined table, laid out one after another in the FROM row.
+//! clause>`, bound. Its table references, each a table or view, a derived
+//! table or a joined table, are laid out one after another in the FROM row.
 //!
-//! Each table and derived table is a `FromItem`, at its place in the row; a
-//! joined table is a `Tree` over the items of its operands, its row theirs
-//! side by side [§7.5 SR5], and after them, for NATURAL or USING, the
-//! columns COALESCE gives the corresponding join columns [SR6d], an item of
-//! their own that no `<qualifier>` names. The columns a query sees
+//! Each table and derived table is a `FromItem`, at its place in the row.
+//! A joined table is a `Tree` over the items of its operands, whose row is
+//! theirs side by side [§7.5 SR5]. For NATURAL or USING, the columns
+//! COALESCE gives the corresponding join columns [SR6d] follow them, an
+//! item of their own that no `<qualifier>` names. The columns a query sees
 //! unqualified, and * gives, are those of the table references' results
-//! (`From::visible_of`): a NATURAL join's result has its common columns once
-//! [SR6f], not each operand's. Every correlation and table name of the FROM
-//! clause, inside a joined table too, is exposed to the query [§6.3 SR2a].
+//! (`From::visible_of`). So a NATURAL join's result has its common columns
+//! once [SR6f], not each operand's. Every correlation and table name of
+//! the FROM clause, inside a joined table too, is exposed to the query
+//! [§6.3 SR2a].
 //!
 //! An inner or cross join is planned as the filter over the product its
-//! rows are [§7.5 GR1b, GR1c], which the optimizer plans as any; an outer
-//! join as `LogicalPlan::OuterJoin`.
+//! rows are [§7.5 GR1b, GR1c], which the optimizer plans as any. An outer
+//! join is planned as `LogicalPlan::OuterJoin`.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -37,14 +38,15 @@ use crate::system::SystemRead;
 /// columns of a NATURAL or USING join, at its place in the FROM row.
 #[derive(Clone)]
 pub(super) struct FromItem {
-    /// The table or view named; or the correlation name, of no schema.
+    /// The table or view named, or the correlation name, of no schema.
     pub(super) table: QualifiedName,
     /// Where its `<table reference>` is written.
     pub(super) at: usize,
     pub(super) correlation: Option<String>,
-    /// Its description: a view's or derived table's columns.
+    /// Its description, as a view's or derived table's columns.
     pub(super) desc: TableDesc,
-    /// [X3.135-1986 §5.20 GR2b] position of this table's first column in the product row.
+    /// [X3.135-1986 §5.20 GR2b] The position of this table's first column
+    /// in the product row.
     pub(super) offset: usize,
     /// Where its rows come from.
     pub(super) source: Source,
@@ -56,19 +58,19 @@ pub(super) struct FromItem {
     /// 9075:1992 §6.4 SR2b, §7.9 SR4].
     pub(super) common: Vec<usize>,
     /// Of a query a `<with clause>` names, what each of its columns is
-    /// drawn from, if that is being found (`binder/underlying.rs`):
-    /// what a column referenced of it is drawn from [ISO/IEC 9075-2:2023
+    /// drawn from, if that is being found (`binder/underlying.rs`). A
+    /// column referenced of it is drawn from that [ISO/IEC 9075-2:2023
     /// §7.17 SR23b].
     pub(super) drawn: Option<Box<Underlying>>,
-    /// [ISO/IEC 9075-2:2023 §7.6 GR3b] Of a typed table named without
+    /// [ISO/IEC 9075-2:2023 §7.6 GR2c] Of a typed table named without
     /// ONLY, its proper subtables, whose rows' superrows are its rows too.
     pub(super) family: Vec<QualifiedName>,
 }
 
 impl FromItem {
     /// The table or view `table`, written at `at`, with no correlation
-    /// name, alone at the start of the row: of `desc`, its rows from
-    /// `source`.
+    /// name, alone at the start of the row. It is of `desc`, with its rows
+    /// from `source`.
     pub(super) fn alone(table: QualifiedName, at: usize, (desc, source): (TableDesc, Source)) -> FromItem {
         FromItem {
             table,
@@ -88,8 +90,8 @@ impl FromItem {
         self.correlation.as_deref().unwrap_or(&self.table.ident)
     }
 
-    /// The number of columns it puts in the product row: an updatable
-    /// view's base table's.
+    /// The number of columns it puts in the product row, of an updatable
+    /// view its base table's.
     pub(super) fn width(&self) -> usize {
         match &self.source {
             Source::Base(vb) => vb.base.columns.len(),
@@ -108,8 +110,9 @@ impl FromItem {
         }
     }
 
-    /// The display names of the columns it puts in the product row: an
-    /// updatable view's names, and the base table's for its other columns.
+    /// The display names of the columns it puts in the product row. Of an
+    /// updatable view they are its names, and the base table's for its
+    /// other columns.
     pub(super) fn row_names(&self) -> Vec<String> {
         let designator = if matches!(self.source, Source::Common) { "" } else { self.designator() };
         let named = |i: usize| {
@@ -128,8 +131,9 @@ impl FromItem {
         }
     }
 
-    /// Does `<qualifier>` q designate this table? A `<correlation name>` hides the
-    /// `<table name>` ([X3.135-1986 §5.20 SR1] only table references without one are exposed).
+    /// Whether the `<qualifier>` `q` designates this table. A `<correlation
+    /// name>` hides the `<table name>`, as only a table reference without
+    /// one exposes it [X3.135-1986 §5.20 SR1].
     pub(super) fn designated_by(&self, q: &crate::ast::TableName, auth: &str) -> bool {
         match &self.correlation {
             Some(c) => q.auth.is_none() && q.ident == *c,
@@ -138,15 +142,15 @@ impl FromItem {
     }
 }
 
-/// A bound `<table reference>`: an item, or a joined table.
+/// A bound `<table reference>`, an item or a joined table.
 pub(super) enum Tree {
     /// The rows of the item at this index.
     Item(usize),
     /// A joined table.
     Join(Box<Join>),
     /// [ISO/IEC 9075-2:2023 §7.6 SR15a] The range variables of a `<PTF
-    /// derived table>`, the items at these indexes, in order: the rows of
-    /// the first, whose plan gives the columns of them all.
+    /// derived table>`, the items at these indexes, in order. Its rows are
+    /// those of the first, whose plan gives the columns of them all.
     Group(Vec<usize>),
 }
 
@@ -161,7 +165,7 @@ pub(super) struct Join {
     /// Its condition, over its operands' columns side by side; none if
     /// every pair of rows is a row of it.
     pub(super) cond: Option<Cond>,
-    /// For NATURAL or USING: the item of its common columns, and the
+    /// For NATURAL or USING, the item of its common columns, and the
     /// expression of each over its operands' columns [SR6d].
     pub(super) common: Option<(usize, Vec<Expr>)>,
     /// [ISO/IEC 9075-2:2023 §7.10] The join partitioning columns of each
@@ -169,7 +173,7 @@ pub(super) struct Join {
     pub(super) partitioned: [Option<Partitioned>; 2],
 }
 
-/// A bound `<from clause>`: its items, its table references, and the
+/// A bound `<from clause>`, with its items, its table references, and the
 /// columns of the FROM row its join conditions use.
 pub(super) struct From {
     pub(super) items: Vec<FromItem>,
@@ -184,14 +188,15 @@ pub(super) struct From {
 
 impl From {
     /// The columns a query over `trees` of `items` sees unqualified, and *
-    /// gives, in order: each an item and a column of it.
+    /// gives, in order, each as an item and a column of it.
     pub(super) fn visible_of(trees: &[Tree], items: &[FromItem]) -> Vec<(usize, usize)> {
         trees.iter().flat_map(|t| columns(t, items)).collect()
     }
 }
 
-/// The columns of the result of `tree`, in order [§7.5 SR5, SR6f]: a
-/// NATURAL or USING join's common columns, then each operand's others.
+/// The columns of the result of `tree`, in order [§7.5 SR5, SR6f]. Of a
+/// NATURAL or USING join they are its common columns, then each operand's
+/// others.
 pub(super) fn columns(tree: &Tree, items: &[FromItem]) -> Vec<(usize, usize)> {
     match tree {
         Tree::Item(i) => (0..items.get(*i).map_or(0, |it| it.desc.columns.len())).map(|c| (*i, c)).collect(),
@@ -236,9 +241,9 @@ fn width(tree: &Tree, items: &[FromItem]) -> usize {
     ids.iter().filter_map(|&i| items.get(i)).map(FromItem::width).sum()
 }
 
-/// What a `<from clause>` is bound in: the statement's context, the rule
-/// its SELECT privileges cite, and the query a subquery's references go
-/// out to.
+/// What a `<from clause>` is bound in. It is the statement's context, the
+/// rule its SELECT privileges cite, and the query a subquery's references
+/// go out to.
 #[derive(Clone, Copy)]
 pub(super) struct Bounds<'a> {
     pub(super) cx: Context<'a>,
@@ -295,17 +300,17 @@ pub(super) fn bind_reference(b: Bounds<'_>, r: &TableReference, start: usize, fr
 }
 
 /// The table or view `t` names, its first column at `offset` of the FROM
-/// row: one that exists, which may be read as the Syntax Rule `clause`
-/// requires, its columns renamed by a derived column
-/// list [ISO/IEC 9075:1992 §6.3 SR6, SR7]. An error binding a view's query
-/// is placed at the view's name, not in the view's own text.
+/// row. It exists and may be read as the Syntax Rule `clause` requires,
+/// and its columns are renamed by a derived column list [ISO/IEC 9075:1992
+/// §6.3 SR6, SR7]. An error binding a view's query is placed at the view's
+/// name, not in the view's own text.
 pub(super) fn from_item(b: Bounds<'_>, t: &NamedTable, offset: usize) -> Result<FromItem> {
-    // [ISO/IEC 9075-2:2023 §7.17 SR3i] a query name in scope names no
-    // table.
+    // [ISO/IEC 9075-2:2023 §7.17 SR3i, §7.6 SR9a i] A query name in scope
+    // names no table.
     if let Some(query) = with::query_item(b, t, offset)? {
         return super::system_time::unversioned(t).map(|()| query);
     }
-    // [ISO/IEC 9075-2:2023 §7.6 SR6] nor does a transition table name.
+    // [ISO/IEC 9075-2:2023 §7.6 SR9a ii] Nor does a transition table name.
     if let Some(transition) = super::triggers::transition_item(&b, t, offset) {
         return super::system_time::unversioned(t).map(|()| transition);
     }
@@ -313,8 +318,8 @@ pub(super) fn from_item(b: Bounds<'_>, t: &NamedTable, offset: usize) -> Result<
     let (name, correlation) = super::views::public_view(cx.db, &t.table, cx.schema).unwrap_or_else(|| (qualify(&t.table, cx.schema), None));
     let Named { desc, source } = named(cx.db, &name, Reader::of(&cx)).map_err(|e| SqlError { pos: None, ..e })?;
     if cx.purpose == Purpose::Constraint {
-        // [ISO/IEC 9075:1992 §11.9 AR1] REFERENCES, not SELECT, for a
-        // constraint: on each column it names [AR1a] (`Binder::note`), or
+        // [ISO/IEC 9075:1992 §11.9 AR1] A constraint needs REFERENCES, not
+        // SELECT. It is on each column it names [AR1a] (`Binder::note`), or
         // on one at least, if it names none [AR1b].
         super::referencing::table_read(&cx, &name)?;
     } else if !matches!(source, Source::System(_)) {
@@ -349,7 +354,7 @@ pub(super) fn from_item(b: Bounds<'_>, t: &NamedTable, offset: usize) -> Result<
 }
 
 /// [ISO/IEC 9075:1992 §6.3 SR6, SR7] `columns` named as the derived
-/// column list `names` says: one name each, none twice.
+/// column list `names` says, with one name each and none twice.
 pub(super) fn renamed(columns: &mut [ColumnDesc], names: &[String]) -> Result<()> {
     if names.len() != columns.len() {
         return Err(rule(format!("[ISO/IEC 9075:1992 §6.3 SR7] {} column names for {} columns", names.len(), columns.len())));
@@ -366,7 +371,7 @@ pub(super) fn renamed(columns: &mut [ColumnDesc], names: &[String]) -> Result<()
 }
 
 /// [ISO/IEC 9075:1992 §11.11 GR2, note] Base table `name`, of `desc` and
-/// read from `source`, as `horizon` sees it: if it sees fewer columns than
+/// read from `source`, as `horizon` sees it. If it sees fewer columns than
 /// the table has, it is read as an updatable view of those is, its first
 /// columns, so its rows keep every column at its place.
 fn seen(horizon: &Horizon, name: &QualifiedName, (desc, source): (TableDesc, Source)) -> (TableDesc, Source) {
@@ -380,15 +385,15 @@ fn seen(horizon: &Horizon, name: &QualifiedName, (desc, source): (TableDesc, Sou
 }
 
 /// [ISO/IEC 9075:1992 §6.3, §7.11] A `<derived table>`, its first column at
-/// `offset`: its query bound as a subquery of the query's own enclosing
-/// query, if it has one, its columns named by the derived column list or
-/// as the query names them; an unnamed column is named by its position.
+/// `offset`. Its query is bound as a subquery of the query's own enclosing
+/// query, if it has one. Its columns are named by the derived column list
+/// or as the query names them, and an unnamed column by its position.
 pub(super) fn derived(b: Bounds<'_>, d: &DerivedTable, offset: usize) -> Result<FromItem> {
     let nesting = match b.outer {
         Some(outer) => Nesting::Subquery { outer, result: None },
         None => Nesting::Query,
     };
-    // [ISO/IEC 9075-2:2023 §6.14 SR1] none of its rows draws a value.
+    // [ISO/IEC 9075-2:2023 §6.14 SR1] None of its rows draws a value.
     let bound = bind_query_expression(Context { draws: false, ..b.cx }, &d.query.query, &nesting)?;
     let mut columns: Vec<ColumnDesc> = bound.columns.iter().enumerate().map(|(k, c)| column_of(k, c)).collect();
     if let Some(names) = &d.columns {
@@ -420,8 +425,8 @@ pub(super) fn derived(b: Bounds<'_>, d: &DerivedTable, offset: usize) -> Result<
     })
 }
 
-/// Column `k` of a derived table, of the column `c` of its query: named
-/// as its query names it, or by its position if it does not.
+/// Column `k` of a derived table, of the column `c` of its query. It is
+/// named as its query names it, or by its position if it does not.
 pub(super) fn column_of(k: usize, c: &OutColumn) -> ColumnDesc {
     ColumnDesc {
         name: c.name.clone().unwrap_or_else(|| format!("#{}", k.saturating_add(1))),
@@ -435,8 +440,9 @@ pub(super) fn column_of(k: usize, c: &OutColumn) -> ColumnDesc {
 }
 
 /// [ISO/IEC 9075:1992 §7.5] The joined table `j`, its first column at
-/// `start`: its operands, its condition or common columns, and the items
-/// of an operand an outer join may give nulls marked so [SR7, SR8].
+/// `start`. Its operands and its condition or common columns are bound,
+/// and the items of an operand an outer join may give nulls are marked so
+/// [SR7, SR8].
 fn bind_join(b: Bounds<'_>, j: &JoinedTable, start: usize, from: &mut From) -> Result<Tree> {
     let left = bind_reference(b, &j.left, start, from)?;
     let lw = width(&left, &from.items);
@@ -490,9 +496,9 @@ fn bind_join(b: Bounds<'_>, j: &JoinedTable, start: usize, from: &mut From) -> R
 
 /// [ISO/IEC 9075:1992 §7.5 SR4] The `<join condition>` `c` of the joined
 /// table of `left` and `right`, starting at `start`, over their columns
-/// side by side: it may reference theirs [SR4a], and outer references, a
-/// set function only over one [SR4b]. The columns it uses are added to
-/// `from.used`.
+/// side by side. It may reference theirs [SR4a] and outer references, and
+/// a set function only over an outer one [SR4b]. The columns it uses are
+/// added to `from.used`.
 fn bind_on(b: Bounds<'_>, c: &SearchCondition, (left, right): (&Tree, &Tree), start: usize, from: &mut From) -> Result<Cond> {
     let mut ids = Vec::new();
     tree_items(left, &mut ids);
@@ -518,13 +524,13 @@ fn bind_on(b: Bounds<'_>, c: &SearchCondition, (left, right): (&Tree, &Tree), st
 }
 
 /// [X3.135-1986 §5.20 SR2, SR3; ISO/IEC 9075:1992 §6.3 SR3, SR4] The rule
-/// two table references of one FROM clause break, if any: the same exposed
-/// table, the same correlation name, or a correlation name equal to an
-/// exposed table's.
+/// two table references of one FROM clause break, if any. They break one
+/// by the same exposed table, the same correlation name, or a correlation
+/// name equal to an exposed table's.
 fn exposure_conflict(a: &FromItem, b: &FromItem) -> Option<SqlError> {
     let same_name = |x: &String| rule(format!("[X3.135-1986 §5.20 SR3] correlation name {x} equals an exposed table identifier"));
     match (&a.correlation, &b.correlation) {
-        // [ISO/IEC 9075-2:2023 §7.6 SR8b i 7] an implicit row pattern
+        // [ISO/IEC 9075-2:2023 §7.6 SR12b i 7] An implicit row pattern
         // output name, of no name, is distinct from every other.
         (None, None) => (a.table == b.table && !a.table.ident.is_empty())
             .then(|| rule(format!("[X3.135-1986 §5.20 SR2] table {} is exposed more than once", a.table))),
@@ -535,9 +541,9 @@ fn exposure_conflict(a: &FromItem, b: &FromItem) -> Option<SqlError> {
 }
 
 /// [X3.135-1986 §5.20; ISO/IEC 9075:1992 §7.4 GR1] The plan of the table
-/// references `trees`: their product, in FROM order, each collection
-/// derived table over the rows it reads (`binder/unnest.rs`). Each scan is
-/// told which of its columns the query uses.
+/// references `trees`. It is their product, in FROM order, with each
+/// collection derived table over the rows it reads (`binder/unnest.rs`).
+/// Each scan is told which of its columns the query uses.
 pub(super) fn from_plan(binder: &Binder<'_>, trees: &[Tree]) -> Result<LogicalPlan> {
     let mut plan: Option<Placed> = None;
     for tree in trees {

@@ -4,7 +4,7 @@
 //! runs of `_` and characters. Each run is of a fixed number of
 //! characters, so the first must match the value's first characters and
 //! the last its last ones, and those between match where each first can,
-//! in turn after the one before: if they match anywhere in order, they
+//! in turn after the one before. If they match anywhere in order, they
 //! match at those places, as each `%` between takes what is left.
 
 use std::collections::VecDeque;

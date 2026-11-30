@@ -1,7 +1,7 @@
 //! ANY_VALUE, the set function of a value of its group [ISO/IEC
-//! 9075-2:2023 §10.9]; and the value a group has of a column functionally
-//! dependent on its grouping columns [§6.7 GR1e], kept as ANY_VALUE keeps
-//! its value, a null too.
+//! 9075-2:2023 §10.9]. Beside it is the value a group has of a column
+//! functionally dependent on its grouping columns [§6.7 GR1e], kept as
+//! ANY_VALUE keeps its value, a null too.
 
 use super::{Accumulator, AggregateFunction};
 use crate::bytes::Reader;
@@ -15,8 +15,8 @@ use crate::value::{DataType, Value};
 pub const ANY_VALUE: &str = "ANY_VALUE";
 
 /// ANY_VALUE. [ISO/IEC 9075-2:2023 §10.9 SR7f] The result type is the
-/// argument's. [GR7d v] Of the values not null, an implementation-dependent
-/// one (UV062): the first one it is given.
+/// argument's. [GR7d v] It is an implementation-dependent one of the values
+/// not null (UV062). It is the first one it is given.
 pub(super) struct AnyValue;
 
 impl AggregateFunction for AnyValue {
@@ -24,7 +24,7 @@ impl AggregateFunction for AnyValue {
         ANY_VALUE
     }
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
-        // [ISO/IEC 9075-2:2023 §10.9 Format] only COUNT has the form (*); the
+        // [ISO/IEC 9075-2:2023 §10.9 Format] Only COUNT has the form (*). The
         // extension call syntax always passes an argument too.
         arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.9 Format] {ANY_VALUE} takes an argument")))
     }
@@ -34,16 +34,16 @@ impl AggregateFunction for AnyValue {
 }
 
 /// Whether a state of a value of `t` is written (`Accumulator::
-/// write_state`): not of a plug-in's type, whose values are read back only
-/// through the types registered; nor of one that may hold a large object
-/// or an XML value, which a table may keep apart and a state, as the log,
-/// would name by its id alone (RULES.md D38, D79). A grouping then writes
+/// write_state`). It is not of a plug-in's type, whose values are read back
+/// only through the types registered. Nor is it of one that may hold a
+/// large object or an XML value, which a table may keep apart and a state,
+/// as the log, would name by its id alone (RULES.md D38, D79). A grouping then writes
 /// its rows, which name such values by what keeps them (`spill/named.rs`).
 fn written(t: &DataType) -> bool {
     !matches!(t, DataType::Extension(_)) && !composite::may_keep_apart(t)
 }
 
-/// The first value given, if one was; and whether its state is written
+/// The first value given, if one was, and whether its state is written
 /// (`written`).
 struct First {
     first: Option<Value>,
@@ -58,7 +58,7 @@ impl Accumulator for First {
         Ok(())
     }
     /// The first value not null of those at `rows`, or of all, if it has
-    /// none yet; it reads no further.
+    /// none yet. It reads no further.
     fn update_many(&mut self, values: &[Value], rows: Option<&[u32]>) -> Result<()> {
         if self.first.is_some() {
             return Ok(());
@@ -91,14 +91,14 @@ impl Accumulator for First {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.7 GR1e, §7.13 GR3a] The value a group has of a
-/// group-invariant column reference: its column's in the group's first
-/// row. Every row of the group has a value not distinct from it, so which
+/// group-invariant column reference. It is its column's in the group's
+/// first row. Every row of the group has a value not distinct from it, so which
 /// row gives it matters only to a character string, a datetime with time
 /// zone or a value of a user-defined type, whose value is then
 /// implementation-dependent (UV070, UV086). Its argument is a row of the
 /// column alone, never null, so a null value is kept and no warning is
 /// raised of it [ISO/IEC 9075:1992 §6.5 GR1b], as none is eliminated. No
-/// call names it: the binder adds it to a grouped query that references
+/// call names it. The binder adds it to a grouped query that references
 /// such a column (`binder/invariant.rs`), and its result type is the
 /// column's.
 pub(crate) struct GroupValue;
@@ -120,7 +120,7 @@ impl AggregateFunction for GroupValue {
     }
 }
 
-/// The first row of one value given, kept as `First` keeps it: its value
+/// The first row of one value given, kept as `First` keeps it. Its value
 /// is the result.
 struct Kept(First);
 
@@ -137,7 +137,7 @@ impl Accumulator for Kept {
     fn merge(&mut self, state: &[u8]) -> Result<()> {
         self.0.merge(state)
     }
-    /// The value of the row kept; null of no row, a group of no rows.
+    /// The value of the row kept. It is null of no row, a group of no rows.
     fn finish(&self) -> Result<Value> {
         let Some(Value::Row(fields)) = &self.0.first else { return Ok(Value::Null) };
         Ok(fields.first().cloned().unwrap_or(Value::Null))
@@ -156,7 +156,7 @@ pub(crate) fn carried_column(a: &AggCall) -> Option<usize> {
     a.func.0.accumulator(a.result.clone()).keeps_first().then_some(*c)
 }
 
-// Unit tests: the value kept, given values one at a time, by vectors and
+// Unit tests of the value kept, given values one at a time, by vectors and
 // by states merged (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests {
@@ -167,9 +167,9 @@ mod tests {
         Value::Exact(Decimal::new(n, 0))
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR7d ii, v] ANY_VALUE
+    /// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ii, v] ANY_VALUE
     /// is null of no values and else the first given, one at a time, of a
-    /// vector, nulls passed over, or of rows chosen; a state merged gives
+    /// vector, nulls passed over, or of rows chosen. A state merged gives
     /// its value only to an accumulator of none.
     #[test]
     fn the_first_value_is_kept() {
@@ -200,10 +200,10 @@ mod tests {
         Value::Row(vec![v].into())
     }
 
-    /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.7 GR1e] the value of
+    /// Verifies: [ISO/IEC 9075-2:2023 §6.7 GR1e] the value of
     /// a group-invariant column is its first row's, a null too, null of no
     /// rows, by one row at a time, by vectors and by states merged, a state
-    /// kept only by an accumulator of none; its type is the field's.
+    /// kept only by an accumulator of none. Its type is the field's.
     #[test]
     fn the_group_value_is_the_first_rows() {
         let t = DataType::Exact { precision: 9, scale: 0, spelled: crate::value::Spelled::Integer };
@@ -228,11 +228,11 @@ mod tests {
         assert!(a.finish().unwrap().is_null());
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, D79: of a type that may hold a
+    /// Verifies: [DESIGN] RULES.md D38, D79, of a type that may hold a
     /// value a table keeps apart, an XML type or a row of one, neither
-    /// ANY_VALUE nor a group-invariant column writes a state, so a grouping
+    /// ANY_VALUE nor a group-invariant column writes a state. So a grouping
     /// past its work area writes its rows, which name such values by what
-    /// keeps them; of an integer, both do.
+    /// keeps them. Of an integer, both write one.
     #[test]
     fn no_state_is_written_of_values_kept_apart() {
         let xml = DataType::Xml(crate::value::xml::XmlType::Sequence);

@@ -1,15 +1,14 @@
-//! \[DESIGN\] The executor's workers (RULES.md D55, D290): one pool of a
-//! database's, shared by all its statements, each thread named
+//! \[DESIGN\] The executor's workers (RULES.md D55, D290). They are one
+//! pool of a database's, shared by all its statements, each thread named
 //! `turborel-exec-<n>`, as many as EXECUTOR.WORKERS says. A statement
 //! running in parallel offers the pool a task, and how many workers serve
-//! it, one fewer than its degree (RULES.md D1246); each worker takes a
-//! morsel of the first job it serves that wants one, moving it behind the
-//! others, so the
-//! statements running at once share the workers a morsel at a time, as
-//! Leis, Boncz, Kemper and Neumann's dispatcher shares them in
-//! "Morsel-Driven Parallelism" (2014). Their dispatch knows nothing of
-//! sockets or memory nodes, as the core reads no system's topology
-//! (RULES.md D3).
+//! it, one fewer than its degree (RULES.md D1246). Each worker takes a
+//! morsel of the first job it serves that wants one, and moves the job
+//! behind the others. So the statements running at once share the workers
+//! a morsel at a time, as Leis, Boncz, Kemper and Neumann's dispatcher
+//! shares them in "Morsel-Driven Parallelism" (2014). Their dispatch knows
+//! nothing of sockets or memory nodes, as the core reads no system's
+//! topology (RULES.md D3).
 //!
 //! No statement waits for a worker, as the thread that offered a task takes
 //! its morsels too (`exec/parallel/run.rs`), so a task ends whether or not
@@ -46,8 +45,8 @@ pub(crate) struct Pool {
     shared: Arc<Shared>,
 }
 
-/// What the workers share: the board of jobs and threads, and what wakes
-/// them.
+/// What the workers share, which is the board of jobs and threads, and
+/// what wakes them.
 #[derive(Default)]
 struct Shared {
     board: Mutex<Board>,
@@ -55,8 +54,8 @@ struct Shared {
 }
 
 /// \[DESIGN\] (RULES.md D1246) A job offered, and the workers that serve
-/// it: `most` of them, numbered on from `from` and round past the pool's
-/// last. The jobs a thread offers are served by the same workers, the
+/// it. They are `most` of them, numbered on from `from` and round past the
+/// pool's last. The jobs a thread offers are served by the same workers, the
 /// lowest numbers of a thread offering alone, so the threads busy for a
 /// statement are the same ones from one of its runs to the next, and
 /// whatever places threads on processors can give each its own. Jobs of
@@ -83,7 +82,7 @@ struct Board {
     jobs: VecDeque<Offered>,
     /// Each worker's thread, by number, while it runs.
     threads: Vec<Option<JoinHandle<()>>>,
-    /// The workers wanted: a worker numbered past it ends.
+    /// The workers wanted. A worker numbered past it ends.
     size: usize,
     closing: bool,
 }
@@ -96,8 +95,8 @@ fn board(shared: &Shared) -> MutexGuard<'_, Board> {
 
 impl Board {
     /// The number of the first worker that serves a job `owner` offers
-    /// now: that of a job it offered and still has here, else past the
-    /// workers serving each other thread's jobs.
+    /// now. It is that of a job it offered and still has here, else past
+    /// the workers serving each other thread's jobs.
     fn first_for(&self, owner: ThreadId) -> usize {
         let mut others: Vec<(ThreadId, usize)> = Vec::new();
         for job in &self.jobs {
@@ -118,7 +117,7 @@ impl Pool {
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if a worker cannot be started; the job is offered to
+    /// SQLCODE -915 if a worker cannot be started. The job is offered to
     /// those that run, and its own thread takes its morsels.
     pub(crate) fn offer(&self, job: Arc<dyn Task>, (size, most): (usize, usize)) -> Result<()> {
         let mut board = board(&self.shared);
@@ -166,12 +165,10 @@ impl Pool {
     pub(crate) fn running(&self) -> usize {
         board(&self.shared).threads.iter().filter(|t| t.is_some()).count()
     }
-}
 
-impl Pool {
     /// Ends every worker after its morsel and joins it, as its database
-    /// closes with no statement running (RULES.md D55); they start again
-    /// as a task next wants them, if the close fails.
+    /// closes with no statement running (RULES.md D55). They start again as
+    /// a task next wants them, if the close fails.
     pub(crate) fn stop(&self) {
         self.ended(false);
     }
@@ -195,7 +192,7 @@ impl Pool {
     }
 }
 
-/// Dropped with its database: each worker told to end after its morsel,
+/// Dropped with its database, each worker is told to end after its morsel,
 /// and joined.
 impl Drop for Pool {
     fn drop(&mut self) {
@@ -203,8 +200,8 @@ impl Drop for Pool {
     }
 }
 
-/// Worker `n`'s loop: a morsel of the first job it serves wanting one,
-/// until the pool closes or wants fewer workers.
+/// Worker `n`'s loop. It takes a morsel of the first job it serves wanting
+/// one, until the pool closes or wants fewer workers.
 fn work(shared: &Shared, n: usize) {
     while let Some(job) = next_job(shared, n) {
         job.step();
@@ -212,13 +209,13 @@ fn work(shared: &Shared, n: usize) {
 }
 
 /// The job worker `n` takes a morsel of next, of those it serves, moved
-/// behind the others; none once it is to end.
+/// behind the others, and none once it is to end.
 fn next_job(shared: &Shared, n: usize) -> Option<Arc<dyn Task>> {
     let mut board = board(shared);
     loop {
         if board.closing || n >= board.size {
             if let Some(slot) = board.threads.get_mut(n) {
-                // Its handle dropped, it ends detached: it holds the board
+                // Its handle dropped, it ends detached. It holds the board
                 // alone, and nothing of a database.
                 *slot = None;
             }
@@ -269,7 +266,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D290 the workers take every morsel of
+    /// Verifies: [DESIGN] RULES.md D290. The workers take every morsel of
     /// a task offered, each once, and end as the pool drops.
     #[test]
     fn workers_take_every_morsel() {
@@ -288,7 +285,8 @@ mod tests {
     }
 
     /// A job of `left` morsels, wanted once `open`, that notes the name of
-    /// each thread taking one; not finished until every morsel is taken.
+    /// each thread taking one. It is not finished until every morsel is
+    /// taken.
     struct Named {
         open: AtomicBool,
         left: AtomicUsize,
@@ -319,11 +317,11 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1246 a job is served by as many
-    /// workers as it asks, numbered on from its first and round past the
-    /// pool's last: of a pool of 4, a job of 2 from worker 0 by workers 0
-    /// and 1, one from worker 3 by workers 3 and 0, one asking as many as
-    /// the pool by all, and one asking none by none.
+    /// Verifies: [DESIGN] RULES.md D1246. A job is served by as many workers as
+    /// it asks, numbered on from its first and round past the pool's last. Of a
+    /// pool of 4, a job of 2 from worker 0 is served by workers 0 and 1, one
+    /// from worker 3 by workers 3 and 0, one asking as many as the pool by all,
+    /// and one asking none by none.
     #[test]
     fn a_job_is_served_by_its_workers_alone() {
         let job = |from, most| Offered {
@@ -341,10 +339,10 @@ mod tests {
         assert_eq!(serving(6, 1), [2]);
     }
 
-    /// Verifies: [DESIGN] RULES.md D1246 the jobs a thread offers are
+    /// Verifies: [DESIGN] RULES.md D1246. The jobs a thread offers are
     /// served by the same workers, the lowest numbers of a thread offering
     /// alone, and another thread's job offered meanwhile is numbered on
-    /// past them: of a pool of 4, a thread's two jobs of 2 workers both
+    /// past them. Of a pool of 4, a thread's two jobs of 2 workers both
     /// from worker 0, another thread's from worker 2, and a third's round
     /// the pool from worker 0 again. Every morsel of a job is taken by a
     /// worker that serves it.
@@ -387,7 +385,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D290 a pool wanting fewer workers
+    /// Verifies: [DESIGN] RULES.md D290. A pool wanting fewer workers
     /// wants the fewer, those numbered past it ending as they wake.
     #[test]
     fn fewer_workers_wanted_end() {

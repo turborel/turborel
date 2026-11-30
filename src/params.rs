@@ -1,14 +1,15 @@
 //! Parameters [X3.135-1986 §4.10, §7.3].
 //!
-//! In SQL-86 an application calls a `<procedure>` of a `<module>`, passing one
-//! argument per `<parameter declaration>` [X3.135-1986 §4.9, §7.3]. How a
-//! program is bound to a module is left to the implementation
-//! [X3.135-1986 §3.4]. \[DESIGN\] Here the host program passes a `Params` with each call:
-//! it plays the role of the procedure's parameter declarations and arguments.
+//! In SQL-86 an application calls a `<procedure>` of a `<module>`, passing
+//! one argument per `<parameter declaration>` [X3.135-1986 §4.9, §7.3]. How
+//! a program is bound to a module is left to the implementation
+//! [X3.135-1986 §3.4]. \[DESIGN\] Here the host program passes a `Params`
+//! with each call, and it plays the role of the procedure's parameter
+//! declarations and arguments.
 //!
-//! An indicator parameter is an ordinary parameter of exact numeric type with
-//! scale 0 [X3.135-1986 §4.10.2, §5.6 SR2], named after the parameter it
-//! qualifies: `P INDICATOR PI`, or just `P PI`.
+//! An indicator parameter is an ordinary parameter of exact numeric type
+//! with scale 0 [X3.135-1986 §4.10.2, §5.6 SR2]. It is named after the
+//! parameter it qualifies, as `P INDICATOR PI`, or just `P PI`.
 
 use std::collections::HashSet;
 
@@ -61,7 +62,7 @@ pub struct Params {
     /// procedure, its SQL parameters (`params/routine.rs`).
     routine: Option<std::sync::Arc<RoutineScope>>,
     /// [ISO/IEC 9075-4:2006 draft §14.1 SR15] Of a program's frame, its
-    /// execution: what tells its local cursors from those of another
+    /// execution, which tells its local cursors from those of another
     /// running in the session (`params/routine.rs`).
     execution: usize,
     /// [ISO/IEC 9075-4:2006 draft §9.21 SR6] Of the body of a function of
@@ -71,7 +72,7 @@ pub struct Params {
     /// [ISO/IEC 9075-14:2006 draft §14.3 to §14.7, §12.1, §12.2, §12.4]
     /// The `<XML lexically scoped options>` of the DELETE, INSERT, MERGE
     /// or UPDATE these are the parameters of as it runs, or of the
-    /// generation expression, CHECK or assertion as it is bound: their
+    /// generation expression, CHECK or assertion as it is bound. Their
     /// scope is all of it.
     xml: Option<LexicallyScopedOptions>,
     /// \[EXTENSION\] Of an INSERT of one row of dynamic parameters, the
@@ -97,7 +98,8 @@ impl Params {
         self
     }
 
-    /// Add an indicator parameter: exact numeric, scale 0 [X3.135-1986 §5.6 SR2].
+    /// Add an indicator parameter, exact numeric of scale 0 [X3.135-1986
+    /// §5.6 SR2].
     #[must_use]
     pub fn indicator(self, name: &str, value: i64) -> Params {
         self.declare(
@@ -114,7 +116,7 @@ impl Params {
     }
 
     /// Makes `options` those of the statement these are the parameters of,
-    /// as it runs: what were, given back.
+    /// as it runs, and gives back those they replace.
     pub(crate) fn replace_xml_options(&mut self, options: Option<LexicallyScopedOptions>) -> Option<LexicallyScopedOptions> {
         std::mem::replace(&mut self.xml, options)
     }
@@ -154,14 +156,16 @@ impl Params {
         self.list.iter().map(|p| p.name.clone()).collect()
     }
 
-    /// [X3.135-1986 §7.3 SR2] names are distinct, and each is an `<identifier>`
-    /// [X3.135-1986 §5.4] `<parameter name>` ::= `<identifier>`. A character
-    /// string parameter is no longer than `MAX_CHARACTER_LENGTH`, as for a column:
-    /// `declare` cannot report it, so it is checked here.
+    /// [X3.135-1986 §7.3 SR2] Names are distinct, and each is an
+    /// `<identifier>` [X3.135-1986 §5.4] `<parameter name>` ::=
+    /// `<identifier>`. A character string parameter is no longer than
+    /// `MAX_CHARACTER_LENGTH`, as for a column. `declare` cannot report it,
+    /// so it is checked here.
     pub(crate) fn validate(&self) -> Result<()> {
         for (i, p) in self.list.iter().enumerate() {
             let toks = lex(&p.name).map_err(|_| api(format!("[X3.135-1986 §5.4] parameter name {:?} is not an <identifier>", p.name)))?;
-            if !matches!(&toks[..], [t, _] if matches!(t.tok, Tok::Identifier(_))) {
+            let identifier = toks.len() == 2 && toks.first().is_some_and(|t| matches!(t.tok, Tok::Identifier(_)));
+            if !identifier {
                 return Err(api(format!("[X3.135-1986 §5.4] parameter name {:?} is not an <identifier>", p.name)));
             }
             if self.list.iter().take(i).any(|q| q.name == p.name) {
@@ -179,22 +183,25 @@ impl Params {
         Ok(())
     }
 
-    /// [X3.135-1986 §5.6 SR2] an indicator parameter is exact numeric with scale 0.
+    /// [X3.135-1986 §5.6 SR2] An indicator parameter is exact numeric with
+    /// scale 0.
     pub(crate) fn check_indicator(&self, name: &str) -> Result<()> {
-        match self.get(name).map(|p| p.data_type.clone()) {
-            Some(DataType::Exact { scale: 0, .. }) => Ok(()),
-            _ => Err(SqlError::new(
-                Code::SyntaxRule,
-                format!("[X3.135-1986 §5.6 SR2] indicator parameter {name} must be exact numeric with scale 0"),
-            )),
+        if matches!(self.get(name).map(|p| &p.data_type), Some(DataType::Exact { scale: 0, .. })) {
+            return Ok(());
         }
+        Err(SqlError::new(
+            Code::SyntaxRule,
+            format!("[X3.135-1986 §5.6 SR2] indicator parameter {name} must be exact numeric with scale 0"),
+        ))
     }
 
-    /// [X3.135-1986 §5.6 GR1] the value specified by a <parameter
-    /// specification>: null if its indicator is negative, else the argument.
+    /// [X3.135-1986 §5.6 GR1] The value specified by a `<parameter
+    /// specification>`. It is null if its indicator is negative, else the
+    /// argument.
     pub(crate) fn input(&self, spec: &ParameterSpecification) -> Result<(Value, DataType)> {
-        // [ISO/IEC 9075-2:2023 §6.4, §6.7] an SQL parameter or variable of
-        // the routine whose body this is: its value, of its declared type.
+        // [ISO/IEC 9075-2:2023 §6.4, §6.7] An SQL parameter or variable of
+        // the routine whose body this is gives its value, of its declared
+        // type.
         if spec.kind == TargetKind::Routine {
             let qualifier = spec.qualifier.as_deref();
             let found = self.routine_type(qualifier, &spec.name).zip(self.routine_value(qualifier, &spec.name));
@@ -229,16 +236,18 @@ impl Params {
 /// \[DESIGN\] Whether a host program's argument `value` suits a parameter of
 /// type `data_type`, `depth` levels inside a composite argument. A string
 /// suits one no longer than its length, an exact number an exact
-/// parameter, any number an approximate or decimal floating-point one. A
-/// binary string, a truth value, a datetime, an interval, a large object,
-/// a structured value, a reference, an XML value or a plug-in type's value suits a
-/// parameter of its kind, a character or binary string a large object of
-/// its kind, and a value of a distinct type's source type a parameter of
-/// the distinct type, its length, fields and precision then as its
-/// assignment checks them. An array suits an array type whose maximum
-/// cardinality it is within, each element null or suiting the element
-/// type, and a multiset a multiset type so. A row suits a row type of its degree, each field null or suiting
-/// the field's type. A type is nested at most `MAX_TYPE_NESTING` deep.
+/// parameter, and any number an approximate or decimal floating-point
+/// one. A binary string, a truth value, a datetime, an interval, a large
+/// object, a structured value, a reference, a JSON or XML value, or a
+/// plug-in type's value suits a parameter of its kind. A character or
+/// binary string suits a large object of its kind. A value of a distinct
+/// type's source type suits a parameter of the distinct type, and its
+/// assignment then checks its length, fields and precision. An array
+/// suits an array type whose maximum cardinality it is within, each
+/// element null or suiting the element type, and a multiset a multiset
+/// type so. A row suits a row type of its degree, each field null or
+/// suiting the field's type. A type is nested at most `MAX_TYPE_NESTING`
+/// deep.
 fn argument_fits(value: &Value, data_type: &DataType, depth: usize) -> bool {
     if let (Value::Char(s), DataType::Character { length, units } | DataType::Varying { length, units }) = (value, data_type) {
         return usize::try_from(*length).is_ok_and(|l| units.count(s) <= l);
@@ -258,7 +267,7 @@ fn argument_fits(value: &Value, data_type: &DataType, depth: usize) -> bool {
             && fields.len() == r.fields.len()
             && fields.iter().zip(&r.fields).all(|(v, f)| v.is_null() || argument_fits(v, &f.data_type, depth.saturating_add(1)));
     }
-    // [ISO/IEC 9075-2:2023 §4.7.5] a distinct type's host value is of its
+    // [ISO/IEC 9075-2:2023 §4.7.5] A distinct type's host value is of its
     // source type.
     if let DataType::Distinct(d) = data_type {
         return depth < MAX_TYPE_NESTING && argument_fits(value, &d.source, depth.saturating_add(1));

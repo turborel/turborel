@@ -34,7 +34,7 @@ fn or_all(conds: Vec<Cond>) -> Cond {
     crate::logical::or_all(conds).unwrap_or(Cond::Const(Truth::False))
 }
 
-/// A bound row: its values and their types.
+/// A bound row, its values and their types.
 pub(super) type BoundRow = Vec<(Expr, DataType)>;
 
 /// Whether `values` is a `<row subquery>` alone.
@@ -71,9 +71,10 @@ fn comparable(x: &[(Expr, DataType)], y: &[DataType], clause: &str) -> Result<()
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §9.14 SR1a, SR1b, SR3] The fields of `x`, compared
-/// by `op` in `what`, are not array-ordered unless `op` is = or <>, an
-/// equality operation [§9.11].
+/// [ISO/IEC 9075-2:2023 §9.14 SR1a to SR1c, SR3] The fields of `x`,
+/// compared by `op` in `what`, are operands of an ordering operation, of
+/// no type SR3 refuses, unless `op` is = or <>, an equality operation
+/// [§9.11].
 fn ordered(db: &crate::db::State, x: &[(Expr, DataType)], op: CompOp, what: &str) -> Result<()> {
     if matches!(op, CompOp::Eq | CompOp::Ne) {
         return Ok(());
@@ -81,8 +82,8 @@ fn ordered(db: &crate::db::State, x: &[(Expr, DataType)], op: CompOp, what: &str
     x.iter().try_for_each(|(_, t)| ordering_operand(db, t, what))
 }
 
-/// `row`, compared with a row of `degree` values: a lone value of a row
-/// type spread into its fields, if that degree is not one [ISO/IEC
+/// `row`, compared with a row of `degree` values. A lone value of a row
+/// type is spread into its fields, if that degree is not one [ISO/IEC
 /// 9075-2:2023 §7.2, `<row value special case>`].
 fn special(row: BoundRow, degree: usize) -> BoundRow {
     match <[(Expr, DataType); 1]>::try_from(row) {
@@ -93,9 +94,10 @@ fn special(row: BoundRow, degree: usize) -> BoundRow {
 }
 
 /// [ISO/IEC 9075:1992 §8.2 GR7] "Rx op Ry", rows of one degree, as scalar
-/// comparisons: = all pairs equal; <> one unequal; < and > the pairs equal
-/// up to one less or greater; <= and >= the negation of > and <, which
-/// [GR7i-l] makes them, in three-valued logic. One pair is "x op y".
+/// comparisons. = holds if all pairs are equal, and <> if one is unequal.
+/// < and > hold if the pairs are equal up to one less or greater. <= and >=
+/// are the negation of > and <, which [GR7i-l] makes them, in three-valued
+/// logic. One pair is "x op y".
 fn compare_rows(x: &[Expr], op: CompOp, y: &[Expr]) -> Cond {
     if let ([a], [b]) = (x, y) {
         return Cond::Compare(a.clone(), op, b.clone());
@@ -118,7 +120,7 @@ fn compare_rows(x: &[Expr], op: CompOp, y: &[Expr]) -> Cond {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.15 GR1c iv] "X IS DISTINCT FROM Y", rows of one
-/// degree, as their pairs of values: distinct if one pair is. A row
+/// degree, as their pairs of values. They are distinct if one pair is. A row
 /// constructor is never the null value, so GR1a and GR1b are of its
 /// values, each pair's own `Cond::Distinct`.
 fn distinct_rows(x: &[Expr], y: &[Expr]) -> Cond {
@@ -178,7 +180,7 @@ impl Binder<'_> {
             Predicate::Overlaps(left, right) => self.overlaps(left, right, scope)?,
             Predicate::Period(op, left, right) => self.period_predicate(*op, (left, right), scope)?,
             Predicate::InList { value, list, not } => self.in_list(value, list, *not, scope)?,
-            // [§8.4 SR3, SR4] "R IN S" is "R = ANY S".
+            // [ISO/IEC 9075:1992 §8.4 SR3, SR4] "R IN S" is "R = ANY S".
             Predicate::InSubquery { value, subquery, not } => {
                 negated(self.quantified(value, (CompOp::Eq, Quantifier::Some), subquery, scope)?, *not)
             }
@@ -194,7 +196,7 @@ impl Binder<'_> {
             Predicate::Member { value, multiset, not } => self.member(value, multiset, *not, scope)?,
             Predicate::Submultiset { value, multiset, not } => self.submultiset(value, multiset, *not, scope)?,
             Predicate::Set { value, not } => self.set_predicate(value, *not, scope)?,
-            Predicate::Type { value, types, not } => self.type_predicate(value, types, *not, scope)?,
+            Predicate::Type { value, types, not } => self.type_predicate_of(value, types, *not, scope)?,
             Predicate::Graph(p) => self.graph_predicate(p)?,
             Predicate::GraphMatch(m) => return Err(super::query::graph_match_misplaced(m)),
             Predicate::Xml { value, syntax, not } => self.xml_predicate(value, *syntax, *not, scope)?,
@@ -202,7 +204,8 @@ impl Binder<'_> {
             Predicate::Exists(s) => Cond::Exists(self.subquery(s, scope, Use::Exists)?.0),
             Predicate::Unique { subquery: s, nulls_distinct } => self.unique(s, *nulls_distinct, scope)?,
             Predicate::Match { value, unique, match_type, subquery } => {
-                // [§17.6 GR5t] a `?` takes its subquery column's type.
+                // [ISO/IEC 9075:1992 §17.6 GR5t] a `?` takes its subquery
+                // column's type.
                 let (s, types) = self.subquery(subquery, scope, Use::Rows)?;
                 let x = self.row_as(value, &types, scope)?;
                 comparable(&x, &types, "ISO/IEC 9075:1992 §8.10 SR1, SR2")?;
@@ -214,9 +217,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §8.11] UNIQUE of the subquery `s`, its nulls
-    /// distinct if `nulls_distinct`: each column an operand of a grouping
-    /// operation [§9.12 SR2i]; of a structured type ordered by MAP, by its
-    /// key [§9.12].
+    /// distinct if `nulls_distinct`. Each column is an operand of a grouping
+    /// operation [§9.12 SR2i]. One of a structured type ordered by MAP is
+    /// compared by its key [§9.12].
     fn unique(&self, s: &Subquery, nulls_distinct: bool, scope: Scope<'_>) -> Result<Cond> {
         let (bound, types) = self.subquery(s, scope, Use::Rows)?;
         types.iter().try_for_each(|t| grouping_operand(self.db, t, "UNIQUE")).or_at(s.at)?;
@@ -228,7 +231,7 @@ impl Binder<'_> {
         Ok(Cond::Unique(keyed, nulls_distinct))
     }
 
-    /// [ISO/IEC 9075:1992 §7.1] a `<row value constructor>`: its values and
+    /// [ISO/IEC 9075:1992 §7.1] A `<row value constructor>`, its values and
     /// their types. A `<row subquery>`, which is written as a `<scalar
     /// subquery>`, gives one value for each of its columns [§7.11].
     pub(super) fn row(&self, values: &RowValue, scope: Scope<'_>) -> Result<Vec<(Expr, DataType)>> {
@@ -239,10 +242,10 @@ impl Binder<'_> {
         values.iter().map(|v| self.value_expression(v, scope)).collect()
     }
 
-    /// [ISO/IEC 9075:1992 §17.6 GR5m] Two rows compared, bound: a `<dynamic
-    /// parameter specification>` in one taking the type of the value in the
-    /// same place of the other, a row subquery's column's among them; one
-    /// in both places, none \[GR4i\].
+    /// [ISO/IEC 9075:1992 §17.6 GR5m] Two rows compared, bound. A `<dynamic
+    /// parameter specification>` in one takes the type of the value in the
+    /// same place of the other, a row subquery's column's among them. One
+    /// in both places takes none \[GR4i\].
     pub(super) fn rows_paired(&self, left: &RowValue, right: &RowValue, scope: Scope<'_>) -> Result<(BoundRow, BoundRow)> {
         if is_row_subquery(right) {
             let y = self.row(right, scope)?;
@@ -262,8 +265,8 @@ impl Binder<'_> {
         Ok((x, y))
     }
 
-    /// `values`, a row, bound: a `<dynamic parameter specification>` among
-    /// them taking the type in the same place of `taken` [§17.6 GR5m, q, t].
+    /// `values`, a row, bound. A `<dynamic parameter specification>` among
+    /// them takes the type in the same place of `taken` [§17.6 GR5m, q, t].
     pub(super) fn row_as(&self, values: &RowValue, taken: &[DataType], scope: Scope<'_>) -> Result<BoundRow> {
         if is_row_subquery(values) {
             return self.row(values, scope);
@@ -276,7 +279,7 @@ impl Binder<'_> {
     }
 
     /// [X3.135-1986 §5.16; ISO/IEC 9075:1992 §8.7] "R op ALL S" or "R op
-    /// SOME S": R and the rows of S of one degree, comparable [SR1-SR3].
+    /// SOME S". R and the rows of S are of one degree, comparable [SR1-SR3].
     fn quantified(&self, value: &RowValue, (op, quantifier): (CompOp, Quantifier), s: &Subquery, scope: Scope<'_>) -> Result<Cond> {
         // [§17.6 GR5q, t] a `?` takes its subquery column's type.
         let (bound, types) = self.subquery(s, scope, Use::Rows)?;
@@ -309,9 +312,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §17.6 GR5m] The rows of "X BETWEEN Y AND Z",
-    /// bound: a `<dynamic parameter specification>` in Y or Z taking the
-    /// type of X's value in its place, one in X the type of Y's; one in X
-    /// and in Y or Z, none \[GR4i\].
+    /// bound. A `<dynamic parameter specification>` in Y or Z takes the
+    /// type of X's value in its place, and one in X the type of Y's. One in
+    /// X and in Y or Z takes none \[GR4i\].
     fn between_rows(&self, [value, low, high]: [&RowValue; 3], scope: Scope<'_>) -> Result<(BoundRow, BoundRow, BoundRow)> {
         let same = !is_row_subquery(value) && value.len() == low.len() && value.len() == high.len();
         if !same {
@@ -338,8 +341,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §8.4] "x IN (v1, v2, ...)" is "x = ANY (VALUES v1,
-    /// v2, ...)" [SR1, SR4]: true if x equals one, false if it equals none,
-    /// else unknown [§8.7 GR], which is "x = v1 OR x = v2 OR ..." by the
+    /// v2, ...)" [SR1, SR4]. It is true if x equals one, false if it equals
+    /// none, else unknown [§8.7 GR], which is "x = v1 OR x = v2 OR ..." by the
     /// truth table of OR [X3.135-1986 §5.18 GR2]. "x NOT IN S" is "NOT (x IN
     /// S)" [SR3].
     pub(super) fn in_list(&self, value: &RowValue, list: &[ValueExpression], not: bool, scope: Scope<'_>) -> Result<Cond> {
@@ -372,10 +375,11 @@ impl Binder<'_> {
         Ok(negated(or_all(any), not))
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.5 SR2, GR4] `<octet like predicate>`: the
-    /// match value `matched`, of type `t`, and the `<octet pattern>` and
-    /// `<escape octet>`, binary strings, a `?` among them BINARY VARYING;
-    /// one if they match, compared to 1 (`functions/octet_like.rs`).
+    /// [ISO/IEC 9075-2:2023 §8.5 SR2, GR4] `<octet like predicate>`. It
+    /// takes the match value `matched`, of type `t`, and the `<octet
+    /// pattern>` and `<escape octet>`, binary strings, a `?` among them
+    /// BINARY VARYING. It gives one if they match, compared to 1
+    /// (`functions/octet_like.rs`).
     fn octet_like(&self, (matched, t): (Expr, DataType), rest: [Option<&ValueExpression>; 2], scope: Scope<'_>) -> Result<Cond> {
         let mut bound = vec![matched];
         for (what, v) in ["<octet pattern>", "<escape octet>"].into_iter().zip(rest) {
@@ -390,9 +394,9 @@ impl Binder<'_> {
         Ok(Cond::Compare(call, CompOp::Eq, Expr::Const(Value::Exact(Decimal::new(1, 0)))))
     }
 
-    /// [ISO/IEC 9075:1992 §8.5] `<like predicate>`: the `<match value>`,
-    /// `<pattern>` and `<escape character>`, character strings [SR1]; or,
-    /// of a binary match value, an `<octet like predicate>`.
+    /// [ISO/IEC 9075:1992 §8.5] `<like predicate>`. Its `<match value>`,
+    /// `<pattern>` and `<escape character>` are character strings [SR1]. Of
+    /// a binary match value, it is an `<octet like predicate>`.
     pub(super) fn like(
         &self,
         [value, pattern]: [&ValueExpression; 2],
@@ -456,8 +460,8 @@ impl Binder<'_> {
         Ok(negated(Cond::Value(Expr::Call(f, exprs)), not))
     }
 
-    /// [ISO/IEC 9075:1992 §8.6] "R IS NULL": all of R null [GR2]; "R IS
-    /// NOT NULL": none of it [GR3], which for a row of more than one value
+    /// [ISO/IEC 9075:1992 §8.6] "R IS NULL" holds if all of R is null [GR2], and "R IS
+    /// NOT NULL" if none of it is [GR3], which for a row of more than one value
     /// is not "NOT (R IS NULL)".
     fn null(&self, value: &RowValue, not: bool, scope: Scope<'_>) -> Result<Cond> {
         let each: Vec<Cond> = self.row(value, scope)?.into_iter().map(|(e, _)| Cond::IsNull(e, not)).collect();
@@ -508,7 +512,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.46 SR3] A `<boolean predicand>` as a
-    /// condition, a value of type BOOLEAN: a truth value written as one
+    /// condition, a value of type BOOLEAN. A truth value written as one is
     /// given back as its condition.
     pub(super) fn predicand(&self, v: &ValueExpression, scope: Scope<'_>) -> Result<Cond> {
         let (e, t) = self.value_expression(v, scope)?;

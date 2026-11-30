@@ -1,5 +1,6 @@
-//! \[DESIGN\] What a BUFFER EVICTION's calls carry (RULES.md D283, D284):
-//! the pool's report, and the policy pushed in answer.
+//! \[DESIGN\] What a BUFFER EVICTION's calls carry (RULES.md D283, D284).
+//! The pool sends its report, and the program answers with the policy it
+//! pushes.
 //!
 //! ```text
 //! kind                 op          CALL payload                               RESULT payload
@@ -15,25 +16,21 @@ use crate::disk::buffer::{Policy, RANGES, Range, Report, Sampled};
 use crate::error::Result;
 
 use super::super::errors::violation;
+use super::count;
 
-/// Operation 1 of a buffer eviction: the report, answered by a policy.
+/// Operation 1 of a buffer eviction, the report answered by a policy.
 pub const EVICTION_ADVISE: u8 = 1;
-
-/// A count, as protocol 1 writes it.
-fn put_count(out: &mut Vec<u8>, n: usize) {
-    out.put_u32(u32::try_from(n).unwrap_or(u32::MAX));
-}
 
 /// Writes `report`.
 pub fn put_report(out: &mut Vec<u8>, report: &Report) {
     out.put_u64(report.interval);
     out.put_u64(report.frames);
-    put_count(out, report.evicted.len());
+    out.put_u32(count(report.evicted.len()));
     for (file, page) in &report.evicted {
         out.put_u32(*file);
         out.put_u64(*page);
     }
-    put_count(out, report.sampled.len());
+    out.put_u32(count(report.sampled.len()));
     for s in &report.sampled {
         out.put_u32(s.file);
         out.put_u64(s.page);
@@ -57,7 +54,7 @@ pub fn report(r: &mut Reader<'_>) -> Result<Report> {
     Ok(Report { interval, frames, evicted, sampled })
 }
 
-/// Writes the answer of an advise: `policy`, or none for no change.
+/// Writes the answer of an advise, `policy` or none for no change.
 pub fn put_answer(out: &mut Vec<u8>, policy: Option<&Policy>) {
     out.put_u8(u8::from(policy.is_some()));
     let Some(p) = policy else { return };
@@ -65,7 +62,7 @@ pub fn put_answer(out: &mut Vec<u8>, policy: Option<&Policy>) {
     for n in [p.recency, p.frequency, p.once, p.sample] {
         out.put_u32(n);
     }
-    put_count(out, p.ranges.len());
+    out.put_u32(count(p.ranges.len()));
     for range in &p.ranges {
         out.put_u32(range.file);
         out.put_u64(range.first);
@@ -74,12 +71,12 @@ pub fn put_answer(out: &mut Vec<u8>, policy: Option<&Policy>) {
     }
 }
 
-/// Reads the answer of an advise: the policy pushed, none for no change.
+/// Reads the answer of an advise, the policy pushed or none for no change.
 ///
 /// # Errors
 ///
 /// SQLSTATE 38T03 if its HISTORY is neither 1 nor 2, it has more than
-/// `RANGES` ranges, or a range ends before it begins; `Reader`'s if `r`
+/// `RANGES` ranges, or a range ends before it begins. `Reader`'s if `r`
 /// holds no answer.
 pub fn answer(r: &mut Reader<'_>) -> Result<Option<Policy>> {
     if r.u8()? == 0 {

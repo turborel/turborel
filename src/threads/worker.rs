@@ -1,8 +1,8 @@
-//! \[DESIGN\] A job's thread (RULES.md D55): it waits until its job is
+//! \[DESIGN\] A job's thread (RULES.md D55). It waits until its job is
 //! asked for, at once or at a time asked, or until the time the job's work
-//! last gave passes; does it; and ends when told, or when the database is
-//! gone. It holds the database weakly, so never keeps it open between
-//! rounds.
+//! last gave passes. Then it does the job. It ends when told, or when the
+//! database is gone. It holds the database weakly, so it never keeps it
+//! open between rounds.
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -27,7 +27,8 @@ struct Signal {
     wake: Condvar,
 }
 
-/// Why the thread wakes: its work asked for, now or at a time, or to end.
+/// Why the thread wakes, which is its work asked for, now or at a time, or
+/// to end.
 #[derive(Default)]
 struct Wake {
     due: bool,
@@ -43,7 +44,8 @@ impl Signal {
     }
 
     /// Waits until the work is asked for, the time it was asked for at
-    /// comes, or `every` passes if given: whether to do it, not to end.
+    /// comes, or `every` passes if given. It returns whether to do it, and
+    /// not to end.
     fn wait(&self, every: Option<Duration>) -> bool {
         let until = every.and_then(|e| Instant::now().checked_add(e));
         let mut wake = self.state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -63,7 +65,7 @@ impl Signal {
 
 impl Worker {
     /// Starts the thread, labelled `label`, doing `job` for `db`, unless it
-    /// is running: whether it started one.
+    /// is running. It returns whether it started one.
     ///
     /// # Errors
     ///
@@ -83,9 +85,9 @@ impl Worker {
         Ok(true)
     }
 
-    /// Asks the thread for its work, `after` from now: at once if zero; a
-    /// time asked before kept if sooner. A time past what an instant holds
-    /// asks for none.
+    /// Asks the thread for its work, `after` from now, at once if zero. A
+    /// time asked before is kept if sooner. A time past what an instant
+    /// holds asks for none.
     pub(super) fn request(&self, after: Duration) {
         if after.is_zero() {
             self.signal.set(|w| w.due = true);
@@ -100,24 +102,26 @@ impl Worker {
         lock_builtin(&self.thread).as_ref().is_some_and(|t| !t.is_finished())
     }
 
-    /// Ends the thread, after the work it is doing, if any, and joins it:
-    /// whether there was one. Started again, it runs as before.
+    /// Ends the thread, after the work it is doing, if any, and joins it.
+    /// It returns whether there was one. Started again, it runs as before.
     pub(super) fn stop(&self) -> bool {
         self.signal.set(|w| w.stop = true);
         let Some(thread) = lock_builtin(&self.thread).take() else { return false };
-        // The thread itself, ending as it is told: it cannot join itself.
-        // Its database never goes on it (`db/database/handles.rs`), but
-        // its work may stop its own job, as a policy taken there would.
+        // The thread itself, ending as it is told, cannot join itself. Its
+        // database never goes on it (`db/database/handles.rs`), but its
+        // work may stop its own job, as a policy taken there would.
         if thread.thread().id() != thread::current().id() {
+            // A panic in its work is caught and told (`Job::run`), so the
+            // join's error cannot come.
             let _ = thread.join();
         }
         true
     }
 }
 
-/// Dropped with the database: the thread is told to end, and waited for.
+/// Dropped with the database, the thread is told to end, and waited for.
 /// The program's last handle, dropped, joined it already
-/// (`db/database/handles.rs`): this keeps a thread from outliving its job
+/// (`db/database/handles.rs`). This keeps a thread from outliving its job
 /// whatever drops it.
 impl Drop for Worker {
     fn drop(&mut self) {
@@ -125,8 +129,8 @@ impl Drop for Worker {
     }
 }
 
-/// A job's thread: does its work each time it wakes, until told to end, or
-/// the database is gone.
+/// A job's thread. It does its work each time it wakes, until told to end,
+/// or the database is gone.
 fn run(db: &WeakDatabase, signal: &Signal, job: &Job) {
     let mut every = None;
     while signal.wait(every) {

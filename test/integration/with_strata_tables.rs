@@ -71,6 +71,27 @@ fn graph_tables_beside_a_recursive_reference_7_17() {
     assert_eq!(outcome(&a, &alone), Err(Code::SyntaxRule), "a subquery of a graph table");
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 SR3j ix 2, ix 5 B] a subquery of
+/// the reference in the pattern of an EXISTS IN PATH of a graph table is
+/// one of the graph table's: beside the reference it is the second in one
+/// `<query specification>`, and alone it is outside a `<from clause>`,
+/// each refused (SQLCODE -103). A regression test (R-TEST-7): the pass over
+/// a graph table's subqueries skipped those of an EXISTS IN PATH.
+#[test]
+fn exists_in_path_subqueries_of_a_recursive_reference_7_17() {
+    let db = tables();
+    let a = db.session("A");
+    let within = "GRAPH_TABLE (G MATCH p = (x) WHERE EXISTS IN PATH p ((y WHERE y.K IN (SELECT I FROM N))) COLUMNS (x.K AS X)) AS GT";
+    let cases = [
+        (step(&format!("SELECT I + 1 FROM N, {within} WHERE I < 3")), "ISO/IEC 9075-2:2023 §7.17 SR3j ix 2, x"),
+        (step(&format!("SELECT X + 1 FROM {within} WHERE X < 3")), "ISO/IEC 9075-2:2023 §7.17 SR3j ix 5 B"),
+    ];
+    for (sql, rule) in cases {
+        let e = a.open_cursor(&sql).err().unwrap_or_else(|| panic!("{sql} was admitted"));
+        assert_eq!((e.code, e.rule.as_deref()), (Code::SyntaxRule, Some(rule)), "{sql}: {}", e.msg);
+    }
+}
+
 /// Verifies: [EXTENSION] RULES.md D145 [ISO/IEC 9075-2:2023 §7.17 SR3j ix
 /// 2] a graph algorithm's table function whose table argument names the
 /// recursive query is a reference to it, so one beside another reference

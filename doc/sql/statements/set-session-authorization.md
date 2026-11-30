@@ -115,7 +115,7 @@ OK
 OK
      |
 -----+--------------------------------------------------------------
- BOB |
+ BOB | NULL
 (1 row)
 OK
 turborel: SQLCODE -104 (SQLSTATE 28000): CLERK is a role's name, not a user identifier [ISO/IEC 9075-2:2023 §19.2 GR5]

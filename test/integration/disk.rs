@@ -7,11 +7,11 @@ use std::sync::Arc;
 use std::thread;
 
 use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode, OsFileSystem};
-use turborel::disk::measured::{IoCounts, MeasuredFileSystem};
 use turborel::disk::memory::MemoryFileSystem;
 use turborel::error::Code;
 
 use crate::common::Scratch;
+use crate::common::measured::{IoCounts, MeasuredFileSystem};
 
 fn os() -> Box<dyn FileSystem> {
     Box::new(OsFileSystem)

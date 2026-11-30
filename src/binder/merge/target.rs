@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §14.12 SR1 to SR4, SR7, SR8, SR10, AR1] The target
-//! table of a MERGE: the table or updatable view it names, read as its base
+//! table of a MERGE. It covers the table or updatable view it names, read as its base
 //! table, the name it is exposed by, and the UPDATE and DELETE privileges
 //! its WHEN clauses need. The INSERT privileges are the db layer's, which
 //! checks each insert column list.
@@ -33,16 +33,16 @@ pub(super) struct Target {
     pub(super) members: Vec<QualifiedName>,
 }
 
-/// [SR1, SR2 to SR4, SR7, SR8, AR1] The target table of `stmt`: one that
-/// can be changed as each of its WHEN clauses does, whose UPDATE and
+/// [SR1, SR2 to SR4, SR7, SR8, AR1] The target table of `stmt`. It is one
+/// that can be changed as each of its WHEN clauses does, whose UPDATE and
 /// DELETE privileges the current privileges hold. A view is changed as
 /// ONLY of it [SR7], which is how `write_target` reads an updatable view,
 /// its base table. Its exposed name is the merge correlation name if one
-/// is written [SR8a], else its table name [SR8b]; its columns are every
+/// is written [SR8a], else its table name [SR8b]. Its columns are every
 /// column of T [SR10].
 ///
 /// Of a view whose INSTEAD OF triggers take every WHEN clause, `held`, the
-/// view is read as itself, its rows those the db layer holds of it
+/// view is read as itself. Its rows are those the db layer holds of it
 /// [§15.10 GR3a, §15.13 GR3a, §15.16 GR3a].
 pub(super) fn bind_target(cx: Context<'_>, stmt: &MergeStatement, held: bool) -> Result<Target> {
     let name = qualify(&stmt.target, cx.schema);
@@ -65,8 +65,8 @@ pub(super) fn bind_target(cx: Context<'_>, stmt: &MergeStatement, held: bool) ->
     Ok(Target { name, write, item, members })
 }
 
-/// [SR2, SR3, SR4] The rules a read-only T breaks: of each kind of WHEN
-/// clause `stmt` has.
+/// [SR2, SR3, SR4] The rules a read-only T breaks, one for each kind of
+/// WHEN clause `stmt` has.
 fn read_only_rule(stmt: &MergeStatement) -> String {
     let (mut insert, mut update, mut delete) = (false, false, false);
     for clause in &stmt.clauses {
@@ -103,7 +103,7 @@ fn required(cx: Context<'_>, stmt: &MergeStatement, named: &TableDesc) -> Result
     if deletes {
         require(cx.db, cx.who(), named, &Actions { delete: true, ..Actions::default() }, DELETE_PRIVILEGE)?;
     }
-    // [§14.12 AR] ONLY ( T ), as a <target table> of DELETE or UPDATE is.
+    // [§14.12 AR1b iv] ONLY ( T ), as a <target table> of DELETE or UPDATE is.
     if stmt.only {
         super::super::hierarchy::only_allowed(cx.db, cx.who(), named, "§14.12 AR1b iv")?;
     }

@@ -1,10 +1,10 @@
-//! \[DESIGN\] XXH3-64 as a `std::hash::Hasher` (RULES.md D460): its value
+//! \[DESIGN\] XXH3-64 as a `std::hash::Hasher` (RULES.md D460). Its value
 //! is exactly XXH3-64 of the bytes written, by its seed, every integer
-//! written little-endian, so a hash is the same on every machine and may
+//! written little-endian. So a hash is the same on every machine and may
 //! be kept. The first 16 bytes of a key wait in a head of 16 on the stack,
-//! an integer stored at its width, and `finish` hashes them once by XXH3's
-//! own path of 0 to 16 bytes, called straight: a key of a word or two is a
-//! few multiplications. A longer key moves to a buffer of 128, made only
+//! an integer stored at its width. `finish` hashes them once by XXH3's own
+//! path of 0 to 16 bytes, called straight, so a key of a word or two costs
+//! a few multiplications. A longer key moves to a buffer of 128, made only
 //! then, for the path of 17 to 128. Only a key past 128 bytes streams.
 
 use std::hash::{BuildHasher, Hasher};
@@ -12,9 +12,9 @@ use std::hash::{BuildHasher, Hasher};
 use super::Xxh3;
 use super::long::{hash64_head, hash64_short_key};
 
-/// Bytes the head holds: the most XXH3's shortest paths take.
+/// Bytes the head holds, the most XXH3's shortest paths take.
 const HEAD: usize = 16;
-/// Bytes a hasher holds before it streams: the most XXH3's mid path takes.
+/// Bytes a hasher holds before it streams, the most XXH3's mid path takes.
 const INLINE: usize = 128;
 
 /// \[DESIGN\] A `Hasher` whose value is XXH3-64 of the bytes written.
@@ -25,8 +25,8 @@ pub struct Xxh3Hasher {
     len: usize,
     /// The bytes while `len` is at most `HEAD`.
     head: [u8; HEAD],
-    /// The bytes while `len` is past `HEAD` and at most `INLINE`: a new
-    /// hasher writes only its tag.
+    /// The bytes while `len` is past `HEAD` and at most `INLINE`. It is
+    /// made only then, so a new hasher writes only its tag.
     wide: Option<[u8; INLINE]>,
     /// The state, once the bytes written pass `INLINE`.
     streamed: Option<Box<Xxh3<'static>>>,
@@ -39,8 +39,8 @@ impl Xxh3Hasher {
         Xxh3Hasher { seed, len: 0, head: [0; HEAD], wide: None, streamed: None }
     }
 
-    /// Writes the `N` bytes of an integer: a store of known width while
-    /// the head has room, no copy of a length found at run time.
+    /// Writes the `N` bytes of an integer. While the head has room this is
+    /// a store of known width, not a copy of a length found at run time.
     #[inline]
     fn fixed<const N: usize>(&mut self, bytes: [u8; N]) {
         if let Some(slot) = self.head.get_mut(self.len..).and_then(<[u8]>::first_chunk_mut::<N>) {
@@ -60,8 +60,8 @@ impl Xxh3Hasher {
         self.wide.as_ref().and_then(|wide| wide.get(..self.len)).unwrap_or_default()
     }
 
-    /// Writes `bytes` past the head: into the buffer of 128, made now if
-    /// it is not, or into the stream once they pass it.
+    /// Writes `bytes` past the head. They go into the buffer of 128, made
+    /// now if it is not, or into the stream once they pass it.
     #[inline]
     fn write_wide(&mut self, bytes: &[u8], end: usize) {
         if self.streamed.is_none()
@@ -92,8 +92,8 @@ impl Xxh3Hasher {
 }
 
 impl Xxh3Hasher {
-    /// The hash of a key past 16 bytes: by the path of 17 to 128 bytes, or
-    /// of its stream.
+    /// The hash of a key past 16 bytes, by the path of 17 to 128 bytes or by
+    /// its stream.
     #[inline(never)]
     fn finish_wide(&self) -> u64 {
         match &self.streamed {
@@ -155,7 +155,7 @@ impl Hasher for Xxh3Hasher {
         self.fixed(u64::try_from(n).unwrap_or(u64::MAX).to_le_bytes());
     }
     /// A key of at most 16 bytes hashes here, inline, so a key of known
-    /// width folds to its one path; a longer key hashes out of line.
+    /// width folds to its one path. A longer key hashes out of line.
     #[inline]
     fn finish(&self) -> u64 {
         if let Some(bytes) = self.head.get(..self.len) {
@@ -165,8 +165,8 @@ impl Hasher for Xxh3Hasher {
     }
 }
 
-/// \[DESIGN\] Makes `Xxh3Hasher`s of one seed: the `BuildHasher` of the
-/// engine's own hash maps (`Xxh3Map`, `Xxh3Set`).
+/// \[DESIGN\] Makes `Xxh3Hasher`s of one seed. It is the `BuildHasher` of
+/// the engine's own hash maps (`Xxh3Map`, `Xxh3Set`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Xxh3BuildHasher {
     seed: u64,

@@ -1,8 +1,9 @@
 //! \[DESIGN\] Blocks read and written over by a reader that knows them
-//! (RULES.md D30, D471): a shadow file's side file, which knows where each
-//! block is and how long, and whose content is checked where it is used,
-//! as the file's own bytes are. Its blocks are still framed and checked
-//! as any other, so a crash's torn block is found as the file is opened.
+//! (RULES.md D30, D471). Such a reader is a shadow file's side file. It
+//! knows where each block is and how long, and checks the content where it
+//! is used, as the file's own bytes are. Its blocks are still framed and
+//! checked as any other, so a crash's torn block is found as the file is
+//! opened.
 
 use std::sync::atomic::Ordering;
 
@@ -22,9 +23,9 @@ impl BlockFile {
     }
 
     /// Fills `out` from block `id`'s payload, from byte `within` of it,
-    /// with one read and no check of the block: for a file of no pipeline
-    /// whose reader appended the block and knows its length, and checks
-    /// what it reads where it uses it.
+    /// with one read and no check of the block. It is for a file of no
+    /// pipeline whose reader appended the block, knows its length, and
+    /// checks what it reads where it uses it.
     ///
     /// # Errors
     ///
@@ -50,7 +51,10 @@ impl BlockFile {
     /// SQLCODE -915 if the block cannot be written, which leaves the file
     /// refusing appends, or an earlier write failed.
     pub fn overwrite(&self, id: BlockId, payload: &[u8], was: usize) -> Result<()> {
-        if !self.pipeline.is_empty() || payload.len() != was {
+        if !self.pipeline.is_empty() {
+            return Err(self.misused(id, "is in a file with a pipeline, so it is not overwritten"));
+        }
+        if payload.len() != was {
             return Err(self.misused(id, "is of another length"));
         }
         let frame = format::frame(&*self.hash, payload, self.options.max_block)?;

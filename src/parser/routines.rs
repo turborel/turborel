@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §11.60, §11.62, §10.6, §16.1, §16.2] SQL-invoked
-//! routines (Feature T321): `<SQL-invoked routine>` of an SQL routine
-//! body, `<drop routine statement>`, `<call statement>` and `<return
-//! statement>`. FUNCTION, RETURNS, CALL, RETURN and the other words of
+//! routines (Feature T321). They are the `<SQL-invoked routine>` of an SQL
+//! routine body, `<drop routine statement>`, `<call statement>` and
+//! `<return statement>`. FUNCTION, RETURNS, CALL, RETURN and the other words of
 //! these Formats are no key words of SQL-92, so each is read as an
 //! identifier, a key word only here. The `<routine characteristics>` are
 //! read in `routines/characteristics.rs`, CALL and RETURN in
@@ -31,15 +31,15 @@ use crate::lexer::{Tok, delim, kw};
 // [ISO/IEC 9075-2:2023 §11.60, §10.6, §10.4, §16.1, §16.2] The words of
 // the Formats that are no key words of SQL-92.
 
-/// FUNCTION: no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §11.60].
+/// FUNCTION, no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §11.60].
 pub(super) const FUNCTION: &str = "FUNCTION";
-/// ROUTINE: no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §10.6].
+/// ROUTINE, no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §10.6].
 pub(super) const ROUTINE: &str = "ROUTINE";
-/// SPECIFIC: no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §10.6].
+/// SPECIFIC, no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §10.6].
 pub(super) const SPECIFIC: &str = "SPECIFIC";
-/// CALL: no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §16.1].
+/// CALL, no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §16.1].
 pub(super) const CALL: &str = "CALL";
-/// RETURN: no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §16.2].
+/// RETURN, no SQL-92 key word, so a word [ISO/IEC 9075-2:2023 §16.2].
 pub(super) const RETURN: &str = "RETURN";
 /// RETURNS, of a `<returns clause>` and of RETURNS NULL ON NULL INPUT.
 pub(super) const RETURNS: &str = "RETURNS";
@@ -73,11 +73,11 @@ pub(super) const COPARTITION: &str = "COPARTITION";
 /// [ISO/IEC 9075-2:2023 §11.60] What the reading of an `<SQL routine
 /// body>` knows of its routine.
 pub(super) struct RoutineScope {
-    /// A function or a procedure: RETURN is in a function's body alone
+    /// A function or a procedure. RETURN is in a function's body alone
     /// [§16.2 SR1].
     pub(super) kind: RoutineKind,
     /// The `<qualified identifier>` of its `<schema qualified routine
-    /// name>`, which qualifies a reference to a parameter [§6.6 SR9a].
+    /// name>`, which qualifies a reference to a parameter [§6.6 SR9b ii].
     pub(super) name: String,
     /// The names of its SQL parameters, in order.
     pub(super) parameters: Vec<String>,
@@ -121,8 +121,8 @@ fn is_parameter_token(tok: &Tok) -> bool {
 }
 
 /// Whether `tok` ends an `<SQL parameter declaration>` whose `<parameter
-/// type>` is the one token before it: a comma, a right parenthesis, or
-/// what may follow a `<data type>` there.
+/// type>` is the one token before it. It does at a comma, a right
+/// parenthesis, or what may follow a `<data type>` there.
 fn ends_declaration(tok: &Tok) -> bool {
     let word = matches!(tok, Tok::Identifier(w) if w == RESULT);
     let key_word = *tok == Tok::KeyWord(kw::AS) || *tok == Tok::KeyWord(kw::DEFAULT);
@@ -130,8 +130,8 @@ fn ends_declaration(tok: &Tok) -> bool {
 }
 
 /// The refusal at `at` of a `<parameter default>` of a parameter of
-/// `mode` of a `kind`, if one is refused: of a function's, not supported;
-/// of an output parameter, a Syntax Rule's.
+/// `mode` of a `kind`, if one is refused. Of a function's it is not
+/// supported. Of an output parameter it is a Syntax Rule's.
 fn default_refusal(kind: RoutineKind, mode: Option<ParameterMode>, at: usize) -> Option<SqlError> {
     if kind == RoutineKind::Function {
         let msg = "[ISO/IEC 9075-2:2023 §11.60 CR34] a <parameter default> of a function needs Feature T525, “Default values for \
@@ -144,8 +144,8 @@ fn default_refusal(kind: RoutineKind, mode: Option<ParameterMode>, at: usize) ->
 }
 
 impl Parser {
-    /// Whether an `<SQL-invoked routine>` begins here: CREATE, then
-    /// FUNCTION or PROCEDURE.
+    /// Whether an `<SQL-invoked routine>` begins here. It does at CREATE,
+    /// then FUNCTION or PROCEDURE.
     pub(super) fn next_is_routine(&self) -> bool {
         let routine = self.next_is_kw(kw::PROCEDURE) || matches!(self.peek_at(1), Tok::Identifier(w) if w == FUNCTION);
         (self.is_kw(kw::CREATE) && routine) || self.next_is_distance_function()
@@ -288,8 +288,8 @@ impl Parser {
     }
 
     /// Whether the `<parameter type>` is next, no `<SQL parameter name>`
-    /// written: a key word, which no name is, a row type, or an identifier
-    /// the declaration ends after.
+    /// written. It is if a key word, which no name is, a row type, or an
+    /// identifier the declaration ends after is next.
     pub(super) fn at_unnamed_parameter(&self) -> bool {
         match self.peek() {
             Tok::KeyWord(_) => true,
@@ -331,10 +331,10 @@ impl Parser {
         Ok(())
     }
 
-    /// DEFAULT `<parameter default>`, of a parameter of `mode` of a `kind`:
-    /// a procedure's (Features T522 and T523); a function's read, then
-    /// refused once the statement is; an output parameter's refused at
-    /// once, as a Syntax Rule forbids it.
+    /// DEFAULT `<parameter default>`, of a parameter of `mode` of a `kind`.
+    /// A procedure's is taken (Features T522 and T523). A function's is
+    /// read, then refused once the statement is. An output parameter's is
+    /// refused at once, as a Syntax Rule forbids it.
     ///
     /// Of a generic table parameter none is written [SR10g ii 1]; of a
     /// descriptor parameter it is a `<descriptor value constructor>`, which
@@ -401,9 +401,9 @@ impl Parser {
         Ok(value)
     }
 
-    /// `<returns clause>` ::= RETURNS `<returns data type>`, of those
-    /// implemented: no `<returns table type>`, and of an SQL routine no
-    /// `<result cast>` \[SR9m i\].
+    /// `<returns clause>` ::= RETURNS `<returns data type>` | RETURNS
+    /// `<returns table type>`. It gives the type or the table. An SQL
+    /// routine has no `<result cast>` \[SR9m i\].
     fn returns_clause(&mut self, sql_only: &mut Option<SqlError>) -> Result<(Option<TypeName>, Option<ReturnsTable>)> {
         self.expect_word(RETURNS)?;
         if self.at_returns_table() {
@@ -423,7 +423,7 @@ impl Parser {
     }
 
     /// What may stand between the `<routine characteristics>` of a `kind`
-    /// and its `<SQL routine body>`: of those, a `<rights clause>` is read
+    /// and its `<SQL routine body>`. Of those, a `<rights clause>` is read
     /// and refused once the statement is, and a `<dispatch clause>`, an
     /// `<external body reference>` and a `<polymorphic table function
     /// body>` are refused.
@@ -491,14 +491,14 @@ impl Parser {
         Ok(body)
     }
 
-    /// The refusal of the OPEN, FETCH or CLOSE next, if one is: no cursor
+    /// The refusal of the OPEN, FETCH or CLOSE next, if one is. No cursor
     /// is declared in the scope of an `<SQL routine body>`.
     pub(super) fn cursor_refusal(&self) -> Option<SqlError> {
         let at = self.here();
         if self.is_kw(kw::OPEN) {
             return Some(cursor_refused("§14.4 SR1", "an <open statement>", at));
         }
-        // [ISO/IEC 9075-2:2023 §20.12] a <dynamic fetch statement> of a
+        // [ISO/IEC 9075-2:2023 §20.20] a <dynamic fetch statement> of a
         // <PTF cursor name> is of a PTF component procedure's body.
         if self.is_kw(kw::FETCH) && !self.at_ptf_fetch() {
             return Some(cursor_refused("§14.5 SR3", "a <fetch statement>", at));
@@ -529,12 +529,12 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.4, §6.6 SR16] A `<target specification>` or
     /// `<simple target specification>` in an `<SQL routine body>`, where
-    /// the one kind it may be is an `<SQL parameter reference>`: `P` or
-    /// `R`.`P` of a parameter `P` of the routine `R`, marked as such.
+    /// the one kind it may be is an `<SQL parameter reference>`. It is `P`
+    /// or `R`.`P` of a parameter `P` of the routine `R`, marked as such.
     ///
     /// # Errors
     ///
-    /// The text is not one: a column reference, which no target in a
+    /// The text is not one. It is a column reference, which no target in a
     /// routine may be [§6.4 SR7], or a parameter or variable \[§11.60
     /// SR19\].
     pub(super) fn routine_target(&mut self) -> Result<ParameterSpecification> {
@@ -577,7 +577,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each form of the statements parsed, and each Syntax Rule
-// refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests. Each form of the statements is parsed, and each Syntax Rule
+// is refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

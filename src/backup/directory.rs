@@ -1,28 +1,27 @@
-//! \[EXTENSION\] The built-in backup target (RULES.md D166): objects as
-//! files under a directory, an object's `/`-separated parts its
+//! \[EXTENSION\] The built-in backup target (RULES.md D166). It keeps
+//! objects as files under a directory, an object's `/`-separated parts its
 //! directories and file. An upload is written to a file of its own beside
-//! where the object goes, named with `UPLOAD_MARK`, synced, and renamed into
-//! place as it finishes, its directory then synced, so an object is there
+//! where the object goes, named with `UPLOAD_MARK`. As it finishes, the
+//! file is synced and linked into place, and its directory synced. The
+//! link fails if the object exists, so an object is never replaced, even
+//! by two uploads of one name finishing at once. So an object is there
 //! whole or not at all, whatever crash comes. Uploads a crash left behind
 //! are never listed.
 
 use std::collections::HashMap;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::after_scheme;
-use super::target::{BackupTarget, DIR_SCHEME, SEPARATOR, TargetProvider, check_name, exists, no_object, no_upload};
+use super::target::{BackupTarget, DIR_SCHEME, SEPARATOR, TargetProvider, UPLOAD_MARK, check_name, exists, no_object, no_upload};
 use crate::disk::io::{DiskFile, Durability, FileSystem, OpenMode, OsFileSystem};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::lock;
 
-/// \[EXTENSION\] What an upload's file is named with, after its object's
-/// name: never in an object's name of a backup's or the archive's.
-const UPLOAD_MARK: &str = ".upload-";
-
-/// An upload under way: its object's name, its file and where it is, and
-/// how much was written.
+/// An upload under way. It holds its object's name, its file and where it
+/// is, and how much was written.
 struct Upload {
     name: String,
     path: PathBuf,
@@ -30,8 +29,8 @@ struct Upload {
     written: u64,
 }
 
-/// \[EXTENSION\] A target of files under a directory: see the module's
-/// documentation.
+/// \[EXTENSION\] A target of files under a directory, as the module's
+/// documentation says.
 pub struct DirectoryTarget {
     location: String,
     root: PathBuf,
@@ -76,9 +75,9 @@ impl DirectoryTarget {
     }
 }
 
-/// The failure to rename `from` to `to`.
-fn renaming(from: &Path, to: &Path, e: &std::io::Error) -> SqlError {
-    SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D166: {} could not be renamed to {}: {e}", from.display(), to.display()))
+/// The failure to link `from` to `to`.
+fn linking(from: &Path, to: &Path, e: &std::io::Error) -> SqlError {
+    SqlError::new(Code::Io, format!("[EXTENSION] RULES.md D166: {} could not be linked to {}: {e}", from.display(), to.display()))
 }
 
 impl BackupTarget for DirectoryTarget {
@@ -117,12 +116,16 @@ impl BackupTarget for DirectoryTarget {
         if let Err(e) = held.file.sync(Durability::Full) {
             return refused(e);
         }
-        if OsFileSystem.exists(&target)? {
-            return refused(exists(&held.name));
+        // A hard link, unlike a rename, never replaces what is at its
+        // target. So the check that the object is not there and its making
+        // are one step, and no other upload can come between them.
+        if let Err(e) = std::fs::hard_link(&held.path, &target) {
+            let refusal = if e.kind() == ErrorKind::AlreadyExists { exists(&held.name) } else { linking(&held.path, &target, &e) };
+            return refused(refusal);
         }
-        if let Err(e) = std::fs::rename(&held.path, &target) {
-            return refused(renaming(&held.path, &target, &e));
-        }
+        // The object is made. An upload's name left by a failed removal is
+        // never listed, so the failure cannot matter (R-ERR-3).
+        OsFileSystem.discard(&held.path);
         target.parent().map_or(Ok(()), |dir| OsFileSystem.sync_dir(dir))
     }
 
@@ -170,7 +173,8 @@ impl BackupTarget for DirectoryTarget {
 }
 
 /// \[EXTENSION\] The provider of directory targets, of the scheme `dir`
-/// and of locations with none: the location's path, after its scheme.
+/// and of locations with none. The directory is the location's path after
+/// its scheme.
 pub struct DirectoryProvider;
 
 impl TargetProvider for DirectoryProvider {

@@ -1,9 +1,9 @@
 //! \[DESIGN\] The expressions of a plan form a rule gave back, made the
-//! planner's and checked (RULES.md D277): each column one of the row, a
-//! literal a value of its type, a function one name finds, an operator of
-//! its operands' count, a comparison of comparable types, a condition of
-//! BOOLEAN, and an opaque expression one the form kept, its columns named
-//! again as other columns of the row.
+//! planner's and checked (RULES.md D277). Each column is one of the row,
+//! and a literal a value of its type. A function is one its name finds
+//! alone. An operator has its count of operands, and a comparison is of
+//! comparable types. A condition is BOOLEAN. An opaque expression is one
+//! the form kept, its columns named again as other columns of the row.
 
 use super::back::{Building, has, refused, within};
 use super::from::Held;
@@ -211,9 +211,10 @@ impl Building<'_> {
     }
 }
 
-/// That none of `all` is of a type known to be no number's, as no
-/// character or binary string is an operand of arithmetic
-/// [X3.135-1986 §5.9 SR3; ISO/IEC 9075-2:2023 §6.30 SR3].
+/// That none of `all` is of a character or binary string type, as no
+/// string is an operand of arithmetic [X3.135-1986 §5.9 SR3; ISO/IEC
+/// 9075-2:2023 §6.30 SR3]. Other types pass, as datetime arithmetic is
+/// not typed here.
 fn numbers(all: &[&Expr], types: &[Typed]) -> Result<()> {
     for x in all {
         if of_expr(x, types).is_some_and(|t| t.is_character() || t.is_binary()) {
@@ -223,8 +224,8 @@ fn numbers(all: &[&Expr], types: &[Typed]) -> Result<()> {
     Ok(())
 }
 
-/// The literal `value` of the type `data_type` writes: the value assigned
-/// to the type, CAST to it where its own type is another.
+/// The literal `value` of the type `data_type` writes. It is the value
+/// assigned to the type, CAST to it where its own type is another.
 fn literal(data_type: &str, value: &Value) -> Result<Expr> {
     let Some(t) = parsed(data_type)? else {
         return if value.is_null() { Ok(Expr::Const(Value::Null)) } else { Err(refused("a literal of no type is not the null value")) };

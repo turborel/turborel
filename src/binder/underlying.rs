@@ -1,11 +1,11 @@
-//! [ISO/IEC 9075:1992 §11.19 GR6] What a view's columns are drawn from:
-//! the leaf underlying tables of its query, and of each of its columns the
+//! [ISO/IEC 9075:1992 §11.19 GR6] What a view's columns are drawn from.
+//! They are the leaf underlying tables of its query, and of each of its columns the
 //! columns of them that are its underlying columns, which its owner's
-//! REFERENCES on it are found from (`catalog::applicable`).
+//! REFERENCES on it are found from (`catalog::privileges::view_references`).
 //!
 //! The leaf underlying tables [§4.9] are the tables and views the `<from
 //! clause>`s of the query name, through its joined and derived tables and
-//! its set operations' operands: a view has no underlying table [§4.9], so
+//! its set operations' operands. A view has no underlying table [§4.9], so
 //! it is a leaf. The underlying columns of a column of a `<query
 //! specification>` are those its `<value expression>` references, in a
 //! subquery too, and those its `<table expression>` references, in a
@@ -70,8 +70,8 @@ pub(super) fn drawn_from<'s>(cx: Context<'_>, query: &QueryExpression, site: Opt
 }
 
 /// [ISO/IEC 9075:1992 §7.10 SR16d] What a set operation's columns are
-/// drawn from, of its operands' `left` and `right`: each the i-th columns'
-/// of both, its leaves both's.
+/// drawn from, of its operands' `left` and `right`. Each is the i-th
+/// columns' of both, and its leaves are both's.
 fn merged(left: Underlying, right: Underlying) -> Underlying {
     let mut leaves = left.leaves;
     add_new(&mut leaves, right.leaves);
@@ -89,7 +89,7 @@ fn merged(left: Underlying, right: Underlying) -> Underlying {
 
 /// [ISO/IEC 9075:1992 §7.10 SR9a iii, iv] What the columns of a set
 /// operation `s` with CORRESPONDING are drawn from, of its operands'
-/// `left` and `right`: as `( SELECT SL FROM TN1 ) OP ( SELECT SL FROM
+/// `left` and `right`. It is as `( SELECT SL FROM TN1 ) OP ( SELECT SL FROM
 /// TN2 )`, each column of SL that of the column of its name in each.
 fn corresponded(
     cx: Context<'_>,
@@ -125,7 +125,7 @@ fn of_spec(cx: Context<'_>, query: &QueryExpression, (spec, site): (&QuerySpecif
     let (uses, selected) = (Uses::default(), Selected::default());
     bind_query_expression(Context { uses: Some(&uses), selected: Some(&selected), ..cx }, query, &element_nesting(site))?;
     let te = table_expression_uses(cx, (spec, site))?;
-    // Each column's own: a column of none would have no REFERENCES.
+    // Each column's own. A column of none would have no REFERENCES.
     let columns = selected
         .into_inner()
         .into_iter()
@@ -139,8 +139,8 @@ fn of_spec(cx: Context<'_>, query: &QueryExpression, (spec, site): (&QuerySpecif
 }
 
 /// [ISO/IEC 9075:1992 §7.3 SR2] The columns the `<table expression>` of
-/// `spec` references: its own, bound with `cx` as `SELECT 1` of it, a
-/// subquery of `site`'s query if given.
+/// `spec` references. They are its own, bound with `cx` as `SELECT 1` of
+/// it, a subquery of `site`'s query if given.
 fn table_expression_uses(cx: Context<'_>, (spec, site): (&QuerySpecification, Option<&Outer<'_>>)) -> Result<Vec<(QualifiedName, String)>> {
     let one = ValueExpression::Value(ValueSpecification::Literal(Literal::Exact(Decimal::new(1_i128, 0_u32))));
     let select_list = SelectList::Values(vec![SelectSublist::Derived(SelectItem { value: one, alias: None, at: 0 })]);
@@ -152,8 +152,8 @@ fn table_expression_uses(cx: Context<'_>, (spec, site): (&QuerySpecification, Op
 }
 
 /// [ISO/IEC 9075:1992 §4.9, §7.10 SR14] Adds to `leaves` the leaf
-/// underlying tables of `<table reference>` `r`: the table or view it
-/// names, or those of the operands of a join or of a derived table's
+/// underlying tables of `<table reference>` `r`. They are the table or view
+/// it names, or those of the operands of a join or of a derived table's
 /// query.
 fn reference_leaves(cx: Context<'_>, r: &TableReference, leaves: &mut Vec<QualifiedName>) {
     match r {
@@ -185,9 +185,9 @@ fn reference_leaves(cx: Context<'_>, r: &TableReference, leaves: &mut Vec<Qualif
     }
 }
 
-/// Adds to `leaves` the leaf underlying tables of query `q`: through its
-/// joined and derived tables and set operations' operands, not its
-/// subqueries'; of a `<with clause>`, those of every element too.
+/// Adds to `leaves` the leaf underlying tables of query `q`. It goes through
+/// its joined and derived tables and set operations' operands, not its
+/// subqueries'. Of a `<with clause>`, it adds those of every element too.
 fn query_leaves(cx: Context<'_>, q: &QueryExpression, leaves: &mut Vec<QualifiedName>) {
     match q {
         QueryExpression::Spec(spec) => spec.table_expression.from.iter().for_each(|r| reference_leaves(cx, r, leaves)),
@@ -207,8 +207,8 @@ fn query_leaves(cx: Context<'_>, q: &QueryExpression, leaves: &mut Vec<Qualified
     }
 }
 
-/// The leaf underlying tables of the table, view or query `name` names:
-/// it, or, of a query a `<with clause>` around names, its query's.
+/// The leaf underlying tables of the table, view or query `name` names.
+/// They are it, or, of a query a `<with clause>` around names, its query's.
 fn named_leaves(cx: Context<'_>, name: &TableName) -> Vec<QualifiedName> {
     let query = name.auth.is_none().then(|| cx.queries.and_then(|q| q.leaves_of(&name.ident))).flatten();
     query.unwrap_or_else(|| vec![views::resolved(cx.db, name, cx.schema)])
@@ -225,10 +225,10 @@ fn add_new<T: PartialEq>(to: &mut Vec<T>, more: Vec<T>) {
 
 /// [ISO/IEC 9075:1992 §7.5 SR6d, §6.4 SR9] Notes in `uses` the columns
 /// common column `i` of `item`, of a NATURAL or USING join, is drawn
-/// from, as `COALESCE ( TA.C, TB.C )`: the join columns of its name of the
-/// tables and views the query names, through nested joins too. A derived
-/// table's are what its query references, which its `<table expression>`
-/// does.
+/// from, as `COALESCE ( TA.C, TB.C )`. They are the join columns of its name
+/// of the tables and views the query names, through nested joins too. A
+/// derived table's are what its query references, which its `<table
+/// expression>` does.
 pub(super) fn note_common(binder: &Binder<'_>, item: &FromItem, i: usize, uses: &Uses) {
     let name = item.desc.columns.get(i).map(|c| &c.name);
     for it in binder.items.iter().filter(|it| !it.table.auth.is_empty()) {

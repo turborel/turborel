@@ -1,7 +1,7 @@
 //! What a transaction notes of the rows it writes, for its statements'
-//! ends: the row it wrote of each form's change to an assertion's kept
-//! totals (`db/assertions/kept.rs`), and the rows whose entry in a unique
-//! index was its key's only one (`db/assignment.rs`).
+//! ends. It notes the row it wrote of each form's change to an assertion's
+//! kept totals (`db/assertions/kept.rs`). It notes the rows whose entry in
+//! a unique index was its key's only one (`db/assignment.rs`).
 
 use std::collections::HashSet;
 
@@ -24,7 +24,7 @@ fn note_rows(noted: &mut HashSet<RowId>, rows: &mut dyn Iterator<Item = (RowId, 
 
 impl Txn {
     /// The row it wrote of form `form`'s change to the kept totals of
-    /// `table`, if it wrote one; a statement undone may have taken it.
+    /// `table`, if it wrote one. A statement undone may have taken it.
     ///
     /// # Errors
     ///
@@ -51,7 +51,8 @@ impl Txn {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the transaction's state is poisoned; as `Txn::log`.
+    /// SQLCODE -910 if the transaction's state is poisoned. Else as
+    /// `Txn::log`.
     pub(crate) fn log_alone(&self, index: &str, (row, alone): (RowId, bool), entry: UndoEntry) -> Result<()> {
         let mut state = self.state()?;
         if let Some(noted) = state.alone.get_mut(index) {
@@ -71,7 +72,8 @@ impl Txn {
     /// SQLCODE -910 if the transaction's state is poisoned.
     pub(crate) fn note_alone_rows(&self, index: &str, rows: &mut dyn Iterator<Item = (RowId, bool)>) -> Result<()> {
         let mut state = self.state()?;
-        // Found by one hash of its name; the name is copied only the first time.
+        // Found by one hash of its name. The name is copied only the first
+        // time.
         if let Some(noted) = state.alone.get_mut(index) {
             note_rows(noted, rows);
             return Ok(());
@@ -83,7 +85,7 @@ impl Txn {
     }
 
     /// Whether row `row`'s entry in the unique index `index`, as it was
-    /// last inserted, was its key's only one: another row of its key,
+    /// last inserted, was its key's only one. Another row of its key,
     /// inserted after, was not, and is looked for itself.
     pub(crate) fn alone(&self, index: &str, row: RowId) -> bool {
         self.state().is_ok_and(|s| s.alone.get(index).is_some_and(|rows| rows.contains(&row)))

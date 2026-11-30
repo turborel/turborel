@@ -1,5 +1,5 @@
-//! What is defined for a user-defined type: [ISO/IEC 9075-2:2023 §11.63,
-//! §11.64] user-defined casts, [§11.65, §11.66] orderings, [§11.67 to
+//! What is defined for a user-defined type. That is [ISO/IEC 9075-2:2023
+//! §11.63, §11.64] user-defined casts, [§11.65, §11.66] orderings, [§11.67 to
 //! §11.71] transforms, each defined, altered or dropped, and [§19.9] the
 //! `<set transform group statement>`.
 
@@ -109,9 +109,9 @@ impl Parser {
 
     /// What a DROP of a cast [ISO/IEC 9075-2:2023 §11.64], an ordering
     /// [§11.66] or a transform [§11.71] names, after DROP, its `<drop
-    /// behavior>` next, if one is: CAST ( `<source data type>` AS `<target
-    /// data type>` ); ORDERING FOR `<schema-resolved user-defined type
-    /// name>`; {TRANSFORM | TRANSFORMS} {ALL | `<group name>`} FOR
+    /// behavior>` next, if one is. It is CAST ( `<source data type>` AS
+    /// `<target data type>` ), ORDERING FOR `<schema-resolved user-defined
+    /// type name>`, or {TRANSFORM | TRANSFORMS} {ALL | `<group name>`} FOR
     /// `<schema-resolved user-defined type name>`, none for ALL.
     pub(in crate::parser) fn dropped_of_type(&mut self) -> Result<Option<DropObject>> {
         let at = self.here();
@@ -223,8 +223,8 @@ impl Parser {
     /// [ISO/IEC 9075-2:2023 §11.68] `<alter transform statement>` ::=
     /// ALTER {TRANSFORM | TRANSFORMS} FOR `<schema-resolved user-defined
     /// type name>` `<alter group>`..., `<alter group>` ::= `<group name>` (
-    /// `<alter transform action list>` ): one `AlterGroup` for each
-    /// action, in order.
+    /// `<alter transform action list>` ). It gives one `AlterGroup` for
+    /// each action, in order.
     pub(in crate::parser) fn alter_transform(&mut self) -> Result<AlterTransform> {
         self.expect_kw(kw::ALTER)?;
         self.advance();
@@ -275,8 +275,8 @@ impl Parser {
         Ok(AlterGroupAction::Drop(kinds, behavior))
     }
 
-    /// Whether a `<set transform group statement>` begins here: SET
-    /// DEFAULT TRANSFORM GROUP, or SET TRANSFORM GROUP.
+    /// Whether a `<set transform group statement>` begins here. It does at
+    /// SET DEFAULT TRANSFORM GROUP, or SET TRANSFORM GROUP.
     pub(in crate::parser) fn at_set_transform_group(&self) -> bool {
         let transform = |n: usize| matches!(self.peek_at(n), Tok::Identifier(w) if w == TRANSFORM);
         let group = |n: usize| matches!(self.peek_at(n), Tok::KeyWord(kw::GROUP));

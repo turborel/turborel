@@ -5,7 +5,7 @@
 use super::{QUATERNARY, damaged};
 use crate::error::Result;
 
-/// The digits of a `\u` and a `\U` escape.
+/// The digits of a `\u` and a `\U` escape, and their radix.
 const SHORT_ESCAPE: usize = 4;
 const LONG_ESCAPE: usize = 8;
 const HEX: u32 = 16;
@@ -36,7 +36,7 @@ fn syntax(c: char) -> bool {
     matches!(c, '&' | '[' | ']' | '<' | '=' | '/' | '|' | '#') || blank(c)
 }
 
-/// Whether `c` is white space between tokens: Unicode's
+/// Whether `c` is white space between tokens. That is Unicode's
 /// `Pattern_White_Space`, the direction marks among it \[UAX #31 §4\].
 fn blank(c: char) -> bool {
     matches!(c, '\t'..='\r' | ' ' | '\u{85}' | '\u{200E}' | '\u{200F}' | '\u{2028}' | '\u{2029}')
@@ -49,8 +49,10 @@ pub(super) fn tokens(text: &str) -> Result<Vec<Token>> {
     let mut at = 0;
     while let Some(&c) = chars.get(at) {
         at = at.saturating_add(1);
+        if blank(c) {
+            continue;
+        }
         let token = match c {
-            space if blank(space) => continue,
             '#' => {
                 at = chars.iter().skip(at).position(|n| *n == '\n').map_or(chars.len(), |n| at.saturating_add(n));
                 continue;
@@ -79,13 +81,11 @@ pub(super) fn tokens(text: &str) -> Result<Vec<Token>> {
             _ => {
                 let mut run = Vec::new();
                 at = literal(&chars, at.saturating_sub(1), &mut run)?;
-                match out.last_mut() {
-                    Some(Token::Text(before)) => {
-                        before.extend(run);
-                        continue;
-                    }
-                    _ => Token::Text(run),
+                if let Some(Token::Text(before)) = out.last_mut() {
+                    before.extend(run);
+                    continue;
                 }
+                Token::Text(run)
             }
         };
         out.push(token);
@@ -100,8 +100,12 @@ fn closing(chars: &[char], mut at: usize) -> Result<usize> {
     while let Some(&c) = chars.get(at) {
         match c {
             '[' => depth = depth.saturating_add(1),
-            ']' if depth == 0 => return Ok(at),
-            ']' => depth = depth.saturating_sub(1),
+            ']' => {
+                if depth == 0 {
+                    return Ok(at);
+                }
+                depth = depth.saturating_sub(1);
+            }
             _ => {}
         }
         at = at.saturating_add(1);
@@ -109,7 +113,7 @@ fn closing(chars: &[char], mut at: usize) -> Result<usize> {
     Err(damaged("an option is not closed"))
 }
 
-/// The pieces of a set, `[…]`: its characters and plain `-`, white space
+/// The pieces of a set `[…]`, its characters and plain `-`, white space
 /// left out.
 pub(super) fn set(text: &str) -> Result<Vec<Piece>> {
     let inside = text.trim().strip_prefix('[').and_then(|t| t.strip_suffix(']')).ok_or_else(|| damaged("a set not in brackets"))?;
@@ -125,8 +129,11 @@ pub(super) fn set(text: &str) -> Result<Vec<Piece>> {
                 at = next;
             }
             '[' | ']' | '\'' => return Err(damaged("a set of a form not read")),
-            space if blank(space) => {}
-            other => out.push(Piece { c: other, plain: true }),
+            other => {
+                if !blank(other) {
+                    out.push(Piece { c: other, plain: true });
+                }
+            }
         }
     }
     Ok(out)
@@ -139,18 +146,26 @@ fn literal(chars: &[char], mut at: usize, out: &mut Vec<Piece>) -> Result<usize>
     while let Some(&c) = chars.get(at) {
         at = at.saturating_add(1);
         match c {
-            '\'' if chars.get(at) == Some(&'\'') => {
-                out.push(Piece { c: '\'', plain: false });
-                at = at.saturating_add(1);
+            '\'' => {
+                if chars.get(at) == Some(&'\'') {
+                    out.push(Piece { c: '\'', plain: false });
+                    at = at.saturating_add(1);
+                } else {
+                    quoted = !quoted;
+                }
             }
-            '\'' => quoted = !quoted,
             '\\' => {
                 let (escaped, next) = escape(chars, at)?;
                 out.push(Piece { c: escaped, plain: false });
                 at = next;
             }
-            other if quoted || !syntax(other) => out.push(Piece { c: other, plain: !quoted }),
-            _ => return Ok(at.saturating_sub(1)),
+            other => {
+                if quoted || !syntax(other) {
+                    out.push(Piece { c: other, plain: !quoted });
+                } else {
+                    return Ok(at.saturating_sub(1));
+                }
+            }
         }
     }
     if quoted { Err(damaged("a quote is not closed")) } else { Ok(at) }

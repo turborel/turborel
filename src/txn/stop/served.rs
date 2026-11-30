@@ -1,10 +1,10 @@
 //! \[DESIGN\] What a server tells a client of the statements a session
-//! runs, beside what cancels them (RULES.md D187, D191, D194, D240): the
-//! log position of the last commit, the time its statements waited for
-//! locks, the trace context of the request running,
-//! which a slow statement's event carries, and the notices its statements
-//! raised, kept in `Stop` because the transaction that commits and the
-//! program that signals reach the session through it.
+//! runs, beside what cancels them (RULES.md D187, D191, D194, D240). It
+//! holds the log position of the last commit, the time its statements
+//! waited for locks, the trace context of the request running, which a slow
+//! statement's event carries, and the notices its statements raised. It is
+//! kept in `Stop` because the transaction that commits and the program that
+//! signals reach the session through it.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::error::SqlState;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The most notices kept between two takings: a program that
-/// signals in a loop holds no more, the rest dropped.
+/// \[DESIGN\] The most notices kept between two takings. A program that
+/// signals in a loop holds no more, and the rest are dropped.
 pub const MAX_NOTES: usize = 64;
 
 /// What a server takes of a session's statements as they end.
@@ -27,13 +27,13 @@ pub struct Served {
     lock_waits: AtomicU64,
     /// The trace context of the request running, if its client gave one.
     trace: Mutex<Option<String>>,
-    /// The notices raised since they were last taken: each its SQLSTATE
+    /// The notices raised since they were last taken, each as its SQLSTATE
     /// and message.
     notes: Mutex<Vec<(SqlState, String)>>,
 }
 
 impl Served {
-    /// The commit whose record is at `position` made.
+    /// Notes the commit whose record is at `position`, made now.
     pub(crate) fn committed_at(&self, position: u64) {
         self.committed.store(position, Ordering::Release);
     }
@@ -50,8 +50,8 @@ impl Served {
         Some(self.committed.swap(0, Ordering::AcqRel)).filter(|&p| p > 0)
     }
 
-    /// A wait of `waited` for a lock: added only once a lock was waited
-    /// for, so a statement that waits for none pays nothing.
+    /// Adds a wait of `waited` for a lock. It is called only once a lock
+    /// was waited for, so a statement that waits for none pays nothing.
     pub(crate) fn waited(&self, waited: std::time::Duration) {
         let micros = u64::try_from(waited.as_micros()).unwrap_or(u64::MAX);
         self.lock_waits.fetch_add(micros, Ordering::Relaxed);
@@ -62,7 +62,8 @@ impl Served {
         self.lock_waits.swap(0, Ordering::Relaxed)
     }
 
-    /// The trace context of the requests from now on: none, none given.
+    /// Sets the trace context of the requests from now on, or none if none
+    /// was given.
     pub fn set_trace(&self, trace: Option<String>) {
         *lock_builtin(&self.trace) = trace;
     }
@@ -73,8 +74,8 @@ impl Served {
     }
 
     /// \[DESIGN\] [ISO/IEC 9075-4:2006 draft §17.2] The completion condition
-    /// `state` raised with `message`, as a SIGNAL no handler handled
-    /// raises it: kept, unless `MAX_NOTES` are.
+    /// `state` raised with `message`, as a SIGNAL no handler handled raises
+    /// it. It is kept, unless `MAX_NOTES` are.
     pub(crate) fn note(&self, state: SqlState, message: &str) {
         let mut notes = lock_builtin(&self.notes);
         if notes.len() < MAX_NOTES {
@@ -92,7 +93,7 @@ impl Served {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D187, D194: a commit's position is taken
+    /// Verifies: [DESIGN] RULES.md D187, D194. A commit's position is taken
     /// once; the notes are taken in order, at most `MAX_NOTES` kept; the
     /// trace context lasts until set again.
     #[test]

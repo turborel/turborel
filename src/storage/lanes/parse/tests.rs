@@ -1,3 +1,5 @@
+//! Unit tests of a lane parsed into its type against the rows' records (`parse.rs`, RULES.md D1148).
+
 use super::*;
 use crate::params::conformed;
 use crate::value::Spelled;
@@ -17,7 +19,7 @@ fn lane(cells: &[Option<&str>]) -> Lane {
 
 /// The records the rows give of `cells`, each a row's character string
 /// cast as a dynamic parameter of `t`, refused if the cast warns,
-/// assigned to a column of `t` and encoded, or the first error: the
+/// assigned to a column of `t` and encoded, or the first error. It is the
 /// reference a lane's parse must equal, written apart from it.
 fn by_rows(t: &DataType, cells: &[Option<&str>]) -> Result<Records> {
     let mut out = Records { nulls: vec![0; cells.len().div_ceil(8)], ..Records::default() };
@@ -131,10 +133,11 @@ const NUMERALS: [&str; 52] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075:1992 §6.10 GR3b,
-/// §9.2 GR3k]: SMALLINT, INTEGER and BIGINT parse as their rows give
-/// them, records or the first error: bounds of each width and past them,
-/// zero and negative zero, leading zeros and a plus sign, spaces, empty
-/// strings, nulls, exponents, underscores and what is no numeral.
+/// §9.2 GR3k]. SMALLINT, INTEGER and BIGINT parse as their rows give
+/// them, records or the first error. The cases are the bounds of each width
+/// and past them, zero and negative zero, leading zeros and a plus sign,
+/// spaces, empty strings, nulls, exponents, underscores and what is no
+/// numeral.
 #[test]
 fn integers_parse_as_rows_give_them() {
     let (nines18, nines19, nines38, nines39) = ("9".repeat(18), "9".repeat(19), "9".repeat(38), "9".repeat(39));
@@ -150,10 +153,11 @@ fn integers_parse_as_rows_give_them() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075:1992 §6.10 GR3b,
-/// §9.2 GR3k]: NUMERIC and DECIMAL of many precisions and scales parse as
-/// their rows give them: fractions of fewer digits than the scale, of as
-/// many and of more, which the cast truncates; whole digits up to the
-/// precision's room and past it; the most precision, narrow and wide.
+/// §9.2 GR3k]. NUMERIC and DECIMAL of many precisions and scales parse as
+/// their rows give them. The cases are fractions of fewer digits than the
+/// scale, of as many, and of more, which the cast truncates. They include
+/// whole digits up to the precision's room and past it, and the most
+/// precision, narrow and wide.
 #[test]
 fn decimals_parse_as_rows_give_them() {
     let wide = format!("{}.{}", "9".repeat(20), "9".repeat(18));
@@ -169,10 +173,11 @@ fn decimals_parse_as_rows_give_them() {
     assert!(fast(&exact(38, 18), &wide));
 }
 
-/// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075:1992 §6.10 GR4b]:
+/// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075:1992 §6.10 GR4b].
 /// REAL, DOUBLE PRECISION and FLOAT(p) parse as their rows give them, to
-/// the bit: exact numerals rounded to single precision or not, long
-/// ones, exponents and values past REAL's range, which the rows read.
+/// the bit. The cases are exact numerals rounded to single precision or
+/// not, long ones, exponents and values past REAL's range, which the rows
+/// read.
 #[test]
 fn approximate_numbers_parse_as_rows_give_them() {
     let long = format!("0.{}", "1".repeat(37));
@@ -188,12 +193,12 @@ fn approximate_numbers_parse_as_rows_give_them() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075:1992 §6.10 GR5c,
-/// GR6c, §9.2 GR3b, GR3e]: CHARACTER and CHARACTER VARYING, of a length
-/// in characters or octets, parse as their rows give them: shorter,
-/// exactly the length, longer by spaces alone, which the row cuts, and
-/// longer by other characters, which warns, so the lane is refused as a
-/// row with others is; trailing and leading spaces, empty strings and
-/// characters of many octets.
+/// GR6c, §9.2 GR3b, GR3e]. CHARACTER and CHARACTER VARYING, of a length
+/// in characters or octets, parse as their rows give them. The cases are
+/// strings shorter, exactly the length, and longer by spaces alone, which
+/// the row cuts. A string longer by other characters warns, so the lane is
+/// refused as a row with others is. They include trailing and leading
+/// spaces, empty strings and characters of many octets.
 #[test]
 fn strings_parse_as_rows_give_them() {
     let texts = ["", " ", "a", "ab", "abc", "abcd", "abc ", "abcd  ", "  ab", "a  b", "é", "éé", "ééé", "éééé", "日本", "ab\u{0}"];
@@ -214,10 +219,11 @@ fn strings_parse_as_rows_give_them() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075:1992 §6.10 GR9a,
-/// GR10a, GR11a, §9.2 GR3l]: DATE, TIME and TIMESTAMP, with time zone or
-/// not, of many precisions, parse as their rows give them: dates at the
-/// year range's bounds, leap days and dates that are none, fractions of
-/// more digits than the precision, displacements, spaces and odd forms.
+/// GR10a, GR11a, §9.2 GR3l]. DATE, TIME and TIMESTAMP, with time zone or
+/// not, of many precisions, parse as their rows give them. The cases are
+/// dates at the year range's bounds, leap days and dates that are none,
+/// fractions of more digits than the precision, displacements, spaces and
+/// odd forms.
 #[test]
 fn datetimes_parse_as_rows_give_them() {
     let dates = [
@@ -264,9 +270,9 @@ fn datetimes_parse_as_rows_give_them() {
     assert!(!fast(&DataType::Date, "2023-02-29"), "no such day, the row's error");
 }
 
-/// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075-2:2023 §6.13 GR21a]:
-/// BOOLEAN parses as its rows give it: TRUE and FALSE in any case and
-/// spaced, UNKNOWN a null, and what is no truth value refused.
+/// Verifies: [DESIGN] RULES.md D1148 [ISO/IEC 9075-2:2023 §6.13 GR21a].
+/// BOOLEAN parses as its rows give it. TRUE and FALSE parse in any case and
+/// spaced, UNKNOWN is a null, and what is no truth value is refused.
 #[test]
 fn truth_values_parse_as_rows_give_them() {
     each_and_all(&DataType::Boolean, &["TRUE", "true", "False", " FALSE ", "unknown", "UNKNOWN", "", "yes", "1", "t", "TRUEX", "ＴＲＵＥ"]);
@@ -275,7 +281,7 @@ fn truth_values_parse_as_rows_give_them() {
     assert_eq!(parsed.record(1), Some(&[TRUE_BYTE][..]));
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a type with no fast path, DECFLOAT,
+/// Verifies: [DESIGN] RULES.md D1148. A type with no fast path, DECFLOAT,
 /// parses every cell as its row gives it.
 #[test]
 fn types_with_no_fast_path_parse_as_rows_give_them() {
@@ -283,8 +289,8 @@ fn types_with_no_fast_path_parse_as_rows_give_them() {
     assert!(!fast(&DataType::DecFloat { precision: 16 }, "1"));
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a lane of another number of cells
-/// than the rows is refused, as `Lane::check` refuses it; a lane of no
+/// Verifies: [DESIGN] RULES.md D1148. A lane of another number of cells
+/// than the rows is refused, as `Lane::check` refuses it. A lane of no
 /// rows parses to no records.
 #[test]
 fn a_lane_of_another_number_of_cells_is_refused() {
@@ -300,8 +306,9 @@ fn next(x: &mut u64) -> u64 {
     *x
 }
 
-/// The text of a generated numeral, from `r`: a sign, up to 23 whole
-/// digits, up to 5 of a fraction, some spaced; none, a null, for some.
+/// The text of a generated numeral, from `r`. It has a sign, up to 23 whole
+/// digits, and up to 5 of a fraction, and some are spaced. Some are none,
+/// a null.
 fn numeral_of(r: u64) -> Option<String> {
     let digit = |k: u64| char::from(b'0'.wrapping_add(u8::try_from(k % 10).unwrap()));
     let whole: String = (0..r % 24).map(|k| digit(r.wrapping_shr(u32::try_from(k.wrapping_mul(2)).unwrap()))).collect();
@@ -315,7 +322,7 @@ fn numeral_of(r: u64) -> Option<String> {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a generated sweep of integers and
+/// Verifies: [DESIGN] RULES.md D1148. A generated sweep of integers and
 /// decimals, of every digit count, sign, leading zeros and fraction
 /// length, some with spaces and some null, parses as whole lanes to the
 /// rows' records, or the rows' first error, for integer and decimal types
@@ -327,7 +334,7 @@ fn a_generated_sweep_parses_as_rows_give_it() {
     let float = DataType::Approximate { precision: 53, spelled: Spelled::Float };
     for t in [SMALLINT, INTEGER, BIGINT, exact(9, 3), exact(18, 5), exact(30, 5), float] {
         // Lanes of the cells the type takes, so no lane is refused at its
-        // first cell alone; then every cell alone.
+        // first cell alone. Then every cell alone.
         let taken: Vec<Option<&str>> =
             texts.iter().map(Option::as_deref).filter(|c| c.is_none_or(|s| by_rows(&t, &[Some(s)]).is_ok())).collect();
         assert!(taken.len() > 300, "{t} takes a part of the sweep");

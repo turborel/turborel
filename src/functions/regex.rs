@@ -1,13 +1,13 @@
 //! [ISO/IEC 9075-2:2023 §8.7, §6.31, §6.33] What matches an XQuery regular
-//! expression (`regex.rs`): the `<regex like predicate>`, as a function of
-//! BOOLEAN that `Cond::Value` judges; OCCURRENCES_REGEX, POSITION_REGEX and
-//! SUBSTRING_REGEX (`regex/search.rs`); TRANSLATE_REGEX
-//! (`regex/translate.rs`); and the `<similar predicate>` [§8.6]
-//! (`regex/similar.rs`).
+//! expression (`regex.rs`). The `<regex like predicate>` is here, as a
+//! function of BOOLEAN that `Cond::Value` judges. OCCURRENCES_REGEX,
+//! POSITION_REGEX and SUBSTRING_REGEX are in `regex/search.rs`,
+//! TRANSLATE_REGEX is in `regex/translate.rs`, and the `<similar
+//! predicate>` [§8.6] is in `regex/similar.rs`.
 //!
-//! A subject may be a character large object, read a chunk at a time and
-//! never held whole (RULES.md D79); SUBSTRING_REGEX and TRANSLATE_REGEX of
-//! one give one [§6.33 SR8f i 2, SR12f i].
+//! A subject may be a character large object. It is read a chunk at a time
+//! and never held whole (RULES.md D79). SUBSTRING_REGEX and TRANSLATE_REGEX
+//! of one give one [§6.33 SR8f i 2, SR12f i].
 //!
 //! \[DESIGN\] (RULES.md D1291) Over a vector of a dictionary's codes,
 //! LIKE_REGEX and TRANSLATE_REGEX are run once of each entry a row reads
@@ -46,11 +46,11 @@ pub const LIKE_REGEX: &str = "LIKE_REGEX";
 /// [ISO/IEC 9075-2:2023 §8.7] FLAG, no key word of SQL-92, before an
 /// `<XQuery option flag>`.
 pub const FLAG: &str = "FLAG";
-/// [ISO/IEC 9075-2:2023 §6.31] START, no key word of SQL-92: the position
-/// where a match begins.
+/// [ISO/IEC 9075-2:2023 §6.31] START, no key word of SQL-92. It asks for
+/// the position where a match begins.
 pub const START: &str = "START";
-/// [ISO/IEC 9075-2:2023 §6.31] AFTER, no key word of SQL-92: the position
-/// after a match ends.
+/// [ISO/IEC 9075-2:2023 §6.31] AFTER, no key word of SQL-92. It asks for
+/// the position after a match ends.
 pub const AFTER: &str = "AFTER";
 /// [ISO/IEC 9075-2:2023 §6.31, §6.33] OCCURRENCE, no key word of SQL-92,
 /// before a `<regex occurrence>`.
@@ -59,30 +59,33 @@ pub const OCCURRENCE: &str = "OCCURRENCE";
 /// length units>`.
 pub const CHARACTERS: &str = "CHARACTERS";
 /// [ISO/IEC 9075-2:2023 §6.1] OCTETS, no key word of SQL-92, a `<char
-/// length units>`: octets of the string as UTF-8, its form of use.
+/// length units>`. It counts octets of the string as UTF-8, its form of
+/// use.
 pub const OCTETS: &str = "OCTETS";
-/// The regular expression functions, each before "(" no identifier.
+/// The regular expression functions. Each is a function name before "(",
+/// not an identifier.
 pub const REGEX_FUNCTIONS: [&str; 4] = [OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX, TRANSLATE_REGEX];
 
-/// [§6.31 SR1] The type of a count or a position: exact numeric of the
-/// greatest precision, scale 0 (IV137).
+/// [§6.31 SR1] The type of a count or a position. It is exact numeric of
+/// the greatest precision, scale 0 (IV137).
 const COUNTED: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
-/// The regular expression function `name`, a new one; none if it is no
-/// such function.
+/// A new regular expression function `name`. None if there is no such
+/// function.
 pub fn regex_function(name: &str) -> Option<Arc<dyn ScalarFunction>> {
-    let f: Arc<dyn ScalarFunction> = match REGEX_FUNCTIONS.iter().position(|f| *f == name)? {
-        0 => Arc::new(search::Occurrences::default()),
-        1 => Arc::new(search::Position::default()),
-        2 => Arc::new(search::Substring::default()),
-        _ => Arc::new(translate::Translate::default()),
+    let f: Arc<dyn ScalarFunction> = match name {
+        OCCURRENCES_REGEX => Arc::new(search::Occurrences::default()),
+        POSITION_REGEX => Arc::new(search::Position::default()),
+        SUBSTRING_REGEX => Arc::new(search::Substring::default()),
+        TRANSLATE_REGEX => Arc::new(translate::Translate::default()),
+        _ => return None,
     };
     Some(f)
 }
 
-/// Of the regular expression function `name`, which argument is its
-/// subject, whose collation is its result's [§6.33 SR8f ii, SR12f ii]; none
-/// if it gives no string.
+/// Which argument of the regular expression function `name` is its
+/// subject, whose collation is its result's [§6.33 SR8f ii, SR12f ii].
+/// None if it gives no string.
 pub fn subject_of(name: &str) -> Option<usize> {
     if name == SUBSTRING_REGEX {
         Some(search::SUBSTRING_SUBJECT)
@@ -96,7 +99,7 @@ pub fn subject_of(name: &str) -> Option<usize> {
 /// A pattern and a flag, and what they compile to.
 type Compiled = (String, String, Arc<Regex>);
 
-/// The last pattern a call compiled, so a constant one is compiled once,
+/// The last pattern a call compiled. So a constant one is compiled once,
 /// and one from a column [Feature F847] each time it changes.
 #[derive(Default)]
 struct Cache {
@@ -142,8 +145,8 @@ fn operands(name: &str, strings: &[(&str, &DataType)], numbers: &[(&str, &DataTy
 /// [ISO/IEC 9075-2:2023 §20.7 GR5a xxxvi, xxxvii] The type of a `?` at
 /// `position` of a function whose `strings` are its pattern, flag, subject
 /// and replacement and whose `numbers` its start position, occurrence and
-/// group: CHARACTER VARYING beside another of the strings not a `?`;
-/// NUMERIC(MP) of a number.
+/// group. A string is CHARACTER VARYING if another of the strings is not a
+/// `?`. A number is NUMERIC(MP).
 fn parameter(position: usize, args: &[Option<DataType>], strings: &[usize], numbers: &[usize]) -> Option<ParameterType> {
     if numbers.contains(&position) {
         return Some(ParameterType::Of(COUNTED));
@@ -153,9 +156,9 @@ fn parameter(position: usize, args: &[Option<DataType>], strings: &[usize], numb
 }
 
 /// [§6.33 SR8f i, SR12f i 1] The type of a string cut from, or made as
-/// long as, a subject of type `subject`: CHARACTER VARYING as long as it at
-/// most, or of a character large object, that type, a large object as
-/// long.
+/// long as, a subject of type `subject`. It is CHARACTER VARYING of the
+/// subject's length. Of a character large object it is the subject's own
+/// type.
 fn as_long_as(name: &str, subject: &DataType) -> Result<DataType> {
     if subject.is_lob() {
         return Ok(subject.clone());
@@ -178,8 +181,8 @@ impl ScalarFunction for LikeRegex {
     fn name(&self) -> &str {
         LIKE_REGEX
     }
-    /// \[SR1\] Of a character string; its pattern and flag character
-    /// strings, being `<character value expression>`s; BOOLEAN.
+    /// \[SR1\] BOOLEAN, of a character string. Its pattern and flag are
+    /// character strings too, being `<character value expression>`s.
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         let [value, pattern, flag] = args else { return fail(Code::Api, "[DESIGN] LIKE_REGEX takes a value, a pattern and a flag") };
         for (what, t) in [("value", value), ("pattern", pattern), ("flag", flag)] {
@@ -192,14 +195,14 @@ impl ScalarFunction for LikeRegex {
         }
         Ok(DataType::Boolean)
     }
-    /// [ISO/IEC 9075-2:2023 §20.7 GR5a xxxvi] A pattern or flag CHARACTER
-    /// VARYING beside the other not a `?`, the implicit flag counting; the
-    /// value none, being no `<regex subject string>`.
+    /// [ISO/IEC 9075-2:2023 §20.7 GR5a xxxvi] A pattern or flag is
+    /// CHARACTER VARYING if the other is not a `?`, and an implicit flag
+    /// counts. The value has no type, being no `<regex subject string>`.
     fn parameter_type(&self, position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
         parameter(position, args, &[1, 2], &[])
     }
-    /// \[GR1\] Unknown if any operand is null; else whether the value
-    /// matches [§9.28], a character large object read a chunk at a time.
+    /// \[GR1\] Unknown if any operand is null. Else whether the value
+    /// matches [§9.28]. A character large object is read a chunk at a time.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [value, pattern, flag] = args else { return fail(Code::Api, "[DESIGN] LIKE_REGEX takes a value, a pattern and a flag") };
         let (Some(pattern), Some(flag)) = (short(pattern)?, short(flag)?) else { return Ok(Value::Null) };
@@ -226,11 +229,11 @@ impl ScalarFunction for LikeRegex {
         Ok(Value::Bool(matched))
     }
     /// \[DESIGN\] (RULES.md D1188, D363) Over a vector of values in
-    /// memory, the pattern and the flag constants: the pattern compiled
-    /// and its searcher made once for the vector, so its automaton is
-    /// kept from one value to the next. Of a dictionary's codes, each
-    /// entry a row reads is matched once (RULES.md D1291). None of any
-    /// other operands, each row then called.
+    /// memory, with the pattern and the flag constants. The pattern is
+    /// compiled and its searcher made once for the vector, so its
+    /// automaton is kept from one value to the next. Of a dictionary's
+    /// codes, each entry a row reads is matched once (RULES.md D1291). None
+    /// of any other operands, so each row is then called.
     fn eval_batch(&self, args: &[Arg<'_>], rows: usize) -> Option<Result<Column>> {
         let [Arg::Column(Column::Texts(values)), Arg::Const(pattern), Arg::Const(flag)] = args else { return None };
         Some(self.of_texts(values, (pattern, flag), rows))
@@ -238,9 +241,9 @@ impl ScalarFunction for LikeRegex {
 }
 
 impl LikeRegex {
-    /// `eval_batch`'s work: of each of the first `rows` of `values`,
-    /// whether it matches `pattern` under `flag`, Unknown of a null, and
-    /// of every row if the pattern or the flag is null \[GR1\].
+    /// `eval_batch`'s work. Of each of the first `rows` of `values`, it is
+    /// whether the row matches `pattern` under `flag`. It is Unknown of a
+    /// null, and of every row if the pattern or the flag is null \[GR1\].
     fn of_texts(&self, values: &Texts, (pattern, flag): (&Value, &Value), rows: usize) -> Result<Column> {
         let (Some(pattern), Some(flag)) = (short(pattern)?, short(flag)?) else { return Ok(Column::Nulls(Nulls::new(rows))) };
         let regex = self.cache.compiled(&pattern, &flag)?;
@@ -272,7 +275,7 @@ impl LikeRegex {
     }
 }
 
-// Unit tests: the call over a vector against the call of each row
+// Unit tests of the call over a vector against the call of each row
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

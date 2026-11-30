@@ -5,7 +5,7 @@
 //! The variables of each compound statement take slots of the frame after
 //! those of the variables declared before them, so no slot is used by two
 //! variables in scope at once. Each statement within is bound in the
-//! scope its place gives: the routine's parameters, or the trigger's
+//! scope its place gives. That is the routine's parameters, or the trigger's
 //! transition variables, then the variables and cursors of each compound
 //! statement it is in, the innermost last (`params/routine.rs`). A value,
 //! condition or query is a leaf, a subquery of no table whose references
@@ -32,15 +32,15 @@ use crate::logical::{Block, Contained, Cursor, Declared, Expr, Initial, Leaf, Lo
 use crate::params::{Params, RoutineScope, ScopedVariable, Transitions};
 use crate::value::{DataType, Value};
 
-/// A leaf has no set function of the frame: it is of one row.
+/// A leaf is of one row, so no set function is of the frame.
 const ONE_ROW: &str =
     "[ISO/IEC 9075-4:2006 draft §14.5] a value of an SQL control statement is of no table, so no set function is of its frame";
 
-/// \[DESIGN\] What a program is bound over: its frame's first slots, and
-/// the scope of the routine or triggered action it is the body of.
+/// \[DESIGN\] What a program is bound over. It is its frame's first slots,
+/// and the scope of the routine or triggered action it is the body of.
 pub(crate) struct Frame {
-    /// How many slots come before the variables': the routine's parameters
-    /// or the action's transition variables.
+    /// How many slots come before the variables'. They are the routine's
+    /// parameters or the action's transition variables.
     pub(crate) base: usize,
     /// The routine's parameters, of no variables yet.
     pub(crate) scope: Arc<RoutineScope>,
@@ -48,16 +48,16 @@ pub(crate) struct Frame {
     pub(crate) transitions: Option<Arc<Transitions>>,
     /// Of a function, its result type, which RETURN's value takes.
     pub(crate) returns: Option<DataType>,
-    /// Whether it is the body of a function, or of a procedure one invokes,
-    /// which runs where no SQL-session may run its statements: so each
-    /// CALL is bound with it (`psm/inline.rs`).
+    /// Whether it is the body of a function, or of a procedure one invokes.
+    /// Such a body runs where no SQL-session may run its statements, so
+    /// each CALL is bound with it (`psm/inline.rs`).
     pub(crate) inline: bool,
     /// \[DESIGN\] The routine or trigger it is the body of, if it is one
     /// (RULES.md D1004).
     pub(crate) origin: Option<crate::debugger::Origin>,
 }
 
-/// A label in scope: its name, if written, and its number.
+/// A label in scope, its name, if written, and its number.
 struct Labelled {
     name: Option<String>,
     number: usize,
@@ -86,9 +86,9 @@ struct ProgramBinder<'a> {
     places: Vec<usize>,
 }
 
-/// \[DESIGN\] Where the statement `s`, a program's whole body, begins: of
-/// a control statement where its first word is written, else 0, the
-/// beginning of its text (RULES.md D1003).
+/// \[DESIGN\] Where the statement `s`, a program's whole body, begins. Of
+/// a control statement it is where its first word is written. Else it is
+/// 0, the beginning of its text (RULES.md D1003).
 fn placed(s: &SqlStatement) -> usize {
     let SqlStatement::Control(c) = s else {
         return if let SqlStatement::Signal(signal) = s { signal.at } else { 0 };
@@ -187,8 +187,8 @@ impl ProgramBinder<'_> {
         found.map(|l| l.number).ok_or_else(|| rule(format!("[ISO/IEC 9075-4:2006 draft {rule_of}] {name} names no statement this is in")))
     }
 
-    /// A new label of name `name`, if written, in scope from now: its
-    /// number.
+    /// The number of a new label of name `name`, if written, in scope from
+    /// now.
     fn push_label(&mut self, name: Option<&str>) -> usize {
         let number = self.next_label;
         self.next_label = self.next_label.saturating_add(1);
@@ -196,8 +196,8 @@ impl ProgramBinder<'_> {
         number
     }
 
-    /// [§14.1] The compound statement `c`: its variables, conditions and
-    /// cursors in scope of its handlers and statements, its label too.
+    /// [§14.1] The compound statement `c`. Its variables, conditions and
+    /// cursors are in scope of its handlers and statements, its label too.
     fn block(&mut self, c: &CompoundStatement) -> Result<Step> {
         let label_name = c.label.as_ref().map(|l| l.name.as_str());
         let saved = (Arc::clone(&self.scope), self.labels.len(), self.named.len(), self.conditions.len());
@@ -238,7 +238,7 @@ impl ProgramBinder<'_> {
     }
 
     /// [§14.4] The variables `v` declares, of the compound statement
-    /// labelled `label`: each a new slot, its type and initial value.
+    /// labelled `label`. Each is a new slot, its type and initial value.
     fn declare(
         &mut self,
         v: &ast::VariableDeclaration,
@@ -266,8 +266,8 @@ impl ProgramBinder<'_> {
     }
 
     /// [§14.4 GR1] The initial value of a variable of type `t` whose
-    /// `<default option>` is `default`, if written at `at`: of the type, by
-    /// store assignment [ISO/IEC 9075-2:2023 §11.5 SR3, §9.2].
+    /// `<default option>` is `default`, if written at `at`. It is of the
+    /// type, by store assignment [ISO/IEC 9075-2:2023 §11.5 SR3, §9.2].
     fn initial(&self, default: Option<&DefaultOption>, t: &DataType, at: usize) -> Result<Initial> {
         let value = match default {
             None | Some(DefaultOption::Null) => return Ok(Initial::Null),
@@ -308,8 +308,8 @@ impl ProgramBinder<'_> {
         Ok(Initial::Value(self.value(&value, at)?.0))
     }
 
-    /// [§12.1] The local cursor `local`, its name in scope `scope`: its
-    /// number.
+    /// [§12.1] The number of the local cursor `local`, its name in scope
+    /// `scope`.
     fn declare_cursor(&mut self, local: &ast::LocalCursor, scope: &mut RoutineScope) -> Result<usize> {
         let query = QueryExpression::clone(&local.specification.query);
         let (leaf, columns) = self.leaf(query, local.name.at)?;
@@ -337,8 +337,9 @@ impl ProgramBinder<'_> {
         self.named.iter().rev().find(|(n, _)| n == name).map(|(_, k)| *k)
     }
 
-    /// The parameters a leaf is bound with: the frame's slots, those of the
-    /// variables declared so far among them, as slots to be filled.
+    /// The parameters a leaf is bound with. They are the frame's slots,
+    /// those of the variables declared so far among them, as slots to be
+    /// filled.
     fn params(&self) -> Params {
         let width = self.frame.base.saturating_add(self.variables.len());
         let params = Params::of_routine(vec![Value::Null; width], Arc::clone(&self.scope));
@@ -354,10 +355,10 @@ impl ProgramBinder<'_> {
         self.leaf_in(query, at, false)
     }
 
-    /// `leaf`, a table value constructor that `hosts` a function that
-    /// possibly modifies SQL-data if so: a value of the program, which no
-    /// rule keeps from invoking one [ISO/IEC 9075-2:2023 §4.35.2], but a
-    /// simple CASE statement's operand [§14.6 SR1a].
+    /// `leaf`, whose table value constructor may invoke a function that
+    /// possibly modifies SQL-data if `hosts` is true. A value of the
+    /// program may invoke one [ISO/IEC 9075-2:2023 §4.35.2]. Only the
+    /// operand of a simple CASE statement may not [§14.6 SR1a].
     fn leaf_in(&self, query: QueryExpression, at: usize, hosts: bool) -> Result<(Leaf, Vec<OutColumn>)> {
         let params = self.params();
         let cx = Context { params: &params, ..self.cx };
@@ -423,8 +424,8 @@ impl ProgramBinder<'_> {
     }
 }
 
-/// The program's key of the local cursor `name`, numbered `number`: no
-/// `<cursor name>`, as none holds a NUL, though an error shows it as
+/// The program's key of the local cursor `name`, numbered `number`. It is
+/// no `<cursor name>`, as none holds a NUL, though an error shows it as
 /// `name`. Each execution of the program names it apart
 /// (`params::local_key`).
 pub(super) fn cursor_key(name: &str, number: usize) -> String {

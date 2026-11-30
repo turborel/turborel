@@ -1,6 +1,7 @@
-//! \[DESIGN\] The setting of host plug-ins (RULES.md D229): the programs
-//! serving the points beneath the database, which the node declares as
-//! it starts and SQL may not set, as the host gives PLUGINS.DIRECTORIES.
+//! \[DESIGN\] The setting of host plug-ins (RULES.md D229). These are the
+//! programs serving the points beneath the database. The node declares
+//! them as it starts, and SQL may not set them, as the host gives
+//! PLUGINS.DIRECTORIES.
 
 use super::builtin::text;
 use super::{Definition, Effect, Key, Kind};

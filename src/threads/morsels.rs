@@ -1,11 +1,12 @@
-//! \[DESIGN\] Scoped workers taking morsels of work (RULES.md R-SAFE-5),
-//! as parallel path search runs them [GS §17]: as many as the caller's
-//! width (EXECUTOR.GRAPH_THREADS), each worker its own run of them, stealing the last morsels of
-//! another's once its own are done, so skewed degrees even out.
+//! \[DESIGN\] Scoped workers taking morsels of work (RULES.md R-SAFE-5), as
+//! parallel path search runs them [GS §17]. There are as many as the
+//! caller's width (EXECUTOR.GRAPH_THREADS). Each worker has its own run of
+//! morsels, and steals the last morsels of another's once its own are
+//! done, so skewed degrees even out.
 //!
 //! The workers are threads of the statement that runs them, joined
 //! before it goes on, each named `turborel-graph-<n>` (RULES.md D55). A
-//! failure in one stops the others taking morsels; each looks at the
+//! failure in one stops the others taking morsels. Each looks at the
 //! statement's cancellation as it takes one (RULES.md D44). Results are
 //! put back in the order of the morsels, so a parallel search gives what
 //! a sequential one does.
@@ -29,7 +30,7 @@ fn shares(width: usize, morsels: usize) -> Vec<Mutex<VecDeque<usize>>> {
     (0..width).map(|w| Mutex::new((w.saturating_mul(per)..w.saturating_add(1).saturating_mul(per).min(morsels)).collect())).collect()
 }
 
-/// The next morsel of worker `me`: its own first, else the last of
+/// The next morsel of worker `me`, its own first, else the last of
 /// another's.
 fn take(queues: &[Mutex<VecDeque<usize>>], me: usize) -> Option<usize> {
     if let Some(own) = queues.get(me).and_then(|q| lock_builtin(q).pop_front()) {
@@ -41,8 +42,8 @@ fn take(queues: &[Mutex<VecDeque<usize>>], me: usize) -> Option<usize> {
     })
 }
 
-/// Worker `me`'s loop: each morsel it takes, until none is left or one
-/// has failed, its result paired with the morsel's number.
+/// Worker `me`'s loop. It runs each morsel it takes, until none is left or
+/// one has failed, and pairs each result with the morsel's number.
 fn worker<T>(
     me: usize,
     (queues, failed): (&[Mutex<VecDeque<usize>>], &AtomicBool),
@@ -61,7 +62,7 @@ fn worker<T>(
 }
 
 /// Runs `work` on each morsel of `size` items of `0..items`, on `width`
-/// workers: the results, in the order of the morsels.
+/// workers, and returns the results in the order of the morsels.
 ///
 /// # Errors
 ///

@@ -59,8 +59,8 @@ impl Parser {
     }
 
     /// Whether a constructor's ")" or `<JSON output clause>` is next, so it
-    /// has no member or element: RETURNING not followed as a name or a
-    /// value is, by VALUE, ":" or ",".
+    /// has no member or element. RETURNING begins the output clause unless
+    /// VALUE, ":", "," or ")" follows it, as they follow a name or a value.
     fn at_constructor_end(&self) -> bool {
         if self.is_delim(delim::RIGHT_PAREN) {
             return true;
@@ -116,7 +116,7 @@ impl Parser {
         Ok(Some(keys))
     }
 
-    /// [§6.34] `<JSON array constructor>`, its name next: by query, of a
+    /// [§6.34] `<JSON array constructor>`, its name next. It is by query, of a
     /// `<query expression>` or a lone `<scalar subquery>` \[SR7d\]; else by
     /// enumeration, JSON_ARRAY ( \[`<JSON input expression>` \[{ , `<JSON
     /// input expression>` }...\] \[`<JSON constructor null clause>`\]\]
@@ -150,20 +150,18 @@ impl Parser {
             on_null = self.null_clause()?;
         }
         let returning = self.json_output()?;
-        let lone = <[JsonInput; 1]>::try_from(elements);
-        Ok(match lone {
-            Ok([JsonInput { value: ValueExpression::Subquery(query), format }]) => {
-                JsonConstructor::ArrayQuery { query, format, on_null, returning }
-            }
-            Ok([one]) => JsonConstructor::Array { elements: vec![one], on_null, returning },
-            Err(many) => JsonConstructor::Array { elements: many, on_null, returning },
-        })
+        if let [JsonInput { value: ValueExpression::Subquery(_), .. }] = elements.as_slice()
+            && let Some(JsonInput { value: ValueExpression::Subquery(query), format }) = elements.pop()
+        {
+            return Ok(JsonConstructor::ArrayQuery { query, format, on_null, returning });
+        }
+        Ok(JsonConstructor::Array { elements, on_null, returning })
     }
 
     /// [§10.11] `<JSON object aggregate constructor>` ::= JSON_OBJECTAGG (
     /// `<JSON name and value>` \[`<JSON constructor null clause>`\] \[`<JSON
     /// key uniqueness constraint>`\] \[`<JSON output clause>`\] ), its name
-    /// next: a set function of the ROW of its name and value.
+    /// next. It is a set function of the ROW of its name and value.
     pub(super) fn json_objectagg(&mut self) -> Result<SetFunctionSpecification> {
         let at = self.here();
         self.advance();
@@ -200,9 +198,9 @@ impl Parser {
         Ok(aggregate(JSON_ARRAYAGG, (SetArg::All(Box::new(input.value)), order_by), json, at))
     }
 
-    /// Whether a `<JSON predicate>`'s part after its input is next: IS
+    /// Whether a `<JSON predicate>`'s part after its input is next. It is IS
     /// \[NOT\] JSON, or its `<JSON input clause>`, FORMAT JSON \[ENCODING
-    /// encoding\], before IS; FORMAT JSON before anything else is a `<JSON
+    /// encoding\], before IS. FORMAT JSON before anything else is a `<JSON
     /// input expression>`'s, as of an argument.
     pub(in crate::parser) fn at_is_json(&self) -> bool {
         let word_at = |n: usize, word: &str| matches!(self.peek_at(n), Tok::Identifier(w) if w == word);
@@ -216,7 +214,7 @@ impl Parser {
     }
 
     /// [§8.22] The rest of a `<JSON predicate>` whose `<JSON predicate
-    /// input>` is `values`, one value: \[`<JSON input clause>`\] IS \[NOT\]
+    /// input>` is `values`, one value. It is \[`<JSON input clause>`\] IS \[NOT\]
     /// JSON \[VALUE | ARRAY | OBJECT | SCALAR\] \[`<JSON key uniqueness
     /// constraint>`\].
     pub(in crate::parser) fn is_json(&mut self, mut values: RowValue) -> Result<Predicate> {

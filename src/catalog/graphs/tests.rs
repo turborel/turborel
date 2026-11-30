@@ -1,5 +1,5 @@
-//! Unit tests of a property graph descriptor's read API (RULES.md
-//! R-TEST-2): what a query of a graph binds through.
+//! Unit tests of a property graph descriptor's read API, which a query of
+//! a graph binds through (RULES.md R-TEST-2).
 
 use super::*;
 use crate::catalog::{Actions, MemoryCatalog, PrivilegeDesc, TableDesc};
@@ -29,8 +29,9 @@ fn element(alias: &str, table: &str, kind: ElementKind, labels: Vec<LabelDesc>) 
     ElementTableDesc { alias: alias.into(), table: a(table), kind, key: vec!["K".into()], labels, endpoints, query: None }
 }
 
-/// Graph A.G: vertex tables P and Q of label THING, P's of label PERSON
-/// too, and edge table E of label KNOWS, as A's, reading P, Q and E.
+/// Graph A.G, owned by A, reading P, Q and E. Its vertex tables P and Q
+/// are of label THING, P of label PERSON too, and edge table E of label
+/// KNOWS.
 fn graph() -> GraphDesc {
     let thing = |p: &str| LabelDesc { name: "THING".into(), properties: vec![property("NAME", p), property("K", "K")] };
     let person = LabelDesc { name: "PERSON".into(), properties: vec![property("NAME", "N")] };

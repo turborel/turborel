@@ -17,13 +17,13 @@ use crate::logical::{Cond, Expr};
 use crate::value::DataType;
 use crate::value::datetime::MAX_TIME_PRECISION;
 
-/// [ISO/IEC 9075-2:2023 §8.20 GR3] The type every bound is cast to:
+/// [ISO/IEC 9075-2:2023 §8.20 GR3] The type every bound is cast to. It is
 /// TIMESTAMP(n) WITH TIME ZONE, n the greatest `<timestamp precision>`
 /// (IL055).
 const COMPARED: DataType = DataType::Timestamp { precision: MAX_TIME_PRECISION, zoned: true };
 
-/// Whether `t` may bound a period or be a point in time: DATE or a
-/// timestamp type, not TIME [§8.20 SR1a, SR2].
+/// Whether `t` may bound a period or be a point in time. DATE or a
+/// timestamp type may, and TIME may not [§8.20 SR1a, SR2].
 fn instant(t: &DataType) -> bool {
     matches!(t, DataType::Date | DataType::Timestamp { .. })
 }
@@ -60,8 +60,8 @@ impl Binder<'_> {
         Ok(Cond::Value(call(PeriodTest { op, written: [w1, w2] }, args)))
     }
 
-    /// The period `o` is, bound: its start, its end, and whether it is
-    /// written; none if it is a value naming no period.
+    /// The period `o` is, bound. It gives its start, its end, and whether
+    /// it is written. It is none if it is a value naming no period.
     fn period_operand(&self, o: &PeriodOperand, scope: Scope<'_>) -> Result<Option<(Expr, Expr, bool)>> {
         let cs = match o {
             PeriodOperand::Written(start, end) => return self.written_period(start, end, scope).map(Some),
@@ -87,8 +87,8 @@ impl Binder<'_> {
         self.datetime_cast(x, &t, COMPARED)
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.20 SR1] PERIOD ( `start` , `end` ): of one
-    /// datetime type, not TIME, a `?` taking the other's.
+    /// [ISO/IEC 9075-2:2023 §8.20 SR1] PERIOD ( `start` , `end` ). Both are
+    /// of one datetime type, not TIME, and a `?` takes the other's.
     fn written_period(&self, start: &ValueExpression, end: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, Expr, bool)> {
         let ((s, ts), (e, te)) = if dynamic_of(start).is_some() {
             let (e, te) = self.value_expression(end, scope)?;
@@ -109,7 +109,7 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §8.20 GR4a i 2] The start and end columns of
     /// the period `cs` names, a `<period reference>`, as column references
-    /// of the table that has it: of this query, else of one it is in.
+    /// of the table that has it, of this query, else of one it is in.
     /// None if it names no period, so it is a column.
     ///
     /// # Errors

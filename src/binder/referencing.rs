@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075:1992 §11.9 AR1] The REFERENCES a constraint's condition
-//! needs: on each column it names of each table it reads \[AR1a\]; on one
-//! column at least of each, but only where it names no column at all
-//! \[AR1b\]. Which case holds is known once the whole condition is bound, so
+//! needs. It needs it on each column it names of each table it reads
+//! \[AR1a\]. It needs it on one column at least of each, but only where it
+//! names no column at all \[AR1b\]. Which case holds is known once the whole condition is bound, so
 //! the tables read without any REFERENCES are noted as it is, and refused
 //! then.
 
@@ -11,11 +11,11 @@ use super::Context;
 use crate::catalog::{QualifiedName, applicable};
 use crate::error::{Code, Result, SqlError, Subject};
 
-/// What binding a constraint's condition finds: whether it names a
-/// column, and the tables it reads on which it holds no REFERENCES.
+/// What binding a constraint's condition finds. It finds whether it names
+/// a column, and the tables it reads on which it holds no REFERENCES.
 #[derive(Debug, Default)]
 pub struct Referencing {
-    /// A table whose columns are not columns named: the one a domain
+    /// A table whose columns are not columns named. It is the one a domain
     /// constraint is bound over, VALUE its column [§6.2 SR5].
     value: Option<QualifiedName>,
     named: Cell<bool>,
@@ -59,8 +59,8 @@ fn unreferenced(auth: &str, name: &QualifiedName) -> SqlError {
         .about(Subject::table(name.parts()))
 }
 
-/// \[AR1\] The table `name`, read by the constraint `cx` binds: noted in
-/// `cx.referencing` if `cx.auth` holds no REFERENCES on it, to be refused
+/// \[AR1\] The table `name`, read by the constraint `cx` binds. It is noted
+/// in `cx.referencing` if `cx.auth` holds no REFERENCES on it, to be refused
 /// if the condition names no column.
 ///
 /// # Errors

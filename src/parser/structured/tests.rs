@@ -2,8 +2,8 @@
 //! statements of structured types [ISO/IEC 9075-2:2023 §11.51 to §11.58,
 //! §11.60, §11.63 to §11.71, §19.9], of typed tables and views [§11.3,
 //! §11.32], of the `<reference type>` [§6.1] and of the privileges of
-//! structured types [§12.2, §12.3, §12.7]: each form read into its syntax
-//! tree, and each refusal with its code and rule.
+//! structured types [§12.2, §12.3, §12.7]. Each form is read into its
+//! syntax tree, and each refusal has its code and rule.
 
 use crate::ast::{
     Action, AlterGroupAction, AlterTypeAction, DropBehavior, DropObject, MethodKind, MethodSignature, OrderingCategory, OrderingForm,
@@ -49,9 +49,9 @@ fn broken(text: &str, rule: &str) {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51, §11.52] CREATE TYPE of a
-/// `<member list>`: each `<attribute definition>` with its type, its
-/// default and the default's text, and its collation; UNDER a supertype;
-/// the options after the members.
+/// `<member list>`. Each `<attribute definition>` is read with its type,
+/// its default and the default's text, and its collation. So are UNDER a
+/// supertype and the options after the members.
 #[test]
 fn create_type_reads_its_members_11_51() {
     let SchemaStatement::Type(t) = schema(
@@ -97,9 +97,9 @@ fn create_type_reads_its_reference_representation_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51] a `<method specification
-/// list>`: original specifications of each kind, SELF AS RESULT, SPECIFIC,
-/// the characteristics in any order and their defaults [SR9b xiv 3, 5],
-/// and an overriding specification.
+/// list>`. It holds original specifications of each kind, SELF AS RESULT,
+/// SPECIFIC, the characteristics in any order and their defaults [SR9b xiv
+/// 3, 5], and an overriding specification.
 #[test]
 fn create_type_reads_its_method_specifications_11_51() {
     let SchemaStatement::Type(t) = schema(
@@ -135,9 +135,9 @@ fn create_type_refuses_bad_members_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR9b] the rules on a method
-/// specification that need no catalog: of a static method, of a
+/// specification that need no catalog. They are of a static method, of a
 /// constructor, of SELF AS RESULT, of the parameters and of the
-/// characteristics. MC/DC: a constructor SELF AS RESULT, named and
+/// characteristics. For MC/DC, a constructor SELF AS RESULT, named and
 /// returning its type, passes (create_type_reads_its_method_specifications)
 /// and each of its conditions false alone fails.
 #[test]
@@ -191,8 +191,8 @@ fn alter_type_reads_each_action_11_53() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.55, §11.56 SR5, SR6, §11.57 SR2,
-/// §11.58] ALTER TYPE refusals: DROP without RESTRICT, and the rules of an
-/// added method cited from §11.56 and §11.57.
+/// §11.58] ALTER TYPE refusals. They are DROP without RESTRICT, and the
+/// rules of an added method cited from §11.56 and §11.57.
 #[test]
 fn alter_type_refuses_bad_actions_11_53() {
     assert_eq!(refusal("ALTER TYPE T DROP ATTRIBUTE C CASCADE").code, Code::Syntax);
@@ -203,8 +203,8 @@ fn alter_type_refuses_bad_actions_11_53() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.60] CREATE METHOD of a signature
-/// and of a specific name: its kind, parameters, returns, type, body and
-/// texts.
+/// and of a specific name. It reads its kind, parameters, returns, type,
+/// body and texts.
 #[test]
 fn create_method_reads_its_designator_and_body_11_60() {
     let SchemaStatement::Method(m) = schema("CREATE INSTANCE METHOD NORM (K INT) RETURNS INT FOR S.PT RETURN SELF.X * K") else {
@@ -229,7 +229,8 @@ fn create_method_reads_its_designator_and_body_11_60() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.60, §11.51 SR9b ii 1] CREATE METHOD
-/// refused: no FOR, a static method SELF AS RESULT, and an external body.
+/// refused. It is refused with no FOR, a static method SELF AS RESULT, and
+/// an external body.
 #[test]
 fn create_method_refusals_11_60() {
     assert_eq!(refusal("CREATE METHOD M () RETURNS INT RETURN 1").code, Code::Syntax);
@@ -238,10 +239,10 @@ fn create_method_refusals_11_60() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §10.6] a `<specific routine
-/// designator>` of a method: its kind, INSTANCE if none [SR2], and FOR its
-/// type, which a method's designator has and no other's [SR3a]. MC/DC:
-/// FOR with METHOD and none without pass; FOR without METHOD and METHOD
-/// without FOR fail.
+/// designator>` of a method. It reads its kind, INSTANCE if none [SR2],
+/// and FOR its type, which a method's designator has and no other's
+/// [SR3a]. For MC/DC, FOR with METHOD and none without pass. FOR without
+/// METHOD and METHOD without FOR fail.
 #[test]
 fn routine_designator_of_a_method_10_6() {
     let SqlStatement::Drop { object: DropObject::Routine(d), behavior } = statement("DROP METHOD M (INT) FOR S.PT RESTRICT") else {
@@ -303,8 +304,9 @@ fn orderings_are_defined_and_dropped_11_65() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.67 to §11.71] CREATE, ALTER and
-/// DROP TRANSFORM(S), and their rules: no two groups of one name [§11.67
-/// SR2], each kind once [§11.67 SR4b, §11.69 SR4, §11.70 SR3].
+/// DROP TRANSFORM(S), and their rules. There are no two groups of one
+/// name [§11.67 SR2], and each kind is once [§11.67 SR4b, §11.69 SR4,
+/// §11.70 SR3].
 #[test]
 fn transforms_are_defined_altered_and_dropped_11_67() {
     let SchemaStatement::Transform(t) = schema(
@@ -340,7 +342,7 @@ fn transforms_are_defined_altered_and_dropped_11_67() {
 /// Verifies: [ISO/IEC 9075-2:2023 §19.9] SET DEFAULT TRANSFORM GROUP and
 /// SET TRANSFORM GROUP FOR TYPE, of a literal or a name.
 #[test]
-fn set_transform_group_19_13() {
+fn set_transform_group_19_9() {
     let SqlStatement::SetTransformGroup(TransformGroupSetting::Default(g)) = statement("SET DEFAULT TRANSFORM GROUP 'G1'") else {
         panic!("no setting")
     };
@@ -372,8 +374,8 @@ fn reference_type_6_1() {
     assert!(matches!(&types[2], TypeName::Collection(e, _) if matches!(**e, TypeName::Reference(..))));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.3] CREATE TABLE OF a type: REF IS
-/// USER GENERATED, column options and a table constraint.
+/// Verifies: [ISO/IEC 9075-2:2023 §11.3] CREATE TABLE OF a type. It reads
+/// REF IS USER GENERATED, column options and a table constraint.
 #[test]
 fn typed_table_11_3() {
     let SchemaStatement::Table(t) = schema(
@@ -409,8 +411,8 @@ fn typed_table_generations_and_subtable_11_3() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.3 SR11b, SR11c ii, SR11d v, SR11g
 /// ii, SR11g iii] the rules of a typed table that need no catalog. MC/DC
-/// of SR11b: a subtable with REF IS fails, a table no subtable without it
-/// fails, or with two, and with one passes (typed_table_11_3).
+/// of SR11b. A subtable with REF IS fails. A table no subtable fails
+/// without it, or with two, and with one passes (typed_table_11_3).
 #[test]
 fn typed_table_refusals_11_3() {
     broken("CREATE TABLE E OF EMP UNDER P (REF IS OID)", "§11.3 SR11b");
@@ -422,9 +424,9 @@ fn typed_table_refusals_11_3() {
     broken("CREATE TABLE P OF PERSON (REF IS OID, N WITH OPTIONS)", "§11.3 SR11g iii");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.32] CREATE VIEW OF a type: REF IS,
-/// USER GENERATED if none is written, column options of a scope, a
-/// subview; and its rules SR23e, SR23h i to iii.
+/// Verifies: [ISO/IEC 9075-2:2023 §11.32] CREATE VIEW OF a type. It reads
+/// REF IS, USER GENERATED if none is written, column options of a scope,
+/// and a subview. It checks its rules SR23e, SR23h i to iii.
 #[test]
 fn referenceable_view_11_32() {
     let SchemaStatement::View(v) =
@@ -474,7 +476,7 @@ fn privileges_of_structured_types_12_3() {
     broken("GRANT DELETE ON PEOPLE TO U WITH HIERARCHY OPTION", "§12.2 SR3a");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §11.1 SR] a cast and an ordering in a
+/// Verifies: [ISO/IEC 9075-2:2023 §11.1] a cast and an ordering in a
 /// `<schema definition>` are kept with the count of the routines before
 /// them, so each is defined after the routines written before it.
 #[test]

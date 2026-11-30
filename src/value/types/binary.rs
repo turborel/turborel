@@ -1,10 +1,10 @@
 //! [ISO/IEC 9075-2:2023 §6.1] BINARY(length), and BINARY VARYING(length)
-//! or VARBINARY(length): binary strings of fixed and of variable length,
-//! in octets. Their values are `Value::Binary`, compared octet by octet
-//! [§8.2 GR5].
+//! or VARBINARY(length). They are binary strings of fixed and of variable
+//! length, in octets. Their values are `Value::Binary`, compared octet by
+//! octet [§8.2 GR5].
 //!
 //! A BINARY(length) value is its octets in a record, of the fixed width
-//! they take; a BINARY VARYING value, its octets, of variable length.
+//! they take. A BINARY VARYING value is its octets, of variable length.
 //! Either's key is its octets' key (`value::binary`).
 
 use std::cmp::Ordering;
@@ -16,11 +16,11 @@ use crate::value::cast::uncastable;
 use crate::value::{Binary, Bucket, DataType, Value, assignment_rule, unassignable};
 
 /// [ISO/IEC 9075-2:2023 §6.1] BINARY, the name of `<binary string type>`.
-/// Not a key word here, as no key word of SQL-92, so a column of SQL-92
-/// named BINARY keeps its name.
+/// It is not a key word here, since it was none in SQL-92, so a column of
+/// SQL-92 named BINARY keeps its name.
 pub const BINARY_NAME: &str = "BINARY";
 /// [ISO/IEC 9075-2:2023 §6.1 SR1] VARBINARY, BINARY VARYING by another
-/// name; no key word here, as BINARY.
+/// name. Like BINARY, it is no key word here.
 pub const VARBINARY_NAME: &str = "VARBINARY";
 
 /// The kind of BINARY(length), or of BINARY VARYING(length).
@@ -84,10 +84,10 @@ fn padded(b: &Binary, length: u32) -> Binary {
 }
 
 impl BinaryKind {
-    /// [ISO/IEC 9075-2:2023 §6.13 GR13] `b` as a value of `t`: its first
-    /// octets, with the warning string data, right truncation if any are
-    /// cut \[GR13a ii, GR13b ii\]; of a fixed length, extended with X'00'
-    /// octets if shorter \[GR13a iii\].
+    /// [ISO/IEC 9075-2:2023 §6.13 GR13] `b` as a value of `t`. It is its
+    /// first octets, with the warning string data, right truncation if any
+    /// are cut \[GR13a ii, GR13b ii\]. Of a fixed length, it is extended
+    /// with X'00' octets if shorter \[GR13a iii\].
     fn fitted(&self, b: &Binary, t: &DataType) -> (Value, Option<SqlState>) {
         let length = length_of(t);
         let warning = (b.len() > length).then_some(SqlState::STRING_TRUNCATED);
@@ -112,7 +112,7 @@ impl SqlType for BinaryKind {
         matches!(other, DataType::Binary { .. } | DataType::VarBinary { .. })
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR5] octet by octet.
+    /// [ISO/IEC 9075-2:2023 §8.2 GR5] Octet by octet.
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {
         Some(binary(a)?.cmp(binary(b)?))
     }
@@ -125,8 +125,8 @@ impl SqlType for BinaryKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.2 GR3b viii-xii] Its first octets, if those
-    /// past the length are all X'00' \[GR3b ix 1, GR3b xii 1\]; of a fixed
-    /// length, extended with X'00' octets if shorter \[GR3b x\].
+    /// past the length are all X'00' \[GR3b ix 1, GR3b xii 1\]. Of a fixed
+    /// length, it is extended with X'00' octets if shorter \[GR3b x\].
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         let Some(b) = binary(&v) else { return unassignable(&v, t, rule) };
         let (len, length) = (b.len(), length_of(t));
@@ -153,7 +153,7 @@ impl SqlType for BinaryKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.13 SR7, GR13] A binary string fitted to the
-    /// type, with its warning (`fitted`); no value of another type.
+    /// type, with its warning (`fitted`). No value of another type is cast.
     fn cast_warned(&self, v: Value, t: &DataType) -> Result<(Value, Option<SqlState>)> {
         match &v {
             Value::Null => Ok((Value::Null, None)),
@@ -179,7 +179,7 @@ impl SqlType for BinaryKind {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §5.3] `<binary string literal>`: X'...'.
+    /// [ISO/IEC 9075-2:2023 §5.3] `<binary string literal>`, as X'...'.
     fn literal(&self, v: &Value) -> String {
         binary(v).map_or_else(|| v.to_string(), |b| format!("X'{b}'"))
     }
@@ -194,7 +194,7 @@ impl SqlType for BinaryKind {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.1 GR13] Its length in octets, and the
-    /// octets it takes; no collation, as no character type.
+    /// octets it takes. It has no collation, since it is no character type.
     fn descriptor(&self, t: &DataType) -> Descriptor {
         let length = length_of(t);
         Descriptor { length: Some(u64::from(length)), octets: Some(u64::from(length)), ..Descriptor::of(self.name()) }
@@ -217,7 +217,7 @@ impl SqlType for BinaryKind {
         Ok(if self.varying { DataType::VarBinary { length } } else { DataType::Binary { length } })
     }
 
-    /// Of a fixed length, the octets it takes; of a variable, none.
+    /// Of a fixed length, the octets it takes. Of a variable one, none.
     fn record_width(&self, t: &DataType) -> Option<usize> {
         (!self.varying).then(|| octets(length_of(t)))
     }
@@ -245,7 +245,7 @@ impl SqlType for BinaryKind {
         Binary::take_key(rest).map(Value::Binary).ok_or_else(super::malformed)
     }
 
-    /// Itself: a binary string of any length has a key.
+    /// Itself, since a binary string of any length has a key.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         binary(v).map(|_| (v.clone(), true))
     }

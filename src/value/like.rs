@@ -1,9 +1,9 @@
-//! [X3.135-1986 §5.14] `<like predicate>`: whether a character string
-//! matches a pattern.
+//! [X3.135-1986 §5.14] The `<like predicate>`, which tells whether a
+//! character string matches a pattern.
 //!
-//! The pattern is split into substring specifiers [GR2, GR3]: an arbitrary
-//! character specifier (`_`), an arbitrary string specifier (`%`), or a
-//! character that represents itself. With an `<escape character>` z, the
+//! The pattern is split into substring specifiers [GR2, GR3]. Each is an
+//! arbitrary character specifier (`_`), an arbitrary string specifier
+//! (`%`), or a character that represents itself. With an `<escape character>` z, the
 //! pattern must be partitioned into substrings of length 1, none of them z,
 //! and of length 2, z followed by z, `_` or `%`, which represent their
 //! second character [GR2a]; a pattern with no such partitioning is a data
@@ -12,7 +12,7 @@
 //! The string matches if it can be split into as many substrings, in order,
 //! each a single character for `_`, any sequence for `%`, and for any other
 //! specifier a substring equal to it and of the same length [GR5]. So no
-//! padding is involved: a `CHARACTER(5)` value 'ABC  ' does not match the
+//! padding is involved. A `CHARACTER(5)` value 'ABC  ' does not match the
 //! pattern 'ABC', but matches 'ABC%' and 'ABC  '.
 
 mod arena;
@@ -37,9 +37,9 @@ pub use octets::OctetPattern;
 /// A substring specifier of a pattern, one character long.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Spec {
-    /// `_`: any single character.
+    /// `_`, any single character.
     AnyCharacter,
-    /// `%`: any sequence of zero or more characters.
+    /// `%`, any sequence of zero or more characters.
     AnyString,
     /// A character that represents itself.
     Character(char),
@@ -52,9 +52,9 @@ fn specifiers(pattern: &str, escape: Option<char>) -> Result<Vec<Spec>> {
     let mut chars = pattern.chars();
     while let Some(c) = chars.next() {
         let spec = if Some(c) == escape {
-            match chars.next() {
-                Some(next) if Some(next) == escape || next == '_' || next == '%' => Spec::Character(next),
-                Some(_) | None => {
+            match chars.next().filter(|&next| Some(next) == escape || next == '_' || next == '%') {
+                Some(next) => Spec::Character(next),
+                None => {
                     return fail_with(
                         Code::Data,
                         SqlState::INVALID_ESCAPE_SEQUENCE,
@@ -106,11 +106,11 @@ impl LikePattern {
         Ok(LikePattern { specs, pieces })
     }
 
-    /// [X3.135-1986 §5.14 GR5] Whether `value` matches it: of a pattern
-    /// of no `_`, by its pieces, each searched for as a substring
-    /// (`like/pieces.rs`, RULES.md D1074); else a specifier at a time, an
-    /// ASCII string by its bytes, no character gathered, any other by its
-    /// characters.
+    /// [X3.135-1986 §5.14 GR5] Whether `value` matches it. A pattern of no
+    /// `_` matches by its pieces, each searched for as a substring
+    /// (`like/pieces.rs`, RULES.md D1074). Any other matches a specifier at
+    /// a time, an ASCII string by its bytes with no character gathered, and
+    /// any other string by its characters.
     pub fn matches(&self, value: &str) -> bool {
         if let Some(pieces) = &self.pieces {
             return pieces.matches(value.as_bytes());
@@ -123,14 +123,14 @@ impl LikePattern {
     }
 }
 
-/// \[DESIGN\] The most patterns `LikePatterns` holds split: past them, all
+/// \[DESIGN\] The most patterns `LikePatterns` holds split. Past them all
 /// are let go, so a LIKE of a pattern a row's column gives, unlike in
 /// every row, holds no more memory than this many.
 const PATTERNS_HELD: usize = 256;
 
 /// \[DESIGN\] Patterns split once each (`LikePattern`), each kept by its
 /// text and escape character as it is first matched, to match many
-/// strings by: so a LIKE whose pattern is not a constant splits each
+/// strings by. So a LIKE whose pattern is not a constant splits each
 /// pattern once, not once a row (`exec/eval.rs`, `exec/batch/judge.rs`).
 #[derive(Debug, Default)]
 pub struct LikePatterns {
@@ -142,8 +142,8 @@ pub struct LikePatterns {
 
 impl LikePatterns {
     /// [X3.135-1986 §5.14 GR5] Whether `value` matches `pattern`, `escape`
-    /// its escape character if one was given, as `like` says: the pattern
-    /// split the first time it is matched.
+    /// its escape character if one was given, as `like` says. The pattern
+    /// is split the first time it is matched.
     ///
     /// # Errors
     ///
@@ -196,10 +196,11 @@ fn matched<T: Copy>(specs: &[Spec], text: &[T], same: impl Fn(T, char) -> bool) 
     specs.get(spec..).unwrap_or_default().iter().all(|s| *s == Spec::AnyString)
 }
 
-/// \[DESIGN\] Of a LIKE of constant `pattern` and `escape`, if it cannot
-/// raise an error [X3.135-1986 §5.14 GR2a ii; ISO/IEC 9075:1992 §8.5 GR3a
-/// i]: the pattern, split once; none if a null makes every LIKE of it
-/// unknown [ISO/IEC 9075:1992 §8.5 GR1, GR2]. Not if it may raise one.
+/// \[DESIGN\] The pattern of a LIKE of constant `pattern` and `escape`,
+/// split once, if it cannot raise an error [X3.135-1986 §5.14 GR2a ii;
+/// ISO/IEC 9075:1992 §8.5 GR3a i]. It is `Some(None)` if a null makes every
+/// LIKE of it unknown [ISO/IEC 9075:1992 §8.5 GR1, GR2], and none if it
+/// may raise one.
 pub fn constant_pattern(pattern: &Value, escape: Option<&Value>) -> Option<Option<LikePattern>> {
     let escape = match escape {
         None => None,
@@ -252,19 +253,18 @@ pub fn constant_pattern(pattern: &Value, escape: Option<&Value>) -> Option<Optio
     }
 }
 
-/// \[DESIGN\] Of a LIKE of constant `pattern` and `escape`, if it cannot
-/// raise an error (`constant_pattern`): the characters every string it
-/// matches begins with, those its pattern gives before its first `_` or
-/// `%`; none if it may raise one; empty if a null makes every LIKE of it
-/// unknown.
+/// \[DESIGN\] The characters every string a LIKE of constant `pattern` and
+/// `escape` matches begins with, those its pattern gives before its first
+/// `_` or `%`, if it cannot raise an error (`constant_pattern`). None if
+/// it may raise one, and empty if a null makes every LIKE of it unknown.
 pub fn constant_prefix(pattern: &Value, escape: Option<&Value>) -> Option<String> {
     let Some(compiled) = constant_pattern(pattern, escape)? else { return Some(String::new()) };
     let literal = compiled.specs.iter().map_while(|s| if let Spec::Character(c) = s { Some(*c) } else { None });
     Some(literal.collect())
 }
 
-/// \[DESIGN\] Of a LIKE of constant `pattern` and `escape`, if it cannot
-/// raise an error: whether what follows its prefix (`constant_prefix`) is
+/// \[DESIGN\] Whether, of a LIKE of constant `pattern` and `escape` that
+/// cannot raise an error, what follows its prefix (`constant_prefix`) is
 /// `%` alone, so every string beginning with the prefix matches it.
 pub fn constant_rest_is_any(pattern: &Value, escape: Option<&Value>) -> bool {
     let Some(Some(compiled)) = constant_pattern(pattern, escape) else { return false };
@@ -272,16 +272,16 @@ pub fn constant_rest_is_any(pattern: &Value, escape: Option<&Value>) -> bool {
     matches!(rest.next(), Some(Spec::AnyString)) && rest.next().is_none()
 }
 
-// Unit tests: the specifiers, escapes, and padding (RULES.md R-TEST-1,
+// Unit tests of the specifiers, escapes, and padding (RULES.md R-TEST-1,
 // R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// Verifies: [X3.135-1986 §5.14 GR2b, GR5] `_` takes one character, `%`
-    /// any number, others themselves; no padding: 'ABC  ' does not match
-    /// 'ABC' but matches 'ABC%' and 'ABC  '; characters of several bytes are
-    /// one character each.
+    /// any number, others themselves; no padding, so 'ABC  ' does not
+    /// match 'ABC' but matches 'ABC%' and 'ABC  '; characters of several
+    /// bytes are one character each.
     #[test]
     fn patterns_match_by_their_specifiers() {
         let m = |v: &str, p: &str| like(v, p, None).unwrap();
@@ -310,7 +310,8 @@ mod tests {
 
     /// Verifies: [X3.135-1986 §5.14 GR2a] with an escape character, it
     /// followed by `_`, `%` or itself represents that character; followed by
-    /// anything else, or last, the pattern has no partitioning: SQLCODE -301.
+    /// anything else, or last, the pattern has no partitioning, so SQLCODE
+    /// -301.
     #[test]
     fn escapes_represent_their_next_character() {
         let m = |v: &str, p: &str| like(v, p, Some('!'));
@@ -326,10 +327,10 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] [X3.135-1986 §5.14 GR2a, GR5] patterns split once
-    /// each match as `like` does: each pattern held once, by its escape
+    /// each match as `like` does. Each pattern is held once, by its escape
     /// character too, so the same text with another escape is another
-    /// pattern; one with no partitioning raises SQLCODE -301 each time and
-    /// is not held; past the most held, all are let go and matching goes
+    /// pattern. One with no partitioning raises SQLCODE -301 each time and
+    /// is not held. Past the most held, all are let go and matching goes
     /// on alike.
     #[test]
     fn patterns_split_once_each_match_as_like() {

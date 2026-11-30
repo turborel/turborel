@@ -1,12 +1,12 @@
 //! \[DESIGN\] What bounds the plug-in processes of a database (RULES.md
-//! D172, D173): the settings PLUGINS.*, as the database tells them
-//! (`Database::apply_settings`), read by each pool as a call begins, so a
-//! change takes effect from the next call.
+//! D170, D173). These are the settings PLUGINS.*, as the database tells
+//! them (`Database::apply_settings`). Each pool reads them as a call
+//! begins, so a change takes effect from the next call.
 //!
 //! Each frame a program sends is bounded, and so is all it sends in one
-//! call. The memory a program uses is told to it in HELLO, as capping a
-//! process's own memory needs calls of the operating system the project
-//! does not make (D172).
+//! call. The memory a program may use is told to it in HELLO, as capping
+//! a process's own memory needs calls of the operating system the project
+//! does not make (RULES.md D170).
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -18,27 +18,28 @@ use crate::sync::lock_builtin;
 
 use super::errors::unavailable;
 
-/// \[DESIGN\] The default of PLUGINS.PROCESSES: the processes of one
-/// extension at once, enough for a few statements calling it together.
+/// \[DESIGN\] The default of PLUGINS.PROCESSES, the processes of one
+/// extension at once. It is enough for a few statements calling it
+/// together.
 pub const DEFAULT_PROCESSES: u64 = 4;
-/// \[DESIGN\] The default of PLUGINS.CALL_TIMEOUT_MS: half a minute, long
-/// for a function and enough for a model's batch.
+/// \[DESIGN\] The default of PLUGINS.CALL_TIMEOUT_MS, half a minute. It is
+/// long for a function and enough for a model's batch.
 pub const DEFAULT_CALL_TIMEOUT_MS: u64 = 30_000;
 /// \[DESIGN\] The least time a program has to start and answer HELLO,
-/// whatever PLUGINS.CALL_TIMEOUT_MS: two minutes, as a start on a loaded
+/// whatever PLUGINS.CALL_TIMEOUT_MS, two minutes. A start on a loaded
 /// machine waits on the system to load and schedule a new program, which
 /// a call's time does not count.
 pub const LEAST_START_MS: u64 = 120_000;
-/// \[DESIGN\] The default of PLUGINS.MAX_MESSAGE_BYTES: 16 MiB.
+/// \[DESIGN\] The default of PLUGINS.MAX_MESSAGE_BYTES, 16 MiB.
 pub const DEFAULT_MAX_MESSAGE_BYTES: u64 = 16 * 1024 * 1024;
-/// \[DESIGN\] The default of PLUGINS.MAX_CALL_BYTES: 64 MiB.
+/// \[DESIGN\] The default of PLUGINS.MAX_CALL_BYTES, 64 MiB.
 pub const DEFAULT_MAX_CALL_BYTES: u64 = 64 * 1024 * 1024;
-/// \[DESIGN\] The default of PLUGINS.MEMORY_BYTES: 256 MiB.
+/// \[DESIGN\] The default of PLUGINS.MEMORY_BYTES, 256 MiB.
 pub const DEFAULT_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
-/// \[DESIGN\] The default of PLUGINS.CANCEL_GRACE_MS: a second for a
+/// \[DESIGN\] The default of PLUGINS.CANCEL_GRACE_MS, a second for a
 /// program to answer CANCEL before it is stopped.
 pub const DEFAULT_CANCEL_GRACE_MS: u64 = 1_000;
-/// \[DESIGN\] What separates the directories of PLUGINS.DIRECTORIES: a
+/// \[DESIGN\] What separates the directories of PLUGINS.DIRECTORIES, a
 /// character no path on the three platforms needs.
 pub const DIRECTORY_SEPARATOR: char = ';';
 
@@ -120,7 +121,7 @@ impl Limits {
         *lock_builtin(&self.directories) = Directories::parse(&told.directories);
     }
 
-    /// The most processes of an extension at once: at least 1.
+    /// The most processes of an extension at once, at least 1.
     pub fn processes(&self) -> usize {
         usize::try_from(self.processes.load(Ordering::Relaxed)).unwrap_or(usize::MAX)
     }
@@ -131,8 +132,8 @@ impl Limits {
         (ms > 0).then(|| Duration::from_millis(ms))
     }
 
-    /// The time a program has to start and answer HELLO, if bounded:
-    /// the call's, but never less than `LEAST_START_MS`.
+    /// The time a program has to start and answer HELLO, if bounded. It
+    /// is the call's, but never less than `LEAST_START_MS`.
     pub fn start_timeout(&self) -> Option<Duration> {
         self.timeout().map(|t| t.max(Duration::from_millis(LEAST_START_MS)))
     }
@@ -168,9 +169,8 @@ impl Limits {
     }
 }
 
-/// \[DESIGN\] The directories plug-ins may be in: PLUGINS.DIRECTORIES's,
-/// each a directory under which any plug-in directory may sit (RULES.md
-/// D173).
+/// \[DESIGN\] The directories plug-ins may be in, PLUGINS.DIRECTORIES's.
+/// Any plug-in directory may sit under each (RULES.md D173).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Directories(Vec<PathBuf>);
 
@@ -181,7 +181,7 @@ impl Directories {
         Directories(text.split(DIRECTORY_SEPARATOR).map(str::trim).filter(|d| !d.is_empty()).map(PathBuf::from).collect())
     }
 
-    /// The directories, in the order written: the first is where a
+    /// The directories, in the order written. The first is where a
     /// package is installed (RULES.md D173).
     pub fn paths(&self) -> &[PathBuf] {
         &self.0
@@ -211,9 +211,9 @@ impl Directories {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D173: PLUGINS.DIRECTORIES is split at
-    /// `;`, each part trimmed and an empty one passed over; nothing is
-    /// allowed while it is empty; a directory under one is allowed, made
+    /// Verifies: [DESIGN] RULES.md D173. PLUGINS.DIRECTORIES is split at
+    /// `;`, each part trimmed and an empty one passed over. Nothing is
+    /// allowed while it is empty. A directory under one is allowed, made
     /// absolute, and one beside it, or one missing, is refused with
     /// SQLSTATE 38T05.
     #[test]
@@ -232,14 +232,15 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
-    /// Verifies: [DESIGN] RULES.md D172: the limits take the defaults
-    /// until told; PLUGINS.PROCESSES of 0 is 1, and a timeout of 0 is
+    /// Verifies: [DESIGN] RULES.md D170. The limits take the defaults
+    /// until told. PLUGINS.PROCESSES of 0 is 1, and a timeout of 0 is
     /// none. A start is given the call's time, but never less than
     /// `LEAST_START_MS`, and no bound when a call has none.
     #[test]
     fn the_limits_are_the_settings_told() {
         let limits = Limits::default();
-        assert_eq!((limits.processes(), limits.timeout()), (4, Some(Duration::from_millis(DEFAULT_CALL_TIMEOUT_MS))));
+        let default = usize::try_from(DEFAULT_PROCESSES).unwrap();
+        assert_eq!((limits.processes(), limits.timeout()), (default, Some(Duration::from_millis(DEFAULT_CALL_TIMEOUT_MS))));
         assert_eq!(limits.start_timeout(), Some(Duration::from_millis(LEAST_START_MS)));
         let long = LEAST_START_MS.saturating_mul(2);
         limits.tell(&Told { timeout_ms: long, ..Told::default() });

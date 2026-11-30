@@ -10,11 +10,12 @@
 //! ```
 //!
 //! The path patterns are GPML's, as PGQL 2 writes them, or hold PGQL's
-//! reachabilities, of edges or of the path macros (`pgql/reach.rs`), and
-//! together are the graph pattern; the WHERE clause is its postfilter [GS §6.8]. A
-//! match names one graph, SYS_GRAPH of the default schema if it names
-//! none. The select list, GROUP BY, HAVING and ORDER BY read the
-//! variables through the GRAPH_TABLE's columns (`rewrite.rs`), so an
+//! reachabilities, of edges or of the path macros (`pgql/reach.rs`).
+//! Together they are the graph pattern, and the WHERE clause is its
+//! postfilter [GS §6.8]. A match names one graph, SYS_GRAPH of the
+//! default schema if it names none. The select list, GROUP BY, HAVING and
+//! ORDER BY read the variables through the GRAPH_TABLE's columns
+//! (`compat/rewrite.rs`), so an
 //! aggregate of a group variable is of each path, and any other of the
 //! query's rows.
 
@@ -54,7 +55,7 @@ struct Tail {
 }
 
 impl Parser {
-    /// The offset of FROM, if a PGQL query begins here: its path macros
+    /// The offset of FROM, if a PGQL query begins here. One begins with its path macros
     /// if any, SELECT, and FROM MATCH outside any parentheses after it.
     pub(in crate::parser) fn pgql_from(&self) -> Option<usize> {
         let select = self.macros_length();
@@ -81,7 +82,7 @@ impl Parser {
     }
 
     /// A PGQL query whose FROM is at offset `from`, as a query
-    /// specification: no ORDER BY, LIMIT or OFFSET of its own.
+    /// specification. It has no ORDER BY, LIMIT or OFFSET of its own.
     ///
     /// # Errors
     ///
@@ -125,8 +126,8 @@ impl Parser {
         Ok((spec, (tail.order_by, tail.rows)))
     }
 
-    /// What a PGQL query reads in its frame, from just after its matches:
-    /// the postfilter; then from `start` the select list up to FROM at
+    /// What a PGQL query reads in its frame, from just after its matches.
+    /// It is the postfilter; then from `start` the select list up to FROM at
     /// `from`; then the rest.
     fn pgql_tail(&mut self, start: usize, from: usize, ordered: bool) -> Result<Tail> {
         let where_clause = if self.accept_kw(kw::WHERE) { Some(self.in_pattern(Parser::search_condition)?) } else { None };
@@ -177,7 +178,7 @@ impl Parser {
         Ok(Some(RowCount { value: self.number_of_rows()?, at }))
     }
 
-    /// `read`, inside the pattern: where its variables are its own, and
+    /// `read`, inside the pattern. There its variables are its own, and
     /// GPML's functions and predicates are read.
     pub(in crate::parser) fn in_pattern<T>(&mut self, read: fn(&mut Parser) -> Result<T>) -> Result<T> {
         self.graph = self.graph.saturating_add(1);
@@ -186,7 +187,7 @@ impl Parser {
         r
     }
 
-    /// The `<pgql match>`es: the graph they name, and their path patterns.
+    /// The `<pgql match>`es. The result is the graph they name, and their path patterns.
     fn pgql_matches(&mut self, macros: &[reach::Macro]) -> Result<(TableName, Vec<crate::ast::PathPattern>)> {
         let (mut graph, mut paths) = (None::<TableName>, Vec::new());
         loop {

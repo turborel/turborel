@@ -1,6 +1,6 @@
-//! \[DESIGN\] The payloads of a language's calls (RULES.md D328), each a
-//! batch: many documents cut into words a call, many words stemmed a
-//! call, and the stop words asked once, as the extension is registered.
+//! \[DESIGN\] The payloads of a language's calls (RULES.md D328). Each is a
+//! batch. One call cuts many documents into words, and one stems many
+//! words. The stop words are asked once, as the extension is registered.
 //!
 //! ```text
 //! span     := offset u32 | length u32, in characters
@@ -16,13 +16,10 @@ use super::count;
 
 /// The documents or words of SEGMENT or STEM.
 pub fn put_texts(out: &mut Vec<u8>, texts: &[&str]) {
-    out.put_u32(count(texts.len()));
-    for t in texts {
-        out.put_str(t);
-    }
+    super::types::put_texts(out, texts);
 }
 
-/// SEGMENT's answer: the words of each document.
+/// SEGMENT's answer, the words of each document.
 pub fn put_spans(out: &mut Vec<u8>, all: &[Vec<(u32, u32)>]) {
     out.put_u32(count(all.len()));
     for spans in all {
@@ -48,8 +45,8 @@ mod tests {
     use super::*;
     use crate::plugin::payload::{reader, strings};
 
-    /// Verifies: [EXTENSION] RULES.md D328: a language's payloads read
-    /// back what was written, documents and words as strings and each
+    /// Verifies: [EXTENSION] RULES.md D328. A language's payloads read back
+    /// what was written. Documents and words read as strings, and each
     /// document's words as its spans.
     #[test]
     fn spans_and_texts_round_trip() {

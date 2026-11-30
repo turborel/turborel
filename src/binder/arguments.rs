@@ -1,9 +1,9 @@
-//! The arguments of a scalar function, bound: a `<dynamic parameter
-//! specification>` among them typed as the function says [ISO/IEC
-//! 9075:1992 §17.6 GR5], and \[EXTENSION\] each of a type the function
-//! declares (`ScalarFunction::argument_type`) stored in it by store
-//! assignment [§9.2], as a column's value is. The argument of a set
-//! function, a `?` in it typed as the function says too.
+//! The arguments of a scalar function, bound. A `<dynamic parameter
+//! specification>` among them is typed as the function says [ISO/IEC
+//! 9075:1992 §17.6 GR5]. \[EXTENSION\] Each argument of a type the function
+//! declares (`ScalarFunction::argument_type`) is stored in that type by
+//! store assignment [§9.2], as a column's value is. The argument of a set
+//! function is bound here too, a `?` in it typed as the function says.
 
 use std::sync::Arc;
 
@@ -18,8 +18,8 @@ use crate::logical::Expr;
 use crate::value::precedence::{subject_routines, takes};
 use crate::value::{DataType, Value, assign};
 
-/// The rule an argument's assignment cites: store assignment's, a
-/// function's argument being no target the standard names.
+/// The rule an argument's assignment cites. It is store assignment's,
+/// because a function's argument is no target the standard names.
 const ARGUMENT_RULE: &str = "ISO/IEC 9075:1992 §9.2 GR3";
 
 /// The name of the call that stores an argument in its declared type.
@@ -45,11 +45,11 @@ impl ScalarFunction for Assigned {
 }
 
 impl Binder<'_> {
-    /// The arguments `args` of the scalar function `f`, bound: a `<dynamic
-    /// parameter specification>` among them taking the type `f` gives it,
-    /// the others bound first [ISO/IEC 9075:1992 §17.6 GR5b-d], refused
-    /// where it gives none \[GR4\]; then each of a type `f` declares, as
-    /// stored in it (`declared`).
+    /// The arguments `args` of the scalar function `f`, bound. The others
+    /// are bound first, and a `<dynamic parameter specification>` among
+    /// them takes the type `f` gives it [ISO/IEC 9075:1992 §17.6 GR5b-d].
+    /// It is refused where `f` gives none \[GR4\]. Then each argument of a
+    /// type `f` declares is stored in that type (`declared`).
     ///
     /// # Errors
     ///
@@ -65,8 +65,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §17.6 GR5] `v`, the argument of the set
-    /// function `f`, bound: a `?` as it, or as a field of it if it is a
-    /// ROW, taking the type `f` gives there
+    /// function `f`, bound. A `?` that is the argument, or a field of it if
+    /// it is a ROW, takes the type `f` gives there
     /// (`AggregateFunction::parameter_type`).
     pub(super) fn aggregate_argument(&self, f: &dyn AggregateFunction, v: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let typed = |(position, field): (usize, &ValueExpression)| dynamic_of(field).is_some() && f.parameter_type(position).is_some();
@@ -111,8 +111,8 @@ impl Binder<'_> {
 
     /// \[EXTENSION\] Argument `position` of `f`, `given` as bound, stored
     /// in the type `f` declares for it, if it declares one and it is not
-    /// its own [ISO/IEC 9075:1992 §9.2]: of a datetime without time zone in
-    /// one with, of the session's displacement \[GR3l\].
+    /// its own [ISO/IEC 9075:1992 §9.2]. A datetime without time zone stored
+    /// in one with takes the session's displacement \[GR3l\].
     ///
     /// # Errors
     ///
@@ -140,9 +140,9 @@ impl Binder<'_> {
 
 /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §9.18 SR10, §9.6] Of `registered`,
 /// the scalar functions registered of `name`, the one a call with
-/// arguments `bound`, each but a `?` bound, invokes: one that declares
-/// no parameter types, alone of its name; else of those whose
-/// parameters take the arguments, the one subject routine (RULES.md
+/// arguments `bound`, each but a `?` bound, invokes. It is one that
+/// declares no parameter types, alone of its name. Else it is the one
+/// subject routine of those whose parameters take the arguments (RULES.md
 /// D74). None if none takes them.
 ///
 /// # Errors

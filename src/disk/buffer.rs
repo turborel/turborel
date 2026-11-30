@@ -1,29 +1,28 @@
-//! \[DESIGN\] The buffer pool (RULES.md D30): a fixed number of frames in
-//! memory caching the contents of pages, and the payloads of blocks, of any
+//! \[DESIGN\] The buffer pool (RULES.md D30). A fixed number of frames in
+//! memory cache the contents of pages, and the payloads of blocks, of any
 //! number of registered files. Pager files are read and written through
-//! it: a written page is dirty until the pool writes it back, on `flush`,
-//! `sync`, or when its frame is wanted for another page. Block files are
-//! cached for reading only: blocks never change once written, and appends
-//! go to the block manager directly, as real writes.
+//! it. A written page is dirty until the pool writes it back, on `flush`
+//! or `sync` or when its frame is wanted for another page. Block files are
+//! cached for reading only. Blocks never change once written, and appends
+//! go to the block manager directly.
 //!
-//! A page is used through a guard: `read` gives a shared latch, `write` an
-//! exclusive one; both keep the frame from eviction while held. A thread
-//! must not latch a page it already holds.
+//! A page is used through a guard. `read` gives a shared latch and `write`
+//! an exclusive one. Both keep the frame from eviction while held. A
+//! thread must not latch a page it already holds.
 //!
-//! A read that hits writes one thing shared: its frame's latch
-//! (`hits.rs`). It finds the frame through a table of hints, read without
-//! a lock, and checks under the latch that the frame holds the page; the
-//! latch itself keeps the frame, as an eviction takes it exclusively. A
-//! hint wrong, or a frame busy, sends the read the locked way: the page
-//! table's shard, and a pin. Which frame is evicted is
-//! an extension point (`Eviction`); CLOCK is built in. A scan reads ahead
-//! (`pool/ahead.rs`): the pages it will want next, not in the pool, a
-//! bounded share of the frames, read by its database's read-ahead job
-//! while it goes on (`ahead.rs`), or in its own thread in a pool no
-//! database serves.
+//! A read that hits writes only its frame's latch (`hits.rs`). It finds the
+//! frame through a table of hints read without a lock, and checks under
+//! the latch that the frame holds the page. The latch itself keeps the
+//! frame, because an eviction takes it exclusively. A wrong hint or a busy
+//! frame sends the read the locked way, through the page table's shard and
+//! a pin. Which frame is evicted is an extension point (`Eviction`), and
+//! CLOCK is built in. A scan reads ahead the pages it will want next
+//! (`pool/ahead.rs`), within a bounded share of the frames. Its database's
+//! read-ahead job reads them while the scan goes on (`ahead.rs`). In a
+//! pool no database serves, the scan reads them in its own thread.
 //!
 //! No lock is held during I/O, nor during a call into the eviction policy
-//! (RULES.md R-ERR-4): a frame being filled or emptied is marked loading,
+//! (RULES.md R-ERR-4). A frame being filled or emptied is marked loading,
 //! and threads wanting its page wait for it on a condition variable.
 
 mod ahead;
@@ -104,8 +103,8 @@ pub struct PoolCounts {
     pub held_waits: u64,
 }
 
-/// The counters of the rarer events; hits are counted by thread
-/// (`hits.rs`), waits per shard.
+/// The counters of the rarer events. Hits are counted by thread
+/// (`hits.rs`), and waits per shard.
 #[derive(Debug, Default)]
 struct Counters {
     misses: AtomicU64,
@@ -115,9 +114,9 @@ struct Counters {
     held_waits: AtomicU64,
 }
 
-/// \[DESIGN\] Shards of the page table: threads hitting different pages
-/// lock different shards. Fewer let threads collide; more no longer
-/// stay in a thread's cache (`bench/buffer.rs` compares them).
+/// \[DESIGN\] Shards of the page table, so threads hitting different pages
+/// lock different shards. Fewer let threads collide, and more no longer
+/// stay in a thread's cache.
 const SHARDS: usize = 256;
 
 /// One shard of the page table, with its count of the holds that waited
@@ -130,7 +129,8 @@ struct Shard {
     waits: AtomicU64,
 }
 
-/// Adds 1 to `counter`; it would wrap only after 2^64, which no pool reaches.
+/// Adds 1 to `counter`. It would wrap only after 2^64, which no pool
+/// reaches.
 fn count(counter: &AtomicU64) {
     counter.fetch_add(1, Ordering::Relaxed);
 }
@@ -139,21 +139,20 @@ fn count(counter: &AtomicU64) {
 /// frame is held (`all_held`) before it is refused.
 const UNDO_WAITS: Duration = Duration::from_secs(10);
 
-/// \[DESIGN\] RULES.md D38: a page wanted while all `frames` are held, once
-/// a claim's waits for frames only busy for a moment are over
-/// (`claim.rs`). It is refused then: the pool knows no statement to bound
-/// a wait by, and
-/// threads each holding pages while waiting for one more would wait for
-/// each other. But an undo (`Undoing`) is never refused for want of
-/// memory, so it waits, `Ok` to try again a moment later, from when it
-/// first found every frame held (`waited`) for up to `bound`: the threads
-/// holding them are refused and let go, or end what they do, and an undo
-/// holds a few pages at most.
+/// \[DESIGN\] RULES.md D38. A page is wanted while all `frames` are held,
+/// and a claim's waits for frames busy only for a moment are over
+/// (`claim.rs`). The page is refused, because the pool knows no statement
+/// to bound a wait by. Threads that each hold pages while they wait for
+/// one more would wait for each other. An undo (`Undoing`) is never
+/// refused for want of memory, so it gets `Ok` to try again a moment
+/// later. It waits so for up to `bound` from when it first found every
+/// frame held (`waited`). The threads holding the frames are refused and
+/// let go, or end what they do, and an undo holds a few pages at most.
 ///
 /// # Errors
 ///
-/// SQLCODE -918, the pool too small for the work; for an undo, once it has
-/// waited `bound`.
+/// SQLCODE -918 if the pool is too small for the work. For an undo, the
+/// error comes once it has waited `bound`.
 fn all_held(frames: usize, waited: &mut Option<Instant>, bound: Duration) -> Result<()> {
     if Undoing::active() && waited.get_or_insert_with(Instant::now).elapsed() < bound {
         std::thread::sleep(Duration::from_millis(1));
@@ -167,12 +166,12 @@ fn all_held(frames: usize, waited: &mut Option<Instant>, bound: Duration) -> Res
     ))
 }
 
-/// One frame: the page it holds, its pins, whether it is dirty, whether it
-/// is being filled or emptied, and its content behind the page's latch.
-/// Its page changes only under the page table's shard lock and the latch
-/// held exclusively, so either keeps it as it is. Alone on its cache lines,
-/// as every read of its page writes the latch, and a frame's readers should
-/// not slow its neighbour's.
+/// One frame. It keeps the page it holds, its pins, whether it is dirty,
+/// whether it is being filled or emptied, and its content behind the
+/// page's latch. Its page changes only under the page table's shard lock
+/// and the latch held exclusively, so either keeps it as it is. It sits
+/// alone on its cache lines, because every read of its page writes the
+/// latch, and a frame's readers should not slow its neighbour's.
 #[repr(align(128))]
 struct Frame {
     /// Its index in the pool's frames.
@@ -186,19 +185,20 @@ struct Frame {
     /// Whether it is on the pool's list of frames made dirty
     /// (`pool/dirty.rs`), so it is put there once until a flush takes it.
     listed: AtomicBool,
-    /// Whether a checkpoint's capture owes its page as it is: changed
-    /// only under its latch (`pool/capture.rs`).
+    /// Whether a checkpoint's capture owes its page as it is. It changes
+    /// only under the latch (`pool/capture.rs`).
     owed: AtomicBool,
-    /// Set while the frame is filled or emptied: wait, then check it holds
-    /// the page wanted. Read without a lock on every hit.
+    /// Set while the frame is filled or emptied. A reader waits, then
+    /// checks that it holds the page wanted. Read without a lock on every
+    /// hit.
     loading: AtomicBool,
     /// Guards waiting for `loading` to clear.
     waiting: Mutex<()>,
     changed: Signal,
     content: RwLock<Vec<u8>>,
     /// Moved on each time its latch is taken exclusively, before what
-    /// holds it changes the content or the page: a copy taken under the
-    /// latch is current while it reads the same (`versions.rs`, RULES.md
+    /// holds it changes the content or the page. A copy taken under the
+    /// latch is current while this reads the same (`versions.rs`, RULES.md
     /// D502).
     version: AtomicU64,
     /// Whether a writer owns its page, and how many wait to, and have
@@ -243,7 +243,8 @@ impl Frame {
         self.changed.notify_all();
     }
 
-    /// Waits until the frame is not loading; whether it had to wait.
+    /// Waits until the frame is not loading, and says whether it had to
+    /// wait.
     fn settled(&self) -> bool {
         if !self.loading.load(Ordering::Acquire) {
             return false;
@@ -272,9 +273,9 @@ impl Frame {
 /// \[DESIGN\] A buffer pool. It may be shared between threads.
 pub struct BufferPool {
     frames: Vec<Frame>,
-    /// The page table, by shard; a frame is evicted only under the shard
-    /// of the page it holds, and pinned under it, or under its own latch
-    /// when its hint finds it (`hits.rs`).
+    /// The page table, by shard. A frame is evicted only under the shard
+    /// of the page it holds. It is pinned under that shard, or under its own
+    /// latch when its hint finds it (`hits.rs`).
     shards: Vec<Shard>,
     /// Frames holding no page. Taken after a shard's lock, never before.
     empty: Mutex<Vec<usize>>,
@@ -282,7 +283,7 @@ pub struct BufferPool {
     eviction: Box<dyn Eviction>,
     counters: Counters,
     /// Where each page's frame was last found, by the page's hash
-    /// (`hits.rs`): read without a lock.
+    /// (`hits.rs`), read without a lock.
     hints: hits::Hints,
     /// The pages it reads ahead at once (`pool/ahead.rs`).
     read_ahead_pages: AtomicUsize,
@@ -310,20 +311,20 @@ impl Drop for Pin<'_> {
     }
 }
 
-/// A page held for reading: its content, under a shared latch. The latch is
-/// declared, and so released, before the pin: a frame is never evicted
-/// while latched.
+/// A page held for reading, its content under a shared latch. The latch
+/// is declared, and so released, before the pin, so a frame is never
+/// evicted while latched.
 pub struct PageRef<'a> {
     content: RwLockReadGuard<'a, Vec<u8>>,
     /// The frame (`versions.rs`).
     frame: &'a Frame,
-    /// None for a page found by its hint: the latch keeps the frame.
+    /// None for a page found by its hint, as the latch keeps the frame.
     _pin: Option<Pin<'a>>,
 }
 
-/// A page held for writing: its content, under an exclusive latch, released
-/// before the pin as for `PageRef`. The page is dirty from the moment it is
-/// held.
+/// A page held for writing, its content under an exclusive latch released
+/// before the pin as for `PageRef`. The page is dirty from the moment it
+/// is held.
 pub struct PageMut<'a> {
     content: RwLockWriteGuard<'a, Vec<u8>>,
     _pin: Pin<'a>,
@@ -352,7 +353,7 @@ impl DerefMut for PageMut<'_> {
 impl BufferPool {
     /// \[DESIGN\] Pages of pager file `file` are written through `pipeline`
     /// from now on, their checksums made with `hash` if it is keyed
-    /// (RULES.md D48): `Pager::set_pipeline` and `Pager::set_hash`.
+    /// (RULES.md D48, `Pager::set_pipeline`, `Pager::set_hash`).
     ///
     /// # Errors
     ///
@@ -369,7 +370,7 @@ impl BufferPool {
 
     /// \[DESIGN\] The formats pager file `file`'s pages take now, and
     /// those its header names, which every page is in once it is settled
-    /// (RULES.md D48: `Pager::current_formats`, `Pager::settled_formats`).
+    /// (RULES.md D48, `Pager::current_formats`, `Pager::settled_formats`).
     ///
     /// # Errors
     ///
@@ -380,12 +381,12 @@ impl BufferPool {
     }
 
     /// \[DESIGN\] A step of the sweep writing pager file `file`'s pages
-    /// again in its current formats (RULES.md D48): looks at `count` pages
-    /// from `from` (`Pager::behind`) and holds each still in other formats
-    /// for writing, as it is, so it is written back in the current ones,
-    /// with its overflow pages, as any page held is. Gives the page to
-    /// look at next, the file's page count once every page was looked at,
-    /// and the pages held.
+    /// again in its current formats (RULES.md D48). It looks at `count`
+    /// pages from `from` (`Pager::behind`). It holds each page still in
+    /// other formats for writing, unchanged, so the page and its overflow
+    /// pages are written back in the current ones, as any page held is. It
+    /// returns the page to look at next, or the file's page count once every
+    /// page was looked at, and the pages held.
     ///
     /// # Errors
     ///
@@ -401,9 +402,10 @@ impl BufferPool {
     }
 
     /// \[DESIGN\] Settles pager file `file` in `target`, the formats the
-    /// sweep found every page in: its header written again naming them
-    /// (`Pager::settle`), whether it was. Its pages held for writing are
-    /// written back first, so the file is wholly in them once synced.
+    /// sweep found every page in. Its header is written again naming them
+    /// (`Pager::settle`), and the result says whether it was. The pool's
+    /// dirty pages are written back first, so the file is wholly in them
+    /// once synced.
     ///
     /// # Errors
     ///
@@ -426,8 +428,8 @@ impl BufferPool {
         Ok((pager.page_count(), pager.page_size()))
     }
 
-    /// The pages of pager file `file` in use, not free: what its tables
-    /// and indexes take, which share the pool.
+    /// The pages of pager file `file` in use, not free. These are what its
+    /// tables and indexes take, which share the pool.
     ///
     /// # Errors
     ///
@@ -438,7 +440,9 @@ impl BufferPool {
     }
 }
 
-// Unit tests: an undo waits for a frame (RULES.md R-TEST-1).
+// Unit tests of an undo waiting for a frame, a flush visiting the frames
+// made dirty, and a page read taking the buffer of the page it replaces
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -449,10 +453,10 @@ mod tests {
     use crate::hash::HashFunction;
     use crate::hash::crc::{CRC32_ISCSI, Crc};
 
-    /// Verifies: [DESIGN] RULES.md D19, D38: with every frame of a pool
-    /// held, a page is refused at once (SQLCODE -918), but an undo waits
-    /// for a frame and is given the one let go; it is refused too once it
-    /// has waited its bound.
+    /// Verifies: [DESIGN] RULES.md D19, D38. With every frame of a pool
+    /// held, a page is refused at once (SQLCODE -918). An undo waits for a
+    /// frame and is given the one let go. It is refused too once it has
+    /// waited its bound.
     #[test]
     fn an_undo_waits_for_a_frame() {
         let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
@@ -478,13 +482,13 @@ mod tests {
         assert_eq!(all_held(1, &mut waited, Duration::ZERO).err().map(|e| e.code), Some(Code::Resources), "past its bound");
     }
 
-    /// Verifies: [DESIGN] RULES.md D30: a flush visits the frames made
+    /// Verifies: [DESIGN] RULES.md D30. A flush visits the frames made
     /// dirty since the last, as many in a pool of 65536 frames as in one of
-    /// 16, never every frame: a page written twice is visited once, a
+    /// 16, and never every frame. A page written twice is visited once, a
     /// flush with nothing written visits none, and every page made dirty
-    /// is written back. Regression test (R-TEST-7): a flush, at every
-    /// checkpoint, looked at each frame of the pool, a cost that grew with
-    /// STORAGE.POOL_BYTES, not with the pages written.
+    /// is written back. Regression test (R-TEST-7). A flush at every
+    /// checkpoint looked at each frame of the pool, a cost that grew with
+    /// STORAGE.POOL_BYTES and not with the pages written.
     #[test]
     fn a_flush_visits_only_the_frames_made_dirty() {
         let visits = |frames: usize| {
@@ -509,10 +513,10 @@ mod tests {
         assert_eq!(visits(1_usize << 16_u32), visits(16), "the same however many frames");
     }
 
-    /// Verifies: [DESIGN] RULES.md D30: a page made dirty while a flush
+    /// Verifies: [DESIGN] RULES.md D30. A page made dirty while a flush
     /// runs on another thread is written back by that flush or listed for
-    /// the next, never lost: after both flushes every page written holds
-    /// its last content in the file.
+    /// the next, and never lost. After both flushes every page written
+    /// holds its last content in the file.
     #[test]
     fn pages_written_during_a_flush_are_never_lost() {
         let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());
@@ -543,10 +547,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D474, a page read into a frame takes
-    /// the buffer of the page it held, written back first: the content
-    /// read is the new page's whole, in the old page's buffer, and the
-    /// page it held, read again, its own whole.
+    /// Verifies: [DESIGN] RULES.md D474. A page read into a frame takes
+    /// the buffer of the page it held, written back first. The content
+    /// read is the new page's whole, in the old page's buffer. The page it
+    /// held, read again, is its own whole.
     #[test]
     fn a_page_read_takes_the_buffer_of_the_page_it_replaces() {
         let hash: Arc<dyn HashFunction> = Arc::new(Crc::new(CRC32_ISCSI).unwrap());

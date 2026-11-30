@@ -1,7 +1,7 @@
 //! The parts of a simulated replica its driver is made of, as the world
-//! keeps them (`sim/world.rs`): its disk, its journal on it, its ticks,
-//! and its watch, through which the world checks what the driver carries
-//! out.
+//! keeps them (`sim/world.rs`). They are its disk, its journal on it, its
+//! ticks, and its watch. Through the watch the world checks what the driver
+//! carries out.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -15,8 +15,8 @@ use super::super::Journal;
 use super::world::World;
 use super::{Rng, Violation};
 
-/// A replica's disk: its journal, the moments its writes waiting become
-/// durable, and its own chance of failing.
+/// A replica's disk. It holds its journal, the moments its writes waiting
+/// become durable, and its own chance of failing.
 pub struct Disk {
     pub(super) journal: Journal,
     pub(super) due: VecDeque<u64>,
@@ -26,10 +26,24 @@ pub struct Disk {
     pub(super) error: u32,
     /// Whether a write failed since the replica last started.
     pub(super) failed: bool,
+    /// The moment a full disk has room again, 0 if it has room.
+    pub(super) full_until: u64,
+    /// Whether it filled since the replica last started. A failure of I/O
+    /// then starts the replica again in place (RULES.md D1429).
+    pub(super) filled: bool,
 }
 
 impl Disk {
-    /// A write given: when it is durable, and whether the disk failed.
+    /// Refuses a write while the disk is full, writing nothing.
+    fn room(&self) -> Result<()> {
+        if self.now < self.full_until {
+            return Err(SqlError::new(Code::Io, "[TOOL] the simulated disk is full"));
+        }
+        Ok(())
+    }
+
+    /// A write given. It notes the moment the write becomes durable, and
+    /// fails if the disk fails.
     fn write(&mut self) -> Result<()> {
         let due = self.now + self.rng.between(1, self.write_moments);
         self.due.push_back(due);
@@ -41,8 +55,8 @@ impl Disk {
     }
 }
 
-/// A replica's journal, as its driver writes it, on its disk; the marks,
-/// truncations and retentions written noted in the world's trail.
+/// A replica's journal, as its driver writes it, on its disk. The marks,
+/// truncations and retentions written are noted in the world's trail.
 pub struct SimJournal {
     disk: Arc<Mutex<Disk>>,
     id: ReplicaId,
@@ -56,6 +70,7 @@ impl turborel_replication::Journal for SimJournal {
 
     fn persist(&mut self, at: Lsn, record: &[u8]) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.persist(at, record.to_vec())?;
         disk.write()
     }
@@ -63,12 +78,14 @@ impl turborel_replication::Journal for SimJournal {
     fn truncate(&mut self, after: Lsn) -> Result<()> {
         self.world.lock().unwrap().note(self.id, &format!("truncated after {}", after.0));
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.truncate(after);
         disk.write()
     }
     fn retain(&mut self, through: Lsn) -> Result<()> {
         self.world.lock().unwrap().note(self.id, &format!("retained through {}", through.0));
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.retain(through);
         disk.write()
     }
@@ -77,19 +94,21 @@ impl turborel_replication::Journal for SimJournal {
         let members: Vec<u32> = mark.configuration.iter().map(|m| m.id.0).collect();
         self.world.lock().unwrap().note(self.id, &format!("marked {} as epoch {} of {members:?}", at.0, mark.epoch));
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.mark(at, mark);
         disk.write()
     }
 
     fn persist_state(&mut self, state: &[u8]) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.persist_state(state.to_vec());
         disk.due.clear();
         Ok(())
     }
 
-    /// The writes the world made durable, as their moments came: a disk
-    /// slower than the driver.
+    /// The writes the world made durable, as their moments came, so the disk
+    /// is slower than the driver.
     fn sync(&mut self) -> Result<Vec<Lsn>> {
         Ok(self.disk.lock().unwrap().journal.take_owed())
     }
@@ -102,6 +121,7 @@ impl turborel_replication::Journal for SimJournal {
 
     fn delivered(&mut self, through: Lsn) -> Result<()> {
         let mut disk = self.disk.lock().unwrap();
+        disk.room()?;
         disk.journal.delivered(through);
         disk.write()
     }
@@ -128,7 +148,7 @@ pub struct SimWatch {
 }
 
 impl SimWatch {
-    /// The world, locked, a violation found noted.
+    /// Notes in the world a violation found, if one was.
     fn noted(&self, found: std::result::Result<(), Violation>) {
         if let Err(why) = found {
             self.world.lock().unwrap().fail(&why);
@@ -165,21 +185,24 @@ impl Watch for SimWatch {
     }
 
     fn event(&self, event: &ReplicaEvent) {
-        self.world.lock().unwrap().note(self.id, &format!("{event:?}"));
+        let mut world = self.world.lock().unwrap();
+        world.note(self.id, &format!("{event:?}"));
         let found = match event {
             ReplicaEvent::ViewChanged { .. } => {
-                self.world.lock().unwrap().recovered(self.id);
+                world.recovered(self.id);
                 Ok(())
             }
             ReplicaEvent::Removed => {
-                self.world.lock().unwrap().removed(self.id);
+                world.removed(self.id);
                 Ok(())
             }
             ReplicaEvent::Recovering | ReplicaEvent::Recovered { .. } | ReplicaEvent::Reconfigured { .. } => Ok(()),
             ReplicaEvent::FrameRefused { from, why } => Err(format!("replica {} refused a frame from {}: {why}", self.id.0, from.0)),
             ReplicaEvent::AppendRefused => Err(format!("replica {} refused an append while serving", self.id.0)),
         };
-        self.noted(found);
+        if let Err(why) = found {
+            world.fail(&why);
+        }
     }
     fn installed(&self, at: Lsn) {
         let mut world = self.world.lock().unwrap();
@@ -197,9 +220,11 @@ impl Watch for SimWatch {
 
     fn epoch(&self, epoch: u64, configuration: &Configuration) {
         let members: Vec<u32> = configuration.iter().map(|m| m.id.0).collect();
-        self.world.lock().unwrap().note(self.id, &format!("in epoch {epoch} of {members:?}"));
-        let found = self.world.lock().unwrap().entered(self.id, epoch, configuration);
-        self.noted(found);
+        let mut world = self.world.lock().unwrap();
+        world.note(self.id, &format!("in epoch {epoch} of {members:?}"));
+        if let Err(why) = world.entered(self.id, epoch, configuration) {
+            world.fail(&why);
+        }
     }
 }
 

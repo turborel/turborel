@@ -51,6 +51,9 @@ use crate::vector::quantizer::Quantizers;
 
 /// The name of `HybridMethod`.
 pub const HYBRID_METHOD: &str = "hybrid";
+/// The key columns of an index of a text and its embedding,
+/// vector_standard §11.1; one of a text alone has its first.
+const BOTH_PARTS: usize = 2;
 
 fn unsupported(detail: &str) -> SqlError {
     SqlError::new(Code::Unsupported, format!("[EXTENSION] the hybrid index method {detail}"))
@@ -241,6 +244,12 @@ impl IndexMethod for HybridMethod {
     }
     fn name(&self) -> &'static str {
         HYBRID_METHOD
+    }
+    /// Of a text and a vector, each part holding its own column's value,
+    /// so a document without an embedding is still found by its words
+    /// (`index/vector/hybrid/index.rs`).
+    fn holds_nulls(&self, columns: usize) -> bool {
+        columns == BOTH_PARTS
     }
     fn attach(&self, host: &Host) -> Result<()> {
         self.text.attach(host)?;

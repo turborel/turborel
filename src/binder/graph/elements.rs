@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The element tables of a GRAPH_TABLE's graph as its
-//! search reads them [GS §4.1, §8]: each one's key, ends, labels and its
+//! search reads them [GS §4.1, §8]. Each gives its key, ends, labels and its
 //! properties' expressions bound over a row of it, as the graph's owner
 //! binds them (`binder/graph_properties.rs`), or the querier of a graph
 //! WITH INVOKER RIGHTS.
@@ -25,18 +25,18 @@ use crate::value::DataType;
 /// The rule a set function in a property's expression breaks.
 const ONE_ROW: &str = "[EXTENSION] a property is of one row of its element table, so its expression holds no set function (§4.1 R4.5)";
 
-/// An element table as the binder sees it: its labels and properties.
+/// An element table as the binder sees it. It has its labels and properties.
 pub(super) struct TableInfo {
     /// Whether it is an edge table.
     pub(super) edge: bool,
     /// Its labels' names.
     pub(super) labels: Vec<String>,
-    /// Its properties: name and type.
+    /// Its properties, each a name and a type.
     pub(super) properties: Vec<(String, DataType)>,
 }
 
-/// The context the element tables of `desc` are bound in: its owner's,
-/// of the names and columns it was defined with; the querier's of a graph
+/// The context the element tables of `desc` are bound in. It is its owner's,
+/// of the names and columns it was defined with, or the querier's of a graph
 /// WITH INVOKER RIGHTS.
 pub(super) fn owner_context<'a>(cx: Context<'a>, desc: &'a GraphDesc) -> Context<'a> {
     if desc.invoker {
@@ -52,8 +52,8 @@ pub(super) fn owner_context<'a>(cx: Context<'a>, desc: &'a GraphDesc) -> Context
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if an element table or a property expression no longer
-/// binds; -104 if a privilege it needs is not held.
+/// SQLCODE -103 if an element table or a property expression does not
+/// bind; -104 if a privilege it needs is not held.
 pub(super) fn element_tables(
     b: Bounds<'_>,
     desc: &GraphDesc,
@@ -162,7 +162,7 @@ fn query_item(b: Bounds<'_>, e: &ElementTableDesc, q: &str, as_of: Option<&Syste
 }
 
 /// The plan of the rows of element table `item`, read into the
-/// statement: of a view, or of a table read FOR SYSTEM_TIME.
+/// statement. It is of a view, or of a table read FOR SYSTEM_TIME.
 fn held(cx: Context<'_>, item: &super::super::FromItem) -> Result<ElementRead> {
     let width = item.desc.columns.len();
     let visible = (0..width).map(|k| (0, k)).collect();
@@ -189,7 +189,7 @@ fn properties_of(cx: Context<'_>, e: &ElementTableDesc, columns: &TableDesc) -> 
     Ok((properties, info))
 }
 
-/// An end of an edge table: its vertex table and the columns matched.
+/// An end of an edge table. It holds its vertex table and the columns matched.
 fn end_shape(cx: Context<'_>, desc: &GraphDesc, end: &EndpointDesc, position: &dyn Fn(&String) -> Result<usize>) -> Result<EndShape> {
     let table = desc
         .elements

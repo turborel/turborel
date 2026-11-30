@@ -1,11 +1,12 @@
 //! [ISO/IEC 9075-2:2023 §7.17] A query expression's `<order by clause>`,
-//! `<result offset clause>` and `<fetch first clause>`, bound: its body
+//! `<result offset clause>` and `<fetch first clause>`, bound. It is its body
 //! sorted by its keys (`binder/order_by.rs`), then the rows OFFSET passes
 //! over and FETCH FIRST keeps of them. Each count is a `<simple value
-//! specification>`, or \[EXTENSION\] a `<dynamic parameter
-//! specification>` of type INTEGER, as NTILE's count is [§20.7 GR5a
-//! xxxii], and of a percentage DOUBLE PRECISION, as `100.0E0`, by which
-//! GR7b ii divides it, is; so it is of no column, and is evaluated once.
+//! specification>`, so it is of no column and is evaluated once.
+//! \[EXTENSION\] A `<dynamic parameter specification>` as a row count is
+//! of type INTEGER, as NTILE's count is [§20.7 GR5a xxxii]. As a
+//! percentage it is DOUBLE PRECISION, the type of the `100.0E0` that
+//! GR7b ii divides it by.
 
 use std::collections::BTreeSet;
 
@@ -23,7 +24,7 @@ use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 const ONE_ROW: i128 = 1;
 
 /// The query `o`, bound as `nesting` says, its select list drawing values
-/// if `draws`: its body and the keys that sort it, and the rows its OFFSET
+/// if `draws`. It gives its body and the keys that sort it, and the rows its OFFSET
 /// and FETCH FIRST keep.
 ///
 /// # Errors
@@ -72,11 +73,11 @@ fn limit_of(cx: Context<'_>, o: &OrderedQuery) -> Result<Option<Limit>> {
     Ok(Some(Limit { offset, fetch: Some(fetch) }))
 }
 
-/// \[EXTENSION\] Whether the search `f` asks for is one it may: an
-/// approximate search finds a number of nearest rows, so neither their
-/// peers (WITH TIES) nor a share of all (PERCENT), which an index that
-/// may miss rows cannot count; and a target accuracy is of APPROX alone
-/// (vector_standard §9.2).
+/// \[EXTENSION\] Whether the search `f` asks for is one it may. An
+/// approximate search finds a number of nearest rows. An index that may
+/// miss rows cannot count their peers (WITH TIES) nor a share of all
+/// (PERCENT), so neither is asked of it. A target accuracy is of APPROX
+/// alone (vector_standard §9.2).
 fn searched(f: &FetchFirst, percent: bool) -> Result<()> {
     let approximate = matches!(f.search, Search::Approximate(_));
     if approximate && (f.ties || percent) {
@@ -89,7 +90,7 @@ fn searched(f: &FetchFirst, percent: bool) -> Result<()> {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.17 SR29] The value `c` of a `<fetch first
-/// percentage>`, bound by `binder`, of no column: of a numeric type.
+/// percentage>`, bound by `binder`, of no column. It is of a numeric type.
 fn percentage(binder: &Binder<'_>, c: &RowCount) -> Result<Expr> {
     let none = Scope::Rows("[ISO/IEC 9075-2:2023 §7.17] a percentage is a <simple value specification>, of no set function");
     let double = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
@@ -100,7 +101,7 @@ fn percentage(binder: &Binder<'_>, c: &RowCount) -> Result<Expr> {
     Ok(e)
 }
 
-/// The count `c`, bound by `binder`, of no column: of a type exact numeric
+/// The count `c`, bound by `binder`, of no column. It is of a type exact numeric
 /// of scale 0, else the rule `broken` of §7.17 is.
 fn row_count(binder: &Binder<'_>, c: &RowCount, broken: &str) -> Result<Expr> {
     let none = Scope::Rows("[ISO/IEC 9075-2:2023 §7.17] a row count is a <simple value specification>, of no set function");

@@ -1,6 +1,6 @@
-//! \[DESIGN\] A shadowed file (RULES.md D30): what it has written since its
-//! last commit, and how a batch of it is sealed and committed (see
-//! `disk/shadow.rs`).
+//! \[DESIGN\] A shadowed file (RULES.md D30). This is what it has written
+//! since its last commit, and how a batch of it is sealed and committed
+//! (see `disk/shadow.rs`).
 
 use std::mem;
 use std::sync::{Arc, RwLock, RwLockWriteGuard};
@@ -13,8 +13,8 @@ use crate::disk::io::{DiskFile, Durability, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::{read, write};
 
-/// A batch sealed for its commit: its side file, the file's size when
-/// sealed, and whether the file was removed then.
+/// A batch sealed for its commit. It holds its side file, the file's size
+/// when sealed, and whether the file was removed then.
 pub(super) struct Sealed {
     pub(super) side: Side,
     pub(super) size: u64,
@@ -31,8 +31,8 @@ enum Source<'a> {
     Zeros,
 }
 
-/// A run of a read's buffer that is the file's: the file, where in it the
-/// run starts, and the run.
+/// A run of a read's buffer that is the file's. It names the file, where
+/// in it the run starts, and the run.
 type BaseRun = (Arc<dyn DiskFile>, u64, std::ops::Range<usize>);
 
 /// What a shadowed file has written since its last commit.
@@ -51,8 +51,9 @@ pub(super) struct Pending {
 }
 
 impl Pending {
-    /// Makes `content`, whole granules from `first`, their newest: in
-    /// memory if held, else in the side file as one block (`Side::place`).
+    /// Makes `content`, whole granules from `first`, their newest. It goes
+    /// in memory if held, and otherwise in the side file as one block
+    /// (`Side::place`).
     fn put(&mut self, at: &At, first: u64, content: Vec<u8>) -> Result<()> {
         if self.holding {
             for (number, granule) in (first..).zip(content.chunks(GRANULE)) {
@@ -64,8 +65,9 @@ impl Pending {
         }
     }
 
-    /// Whether the next commit would change nothing: the file removed and
-    /// gone, or neither removed nor written to since its last commit.
+    /// Whether the next commit would change nothing. It would if the file
+    /// is removed and gone, or neither removed nor written to since its
+    /// last commit.
     fn unchanged(&self) -> bool {
         let gone = self.removed && self.committed.is_none();
         let same = !self.removed && self.active.is_empty() && self.committed == Some(self.size) && self.active.limit >= self.size;
@@ -91,7 +93,7 @@ fn refused(at: &At, what: &str) -> SqlError {
 
 impl Shadow {
     /// Shadows the file at `at`, opened as `mode` says, recovered first
-    /// (`side::recover`); one to be made is not made until its first
+    /// (`side::recover`). One to be made is not made until its first
     /// commit. One there is opened for writing, whatever `mode`, as its
     /// commits write it, and a later opening may write. Writes are held if
     /// `holding`.
@@ -113,8 +115,8 @@ impl Shadow {
         Ok(Shadow { base: RwLock::new(base), at, pending: RwLock::new(pending), flight: Flight::new() })
     }
 
-    /// Opened again, as `mode` says: one removed is made again by
-    /// `CreateNew`, empty, and refused otherwise; one there is refused by
+    /// Opened again, as `mode` says. One removed is made again by
+    /// `CreateNew`, empty, and refused otherwise. One there is refused by
     /// `CreateNew`.
     ///
     /// # Errors
@@ -134,9 +136,9 @@ impl Shadow {
         }
     }
 
-    /// Removes it, from its next commit: it reads as empty meanwhile. Whether
-    /// it must stay known until then, as a commit made it or a sealed batch
-    /// will.
+    /// Removes it, from its next commit, and it reads as gone meanwhile. It
+    /// says whether it must stay known until then, as a commit made it or a
+    /// sealed batch will.
     ///
     /// # Errors
     ///
@@ -152,7 +154,7 @@ impl Shadow {
         Ok(pending.committed.is_some() || pending.sealed.is_some())
     }
 
-    /// Stops holding writes in memory: what was held goes to the side file.
+    /// Stops holding writes in memory. What was held goes to the side file.
     pub(super) fn release(&self) -> Result<()> {
         let mut pending = self.settled()?;
         pending.holding = false;
@@ -183,9 +185,10 @@ impl Shadow {
     }
 
     /// Writes `data` at `at` over the block of its run with no lock held,
-    /// if it is whole granules within the file's size, each still in that
-    /// run's block in the side file written to, none held or in flight:
-    /// a page written back again (RULES.md D472). Whether it did.
+    /// as a page written back again is (RULES.md D472), and says whether it
+    /// did. It does if `data` is whole granules within the file's size, each
+    /// still in that run's block in the side file written to, and none held
+    /// or in flight.
     fn write_over(&self, data: &[u8], at: u64) -> Result<bool> {
         let (first, within) = granule_of(at);
         let whole = within == 0 && !data.is_empty() && data.len().checked_rem(GRANULE) == Some(0);
@@ -207,9 +210,9 @@ impl Shadow {
         written.map(|()| true)
     }
 
-    /// The content of granule `number`, as written: from the side file
-    /// written to, or the sealed one, or the file, zeros past the end or a
-    /// limit.
+    /// The content of granule `number`, as written. It comes from the side
+    /// file written to, the sealed one, or the file, and is zeros past the
+    /// end or a limit.
     fn granule(&self, pending: &Pending, number: u64) -> Result<Vec<u8>> {
         let mut content = vec![0; GRANULE];
         match self.source(pending, number)? {
@@ -225,9 +228,10 @@ impl Shadow {
         Ok(content)
     }
 
-    /// Where the content of granule `number` is, as written: the side file
-    /// written to, or the sealed one, read here; the file, read by the
-    /// caller; or nowhere, zeros past the end or a limit.
+    /// Where the content of granule `number` is, as written. It is in the
+    /// side file written to or the sealed one, read here, or in the file,
+    /// read by the caller. Past the end or a limit it is nowhere, and reads
+    /// as zeros.
     fn source<'a>(&self, pending: &'a Pending, number: u64) -> Result<Source<'a>> {
         let start = offset(number);
         if pending.active.holds(number) {
@@ -240,18 +244,19 @@ impl Shadow {
             }
             limit = limit.min(sealed.side.limit);
         }
-        // The file holds zeros past its size at the last commit, or the
-        // sealed batch's granules, found above, so it is read only below
-        // that size, kept rather than asked for each read; while a batch
-        // is committed a read past the file's end gives zeros too.
+        // Past its size at the last commit, the file holds zeros or the
+        // sealed batch's granules, found above. So it is read only below
+        // that size, which is kept rather than asked of the file for each
+        // read. While a batch is committed, a read past the file's end
+        // gives zeros too.
         let within = start < limit && pending.committed.is_some_and(|size| start < size);
         Ok(read(&self.base)?.as_ref().filter(|_| within).map_or(Source::Zeros, |base| Source::Base(Arc::clone(base))))
     }
 
     /// Fills `buf`'s first `available` bytes, read from `at`, with what was
-    /// written since the last commit and zeros, under the lock: the runs
-    /// of `buf` that are the file's left to read, each with where in the
-    /// file it starts.
+    /// written since the last commit and zeros, under the lock. It returns
+    /// the runs of `buf` that are the file's, left to read, each with where
+    /// in the file it starts.
     fn placed(&self, pending: &Pending, buf: &mut [u8], (at, available): (u64, usize)) -> Result<Vec<BaseRun>> {
         let mut runs: Vec<BaseRun> = Vec::new();
         let mut done = 0_usize;
@@ -279,9 +284,9 @@ impl Shadow {
         Ok(runs)
     }
 
-    /// Writes `data` at `at` with the pending writes locked: whole granules
-    /// as one run, one block for a page; a granule written in part read,
-    /// changed and put alone.
+    /// Writes `data` at `at` with the pending writes locked. Whole granules
+    /// go as one run, one block for a page. A granule written in part is
+    /// read, changed and put alone.
     fn write_locked(&self, pending: &mut Pending, data: &[u8], at: u64) -> Result<()> {
         let mut done = 0_usize;
         while done < data.len() {
@@ -301,11 +306,11 @@ impl Shadow {
         Ok(())
     }
 
-    /// Seals what was written for its commit, writes going to the other
-    /// side file from now on; a batch sealed before and not committed is
+    /// Seals what was written for its commit, and writes go to the other
+    /// side file from now on. A batch sealed before and not committed is
     /// committed first. Nothing is sealed if nothing would change, unless
-    /// `always`, for a capture to write into (RULES.md D590), and the
-    /// file is there.
+    /// `always` asks for a batch for a capture to write into (RULES.md
+    /// D590) and the file is not removed.
     pub(super) fn seal(&self, always: bool) -> Result<()> {
         if read(&self.pending)?.sealed.is_some() {
             self.commit_sealed()?;
@@ -349,9 +354,9 @@ impl Shadow {
     }
 
     /// Ends the side file of `sealed` with `last`, synced, then a commit
-    /// block, synced: from then on the batch is the file's, after a crash
-    /// too. Synced first, a commit block found says every block before it
-    /// is whole, whichever were written over.
+    /// block, synced. From then on the batch is the file's, after a crash
+    /// too. Because the side file is synced first, a commit block found says
+    /// every block before it is whole, whichever were written over.
     pub(super) fn end_side(&self, sealed: &Sealed, last: &[Op]) -> Result<()> {
         let side = &sealed.side;
         let made: BlockFile;
@@ -369,9 +374,9 @@ impl Shadow {
         blocks.sync(Durability::Full)
     }
 
-    /// Commits a batch of content: its side file ended, then the file,
-    /// made if it is not there, cut to the limit, every granule copied
-    /// into it, its size set, synced.
+    /// Commits a batch of content. Its side file is ended. Then the file is
+    /// made if it is not there, cut to the limit, given every granule, given
+    /// its size and synced.
     fn commit_content(&self, sealed: &Sealed) -> Result<()> {
         let side = &sealed.side;
         self.end_side(sealed, &closing_ops(sealed))?;
@@ -396,8 +401,8 @@ impl Shadow {
         Ok((base, true))
     }
 
-    /// Commits a removal: its side file ended, then the file removed, in
-    /// its directory durably.
+    /// Commits a removal. Its side file is ended, then the file is removed,
+    /// durably in its directory.
     fn commit_removal(&self, sealed: &Sealed) -> Result<()> {
         self.end_side(sealed, &[Op::Remove])?;
         drop(write(&self.base)?.take());
@@ -413,13 +418,13 @@ impl Shadow {
 pub(super) struct ShadowFile(pub(super) Arc<Shadow>);
 
 impl DiskFile for ShadowFile {
-    /// \[DESIGN\] Read in two steps (RULES.md D409): under the lock,
-    /// what was written since the last commit is copied and the rest found
-    /// to be the file's; then, the lock let go, each run of the file's
-    /// granules is read with one call. A commit writes into the file only
-    /// granules the sealed batch holds, which are copied from it here, and
-    /// cuts it no lower than the limit read below, so what is read of the
-    /// file is what the lock saw.
+    /// \[DESIGN\] Read in two steps (RULES.md D409). Under the lock, what
+    /// was written since the last commit is copied and the rest found to be
+    /// the file's. Then, the lock let go, each run of the file's granules is
+    /// read with one call. A commit writes into the file only granules the
+    /// sealed batch holds, which are copied from it here. It cuts the file
+    /// no lower than the limit read below. So what is read of the file is
+    /// what the lock saw.
     fn read_at(&self, buf: &mut [u8], at: u64) -> Result<usize> {
         let (available, runs) = {
             let pending = read(&self.0.pending)?;
@@ -445,13 +450,13 @@ impl DiskFile for ShadowFile {
         self.0.write_locked(&mut pending, data, at)
     }
 
-    /// \[DESIGN\] RULES.md D590: while held, into the batch held, as any
-    /// write; once sealed, into the sealed batch, whose granules are
-    /// newer than its blocks and older than what was written since,
-    /// appended to its side file (D1139). A capture into the sealed batch
-    /// changes nothing a write in flight (D472) writes over or a read
-    /// waits for, so it waits for none. The lock is held while its block
-    /// is appended.
+    /// \[DESIGN\] RULES.md D590. While writes are held, a capture goes into
+    /// the batch held, as any write. Once sealed, it goes into the sealed
+    /// batch, appended to its side file (D1139). There it is newer than the
+    /// batch's blocks and older than what was written since. A capture into
+    /// the sealed batch changes nothing a write in flight (D472) writes over
+    /// or a read waits for, so it waits for none. The lock is held while its
+    /// block is appended.
     fn write_captured_at(&self, data: &[u8], at: u64) -> Result<()> {
         let (first, within) = granule_of(at);
         let end = at.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX));
@@ -461,8 +466,9 @@ impl DiskFile for ShadowFile {
         }
         let mut pending = write(&self.0.pending)?;
         if pending.holding {
-            // Held, it is a write as any, which waits for those in flight;
-            // looked at again once they land, as the batch may be sealed.
+            // Held, it is a write as any, which waits for those in flight.
+            // It is looked at again once they land, as the batch may have
+            // been sealed meanwhile.
             drop(pending);
             pending = self.0.settled()?;
             if pending.holding {
@@ -471,9 +477,9 @@ impl DiskFile for ShadowFile {
         }
         let sealed = pending.sealed.as_mut().and_then(Arc::get_mut).filter(|s| end <= s.size).ok_or_else(refused)?;
         // Into the sealed batch's side file, not memory (RULES.md D1139),
-        // as a checkpoint may capture every page of the pool. One the side
-        // file refuses is held, so the failure is the commit's, which a
-        // later checkpoint takes again, as before.
+        // as a checkpoint may capture every page of the pool. A capture the
+        // side file refuses is held in memory. The failure is then the
+        // commit's, and a later checkpoint takes the page again.
         if sealed.side.append_captured(&self.0.at, first, data.to_vec()).is_err() {
             sealed.side.held.extend((first..).zip(data.chunks(GRANULE).map(<[u8]>::to_vec)));
         }
@@ -484,9 +490,9 @@ impl DiskFile for ShadowFile {
         Ok(read(&self.0.pending)?.size)
     }
 
-    /// Granules wholly past the new size are forgotten, and the limit
-    /// lowered to it; the one it falls in has its bytes past it zeroed, so
-    /// growing again reads zeros.
+    /// Granules wholly past the new size are forgotten, and the limit is
+    /// lowered to it. The granule it falls in has its bytes past it zeroed,
+    /// so growing again reads zeros.
     fn set_size(&self, size: u64) -> Result<()> {
         let mut pending = self.0.settled()?;
         if size < pending.size {
@@ -505,7 +511,8 @@ impl DiskFile for ShadowFile {
         Ok(())
     }
 
-    /// Nothing: what is written becomes durable only at a commit.
+    /// Does nothing, because what is written becomes durable only at a
+    /// commit.
     fn sync(&self, _durability: Durability) -> Result<()> {
         Ok(())
     }
@@ -520,16 +527,14 @@ fn patched(mut content: Vec<u8>, within: usize, from: &[u8]) -> Vec<u8> {
 }
 
 /// \[DESIGN\] The most bytes of granules one op closing a side file, and
-/// one write of a commit, carries (RULES.md D811): granules next to each
-/// other go as one run, not one op, one frame and one write each. 64 KiB
-/// by a sweep of 64 KiB to 64 MiB on a drive with power-loss protection
-/// and one without: the shortest commits on both, by a little; past 4 MiB
-/// they lengthen again.
+/// one write of a commit, carries (RULES.md D811). Granules next to each
+/// other go as one run, not as one op, one frame and one write each. The
+/// value was chosen by the measured sweep D811 records.
 pub(super) const RUN_BYTES: usize = 1 << 16;
 
-/// What ends a batch's side file before its commit block: the granules a
-/// cut made stale, then those held, newer than either, in runs, the limit
-/// and the size.
+/// What ends a batch's side file before its commit block. That is the
+/// granules a cut made stale, then those held, newer than either, in runs,
+/// then the limit and the size.
 pub(super) fn closing_ops(sealed: &Sealed) -> Vec<Op> {
     let side = &sealed.side;
     let mut last: Vec<Op> = side.stale.iter().map(|number| Op::Stale(*number)).collect();
@@ -552,8 +557,8 @@ pub(super) fn closing_ops(sealed: &Sealed) -> Vec<Op> {
 }
 
 /// \[DESIGN\] Whether granule `number` extends the run of `bytes` from
-/// granule `first` (RULES.md D811): it is the next one, and the run is
-/// still short of `RUN_BYTES`.
+/// granule `first` (RULES.md D811). It does if it is the next one and the
+/// run is still short of `RUN_BYTES`.
 fn extends(first: u64, bytes: &[u8], number: u64) -> bool {
     let next = u64::try_from(bytes.len().checked_div(GRANULE).unwrap_or_default()).ok().and_then(|count| first.checked_add(count));
     next == Some(number) && bytes.len() < RUN_BYTES

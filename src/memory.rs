@@ -1,21 +1,21 @@
-//! \[DESIGN\] The memory budget of a database (RULES.md D38): a limit, in
-//! bytes, on the memory its caches and work areas hold, which each draws on
-//! by reserving a share. A buffer pool reserves its frames' pages as it is
-//! made, and holds them until it is dropped. A reservation that would pass
-//! the limit is refused (SQLCODE -918). Lowering the limit takes nothing
-//! back: it limits the reservations made after.
+//! \[DESIGN\] The memory budget of a database (RULES.md D38). It is a
+//! limit, in bytes, on the memory its caches and work areas hold, and each
+//! draws on it by reserving a share. A buffer pool reserves its frames'
+//! pages as it is made, and holds them until it is dropped. A reservation
+//! that would pass the limit is refused (SQLCODE -918). Lowering the limit
+//! takes nothing back. It limits the reservations made after.
 //!
 //! A plug-in is given the budget as it is registered (`Host`), so its caches
 //! draw on the same limit as the built-in ones. Each reservation says what
 //! holds it, and the budget lists those held (`reservations`), as
 //! INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows them. The list is kept in
 //! shards chosen by each reservation's number, so sessions reserving at
-//! once do not wait on one lock; a reservation's size is its own atomic,
-//! read by the list without a lock.
+//! once do not wait on one lock. A reservation's size is its own atomic,
+//! which the list reads without a lock.
 //!
-//! The limit is the setting MEMORY.BUDGET_BYTES's (`settings.rs`). The budget is
-//! one for the database, shared by every snapshot of its definitions, and
-//! told the setting's value whenever a change of it is published.
+//! The limit is the setting MEMORY.BUDGET_BYTES (`settings.rs`). A database
+//! has one budget, shared by every snapshot of its definitions. It is told
+//! the setting's value whenever a change of it is published.
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -29,18 +29,20 @@ use crate::files::plugins::PluginFiles;
 use crate::spill::WorkAreas;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The default MEMORY.BUDGET_BYTES: 1 GiB, eight of the default
-/// buffer pools (`db::POOL_BYTES`), as a database may hold several at once.
+/// \[DESIGN\] The default MEMORY.BUDGET_BYTES. It is 1 GiB, eight of the
+/// default buffer pools (`db::POOL_BYTES`), as a database may hold several
+/// at once.
 pub const DEFAULT_BUDGET: usize = 1 << 30;
 
 /// \[DESIGN\] The shards of a budget's list of reservations (RULES.md D38).
 /// Consecutive reservations fall in different shards, so sessions
-/// reserving at once rarely meet on a lock; more than the threads a
+/// reserving at once rarely meet on a lock. More than the threads a
 /// machine runs gains nothing.
 const SHARDS: usize = 64;
 
-/// One reservation's entry in its budget's list: what holds it, and its
-/// bytes, which the reservation updates without taking the shard's lock.
+/// One reservation's entry in its budget's list. It holds what holds the
+/// reservation, and its bytes, which the reservation updates without taking
+/// the shard's lock.
 #[derive(Debug)]
 struct Held {
     what: Box<str>,
@@ -48,15 +50,15 @@ struct Held {
     /// Whether it stands while the database is open (`Reservation::stand`).
     standing: AtomicBool,
     /// The bytes it is planned at while it stands, if fixed
-    /// (`Reservation::stand_up_to`); else its bytes.
+    /// (`Reservation::stand_up_to`). Else it is planned at its bytes.
     bound: OnceLock<usize>,
 }
 
-/// A shard of the list: entries by their reservation's number.
+/// A shard of the list, its entries by their reservation's number.
 type Shard = Mutex<BTreeMap<u64, Arc<Held>>>;
 
-/// \[DESIGN\] A database's memory budget: its limit, and what is reserved
-/// of it. It may be shared between threads.
+/// \[DESIGN\] A database's memory budget. It holds its limit and what is
+/// reserved of it, and it may be shared between threads.
 #[derive(Debug)]
 pub struct MemoryBudget {
     limit: AtomicUsize,
@@ -64,8 +66,8 @@ pub struct MemoryBudget {
     /// The bytes of its standing reservations, held while the database is
     /// open, as its buffer pools (RULES.md D683).
     standing: AtomicUsize,
-    /// The bytes its standing reservations are planned at: each at the
-    /// bound it stands up to, else at its bytes (RULES.md D1159).
+    /// The bytes its standing reservations are planned at. Each is planned
+    /// at the bound it stands up to, else at its bytes (RULES.md D1159).
     planned: AtomicUsize,
     /// What holds each reservation, and its bytes, in the shard its
     /// number picks.
@@ -88,7 +90,7 @@ impl MemoryBudget {
     }
 
     /// What holds each reservation of it, and its bytes, in the order they
-    /// were made: the shards merged by reservation number.
+    /// were made. The shards are merged by reservation number.
     pub fn reservations(&self) -> Vec<(String, usize)> {
         let mut listed: Vec<(u64, String, usize)> = Vec::new();
         for shard in &self.held {
@@ -122,7 +124,7 @@ impl MemoryBudget {
     }
 
     /// The bytes its standing reservations are planned at
-    /// (`Reservation::stand_up_to`): what the planner takes them as, the
+    /// (`Reservation::stand_up_to`). The planner takes them as this, the
     /// same however much a growing one holds now (RULES.md D1159).
     pub fn planned(&self) -> usize {
         self.planned.load(Ordering::Acquire)
@@ -174,16 +176,16 @@ std::thread_local! {
     static UNDOING: Cell<usize> = const { Cell::new(0) };
 }
 
-/// \[DESIGN\] RULES.md D38: while it is held, its thread undoes work, a
-/// failed statement's changes or a transaction's at ROLLBACK, and what that
-/// thread reserves of a budget is never refused, though it pass the limit
-/// until the undo gives back what it held, as pages written back are
-/// (`Reservation::resize_anyway`): undoing is always possible, where a
-/// refusal would damage a table (D19). A buffer pool whose every frame is
-/// held makes it wait for one rather than refuse it (`disk/buffer.rs`).
-/// It stays with its thread, and undos may nest.
+/// \[DESIGN\] A mark that its thread undoes work (RULES.md D38). The work
+/// is a failed statement's changes or a transaction's at ROLLBACK. While
+/// the mark is held, what that thread reserves of a budget is never
+/// refused, though it pass the limit. So undoing is always possible, since
+/// a refusal would damage a table (D19). Pages written back are held the
+/// same way (`Reservation::resize_anyway`). A buffer pool whose every frame
+/// is held makes the undo wait for one rather than refuse it
+/// (`disk/buffer.rs`). The mark stays with its thread, and undos may nest.
 pub(crate) struct Undoing {
-    /// Neither sent nor shared: it marks its own thread.
+    /// Neither sent nor shared, since it marks its own thread.
     _thread: PhantomData<*const ()>,
 }
 
@@ -207,10 +209,10 @@ impl Drop for Undoing {
 }
 
 /// \[DESIGN\] What a database provides the plug-ins registered with it
-/// (`StorageEngine::attach`, `IndexMethod::attach`): its memory budget,
-/// which their caches and work areas reserve of, its spill areas, the
-/// encodings registered with it, and a directory for each of their own. More may be added, so it is made only by
-/// the database.
+/// (`StorageEngine::attach`, `IndexMethod::attach`). It is the database's
+/// memory budget, which their caches and work areas reserve of, its spill
+/// areas, the encodings registered with it, and a directory for each
+/// plug-in's own files. More may be added, so only the database makes it.
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct Host {
@@ -219,11 +221,11 @@ pub struct Host {
     /// Where the database's spill areas are made (`spill.rs`), for work
     /// that outgrows memory.
     pub work: Arc<WorkAreas>,
-    /// The encodings registered (`Database::register_encoding`): those a
-    /// table's options name, its data is sealed with (RULES.md D30, D41).
+    /// The encodings registered (`Database::register_encoding`). A table's
+    /// options name those its data is sealed with (RULES.md D30, D41).
     pub encodings: Arc<Encodings>,
-    /// Where it keeps files of its own (RULES.md D56); its scratch files
-    /// are those of `work` (`WorkAreas::scratch`).
+    /// Where a plug-in keeps files of its own (RULES.md D56). Its scratch
+    /// files are those of `work` (`WorkAreas::scratch`).
     pub files: Arc<PluginFiles>,
 }
 
@@ -253,13 +255,13 @@ impl Reservation {
         self.bytes
     }
 
-    /// Makes it hold `bytes`: more reserved of its budget, or what it no
-    /// longer needs given back.
+    /// Makes it hold `bytes`. It reserves more of its budget, or gives back
+    /// what it does not need.
     ///
     /// # Errors
     ///
     /// SQLCODE -918 if the more would take what is reserved past the
-    /// budget's limit; it then holds what it held.
+    /// budget's limit. It then holds what it held.
     pub fn resize(&mut self, bytes: usize) -> Result<()> {
         if let Some(more) = bytes.checked_sub(self.bytes) {
             self.budget.take(more, &self.held.what)?;
@@ -270,9 +272,9 @@ impl Reservation {
         Ok(())
     }
 
-    /// Makes it hold `bytes`, even past its budget's limit: for what is
-    /// already held, as a page written back that was not reserved, which
-    /// refusing would lose.
+    /// Makes it hold `bytes`, even past its budget's limit. It is for what
+    /// is already held, such as a page written back that was not reserved,
+    /// which a refusal would lose.
     pub fn resize_anyway(&mut self, bytes: usize) {
         if let Some(more) = bytes.checked_sub(self.bytes) {
             self.budget.reserved.fetch_add(more, Ordering::AcqRel);
@@ -282,9 +284,10 @@ impl Reservation {
         self.held(bytes);
     }
 
-    /// \[DESIGN\] (RULES.md D683) Counts it among its budget's standing
-    /// reservations, held while the database is open, as a buffer pool,
-    /// not by a statement: what work grants share half of the rest of.
+    /// \[DESIGN\] Counts it among its budget's standing reservations
+    /// (RULES.md D683). They are held while the database is open, as a
+    /// buffer pool is, not by a statement. Work grants share half of what
+    /// they leave.
     pub fn stand(&mut self) {
         if !self.held.standing.swap(true, Ordering::AcqRel) {
             self.budget.standing.fetch_add(self.bytes, Ordering::AcqRel);
@@ -292,9 +295,9 @@ impl Reservation {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1159) Stands as `stand` does, one that grows
-    /// and shrinks with the work, planned at `bound`, the most it may
-    /// hold, whatever it holds now.
+    /// \[DESIGN\] Stands as `stand` does, for one that grows and shrinks
+    /// with the work (RULES.md D1159). It is planned at `bound`, the most
+    /// it may hold, whatever it holds now.
     pub fn stand_up_to(&mut self, bound: usize) {
         if !self.held.standing.swap(true, Ordering::AcqRel) {
             let _set = self.held.bound.set(bound);
@@ -303,8 +306,8 @@ impl Reservation {
         }
     }
 
-    /// Notes that it holds `bytes`, in its entry too, without a lock: the
-    /// list reads the entry's atomic.
+    /// Notes that it holds `bytes`, in its entry too. It takes no lock,
+    /// because the list reads the entry's atomic.
     fn held(&mut self, bytes: usize) {
         if self.held.standing.load(Ordering::Acquire) {
             self.budget.standing.fetch_add(bytes, Ordering::AcqRel);
@@ -332,15 +335,15 @@ impl Drop for Reservation {
     }
 }
 
-// Unit tests: reservations within the limit, and given back (RULES.md
+// Unit tests of reservations within the limit, and given back (RULES.md
 // R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D38: reservations are granted while they
-    /// fit the limit and refused past it (SQLCODE -918); a dropped one is
-    /// given back; a lower limit takes nothing back, limiting those after.
+    /// Verifies: [DESIGN] RULES.md D38. Reservations are granted while they
+    /// fit the limit and refused past it (SQLCODE -918). A dropped one is
+    /// given back. A lower limit takes nothing back and limits those after.
     #[test]
     fn reservations_fit_the_limit() {
         let budget = MemoryBudget::new(100);
@@ -360,10 +363,10 @@ mod tests {
         assert!(budget.reserve(usize::MAX, "d").is_err(), "no overflow");
     }
 
-    /// Verifies: [DESIGN] RULES.md D38, D56: a reservation grows while it
-    /// fits the limit, and is refused past it holding what it held
-    /// (SQLCODE -918), unless made to grow anyway; it shrinks, giving back
-    /// what it no longer needs; the budget lists it at its size.
+    /// Verifies: [DESIGN] RULES.md D38, D56. A reservation grows while it
+    /// fits the limit. Past it, it is refused (SQLCODE -918) and holds what
+    /// it held, unless made to grow anyway. It shrinks and gives back what
+    /// it does not need. The budget lists it at its size.
     #[test]
     fn a_reservation_grows_and_shrinks() {
         let budget = MemoryBudget::new(100);
@@ -382,10 +385,10 @@ mod tests {
         assert_eq!(budget.reserved(), 0);
     }
 
-    /// Verifies: [DESIGN] RULES.md D38: the list of reservations keeps the
-    /// order they were made in though they are kept in shards, the 65th
-    /// sharing the first's shard; each shows its size after it changes;
-    /// one dropped leaves the list, the others keep their places.
+    /// Verifies: [DESIGN] RULES.md D38. The list of reservations keeps the
+    /// order they were made in, though they are kept in shards and the 65th
+    /// shares the first's shard. Each shows its size after it changes. One
+    /// dropped leaves the list, and the others keep their places.
     #[test]
     fn the_list_keeps_creation_order_across_shards() {
         let budget = MemoryBudget::new(usize::MAX);
@@ -400,7 +403,7 @@ mod tests {
         assert_eq!(budget.reserved(), 0);
     }
 
-    /// Verifies: [DESIGN] RULES.md D38: a reservation refused more bytes
+    /// Verifies: [DESIGN] RULES.md D38. A reservation refused more bytes
     /// names what holds it in its error (SQLCODE -918), as one refused at
     /// first does.
     #[test]
@@ -412,7 +415,7 @@ mod tests {
         assert!(refused.msg.contains("the frontier needs 91 bytes"), "{}", refused.msg);
     }
 
-    /// Verifies: [DESIGN] RULES.md D38: sessions reserving, growing and
+    /// Verifies: [DESIGN] RULES.md D38. Sessions reserving, growing and
     /// giving back at once are all counted, and leave nothing reserved or
     /// listed when done.
     #[test]
@@ -436,10 +439,10 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D19, D38: while its thread undoes work,
-    /// a reservation, or a reservation's growth, past the limit is granted,
-    /// counted past it and given back as it goes; undos nest; once the
-    /// undo ends, and on another thread meanwhile, the limit holds.
+    /// Verifies: [DESIGN] RULES.md D19, D38. While its thread undoes work, a
+    /// reservation or its growth past the limit is granted, counted past it
+    /// and given back as it goes. Undos nest. Once the undo ends, and on
+    /// another thread meanwhile, the limit holds.
     #[test]
     fn what_undoes_is_never_refused() {
         let budget = MemoryBudget::new(100);

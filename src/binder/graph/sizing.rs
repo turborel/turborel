@@ -1,5 +1,5 @@
-//! \[DESIGN\] What a GRAPH_TABLE's searches are chosen by (RULES.md D152):
-//! the rows of each of its stored element tables, as the storage counts
+//! \[DESIGN\] What a GRAPH_TABLE's searches are chosen by (RULES.md D152).
+//! They are the rows of each of its stored element tables, as the storage counts
 //! them, the edges a step of each path pattern may follow, as its graph's
 //! statistics count the label transitions (source, edge, destination)
 //! its edge patterns and the node patterns beside them match, and the
@@ -29,7 +29,7 @@ pub(super) fn of(cx: Context<'_>, g: &GraphMatch) -> GraphSizing {
 }
 
 /// An edge pattern and the label expressions of the node patterns
-/// written beside it, none of a side with none: its left, its own, its
+/// written beside it, none of a side with none. It holds its left, its own, its
 /// right, and its orientation.
 type Step<'a> = (Option<&'a LabelExpr>, Option<&'a LabelExpr>, Option<&'a LabelExpr>, Orientation);
 
@@ -45,7 +45,7 @@ fn step(statistics: &GraphStatistics, labels: &[String], shape: &PatternShape) -
         edges.is_some()
     })
     .then_some(())?;
-    // A sum of row counts, rounded: no float converts to an integer without a cast (R-NUM-2).
+    // Rounded through its text, as no float converts to an integer without a cast (R-NUM-2).
     most.and_then(|m| format!("{:.0}", m.max(0.0_f64)).parse().ok())
 }
 
@@ -78,7 +78,7 @@ fn vertex(shape: &PatternShape) -> Option<&LabelExpr> {
     labels.as_ref()
 }
 
-/// The labels a label expression matches: any, or these.
+/// The labels a label expression matches. It is any, or these.
 enum Names<'a> {
     Any,
     Of(Vec<&'a str>),

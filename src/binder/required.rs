@@ -7,8 +7,8 @@ use crate::db::State;
 use crate::error::{Code, Result, SqlError, Subject};
 
 /// [X3.135-1986 §6.6 SR3] Whether the current privileges of `who` on
-/// `table` include `needed`, as the Syntax Rule `clause` (e.g. "X3.135-1986 §8.7 SR1"), cited in full,
-/// requires.
+/// `table` include `needed`, as the Syntax Rule `clause` requires. The
+/// rule is cited in full, as "X3.135-1986 §8.7 SR1" is.
 ///
 /// # Errors
 ///

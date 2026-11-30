@@ -1,4 +1,4 @@
-//! \[EXTENSION\] [GS §16 R16.2] Rigid patterns as joins (RULES.md D147): a
+//! \[EXTENSION\] [GS §16 R16.2] Rigid patterns as joins (RULES.md D147). A
 //! GRAPH_TABLE whose path patterns have no quantifier is the join of its
 //! element variables' tables on their edges' ends, which the ordinary
 //! planner orders and reads (`physical/order.rs`), each edge table probed
@@ -13,7 +13,7 @@
 //! rows by each variable's projection, so the bound COLUMNS, prefilters
 //! and postfilter are read over it unchanged (`substituted`).
 //!
-//! What a join cannot give as a search does stays with the search: a
+//! What a join cannot give as a search does stays with the search. That is a
 //! quantifier, a union or a parenthesized pattern; a selector, a COST or a
 //! restrictor or match mode over a variable written twice; ONE ROW PER
 //! VERTEX or STEP; a path function or a group's set function; OPTIONS of
@@ -33,6 +33,7 @@ use crate::logical::{
     map_cond_exprs, map_expr_columns, or_all,
 };
 use crate::value::CompOp;
+pub(super) use rigid::ANONYMOUS;
 use rigid::{Hop, Rigid, rigids, twice};
 
 /// Of an edge variable's hidden columns, its source's identity's place.
@@ -50,7 +51,7 @@ const MOST_BRANCHES: usize = 64;
 /// it is searched, which reads each table once.
 const MOST_EDGE_SCANS: usize = 4;
 
-/// One join: the element table each used variable binds, in the order of
+/// One join. It holds the element table each used variable binds, in the order of
 /// `Rigid::vars`, and of each hop whether it is walked from its source.
 #[derive(Clone)]
 struct Branch {
@@ -105,8 +106,8 @@ pub(super) fn planned(cx: Context<'_>, g: &mut GraphMatch, operands: &[Expr]) ->
     }))
 }
 
-/// Of rigid `g`, whether it is matched by the worst-case optimal join:
-/// its edge patterns close a cycle of its node patterns, each edge table
+/// Of rigid `g`, whether it is matched by the worst-case optimal join.
+/// It is when its edge patterns close a cycle of its node patterns, each edge table
 /// they may bind has an adjacency index, and no NO_WCOJ hint is written.
 fn worst_case(g: &GraphMatch) -> Option<bool> {
     let rigids = rigids(g)?;
@@ -136,13 +137,13 @@ fn indexed(g: &GraphMatch, var: Option<&usize>) -> bool {
     tables.iter().all(|(t, _)| g.tables.get(*t).is_some_and(|s| s.adjacency.is_some()))
 }
 
-/// Whether an operand is the same for every row: a constant or a dynamic
-/// parameter, not a column of a table before the GRAPH_TABLE.
+/// Whether an operand is the same for every row. It is so of a constant or a
+/// dynamic parameter, not of a column of a table before the GRAPH_TABLE.
 fn constant(e: &Expr) -> bool {
     matches!(e, Expr::Const(_) | Expr::Dynamic(_))
 }
 
-/// Each join of `r`: a choice of a table for each variable that every
+/// Each join of `r`. It is a choice of a table for each variable that every
 /// element pattern of it allows by its labels, and of a way for each edge
 /// pattern its orientation and its ends allow; none if there are more
 /// than `MOST_BRANCHES`. Each edge pattern is walked, in order, once its
@@ -205,7 +206,7 @@ impl Branch {
     }
 }
 
-/// The join of branch `b` of `r`: the scans of its tables, filtered by
+/// The join of branch `b` of `r`. It is the scans of its tables, filtered by
 /// its edges' ends, its prefilters, its restrictors and match mode, and
 /// the postfilter, and projected to COLUMNS.
 fn joined(cx: Context<'_>, g: &GraphMatch, (r, b): (&Rigid<'_>, &Branch), operands: &[Expr]) -> Option<LogicalPlan> {
@@ -257,7 +258,7 @@ fn joined(cx: Context<'_>, g: &GraphMatch, (r, b): (&Rigid<'_>, &Branch), operan
 }
 
 /// Of element table `source` of `columns`, its row at `start` of the
-/// join, IS NOT NULL of each edge end's column that may be null: implied by
+/// join, IS NOT NULL of each edge end's column that may be null. Implied by
 /// the ends' equalities, it lets an adjacency index, which holds no entry
 /// of a null end, be probed (`physical/indexed/expand.rs`).
 fn null_ends(source: &ElementSource, columns: &[ColumnDesc], start: usize) -> Option<Vec<Cond>> {
@@ -267,7 +268,7 @@ fn null_ends(source: &ElementSource, columns: &[ColumnDesc], start: usize) -> Op
     nullable.map(|&c| Some(Cond::IsNull(Expr::Column(start.checked_add(c)?), true))).collect()
 }
 
-/// The match row of a branch, of the join's operands: where each
+/// The match row of a branch, of the join's operands. It holds where each
 /// variable's table's row begins, and the GRAPH_TABLE's operands.
 struct Row<'a> {
     g: &'a GraphMatch,
@@ -285,7 +286,7 @@ impl Row<'_> {
         self.starts.get(i).copied()
     }
 
-    /// Column `k` of the match row over the join: a variable's, of its
+    /// Column `k` of the match row over the join. It is a variable's, of its
     /// instance; else an operand.
     fn column(&self, k: usize) -> Option<Expr> {
         let Some((var, shape)) = self.g.vars.iter().enumerate().find(|(_, v)| k >= v.offset && k < v.offset.saturating_add(v.width)) else {
@@ -296,7 +297,7 @@ impl Row<'_> {
         self.instance_column(i, var, k.saturating_sub(shape.offset))
     }
 
-    /// Column `at` of variable `var`'s, of instance `i`: by the projection
+    /// Column `at` of variable `var`'s, of instance `i`. It is read by the projection
     /// of the table it binds, an edge's ends' identities those of its
     /// hop's node patterns, as the search fills them
     /// (`exec/graph_table/shared.rs`).
@@ -377,10 +378,11 @@ fn reads_subquery(e: &Expr) -> bool {
     found
 }
 
-/// \[GS §4.1 R4.2\] The conditions joining each edge to its ends: its
-/// source's columns equal to those its source vertex's key references,
-/// and its destination's; an undirected edge walked from its destination
-/// is no self-loop, which its source gives once.
+/// \[GS §4.1 R4.2\] The conditions joining each edge to its ends. Its
+/// source's columns are equal to those its source vertex's key references,
+/// and its destination's. An edge walked back from its destination, that
+/// may also be walked from its source, is no self-loop, which the walk
+/// from its source gives once.
 fn ends(row: &Row<'_>) -> Option<Vec<Cond>> {
     let mut conds = Vec::new();
     // The edges' columns equal to each vertex column, which equal each other.
@@ -401,7 +403,7 @@ fn ends(row: &Row<'_>) -> Option<Vec<Cond>> {
                 }
             }
         }
-        // A self-loop walked both ways is one edge: the way back skips it.
+        // A self-loop walked both ways is one edge, so the way back skips it.
         let both_ways = !shape.directed || hop.orientation.allows(Way::Right);
         if both_ways && !forward && shape.source.table == shape.destination.table {
             let pairs = shape.source.columns.iter().zip(&shape.destination.columns);
@@ -421,7 +423,7 @@ fn ends(row: &Row<'_>) -> Option<Vec<Cond>> {
 }
 
 /// \[GS §7.1, §7.3\] The conditions that the variables a restrictor or the
-/// match mode keeps apart bind different elements: of each pair of them
+/// match mode keeps apart bind different elements. Of each pair of them
 /// binding one table, their identities differ.
 fn distinct(row: &Row<'_>) -> Option<Vec<Cond>> {
     let g = row.g;
@@ -451,8 +453,8 @@ fn distinct(row: &Row<'_>) -> Option<Vec<Cond>> {
     }
     let mut conds = Vec::new();
     for (a, b) in pairs.into_iter().filter(|&(a, b)| row.b.table(a) == row.b.table(b)) {
-        // Of one table, two elements differ if a column of its key does:
-        // comparisons of columns, which the join order can place early.
+        // Of one table, two elements differ if a column of its key does.
+        // These are comparisons of columns, which the join order can place early.
         let key = &g.tables.get(row.b.table(a)?)?.key;
         let (at_a, at_b) = (row.start(a)?, row.start(b)?);
         let differ =

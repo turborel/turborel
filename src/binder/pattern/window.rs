@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §7.15 SR13, SR14, GR6, §9.23 SR9] A window's row
-//! pattern recognition bound: its measures and common syntax, over the
-//! rows of the table expression its window functions are over; and the
-//! binder both it and a `<row pattern recognition clause>` bind theirs
-//! with.
+//! pattern recognition bound. Its measures and common syntax are over the
+//! rows of the table expression its window functions are over. This file
+//! also has the binder both it and a `<row pattern recognition clause>`
+//! bind theirs with.
 
 use std::collections::BTreeSet;
 
@@ -33,10 +33,10 @@ pub(in crate::binder) type Matched = (WindowMatching, Vec<DataType>);
 /// [ISO/IEC 9075-2:2023 §7.7, §7.15] A binder of row pattern measures and
 /// definitions over the row pattern input table of `columns`, of the row
 /// pattern variables, the input's partitioning and dependencies `shape`
-/// gives: one copy of the input's columns each, the universal row pattern
-/// variable's last, unnamed and the one seen unqualified [§7.9 SR18]. It
+/// gives. Each has one copy of the input's columns, the universal row
+/// pattern variable's last, unnamed and the one seen unqualified [§7.9 SR18]. It
 /// sees no outer reference [§7.8 SR2, §7.9 SR13] and no row pattern input
-/// name [§7.6 SR8b i 5].
+/// name [§7.6 SR12b i 5].
 pub(super) fn pattern_binder<'a>(cx: Context<'a>, columns: &[ColumnDesc], shape: Shape) -> Result<Binder<'a>> {
     let width = columns.len();
     let (mut items, mut names) = (Vec::new(), Vec::new());
@@ -59,7 +59,7 @@ pub(super) fn pattern_binder<'a>(cx: Context<'a>, columns: &[ColumnDesc], shape:
 
 /// [ISO/IEC 9075-2:2023 §7.8 SR3, §7.9 SR14] That no subquery of the
 /// measures `measures` and definitions of `matching` references a row
-/// pattern variable: none references the binder's row.
+/// pattern variable. None references the binder's row.
 pub(super) fn no_variable_in_subquery(matching: &Matching, measures: &Slotted<Vec<Expr>>) -> Result<()> {
     let (exprs, conds) = matching.parts();
     let mut subqueries = Vec::new();
@@ -76,8 +76,8 @@ pub(super) fn no_variable_in_subquery(matching: &Matching, measures: &Slotted<Ve
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §7.15 SR13, SR14] The row pattern recognition
     /// of the window `described`, of `keys`, its window functions bound in
-    /// `scope`, if it has one: of a frame of ROWS BETWEEN CURRENT ROW AND
-    /// a bound, EXCLUDE NO OTHERS, of no `^` or `$`, INITIAL implicit
+    /// `scope`, if it has one. Its frame is ROWS BETWEEN CURRENT ROW AND a
+    /// bound, EXCLUDE NO OTHERS, of no `^` or `$`, INITIAL implicit
     /// [§7.9 SR3b ii].
     pub(in crate::binder) fn window_matching(&self, described: &Described, keys: &Keys, scope: Scope<'_>) -> Result<Option<Matched>> {
         let Some(recognition) = &described.recognition else { return Ok(None) };
@@ -151,7 +151,7 @@ impl Binder<'_> {
 
 impl Binder<'_> {
     /// How the `<window row pattern measure>` `name` of `w` came by its
-    /// collation: as its `<row pattern measure expression>` did.
+    /// collation, as its `<row pattern measure expression>` did.
     pub(in crate::binder) fn measure_derived(&self, w: &WindowFunction, name: &str) -> Result<Derived> {
         let described = self.described_window(&w.over)?;
         let Some(recognition) = &described.recognition else { return Ok(Derived::Yielding) };
@@ -241,8 +241,8 @@ pub(in crate::binder) fn placed(call: &mut WindowCall, at: usize) {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.23 SR9, §6.10 GR1e] The `<window row pattern
-/// measure>` `name` of a window of the row pattern recognition `matched`:
-/// a measure of it, of its type.
+/// measure>` `name` of a window of the row pattern recognition `matched`.
+/// It is a measure of it, of its type.
 pub(in crate::binder) fn window_measure(name: &str, matched: Option<&Matched>) -> Result<(WindowKind, DataType)> {
     let found = matched.and_then(|(m, types)| m.names.iter().position(|n| n == name).and_then(|k| Some((k, types.get(k)?.clone()))));
     let Some((k, t)) = found else {

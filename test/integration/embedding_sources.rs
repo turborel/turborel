@@ -46,6 +46,23 @@ fn an_external_model_is_an_embedding_model_of_remote() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EMBEDDING_MODELS").unwrap(), ["1"]);
 }
 
+/// Verifies: [EXTENSION] vector design §12.1. A model option's number may
+/// be signed, a plus sign dropped and a minus sign kept, as of a `<signed
+/// numeric literal>` [ISO/IEC 9075-2:2023 §5.3]. It is the regression test
+/// of a plus sign refused.
+#[test]
+fn a_model_options_number_may_be_signed() {
+    let (db, _) = database();
+    let remote = registered_as(&db, "REMOTE");
+    let s = db.session("U");
+    s.run("CREATE EXTERNAL MODEL E WITH (LOCATION = 'https://example.com/v1/embeddings', RETRIES = +3, SHIFT = -2)").unwrap();
+    let options = remote.options.lock().unwrap().clone();
+    for given in ["RETRIES=3", "SHIFT=-2"] {
+        assert!(options.contains(&given.to_owned()), "{given} in {options:?}");
+    }
+    assert_eq!(exec(&s, "CREATE EXTERNAL MODEL F WITH (LOCATION = 'x', RETRIES = +'3')"), Err(Code::Syntax));
+}
+
 /// Verifies: [EXTENSION] vector design §12.1 FROM BLOB. A model made FROM
 /// BLOB gives its plug-in the octets, of a binary string literal or a
 /// parameter; a plug-in that reads no model's file refuses them, as a

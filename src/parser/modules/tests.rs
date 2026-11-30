@@ -1,5 +1,5 @@
 //! Unit tests of the syntax of `<SQL-server module definition>` and DROP
-//! MODULE [ISO/IEC 9075-4:2006 draft §9.21, §9.22, §9.24, §12.8]: each part
+//! MODULE [ISO/IEC 9075-4:2006 draft §9.21, §9.22, §9.24, §12.8]. They cover each part
 //! read, MODULE.T named in the module's own schema, the texts kept, and
 //! each refusal the parser makes with its code (RULES.md R-TEST-1,
 //! R-TEST-2).

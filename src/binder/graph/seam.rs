@@ -1,12 +1,12 @@
 //! \[EXTENSION\] Where the binder meets the graph pattern matching
-//! language: a graph predicate or function outside a GRAPH_TABLE, which
+//! language. That is a graph predicate or function outside a GRAPH_TABLE, which
 //! only a GRAPH_TABLE's conditions and columns may have
 //! (`binder/graph.rs`).
 
 use crate::error::{Code, SqlError};
 
 /// The error of a graph predicate or graph function written outside a
-/// GRAPH_TABLE: its variables are a graph pattern's, which no other
+/// GRAPH_TABLE, as its variables are a graph pattern's, which no other
 /// query declares.
 pub(super) fn outside_graph_table() -> SqlError {
     SqlError::new(

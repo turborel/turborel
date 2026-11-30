@@ -1,8 +1,8 @@
 //! \[EXTENSION\] A GRAPH_TABLE's expressions moved from the binder's row
 //! to its match row (`logical/graph.rs`). The binder's row is the FROM
 //! row before it, then each element variable's columns, then the slots;
-//! the match row is the variables' columns, the slots, then the operands:
-//! every column of the FROM row before it, outer reference and dynamic
+//! the match row is the variables' columns, the slots, then the operands.
+//! These are every column of the FROM row before it, outer reference and dynamic
 //! parameter an expression reads, each evaluated of the GRAPH_TABLE's
 //! input row (`Unnest::collections`).
 
@@ -23,7 +23,7 @@ pub(super) struct Operands {
 }
 
 impl Operands {
-    /// No operands yet: the variables from `offset` of the binder's row,
+    /// No operands yet. It holds the variables from `offset` of the binder's row,
     /// `base` columns of variables and slots.
     pub(super) fn new(offset: usize, base: usize) -> Operands {
         Operands { offset, base, exprs: Vec::new(), reads: BTreeSet::new() }
@@ -75,7 +75,7 @@ impl Operands {
     }
 }
 
-/// Whether two operands are one: the same column, slot or parameter.
+/// Whether two operands are one, the same column, slot or parameter.
 fn same(a: &Expr, b: &Expr) -> bool {
     match (a, b) {
         (Expr::Column(x), Expr::Column(y)) | (Expr::Outer(x, _), Expr::Outer(y, _)) => x == y,

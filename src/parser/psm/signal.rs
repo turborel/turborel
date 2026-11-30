@@ -48,8 +48,8 @@ impl Parser {
         Ok(SignalStatement { resignal, value, items, at })
     }
 
-    /// A `<condition name>` of a `<signal value>`: of a condition a
-    /// statement it is in declares [§17.2 SR1a ii, §17.3 SR2a ii].
+    /// A `<condition name>` of a `<signal value>`, which a compound
+    /// statement the signal is in declares [§17.2 SR1a ii, §17.3 SR2a ii].
     fn signalled_condition(&mut self) -> Result<crate::ast::Label> {
         let name = self.label()?;
         if self.blocks.iter().any(|b| b.conditions.contains(&name.name)) {
@@ -60,9 +60,9 @@ impl Parser {
         Err(rule_at(name.at, msg))
     }
 
-    /// `<signal information item list>`: each `<condition information item
-    /// name>` = `<simple value specification>`, of the items SR2 allows,
-    /// each once.
+    /// `<signal information item list>`. Each is `<condition information
+    /// item name>` = `<simple value specification>`, of the items SR2
+    /// allows, each once.
     fn signal_items(&mut self) -> Result<Vec<(ConditionItem, ValueExpression)>> {
         let mut items: Vec<(ConditionItem, ValueExpression)> = Vec::new();
         loop {
@@ -89,9 +89,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §8.2] `<sqlstate value>` ::= SQLSTATE
-    /// \[VALUE\] `<character string literal>`: five digits or simple Latin
-    /// upper case letters, not of class 00 [SR4, SR5]; and where its
-    /// literal is.
+    /// \[VALUE\] `<character string literal>`. The literal is five digits
+    /// or simple Latin upper case letters, not of class 00 [SR4, SR5]. Also
+    /// where its literal is.
     ///
     /// # Errors
     ///

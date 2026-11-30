@@ -1,6 +1,6 @@
 //! \[EXTENSION\] Rows given an INSERT of one row of dynamic parameters
-//! (RULES.md D530): each the values of its parameters, as an execution
-//! of it takes them, so one execution inserts them all, together
+//! (RULES.md D530). Each row is the values of its parameters, as an
+//! execution of it takes them, so one execution inserts them all together
 //! (`db/write/given.rs`), as a bulk copy does.
 
 use std::sync::{Arc, Mutex};
@@ -16,8 +16,9 @@ use crate::value::DataType;
 /// none is copied for it (RULES.md D531).
 pub(crate) type Given = Arc<Mutex<Option<Gift>>>;
 
-/// \[DESIGN\] What an execution is given: rows of its parameters' values,
-/// or rows by column as text, with its parameters' types (RULES.md D1148).
+/// \[DESIGN\] What an execution is given. It is rows of its parameters'
+/// values, or rows by column as text with its parameters' types (RULES.md
+/// D1148).
 #[derive(Debug)]
 pub(crate) enum Gift {
     /// Each row the values of its parameters, each of its type.
@@ -28,8 +29,8 @@ pub(crate) enum Gift {
 }
 
 /// \[EXTENSION\] Of an execution given many rows, what part of a load it
-/// is (RULES.md D532): a load of its own, or one of a load's executions,
-/// more to come or the last, as a bulk copy's are.
+/// is (RULES.md D532). It is a load of its own, or one of a load's
+/// executions, more to come or the last, as a bulk copy's are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Load {
     /// A load of its own, of its rows alone.
@@ -75,7 +76,8 @@ impl Params {
 pub(crate) fn taken(given: &Given) -> Result<Vec<Row>> {
     match lock(given)?.take() {
         Some(Gift::Rows(rows)) => Ok(rows),
-        // Of rows by column a load takes as rows, each cell's text is cast as a value given is.
+        // Of rows by column a load takes as rows, each cell's text is cast
+        // as a value given is.
         Some(Gift::Lanes(lanes, types)) => lanes.to_rows()?.into_iter().map(|row| conformed_row(row, &types)).collect(),
         None => Err(SqlError::new(Code::Api, "[DESIGN] the rows given an execution are inserted by it once")),
     }
@@ -86,8 +88,8 @@ pub(crate) fn taken(given: &Given) -> Result<Vec<Row>> {
 ///
 /// # Errors
 ///
-/// CAST's; SQLCODE -910 for a cast that warns, which an execution of its
-/// own would tell, so the row is executed alone.
+/// CAST's, and SQLCODE -910 for a cast that warns. An execution of its own
+/// would tell the warning, so the row is executed alone.
 pub(crate) fn conformed_row(row: Row, types: &[DataType]) -> Result<Row> {
     row.into_iter()
         .zip(types)

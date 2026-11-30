@@ -1,10 +1,10 @@
-//! Unit tests of the compatibility syntax [GS §10]: each front end's
-//! statements read, their GPML written back by the graph tests' `shape`.
+//! Unit tests of the compatibility syntax [GS §10]. Each front end's
+//! statements are read, and their GPML written back by the graph tests' `shape`.
 
 use super::super::tests::shape;
 use crate::ast::{
-    GraphColumn, GraphPattern, GraphTable, MatchClause, PathAlgorithm, Predicate, QueryExpression, QuerySpecification, SearchCondition,
-    SelectList, SelectSublist, TableReference, ValueExpression,
+    GraphColumn, GraphPattern, GraphTable, LabelExpression, MatchClause, PathAlgorithm, PathExpression, PathPrimary, Predicate,
+    QueryExpression, QuerySpecification, SearchCondition, SelectList, SelectSublist, TableReference, ValueExpression,
 };
 use crate::error::Result;
 use crate::lexer::Tok;
@@ -69,7 +69,9 @@ fn column_names(t: &GraphTable) -> Vec<String> {
         .collect()
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]
+/// Verifies: [EXTENSION] [GS §10.1] A MATCH in a WHERE clause reads as
+/// GPML path patterns. Its FROM tables are its nodes and edges, and AND
+/// within it joins two path patterns.
 #[test]
 fn server_match_is_a_path_pattern() {
     let m1 = graph_match("SELECT p2.name FROM person p1, friend_of f, person p2 WHERE MATCH(p1-(f)->p2) AND p1.name = 'Alice'");
@@ -78,7 +80,9 @@ fn server_match_is_a_path_pattern() {
     assert_eq!(shaped(&m2), "(A)-[E]->(B)<-[E2]-(C), (B)-[E]->(A)");
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]
+/// Verifies: [EXTENSION] [GS §10.1] SHORTEST_PATH is ANY SHORTEST with
+/// its last node marked. The FOR PATH tables are kept in order, and each
+/// graph path aggregate is a column of the match the select list reads.
 #[test]
 fn shortest_path_is_any_shortest_with_its_last_node() {
     let text = "SELECT p1.name, STRING_AGG(p2.name, '->') WITHIN GROUP (GRAPH PATH) AS route, \
@@ -94,9 +98,8 @@ fn shortest_path_is_any_shortest_with_its_last_node() {
     assert!(matches!(&route.value, ValueExpression::Column(c) if c.column == "$PATH1"), "{route:?}");
 }
 
-/// Verifies: [EXTENSION] [GS §10.1] a subquery of a WITHIN GROUP (GRAPH
-/// PATH) aggregate, which the MATCH is given, is one of the WHERE
-/// clause's.
+/// Verifies: [EXTENSION] [GS §10.1] A subquery of a WITHIN GROUP (GRAPH
+/// PATH) aggregate, which the MATCH is given, is one of the WHERE clause's.
 #[test]
 fn a_graph_path_aggregate_subquery_is_the_where_clause_s() {
     let text = "SELECT COUNT((SELECT 1 FROM t)) WITHIN GROUP (GRAPH PATH) FROM a, e FOR PATH f WHERE MATCH(a(-(f)->b)+) AND a.x = 1";
@@ -107,7 +110,8 @@ fn a_graph_path_aggregate_subquery_is_the_where_clause_s() {
     assert_eq!(n, 1, "{text}");
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]
+/// Verifies: [EXTENSION] [GS §10.1] A group is quantified by {n,m} or
+/// {n}, and one written backward marks the node it ends at as its last.
 #[test]
 fn bounded_and_backward_groups() {
     let m1 = graph_match("SELECT 1 FROM p WHERE MATCH(SHORTEST_PATH(p(-(f)->q){1,3}))");
@@ -118,7 +122,9 @@ fn bounded_and_backward_groups() {
     assert_eq!(shaped(&m3), "(P)(-[F]->(Q)){2,2}");
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]
+/// Verifies: [EXTENSION] [GS §10.1] LAST_NODE(x) = LAST_NODE(y) is kept
+/// as a pair of ends to be the same node, and LAST_NODE(x) begins a path
+/// pattern too.
 #[test]
 fn last_node_equality_is_kept_for_same() {
     let m1 = graph_match(
@@ -129,14 +135,17 @@ fn last_node_equality_is_kept_for_same() {
     assert_eq!(shaped(&m2), "ANY SHORTEST (A)(-[F]->(X))+(LAST_NODE(X)), (LAST_NODE(X))-[G]->(C)");
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]
+/// Verifies: [EXTENSION] [GS §10.1] A MATCH under NOT or OR reads, and
+/// the WHERE clause stays a disjunction.
 #[test]
 fn match_under_or_and_not_reads() {
     let s = spec("SELECT 1 FROM a, e, b WHERE NOT MATCH(a-(e)->b) OR MATCH(b-(e)->a)");
     assert!(matches!(s.table_expression.where_clause, Some(SearchCondition::Or(..))));
 }
 
-/// Verifies: [EXTENSION] [GS §10.1]
+/// Verifies: [EXTENSION] [GS §10.1] FOR PATH and WITHIN GROUP (GRAPH
+/// PATH) need a MATCH that is a conjunct of the WHERE clause (SQLCODE
+/// -103), and an edge pointing neither way is refused (SQLCODE -102).
 #[test]
 fn graph_path_needs_a_conjunct_match() {
     assert_eq!(refused("SELECT COUNT(f.x) WITHIN GROUP (GRAPH PATH) FROM a, e FOR PATH f WHERE NOT MATCH(a(-(f)->b)+)"), -103_i32);
@@ -144,7 +153,19 @@ fn graph_path_needs_a_conjunct_match() {
     assert_eq!(refused("SELECT 1 FROM a WHERE MATCH(a-(e)-b)"), -102_i32);
 }
 
-/// Verifies: [EXTENSION] [GS §10.2], GS R16.8
+/// Verifies: [EXTENSION] [GS §10.1] WITHIN GROUP ( GRAPH PATH ) ends in its
+/// right parenthesis, and another token there is refused with SQLCODE -102.
+/// A regression test, as the token was once passed over unread.
+#[test]
+fn graph_path_clause_is_read_to_its_end() {
+    let text = "SELECT COUNT(f.x) WITHIN GROUP (GRAPH PATH] FROM a, e FOR PATH f WHERE MATCH(a(-(f)->b)+)";
+    assert_eq!(refused(text), -102_i32);
+}
+
+/// Verifies: [EXTENSION] [GS §10.2], GS R16.8 Hints in a comment and in
+/// OPTIONS are read. A hint not known is passed over, those of OPTIONS come
+/// before those of the comment, an unknown path algorithm is refused
+/// (SQLCODE -102), and a GRAPH_TABLE of none has no hints.
 #[test]
 fn hints_are_read_and_checked() {
     let t1 = graph_table(
@@ -160,7 +181,9 @@ fn hints_are_read_and_checked() {
     assert!(t2.hints.is_empty());
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]
+/// Verifies: [EXTENSION] [GS §10.3] A PGQL query is a GRAPH_TABLE. Its
+/// WHERE is the pattern's, its ORDER BY and LIMIT the query's, two MATCHes
+/// are one pattern, and LISTAGG over a path is a column.
 #[test]
 fn pgql_query_is_a_graph_table() {
     let text =
@@ -177,13 +200,16 @@ fn pgql_query_is_a_graph_table() {
     assert_eq!(column_names(&t3), ["$1"]);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]
+/// Verifies: [EXTENSION] [GS §10.3] The MATCHes of a PGQL query are on
+/// one graph, and two graphs named are refused (SQLCODE -103).
 #[test]
 fn pgql_names_one_graph() {
     assert_eq!(refused("SELECT a.x FROM MATCH (a) ON g1, MATCH (b) ON g2"), -103_i32);
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]
+/// Verifies: [EXTENSION] [GS §10.3] A Cypher query is a GRAPH_TABLE of a
+/// TRAIL. Its labels, property maps, lengths, USE, shortestPath, and types
+/// joined by '|' read as GPML.
 #[test]
 fn cypher_query_is_a_graph_table() {
     let text =
@@ -198,7 +224,24 @@ fn cypher_query_is_a_graph_table() {
     assert_eq!(shape(&t4.pattern), "DIFFERENT EDGES TRAIL (A)<-[:(R|S)]-{2,2}(B)");
 }
 
-/// Verifies: [EXTENSION] [GS §10.3]
+/// Verifies: [EXTENSION] [GS §10.3] Each label of a Cypher node is placed
+/// where its name is written. A regression test, as each was once placed at
+/// the token after its name.
+#[test]
+fn cypher_labels_are_placed_where_written() {
+    let text = "MATCH (a:Person:Admin) RETURN a.x";
+    let t = graph_table(text);
+    let PathExpression::Term(term) = &t.pattern.paths[0].expression else { panic!("{:?}", t.pattern) };
+    let PathPrimary::Node(node) = &term.factors[0].primary else { panic!("{term:?}") };
+    let Some(LabelExpression::Conjunction(first, second)) = &node.label else { panic!("{node:?}") };
+    let (LabelExpression::Label(_, at1), LabelExpression::Label(_, at2)) = (&**first, &**second) else { panic!("{node:?}") };
+    assert_eq!((Some(*at1), Some(*at2)), (text.find("Person"), text.find("Admin")));
+}
+
+/// Verifies: [EXTENSION] [GS §10.3] A node of a length, a length not of
+/// integers and a query of no RETURN are refused (SQLCODE -102), as is a
+/// variable length relationship's variable read outside an aggregate
+/// (SQLCODE -103).
 #[test]
 fn cypher_refuses_what_it_does_not_read() {
     assert_eq!(refused("MATCH (a*2) RETURN a.x"), -102_i32);

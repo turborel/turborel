@@ -10,11 +10,11 @@ fn holds(range: &str, version: &str) -> bool {
     Range::parse(range).unwrap().matches(&v(version))
 }
 
-/// Verifies: [EXTENSION] RULES.md D171: a version is
-/// MAJOR.MINOR.PATCH with a prerelease and build metadata, ordered as
-/// semantic versioning orders: a prerelease before its release, numeric
-/// identifiers before text, build metadata passed over; a leading zero or
-/// a missing part is refused.
+/// Verifies: [EXTENSION] RULES.md D171. A version is MAJOR.MINOR.PATCH
+/// with a prerelease and build metadata. Versions are ordered as semantic
+/// versioning orders them. A prerelease comes before its release, numeric
+/// identifiers before text, and build metadata is passed over. A leading
+/// zero or a missing part is refused.
 #[test]
 fn versions_parse_and_order_as_semantic_versions() {
     assert_eq!(v("1.2.3+build.5"), Version::new(1, 2, 3));
@@ -41,10 +41,10 @@ fn versions_parse_and_order_as_semantic_versions() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D171: ranges npm-style: caret
-/// keeps the leftmost part that is not zero, tilde the minor version, x
-/// and partial versions any of the versions written, comparators joined
-/// by spaces or commas all met, `||` alternatives, and hyphen ranges
+/// Verifies: [EXTENSION] RULES.md D171. Caret keeps the leftmost part
+/// that is not zero, and tilde the minor version. `x` and partial versions
+/// take any of the versions written. Comparators joined by spaces or
+/// commas must all be met. `||` joins alternatives, and hyphen ranges are
 /// inclusive.
 #[test]
 fn ranges_are_npm_style() {
@@ -90,9 +90,9 @@ fn ranges_are_npm_style() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D171: a prerelease meets a range
-/// only when the range names a prerelease of its MAJOR.MINOR.PATCH, so
-/// one is taken only when asked for.
+/// Verifies: [EXTENSION] RULES.md D171. A prerelease meets a range only
+/// when the range names a prerelease of its MAJOR.MINOR.PATCH. So one is
+/// taken only when asked for.
 #[test]
 fn prereleases_come_only_when_asked() {
     assert!(!holds("^1.0.0", "1.1.0-beta.1"));

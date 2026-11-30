@@ -1,12 +1,14 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] The Definition Schema's table of
-//! table options (RULES.md D41), TABLE_OPTIONS: for each base table, each
-//! option its engine or a plug-in declares, with who declared it, the value
-//! the table has, whether the table set it, its default, the values it
-//! takes, how a change of it is made, and what it does; and of indexes
-//! (RULES.md D34): INDEXES, each index with its method and columns, an
-//! expression's as written in parentheses (RULES.md D92), and
-//! INDEX_OPTIONS, each option of each index's method, as TABLE_OPTIONS
-//! shows a table's.
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] The Definition Schema's tables of
+//! table options (RULES.md D41) and of indexes (RULES.md D34).
+//!
+//! * TABLE_OPTIONS shows, for each base table, each option its engine or a
+//!   plug-in declares. A row gives who declared it, the value the table
+//!   has, whether the table set it, its default, the values it takes, how a
+//!   change of it is made, and what it does.
+//! * INDEXES shows each index with its method and columns. An expression
+//!   is written in parentheses (RULES.md D92).
+//! * INDEX_OPTIONS shows each option of each index's method, as
+//!   TABLE_OPTIONS shows a table's.
 
 use std::sync::Arc;
 
@@ -78,8 +80,8 @@ fn index_options_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each option of each index, in order of table, index and name: its
-/// method's and the plug-ins', and any it sets that none declares.
+/// Each option of each index, in order of table, index and name. They are
+/// its method's and the plug-ins', and any it sets that none declares.
 fn index_options(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -111,9 +113,9 @@ fn table_options_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each option of each base table, in order of table and name: its
-/// engine's and the plug-ins', and any it sets that none declares, of a
-/// plug-in not registered since the database was opened.
+/// Each option of each base table, in order of table and name. They are
+/// its engine's and the plug-ins', and any it sets that none declares,
+/// such as one of a plug-in not registered since the database was opened.
 fn table_options(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut tables = seen.state.catalog.tables();
@@ -133,10 +135,10 @@ fn table_options(seen: &Seen<'_>) -> Vec<Row> {
 }
 
 /// The options `declared`, each with who declared it, of a table or index
-/// that sets `set`, and those it sets that none declares, in order of name:
-/// each its name, then who declared it, its value, its source (`own`, the
-/// table's or index's, or DEFAULT), default, kind, how a change is made (in
-/// place, or `rebuilt`), and what it does.
+/// that sets `set`, and those it sets that none declares, in order of name.
+/// Each has its name, then who declared it, its value, its source (`own`,
+/// the table's or index's, or DEFAULT), default, kind, how a change is made
+/// (in place, or `rebuilt`), and what it does.
 fn described(declared: &[(String, TableOption)], set: &[(String, Value)], (own, rebuilt): (&str, &str)) -> Vec<(String, Row)> {
     let options: Vec<TableOption> = declared.iter().map(|(_, o)| o.clone()).collect();
     let mut named: Vec<(String, Row)> = Vec::new();

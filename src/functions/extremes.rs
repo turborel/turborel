@@ -17,8 +17,8 @@ use crate::value::collation::CollationRef;
 use crate::value::{DataType, Value, compare, compare_strings};
 
 /// \[DESIGN\] (RULES.md D1290) How MAX or MIN orders the character
-/// strings it compares where they lie: whether it keeps the greatest, and
-/// whether by their octets as they are, as a collation of NO PAD whose
+/// strings it compares where they lie. It says whether it keeps the
+/// greatest, and whether it orders by their octets as they are, as a collation of NO PAD whose
 /// sort key is the text orders them (RULES.md D1183), or with the shorter
 /// padded with spaces, as a comparison with no collation does
 /// [X3.135-1986 §5.11 GR5].
@@ -29,8 +29,8 @@ pub struct TextOrder {
 }
 
 impl TextOrder {
-    /// Whether `candidate` takes the place of `best`: only if it is the
-    /// greater, or the less, so of two that compare equal the one met
+    /// Whether `candidate` takes the place of `best`. It does only if it is
+    /// the greater, or the less, so of two that compare equal the one met
     /// first is kept, as `ExtremeAcc::update` keeps it.
     pub(crate) fn better(self, candidate: &str, best: &str) -> bool {
         let order = if self.unpadded { candidate.as_bytes().cmp(best.as_bytes()) } else { compare_strings(candidate, best) };
@@ -38,8 +38,8 @@ impl TextOrder {
     }
 
     /// The string of `texts` at `rows`, or of all, that takes the place
-    /// of `held`, the best so far, and of every string of them before it;
-    /// none if none betters `held`. Each is read where it lies, a null
+    /// of `held`, the best so far, and of every string of them before it.
+    /// None if none betters `held`. Each is read where it lies, a null
     /// passed over, no value made.
     fn best_of<'t>(self, texts: &'t Texts, rows: Option<&[u32]>, held: Option<&str>) -> Option<&'t str> {
         let mut found: Option<&'t str> = None;
@@ -54,7 +54,8 @@ impl TextOrder {
     }
 }
 
-/// MAX and MIN. [X3.135-1986 §5.8 SR8] the result type is the argument's. [X3.135-1986 §5.8 GR4d] by the [X3.135-1986 §5.11] rules.
+/// MAX and MIN. The result type is the argument's [X3.135-1986 §5.8 SR8].
+/// The values are compared by the rules of §5.11 [X3.135-1986 §5.8 GR4d].
 pub(super) struct Extreme {
     pub(super) max: bool,
 }
@@ -64,8 +65,8 @@ impl AggregateFunction for Extreme {
         if self.max { kw::MAX } else { kw::MIN }
     }
     fn result_type(&self, arg: Option<DataType>) -> Result<DataType> {
-        // [X3.135-1986 §5.8 Format] only COUNT has the form (*); the extension call
-        // syntax always passes an argument too.
+        // [X3.135-1986 §5.8 Format] Only COUNT has the form (*). The extension
+        // call syntax always passes an argument too.
         arg.ok_or_else(|| SqlError::new(Code::SyntaxRule, format!("[X3.135-1986 §5.8 Format] {} takes an argument", self.name())))
     }
     fn accumulator(&self, result: DataType) -> Box<dyn Accumulator> {
@@ -76,11 +77,11 @@ impl AggregateFunction for Extreme {
     }
 }
 
-/// The best value so far; whether it keeps the greatest; whether its
-/// state is written (`Accumulator::write_state`): not of a plug-in's type,
-/// whose values are read back only through the types registered; and
-/// whether its values are character strings held whole, not large
-/// objects.
+/// The best value so far, and whether it keeps the greatest. It holds too
+/// whether its state is written (`Accumulator::write_state`), which it is
+/// not of a plug-in's type, whose values are read back only through the
+/// types registered. Last, it holds whether its values are character
+/// strings held whole, not large objects.
 pub(super) struct ExtremeAcc {
     best: Value,
     max: bool,
@@ -98,8 +99,8 @@ impl ExtremeAcc {
 }
 
 impl Accumulator for ExtremeAcc {
-    /// [X3.135-1986 §5.8 GR4d] keeps the maximum or minimum by the comparison
-    /// rules of [X3.135-1986 §5.11].
+    /// [X3.135-1986 §5.8 GR4d] It keeps the maximum or minimum by the
+    /// comparison rules of [X3.135-1986 §5.11].
     fn update(&mut self, v: &Value) -> Result<()> {
         let better = match compare(v, &self.best) {
             None => true, // nothing seen yet
@@ -151,8 +152,8 @@ impl Accumulator for ExtremeAcc {
         }
         self.written
     }
-    /// The best value of the state, given as `update` is given a value:
-    /// so a tie keeps the one seen first, as when given each value.
+    /// The best value of the state, given as `update` is given a value. So
+    /// a tie keeps the one seen first, as when given each value.
     fn merge(&mut self, state: &[u8]) -> Result<()> {
         let mut reader = Reader::new(state, "a state of MAX or MIN");
         let best = value(&mut reader)?;
@@ -174,10 +175,10 @@ fn best_of<'v>(values: impl Iterator<Item = &'v Value>, wanted: std::cmp::Orderi
     values.filter(|v| !v.is_null()).reduce(|best, v| if compare(v, best).is_none_or(|o| o == wanted) { v } else { best })
 }
 
-/// \[EXTENSION\] MAX or MIN by a collation (RULES.md D60): the value whose
-/// sort key is greatest or least [ISO/IEC 9075-2:2023 §9.15]. Under a
-/// collation whose key is the text itself (`CollationRef::is_octets`) no
-/// key is made: the strings' octets are compared, a prefix the less
+/// \[EXTENSION\] MAX or MIN by a collation (RULES.md D60). It gives the
+/// value whose sort key is greatest or least [ISO/IEC 9075-2:2023 §9.15].
+/// Under a collation whose key is the text itself (`CollationRef::is_octets`)
+/// no key is made. The strings' octets are compared, a prefix the less
 /// [§4.3.2] (RULES.md D1183).
 pub struct CollatedExtreme {
     /// Whether it keeps the greatest.
@@ -196,6 +197,13 @@ impl AggregateFunction for CollatedExtreme {
     fn accumulator(&self, _: DataType) -> Box<dyn Accumulator> {
         Box::new(CollatedAcc { best: None, max: self.max, octets: self.collation.is_octets(), collation: self.collation.clone() })
     }
+}
+
+/// The refusal of a vector of numbers given MAX or MIN by a collation,
+/// which only a character string has.
+fn numbers(max: bool) -> SqlError {
+    let name = if max { kw::MAX } else { kw::MIN };
+    SqlError::new(Code::Api, format!("[DESIGN] {name} by a collation was given a vector of numbers, not of character strings"))
 }
 
 /// The best value so far, with its sort key.
@@ -249,11 +257,14 @@ impl Accumulator for CollatedAcc {
         }
         Ok(())
     }
+    /// Refused. The binder makes it only of a character string (its
+    /// `collated_call`), so a vector of numbers is a fault of binding.
     fn update_ints(&mut self, _: &Ints, _: Option<&[u32]>, _: &dyn crate::kernels::Kernels) -> Result<()> {
-        Ok(())
+        Err(numbers(self.max))
     }
+    /// Refused, as `update_ints` is.
     fn update_floats(&mut self, _: &Floats, _: Option<&[u32]>) -> Result<()> {
-        Ok(())
+        Err(numbers(self.max))
     }
     /// Its state is written, as `ExtremeAcc`'s.
     fn write_state(&self, out: &mut Vec<u8>) -> bool {
@@ -269,13 +280,13 @@ impl Accumulator for CollatedAcc {
     fn finish(&self) -> Result<Value> {
         Ok(self.best.as_ref().map_or(Value::Null, |(_, v)| v.clone()))
     }
-    /// By octets, under a collation whose key is the text itself; none
+    /// By octets, under a collation whose key is the text itself. None
     /// under one that makes sort keys.
     fn text_order(&self) -> Option<TextOrder> {
         self.octets.then_some(TextOrder { max: self.max, unpadded: true })
     }
 }
 
-// Unit tests: MAX and MIN by a collation, merged and by vector.
+// Unit tests of MAX and MIN by a collation, merged and by vector.
 #[cfg(test)]
 mod tests;

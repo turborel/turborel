@@ -99,8 +99,10 @@ fn with_form_and_using_desugar_10_3() {
 
 /// Verifies: [EXTENSION] vector_standard §10.2. An index is of one type,
 /// so an ORGANIZATION and a TYPE apart are refused (SQLCODE -103), as are
-/// an unknown type, PQ of other than 8 bits, and an option the method does
-/// not declare.
+/// an unknown type, PQ of other than 8 bits, an option the method does
+/// not declare, an option of WITH given DEFAULT, and a METRIC or TYPE of
+/// WITH given a number. The last two are regression tests of an option
+/// skipped and a METRIC left empty.
 #[test]
 fn conflicting_or_unknown_types_are_refused_10_2() {
     let (db, _) = methods();
@@ -111,6 +113,9 @@ fn conflicting_or_unknown_types_are_refused_10_2() {
         "CREATE VECTOR INDEX K ON T (X) WITH (TYPE = 'FLAT')",
         "CREATE VECTOR INDEX K ON T (X) QUANTIZATION PQ(8, 4)",
         "CREATE VECTOR INDEX K ON T (X) PARAMETERS (TYPE HNSW, WIDTH 3)",
+        "CREATE VECTOR INDEX K ON T (X) WITH (TYPE = 'HNSW', METRIC = DEFAULT)",
+        "CREATE VECTOR INDEX K ON T (X) WITH (TYPE = 'HNSW', METRIC = 5)",
+        "CREATE VECTOR INDEX K ON T (X) WITH (TYPE = 7)",
     ] {
         assert_eq!(s.run(sql).unwrap_err().code, Code::SyntaxRule, "{sql}");
     }

@@ -15,7 +15,7 @@
 //!
 //! A pattern of no piece between, as `abc%`, compares the ends of a value
 //! alone and gains nothing from the arena, and a pattern with `_` has no
-//! pieces: each is matched a value at a time as before.
+//! pieces. Each of these is matched a value at a time.
 //!
 //! A column store's scan told a LIKE matches a value kept as it was
 //! written by its bytes where they lie, none decoded (`BytesLike`,
@@ -54,7 +54,7 @@ impl Pieces {
 impl LikePattern {
     /// [X3.135-1986 §5.14 GR5] Whether each value of the arena `text`, the
     /// `n`th ending at `ends[n]`, matches it, the arena searched at once
-    /// by `kernels`: none of a pattern with `_` or of no piece between two
+    /// by `kernels`. None of a pattern with `_` or of no piece between two
     /// `%`s, which a value at a time matches as fast.
     pub(crate) fn matches_all(&self, values: (&[u8], &[usize]), kernels: &dyn Kernels) -> Option<Vec<bool>> {
         self.pieces.as_ref()?.arena(values, kernels)
@@ -87,8 +87,9 @@ impl BytesLike {
 
     /// [X3.135-1986 §5.14 GR5] (RULES.md D1253) Whether each value of
     /// the arena `text`, the `n`th ending at `ends[n]`, matches the
-    /// pattern: the arena searched at once by `kernels`, of a pattern of
-    /// a piece between two `%`s (RULES.md D1119), else each value alone.
+    /// pattern. Of a pattern of a piece between two `%`s the arena is
+    /// searched at once by `kernels` (RULES.md D1119), else each value
+    /// alone.
     pub fn matches_each(&self, (text, ends): (&[u8], &[usize]), kernels: &dyn Kernels) -> Vec<bool> {
         self.0.arena((text, ends), kernels).unwrap_or_else(|| {
             let mut start = 0_usize;
@@ -102,8 +103,8 @@ impl BytesLike {
     }
 }
 
-// Unit tests: an arena's values matched as each alone (RULES.md R-TEST-1,
-// R-TEST-2).
+// Unit tests of an arena's values matched as each alone (RULES.md
+// R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,12 +123,12 @@ mod tests {
         (text, ends)
     }
 
-    /// Verifies: [DESIGN] RULES.md D1119: each value of an arena matches a
-    /// pattern of a piece between as it matches alone: a piece found in no
-    /// row, in the first and the last row, ending past its row's end into
-    /// the next, found twice in a row, after empty rows, a row holding the
-    /// longest piece but not the others or not in order, and a row whose
-    /// ends hold the first and last pieces.
+    /// Verifies: [DESIGN] (RULES.md D1119) each value of an arena matches a
+    /// pattern of a piece between as it matches alone. The cases are a
+    /// piece found in no row, in the first and the last row, ending past
+    /// its row's end into the next, found twice in a row, after empty rows,
+    /// a row holding the longest piece but not the others or not in order,
+    /// and a row whose ends hold the first and last pieces.
     #[test]
     fn an_arena_matches_as_each_value_alone() {
         let values = [
@@ -156,7 +157,7 @@ mod tests {
         assert_eq!(LikePattern::new("%x%", None).unwrap().matches_all((&[], &[]), &Portable), Some(vec![]), "no rows");
     }
 
-    /// Verifies: [DESIGN] RULES.md D1119: a pattern of no piece between, or
+    /// Verifies: [DESIGN] (RULES.md D1119) a pattern of no piece between, or
     /// with `_`, is not matched over the arena, and one with `_` has no
     /// match of bytes.
     #[test]

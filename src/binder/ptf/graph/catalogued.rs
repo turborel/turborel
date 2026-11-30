@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A property graph of the catalog as the edges of a
-//! function of GRAPH_ALGO, the graph standard's §18 (RULES.md
-//! D145): `PAGERANK(g)`, a graph of CREATE PROPERTY GRAPH or a
-//! schema's SYS_GRAPH of its node and edge tables (§4.2).
+//! function of GRAPH_ALGO, the graph standard's §18 (RULES.md D145), as in
+//! `PAGERANK(g)`. It is a graph of CREATE PROPERTY GRAPH or a schema's SYS_GRAPH
+//! of its node and edge tables (§4.2).
 //!
 //! The graph is read as a query of each of its element tables, bound as
 //! a table argument is, so with the statement's privileges on those
@@ -38,15 +38,15 @@ pub(super) struct Catalogued {
     pub(super) tables: Vec<BoundTable>,
     /// How their rows are made the edges and the vertices.
     pub(super) shape: GraphShape,
-    /// The type of a vertex: an identity's, or of SYS_GRAPH a `$NODE_ID`'s.
+    /// The type of a vertex, an identity's, or of SYS_GRAPH a `$NODE_ID`'s.
     pub(super) key: DataType,
-    /// The names of the edges' columns as the library reads them: two
-    /// ends, named by no name a column has, then the columns alike.
+    /// The names of the edges' columns as the library reads them. They are
+    /// two ends, named by no name a column has, then the columns alike.
     pub(super) edge_columns: Vec<String>,
 }
 
 /// The property graph the value argument `v` names, if it is a name of
-/// one: `g` of the default schema, or `s.g`.
+/// one. It is `g` of the default schema, or `s.g`.
 pub(super) fn graph(b: Bounds<'_>, v: &ValueExpression) -> Option<GraphDesc> {
     let ValueExpression::Column(spec) = v else { return None };
     if spec.catalog.is_some() || spec.qualifier.as_ref().is_some_and(|q| q.auth.is_some()) {
@@ -92,8 +92,8 @@ pub(super) fn bound(b: Bounds<'_>, algorithm: Algorithm, g: &GraphDesc, depth: u
     Ok(Catalogued { tables, shape: GraphShape { edges, vertices, native }, key, edge_columns })
 }
 
-/// The SELECT of edge table `e` of `g` and its rows' shape: its ends'
-/// vertex tables' keys, of the rows its endpoints reference, then the
+/// The SELECT of edge table `e` of `g` and its rows' shape. It reads its
+/// ends' vertex tables' keys, of the rows its endpoints reference, then the
 /// columns `alike`.
 fn edge_select(algorithm: Algorithm, g: &GraphDesc, e: &ElementTableDesc, alike: &[ColumnDesc]) -> Result<(String, EdgeShape)> {
     let vertex = |p: &EndpointDesc| {

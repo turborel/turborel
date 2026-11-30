@@ -2,13 +2,13 @@
 //! A notify of std's `Condvar` makes a system call whether or not a thread
 //! waits, and the locks a writer takes and gives back on every change
 //! (a tree's nodes, a file's turns, a frame's loading) mostly have none
-//! waiting, so each notify cost a call that woke nobody.
+//! waiting, so each such notify would cost a call that wakes nobody.
 //!
 //! A waiter counts itself while it holds the mutex, before each wait, and
 //! a notifier changes what is waited for under the same mutex before it
 //! looks at the count. A waiter that counted itself then released the
 //! mutex by waiting, so a notifier that took the mutex after it sees the
-//! count; one that took the mutex before it changed the state first, and
+//! count. One that took the mutex before it changed the state first, and
 //! the waiter sees the change and does not wait.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -17,7 +17,7 @@ use std::time::Duration;
 
 /// \[DESIGN\] A `Condvar` whose notifies make no call while no thread waits.
 /// Every change a waiter waits for must be made under the mutex it waits
-/// with, as for any condition variable; a notify after a change made
+/// with, as for any condition variable. A notify after a change made
 /// without it may be skipped, so such a waiter must wait with a timeout.
 #[derive(Default)]
 pub(crate) struct Signal {
@@ -107,7 +107,7 @@ impl Signal {
     }
 }
 
-// Unit tests: waiters are counted while they wait, and a notify reaches
-// each (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests that waiters are counted while they wait, and a notify
+// reaches each (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

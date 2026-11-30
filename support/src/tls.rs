@@ -1,6 +1,7 @@
 //! Certificates for a server's TLS, made for each test run so none expires
-//! in the repository; certificates its clients present; and a database's
-//! settings that secure its server with them. With the feature `tls`.
+//! in the repository. It also makes certificates its clients present, and
+//! a database's settings that secure its server with them. With the
+//! feature `tls`.
 
 use std::path::PathBuf;
 
@@ -63,9 +64,9 @@ pub fn client_certificate(pki: &Pki, name: &str) -> Identity {
     identity
 }
 
-/// A certificate for "localhost" signed by its own Ed25519 key, as DER: of
-/// a signature algorithm of no separate hash, so one RFC 5929 §4.1 gives
-/// no `tls-server-end-point` binding.
+/// A certificate for "localhost" signed by its own Ed25519 key, as DER. Its
+/// signature algorithm has no separate hash, so RFC 5929 §4.1 gives it no
+/// `tls-server-end-point` binding.
 pub fn ed25519_certificate() -> Vec<u8> {
     let key = KeyPair::generate_for(&rcgen::PKCS_ED25519).unwrap();
     CertificateParams::new(vec!["localhost".to_owned()]).unwrap().self_signed(&key).unwrap().der().to_vec()

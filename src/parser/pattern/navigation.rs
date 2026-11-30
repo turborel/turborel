@@ -1,4 +1,4 @@
-//! The scalar expressions only row pattern matching reads: the `<row
+//! The scalar expressions only row pattern matching reads. They are the `<row
 //! pattern navigation operation>`s [ISO/IEC 9075-2:2023 §6.27], `<match
 //! number function>` [§6.31], `<classifier function>` [§6.33], `<running
 //! or final>` before an aggregate [§6.9], `<row pattern count function>`
@@ -8,8 +8,8 @@
 //! CLASSIFIER and MATCH_NUMBER not. Each is read as this syntax only
 //! before "(", or before FIRST or LAST and "(", or before an aggregate's
 //! name and "(", so NEXT VALUE FOR, NULLS FIRST, FETCH FIRST and a column
-//! of any of those names read as they did. A name before OVER and "(" or a
-//! window name is a `<window row pattern measure>`.
+//! of any of those names keep their other readings. A name before OVER and
+//! "(" or a window name is a `<window row pattern measure>`.
 
 use crate::ast::{Logical, Navigation, Physical, Semantics, SetArg, SetFunctionSpecification, ValueExpression, WindowFunction, WindowKind};
 use crate::error::{Code, Result, SqlError};
@@ -64,19 +64,19 @@ impl Parser {
         self.running_or_final()
     }
 
-    /// A `<primary>` that begins with NEXT: a navigation before "(", else
+    /// A `<primary>` that begins with NEXT. It is a navigation before "(", else
     /// NEXT VALUE FOR [§6.14].
     pub(in crate::parser) fn next_primary(&mut self) -> Result<ValueExpression> {
         if is_left_paren(self.peek_at(1)) { self.row_pattern_navigation() } else { self.next_value_expression() }
     }
 
-    /// A `<primary>` that begins with FIRST or LAST: a navigation before
+    /// A `<primary>` that begins with FIRST or LAST. It is a navigation before
     /// "(", else no primary at all.
     pub(in crate::parser) fn first_or_last_primary(&mut self) -> Result<ValueExpression> {
         if is_left_paren(self.peek_at(1)) { self.row_pattern_navigation() } else { Err(self.syntax("expected a <value expression>")) }
     }
 
-    /// Whether a `<row pattern navigation: logical>` begins here:
+    /// Whether a `<row pattern navigation: logical>` begins here. One begins with
     /// \[`<running or final>`\] `<first or last>` (.
     fn at_logical_navigation(&self) -> bool {
         if is_first_or_last(self.peek()) {
@@ -87,9 +87,10 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §6.27] `<row pattern navigation operation>`:
     /// logical, physical, or compound, a physical one's argument logical.
-    /// A logical step of no `<running or final>` is RUNNING \[SR5a\]; one
-    /// alone has no physical step \[SR8\], and a physical one alone no
-    /// logical step \[SR7\].
+    /// A logical step of no `<running or final>` is RUNNING \[SR5a\]. A
+    /// logical step alone is kept with no physical step, which SR8 makes a
+    /// PREV of 0, and a physical step alone with no logical step, which SR7
+    /// makes a RUNNING LAST of 0.
     fn row_pattern_navigation(&mut self) -> Result<ValueExpression> {
         let at = self.here();
         let next = if self.accept_word(PREV) {
@@ -113,7 +114,7 @@ impl Parser {
     }
 
     /// \[`<running or final>`\] `<first or last>` ( `<value expression>`
-    /// \[, `<logical offset>`\] ): the expression and the step.
+    /// \[, `<logical offset>`\] ). The result is the expression and the step.
     fn logical_navigation(&mut self) -> Result<(ValueExpression, Logical)> {
         let final_ = self.accept_word(FINAL);
         if !final_ {
@@ -225,7 +226,7 @@ impl Parser {
         Ok(Some(SetArg::Variable(name, at)))
     }
 
-    /// How many tokens the `<identifier>` next spans, if one is: 1, or 2 if
+    /// How many tokens the `<identifier>` next spans, if one is. It is 1, or 2 if
     /// an `<introducer>` begins it [ISO/IEC 9075:1992 §5.4].
     fn variable_name_span(&self) -> Option<usize> {
         match self.peek() {
@@ -261,7 +262,7 @@ fn not_aggregate(at: usize) -> SqlError {
     SqlError::at(Code::Syntax, at, "[ISO/IEC 9075-2:2023 §6.9] RUNNING or FINAL is followed by an <aggregate function>")
 }
 
-// Unit tests: each expression, and the syntax of those words it leaves as
-// it was (RULES.md R-TEST-1).
+// Unit tests of each expression, and of the other readings of its words
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

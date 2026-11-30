@@ -10,12 +10,13 @@
 //! TREAT takes unchecked, a grant kept whose grantor's grant option went,
 //! a routine kept whose owner lost USAGE on its parameter's type, and a
 //! function taking a method's place, an observer's grant unseen through a
-//! subtype, and an observer's grant kept by its revoke.
+//! subtype, an observer's grant kept by its revoke, and a large object
+//! attribute of a type ordered by STATE compared unread.
 
 use super::{Mutation, Package};
 
 /// The mutations of structured types, in the order they run.
-pub const STRUCTURED: [Mutation; 19] = [
+pub const STRUCTURED: [Mutation; 21] = [
     Mutation {
         name: "structured-assignment-cast-missed",
         package: Package::Core,
@@ -204,6 +205,26 @@ pub const STRUCTURED: [Mutation; 19] = [
         original: "                routine.execute.retain(|u| !named(u));",
         replacement: "                routine.execute.retain(|_| true);",
         integration: &["structured_type_privileges::an_observer_and_a_mutator_are_granted_and_revoked_12_2"],
+        unit: &[],
+    },
+    Mutation {
+        name: "state-lob-unread",
+        package: Package::Core,
+        breaks: "a type ordered by STATE whose attribute is a large object is compared without its proxies, so equal values of large objects held apart compare unknown",
+        file: "src/binder/lobs.rs",
+        original: "            DataType::Structured(s) => stated(db, s, (&mut seen, &mut work)),",
+        replacement: "            DataType::Structured(_) => {}",
+        integration: &["structured_orderings::state_attributes_of_large_objects_compare_by_content_11_65"],
+        unit: &[],
+    },
+    Mutation {
+        name: "state-lob-subtypes-unread",
+        package: Package::Core,
+        breaks: "a subtype's large object attribute is not found of its supertype ordered by STATE",
+        file: "src/binder/lobs.rs",
+        original: "        if (d.name == name || d.supertypes.contains(&s.name)) && !seen.contains(&&d.name) {",
+        replacement: "        if d.name == name && !seen.contains(&&d.name) {",
+        integration: &["structured_orderings::state_attributes_of_large_objects_compare_by_content_11_65"],
         unit: &[],
     },
 ];

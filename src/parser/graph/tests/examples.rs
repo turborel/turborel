@@ -1,6 +1,6 @@
 //! Unit tests of the patterns of P1's examples and of the graph
-//! standard's examples and conformance tests T1 to T12 and T20 to T22:
-//! each reads, and each the Syntax Rules accept is accepted, each they
+//! standard's examples and conformance tests T1 to T12 and T20 to T22.
+//! Each reads, and each the Syntax Rules accept is accepted, each they
 //! refuse refused with its GRF condition. P1's "5M" is written 5000000,
 //! its "−" as "-", and `COUNT(e.*)` as COUNT(e).
 
@@ -39,8 +39,8 @@ fn p1_element_and_path_examples_4() {
 }
 
 /// Verifies: [EXTENSION] [P1 §4.4 to §4.6] P1's quantified, union and
-/// conditional examples: those it calls legal are accepted, its illegal
-/// join refused with GRF-0021.
+/// conditional examples. Those it calls legal are accepted, and its illegal
+/// join is refused with GRF-0021.
 #[test]
 fn p1_quantifier_and_union_examples_4_4() {
     for text in [
@@ -64,7 +64,7 @@ fn p1_quantifier_and_union_examples_4_4() {
 }
 
 /// Verifies: [EXTENSION] [P1 §5, §6, §7] P1's restrictor, selector,
-/// prefilter and KEEP examples: its unterminating one is GRF-0031, its
+/// prefilter and KEEP examples. Its unterminating one is GRF-0031, its
 /// prefilter aggregate GRF-0032, and the rest are accepted.
 #[test]
 fn p1_termination_examples_5() {
@@ -92,7 +92,7 @@ fn p1_termination_examples_5() {
 }
 
 /// Verifies: [EXTENSION] [Graph standard §23.2 T1 to T12] the conformance
-/// tests' patterns: T4 is GRF-0031 and T12 GRF-0032 in brackets, the
+/// tests' patterns. T4 is GRF-0031 and T12 GRF-0032 in brackets, the
 /// rest accepted.
 #[test]
 fn conformance_tests_t1_to_t12_23_2() {
@@ -118,8 +118,8 @@ fn conformance_tests_t1_to_t12_23_2() {
 }
 
 /// Verifies: [EXTENSION] [Graph standard §11, §23.3 T20 to T22] the
-/// extension tests' forms: PREV in a quantified prefilter, FOR EACH
-/// SEGMENT, LINE_GRAPH and EXISTS IN PATH; the standard's examples, which
+/// extension tests' forms, PREV in a quantified prefilter, FOR EACH
+/// SEGMENT, LINE_GRAPH and EXISTS IN PATH. The standard's examples, which
 /// write no selector, read, and are GRF-0031 until one is written.
 #[test]
 fn extension_tests_t20_to_t22_23_3() {
@@ -137,7 +137,7 @@ fn extension_tests_t20_to_t22_23_3() {
 }
 
 /// Verifies: [EXTENSION] [Graph standard §8, §19] the standard's
-/// GRAPH_TABLE examples read and are accepted: every clause of §8 with a
+/// GRAPH_TABLE examples read and are accepted. They are every clause of §8 with a
 /// rows clause, LISTAGG with the WITHIN GROUP SQL:2023 needs, and §19's
 /// subquery in a prefilter.
 #[test]

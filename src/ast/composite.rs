@@ -30,8 +30,8 @@ pub enum Composite {
     Field(Box<ValueExpression>, String),
     /// [ISO/IEC 9075-2:2023 §6.6 SR9b iv 2, SR11] An `<identifier chain>`
     /// of four or more `<identifier>`s whose first is not the catalog's
-    /// name: the second a column of a row type of the table the first
-    /// names, the rest its fields in turn. Of fewer, or of four whose first
+    /// name. The second is a column of a row type of the table the first
+    /// names, and the rest are its fields in turn. Of fewer, or of four whose first
     /// may be the catalog's name, it is a `ValueExpression::Column`.
     Chain(Vec<String>),
     /// [ISO/IEC 9075-2:2023 §6.52] `<multiset value constructor by
@@ -91,15 +91,15 @@ impl Composite {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.10] A `<sort specification>` of an `<array
-/// aggregate function>` [§10.9]: its `<sort key>`, a value expression,
-/// its `<collate clause>` among it.
+/// aggregate function>` [§10.9]. It holds its `<sort key>`, a value
+/// expression, with its `<collate clause>` among it.
 #[derive(Debug, Clone)]
 pub struct ValueOrder {
     /// The `<sort key>`.
     pub key: ValueExpression,
     /// DESC was written.
     pub descending: bool,
-    /// [ISO/IEC 9075-2:2023 §10.10] Its `<null ordering>`, if written:
+    /// [ISO/IEC 9075-2:2023 §10.10] Its `<null ordering>`, if written, which tells
     /// whether NULLS FIRST.
     pub nulls_first: Option<bool>,
 }

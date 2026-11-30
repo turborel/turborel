@@ -1,11 +1,10 @@
-//! \[DESIGN\] A blocked Bloom filter's probe (RULES.md D369): a block of 512
-//! bits, eight words, for each hash, picked by its high 28 bits, and four
-//! of the block's bits by four 9-bit fields of its low 36, so a probe
-//! reads one cache line, as Putze, Sanders and Singler (2007) block a
-//! filter, at about the false positives of an unblocked one of the same
-//! bits a key.
+//! \[DESIGN\] A blocked Bloom filter's probe (RULES.md D369). Each hash
+//! picks a block of 512 bits, eight words, by its high 28 bits, and four of
+//! the block's bits by four 9-bit fields of its low 36. So a probe reads
+//! one cache line, as Putze, Sanders and Singler (2007) block a filter, at
+//! about the false positives of an unblocked one of the same bits a key.
 
-/// \[DESIGN\] Words of a block: 512 bits.
+/// \[DESIGN\] Words of a block of 512 bits.
 pub const BLOCK_WORDS: usize = 8;
 
 /// \[DESIGN\] Bits a key sets in its block.
@@ -26,8 +25,8 @@ pub fn block_of(h: u64, blocks: usize) -> usize {
     usize::try_from(picked).unwrap_or(0)
 }
 
-/// The four bits of hash `h` in its block: each a word's place and a bit
-/// of that word.
+/// The four bits of hash `h` in its block, each as a word's place and a
+/// bit of that word.
 pub fn bits_of(h: u64) -> [(usize, u64); 4] {
     let mut out = [(0_usize, 0_u64); 4];
     for (n, slot) in (0..PROBES).zip(out.iter_mut()) {
@@ -38,8 +37,8 @@ pub fn bits_of(h: u64) -> [(usize, u64); 4] {
     out
 }
 
-/// Whether the filter of `words` may hold hash `h`: every one of its bits
-/// set in its block.
+/// Whether the filter of `words` may hold hash `h`, that is, whether every
+/// one of its bits is set in its block.
 pub fn may_hold(words: &[u64], h: u64) -> bool {
     let block = block_of(h, words.len().checked_shr(BLOCK_WORDS.trailing_zeros()).unwrap_or(0));
     let Some(held) = words.get(block.saturating_mul(BLOCK_WORDS)..block.saturating_add(1).saturating_mul(BLOCK_WORDS)) else {

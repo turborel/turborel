@@ -190,7 +190,7 @@ fn path_plan(path: &PathPattern, (b, l): (&Binding, &Lowering<'_>), plan: &mut V
                 return Err(SqlError::new(Code::SyntaxRule, "[EXTENSION] INSERT writes vertices and edges, not a parenthesized path"));
             }
         };
-        let (name, named) = p.variable.as_ref().map_or_else(|| (l.anonymous(), false), |v| (v.name.clone(), !v.anonymous));
+        let (name, named) = p.variable.as_ref().map_or_else(|| (l.fresh("$A"), false), |v| (v.name.clone(), !v.anonymous));
         let bound = b.at(&name).is_some() || plan.iter().any(|i| i.name == name);
         let props = property_places(p, value);
         if kind == ElementKind::Vertex {

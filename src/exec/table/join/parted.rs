@@ -201,7 +201,8 @@ mod tests {
     /// over runs, a slot sorted, a miss never found, a hash none holds.
     #[test]
     fn a_hashed_table_in_parts_finds_what_one_thread_s_finds() {
-        let hash = crate::hash::murmur::fmix64;
+        let words = crate::hash::xxhash::Words::new(0);
+        let hash = |k: u64| words.hash(k);
         let mut hashes: Vec<u64> = (0..5_000_u64).map(|k| hash(k % 1_700)).collect();
         hashes.extend(std::iter::repeat_n(hash(9_999), 40));
         let misses: Vec<bool> = (0..hashes.len()).map(|r| r % 11 == 3).collect();

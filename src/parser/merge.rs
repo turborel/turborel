@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §14.12] The `<merge statement>`: MERGE INTO a
+//! [ISO/IEC 9075-2:2023 §14.12] The `<merge statement>`. It is MERGE INTO a
 //! target table, USING a table reference, ON a search condition, and its
 //! WHEN clauses, matched and not matched, in any order and number
 //! \[Features F312, F313, F314\].
@@ -14,15 +14,15 @@ use crate::lexer::{Tok, delim, kw};
 
 /// [ISO/IEC 9075-2:2023 §14.12] The word after WHEN in a `<merge when
 /// matched clause>` and after WHEN NOT in a `<merge when not matched
-/// clause>`: a `<non-reserved word>` of SQL:2023, so no key word here.
+/// clause>`. It is a `<non-reserved word>` of SQL:2023, so no key word here.
 const MATCHED: &str = "MATCHED";
 
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §14.12] `<merge statement>` ::= MERGE
     /// \[WITH `<XML lexically scoped options>`\] [ISO/IEC 9075-14:2006
-    /// draft §14.5] INTO
-    /// `<target table>`, a `<table name>` or ONLY ( `<table name>` ), \[\[AS\] `<merge correlation name>`\] USING `<table
-    /// reference>` ON `<search condition>` `<merge operation
+    /// draft §14.5] INTO `<target table>`, a `<table name>` or ONLY (
+    /// `<table name>` ), \[\[AS\] `<merge correlation name>`\] USING
+    /// `<table reference>` ON `<search condition>` `<merge operation
     /// specification>`, from MERGE, which begins here, to the end of its
     /// last `<merge when clause>`.
     pub(super) fn merge_statement(&mut self) -> Result<SqlStatement> {

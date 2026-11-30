@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The definition and drop of a distance function of VECTOR
-//! (vector_standard §8, RULES.md D93): an SQL-invoked function of two
-//! vectors whose body is a `<value expression>` of them, which
-//! VECTOR_DISTANCE and a vector index then name as a metric.
+//! (vector_standard §8, RULES.md D93). It is an SQL-invoked
+//! function of two vectors whose body is a `<value expression>` of them,
+//! which VECTOR_DISTANCE and a vector index then name as a metric.
 //!
 //! ```text
 //! <distance function definition> ::=
@@ -58,11 +58,11 @@ const PROPERTIES: &str = "PROPERTIES";
 const VALID: &str = "VALID";
 /// FORMATS.
 const FORMATS: &str = "FORMATS";
-/// The distance properties.
+/// SYMMETRIC, a `<distance property>`.
 const SYMMETRIC: &str = "SYMMETRIC";
-/// NON_NEGATIVE.
+/// NON_NEGATIVE, a `<distance property>`.
 const NON_NEGATIVE: &str = "NON_NEGATIVE";
-/// TRIANGLE_INEQUALITY.
+/// TRIANGLE_INEQUALITY, a `<distance property>`.
 const TRIANGLE_INEQUALITY: &str = "TRIANGLE_INEQUALITY";
 /// FROM_VECTOR, whose argument RETURNING and FORMAT may follow.
 pub(super) const FROM_VECTOR: &str = "FROM_VECTOR";
@@ -94,8 +94,8 @@ impl Parser {
         self.is_kw(kw::CREATE) && word(1, VECTOR) && word(2, DISTANCE)
     }
 
-    /// `<drop distance function statement>` from VECTOR: the function's
-    /// designator, as DROP FUNCTION names it.
+    /// `<drop distance function statement>` from VECTOR. It gives the
+    /// function's designator, as DROP FUNCTION names it.
     ///
     /// # Errors
     ///
@@ -109,7 +109,7 @@ impl Parser {
     }
 
     /// `<distance function definition>` from VECTOR, its text from
-    /// `start`: an SQL-invoked function of what it declares more.
+    /// `start`. It is an SQL-invoked function of what it declares more.
     ///
     /// # Errors
     ///
@@ -165,7 +165,7 @@ impl Parser {
         })
     }
 
-    /// What a distance function declares after DETERMINISTIC: its
+    /// What a distance function declares after DETERMINISTIC. That is its
     /// properties, its formats, its language and its body.
     fn distance_declared(&mut self) -> Result<DistanceDesc> {
         let mut declared =
@@ -224,8 +224,8 @@ impl Parser {
         }
     }
 
-    /// LANGUAGE SQL: another language is valid in vector_standard §8,
-    /// and no other is built in.
+    /// LANGUAGE SQL. Another language is valid in vector_standard
+    /// §8, and no other is built in.
     fn distance_language(&mut self) -> Result<()> {
         self.expect_kw(kw::LANGUAGE)?;
         let at = self.here();
@@ -240,9 +240,9 @@ impl Parser {
         ))
     }
 
-    /// The clauses of `<from vector>` after its argument: `name` made
+    /// The clauses of `<from vector>` after its argument. `name` is made
     /// FROM_VECTOR_CLOB if it returns a character large object, and the
-    /// layout FORMAT names added to `args`.
+    /// layouts FORMAT names are added to `args`.
     ///
     /// # Errors
     ///

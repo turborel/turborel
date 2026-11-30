@@ -1,8 +1,8 @@
-//! Unit tests of a transaction's savepoints: going back to one across
-//! statements in an engine that undoes its own changes, an engine joined
-//! after one, the statement's bookkeeping clamped, a mark undone taking
-//! the savepoints within it, and where each notes its first change
-//! (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of a transaction's savepoints (RULES.md R-TEST-1, R-TEST-2).
+//! They test going back to one across statements in an engine that undoes
+//! its own changes, an engine joined after one, the statement's
+//! bookkeeping clamped, a mark undone taking the savepoints within it, and
+//! where each notes its first change.
 
 use std::sync::Arc;
 
@@ -93,7 +93,7 @@ fn a_savepoint_is_gone_back_to_across_statements() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §17.8 GR3d] an engine that undoes its
 /// own changes and joins after a savepoint has a savepoint taken as it
-/// joins, which going back returns it to: none of its changes stays.
+/// joins, which going back returns it to. None of its changes stays.
 #[test]
 fn an_engine_joined_after_a_savepoint_is_returned_to_its_beginning() {
     let (st, t) = table();
@@ -108,7 +108,7 @@ fn an_engine_joined_after_a_savepoint_is_returned_to_its_beginning() {
 }
 
 /// Verifies: [DESIGN] going back to a savepoint clamps the statement
-/// running to it: its undo entries begin no later, and the savepoint it
+/// running to it. Its undo entries begin no later, and the savepoint it
 /// took of an engine after the savepoint is taken again, where the
 /// engine is now; one taken before it, in the same statement, stays. So
 /// the statement failing after cancels its own changes since and no
@@ -183,7 +183,7 @@ fn participants_of_storage_discarded_are_forgotten() {
 
 /// Verifies: [DESIGN] the first change logged after each savepoint that
 /// has none is noted for it, the newest ones only. MC/DC of
-/// `from.is_none()` taking the newest: an older savepoint's place kept as
+/// `from.is_none()` taking the newest keeps an older savepoint's place as
 /// newer ones' are set.
 #[test]
 fn each_savepoint_notes_its_first_change() {

@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §11.60] The `<routine characteristics>` of an
-//! `<SQL-invoked routine>`: read in any order, each at most once \[SR9a\],
-//! then checked against the Syntax Rules that need no catalog. A routine
+//! `<SQL-invoked routine>`. They are read in any order, each at most once
+//! \[SR9a\], then checked against the Syntax Rules that need no catalog. A routine
 //! of a language other than SQL is an external routine \[SR9i\], which
 //! turborel does not support.
 
@@ -68,21 +68,22 @@ pub(in crate::parser) enum Access {
 /// Each `<routine characteristic>` written, with where it begins.
 #[derive(Default)]
 struct Written {
-    /// The `<language clause>`: none for SQL, else the language's name.
+    /// The `<language clause>`. It is none for SQL, else the language's
+    /// name.
     language: Option<(Option<String>, usize)>,
     /// The `<parameter style clause>`.
     style: Option<((), usize)>,
     /// SPECIFIC `<specific name>`.
     specific: Option<(TableName, usize)>,
-    /// The `<deterministic characteristic>`: whether DETERMINISTIC.
+    /// The `<deterministic characteristic>`, whether DETERMINISTIC.
     deterministic: Option<(bool, usize)>,
     /// The `<SQL-data access indication>`.
     access: Option<(Access, usize)>,
-    /// The `<null-call clause>`: whether RETURNS NULL ON NULL INPUT.
+    /// The `<null-call clause>`, whether RETURNS NULL ON NULL INPUT.
     null_call: Option<(bool, usize)>,
     /// The `<maximum returned result sets>`.
     result_sets: Option<(u32, usize)>,
-    /// The `<savepoint level indication>`: whether NEW SAVEPOINT LEVEL.
+    /// The `<savepoint level indication>`, whether NEW SAVEPOINT LEVEL.
     savepoint: Option<(bool, usize)>,
 }
 
@@ -105,11 +106,11 @@ fn broken(rule: &str, at: usize, msg: &str) -> SqlError {
 impl Written {
     /// [ISO/IEC 9075-2:2023 §11.60 SR10a to SR10c] The characteristics of
     /// a polymorphic table function, of a generic table parameter if
-    /// `tables`: no `<language clause>`, `<parameter style clause>`,
+    /// `tables`. It has no `<language clause>`, `<parameter style clause>`,
     /// `<null-call clause>`, `<returned result sets characteristic>` or
-    /// `<savepoint level indication>` [SR10a]; READS SQL DATA if of a
+    /// `<savepoint level indication>` [SR10a]. It is READS SQL DATA if of a
     /// generic table parameter and none is written, else CONTAINS SQL
-    /// [SR10b]; never MODIFIES SQL DATA [SR10c].
+    /// [SR10b]. It is never MODIFIES SQL DATA [SR10c].
     fn polymorphic(self, tables: bool) -> Result<Characteristics> {
         let refused = [
             self.language.as_ref().map(|(_, at)| *at),
@@ -167,8 +168,10 @@ impl Written {
 
 impl Parser {
     /// [ISO/IEC 9075-2:2023 §11.60] `<routine characteristics>` of a
-    /// `kind`, checked: `sql_only` is the first refusal of what an external
-    /// routine alone may have, given if the routine is an SQL one.
+    /// `kind`, checked. `sql_only` is the first refusal of what only an
+    /// external routine may have, raised once the routine is known to be an
+    /// SQL one. `ptf`, if given, makes them a polymorphic table function's,
+    /// of a generic table parameter if true.
     pub(super) fn routine_characteristics(
         &mut self,
         kind: RoutineKind,

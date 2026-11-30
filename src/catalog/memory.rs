@@ -17,13 +17,14 @@ pub struct MemoryCatalog {
     /// Each schema's name, and its owner, in the order created.
     schemas: Vec<(String, String)>,
     tables: Xxh3Map<QualifiedName, TableDesc>,
-    /// Its tables' names in the order `tables` lists them: sorted once, as
-    /// first asked, and again after a table is added or removed
+    /// Its tables' names in the order `tables` lists them. They are sorted
+    /// once, as first asked, and again after a table is added or removed
     /// (RULES.md D405).
     table_order: OnceLock<Vec<QualifiedName>>,
-    /// Whether its tables have a foreign key, or a CHECK constraint that
-    /// reads tables: found once, as first asked, and again after a table
-    /// is added, changed or removed (RULES.md D415).
+    /// Whether its tables have a foreign key, a CHECK constraint that reads
+    /// tables, or a node table (`Constrained`). It is found once, as first
+    /// asked, and again after a table is added, changed or removed
+    /// (RULES.md D415).
     constrained: OnceLock<Constrained>,
     indexes: Vec<IndexDesc>,
     views: HashMap<QualifiedName, ViewDesc>,
@@ -68,8 +69,8 @@ pub struct MemoryCatalog {
 }
 
 impl MemoryCatalog {
-    /// What is kept of its tables made again, after a table is added or
-    /// removed.
+    /// Forgets what it found of its tables, after a table is added, changed
+    /// or removed, so it is found again as next asked.
     fn tables_changed(&mut self) {
         self.table_order = OnceLock::new();
         self.constrained = OnceLock::new();
@@ -172,7 +173,7 @@ impl Catalog for MemoryCatalog {
     }
     fn views(&self) -> Vec<&ViewDesc> {
         let mut views: Vec<&ViewDesc> = self.views.values().collect();
-        views.sort_by_cached_key(|v| v.name.to_string());
+        views.sort_by(|a, b| a.name.cmp(&b.name));
         views
     }
     fn replace_table(&mut self, desc: TableDesc) {
@@ -207,7 +208,7 @@ impl Catalog for MemoryCatalog {
     }
     fn domains(&self) -> Vec<&DomainDesc> {
         let mut domains: Vec<&DomainDesc> = self.domains.values().collect();
-        domains.sort_by_cached_key(|d| d.name.to_string());
+        domains.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         domains
     }
     fn put_collation(&mut self, collation: CollationDesc) {
@@ -218,7 +219,7 @@ impl Catalog for MemoryCatalog {
     }
     fn collations(&self) -> Vec<&CollationDesc> {
         let mut collations: Vec<&CollationDesc> = self.collations.values().collect();
-        collations.sort_by_cached_key(|c| c.name.to_string());
+        collations.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         collations
     }
     fn remove_collation(&mut self, name: &QualifiedName) {
@@ -260,7 +261,7 @@ impl Catalog for MemoryCatalog {
     }
     fn sequences(&self) -> Vec<&SequenceDesc> {
         let mut sequences: Vec<&SequenceDesc> = self.sequences.values().collect();
-        sequences.sort_by_cached_key(|s| s.name.to_string());
+        sequences.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         sequences
     }
     fn remove_sequence(&mut self, name: &QualifiedName) {
@@ -274,7 +275,7 @@ impl Catalog for MemoryCatalog {
     }
     fn user_types(&self) -> Vec<&UserTypeDesc> {
         let mut user_types: Vec<&UserTypeDesc> = self.user_types.values().collect();
-        user_types.sort_by_cached_key(|t| t.name.to_string());
+        user_types.sort_unstable_by(|a, b| a.name.cmp(&b.name));
         user_types
     }
     fn remove_user_type(&mut self, name: &QualifiedName) {
@@ -445,5 +446,70 @@ impl Catalog for MemoryCatalog {
     }
     fn partitioning_mut(&mut self) -> &mut Partitioning {
         &mut self.partitioning
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A view `auth`.`ident` of no columns.
+    fn view(auth: &str, ident: &str) -> ViewDesc {
+        ViewDesc {
+            name: QualifiedName { auth: auth.into(), ident: ident.into() },
+            columns: Vec::new(),
+            query: "VALUES 1".into(),
+            names: String::new(),
+            check_option: None,
+            grouped: false,
+            updates: None,
+            reads: Vec::new(),
+            horizon: crate::catalog::Horizon::default(),
+            typed: None,
+            underlying: None,
+        }
+    }
+
+    /// Verifies: [DESIGN] views are listed in the order of their names,
+    /// schema then name, as graphs are. A schema named `A-` comes after
+    /// `A`, though `A-.X` is before `A.Y` as text.
+    /// Regression test (R-TEST-7): they were sorted by their names as text.
+    #[test]
+    fn views_are_listed_by_name() {
+        let mut catalog = MemoryCatalog::default();
+        catalog.add_views(vec![view("A-", "X"), view("A", "Y")]);
+        let names: Vec<_> = catalog.views().into_iter().map(|v| v.name.to_string()).collect();
+        assert_eq!(names, ["A.Y", "A-.X"]);
+    }
+
+    /// Verifies: [DESIGN] domains and collations, as sequences and user
+    /// types, are listed in the order of their names, schema then name, as
+    /// views are. A schema named `A-` comes after `A`. Regression test
+    /// (R-TEST-7). They were sorted by their names as text, so `A-.X` came
+    /// first.
+    #[test]
+    fn domains_and_collations_are_listed_by_name() {
+        let name = |auth: &str, ident: &str| QualifiedName { auth: auth.into(), ident: ident.into() };
+        let mut catalog = MemoryCatalog::default();
+        for n in [name("A-", "X"), name("A", "Y")] {
+            catalog.put_domain(DomainDesc {
+                name: n.clone(),
+                data_type: DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer },
+                default: None,
+                constraints: Vec::new(),
+                usage: Vec::new(),
+                collation: None,
+            });
+            catalog.put_collation(CollationDesc {
+                name: n,
+                base: "UCS_BASIC".into(),
+                pad: crate::value::collation::Pad::Space,
+                usage: Vec::new(),
+            });
+        }
+        let domains: Vec<_> = catalog.domains().into_iter().map(|d| d.name.to_string()).collect();
+        assert_eq!(domains, ["A.Y", "A-.X"]);
+        let collations: Vec<_> = catalog.collations().into_iter().map(|c| c.name.to_string()).collect();
+        assert_eq!(collations, ["A.Y", "A-.X"]);
     }
 }

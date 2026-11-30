@@ -2,18 +2,18 @@
 //! place found the one `portable::skip::skip_codes` finds. Each step
 //! judges 64 codes, of one vector on AVX-512 and two on AVX2. A code's
 //! byte is held by a set as the truffle of Hyperscan (Wang et al., NSDI
-//! 2019) finds it: a byte look-up of the set's two tables by the code's
-//! low four bits, the one of the code's high bit zeroed, and of a third
-//! table by its next four, the bit of its three above the low four, and
-//! the two ANDed. The escapes are compared, and the codes they quote
-//! found of their bits as simdjson finds the characters a run of
-//! backslashes escapes (Langdale and Lemire, "Parsing Gigabytes of JSON
-//! per Second", VLDB Journal 2019, §3.1.1): a run of escapes of odd
-//! length quotes the code after it, of even length none, and whether the
-//! last of a block quotes the first of the next is carried. The codes
-//! past the last whole step are judged by the portable body, from the
-//! carry. A function of a set is called only by an `Isa` of it, made
-//! only where the processor has it (`x86::isa`).
+//! 2019) finds it. The code's low four bits look up a byte in the set's two
+//! tables, the one chosen by the code's high bit. Its next four look up in
+//! a third table the bit of its three above the low four. The two are
+//! ANDed. The escapes are compared, and the codes they quote are found of
+//! their bits as simdjson finds the characters a run of backslashes
+//! escapes (Langdale and Lemire, "Parsing Gigabytes of JSON per Second",
+//! VLDB Journal 2019, §3.1.1). A run of escapes of odd length quotes the
+//! code after it, and one of even length quotes none. Whether the last of
+//! a block quotes the first of the next is carried. The codes past the
+//! last whole step are judged by the portable body, from the carry. A
+//! function of a set is called only by an `Isa` of it, made only where
+//! the processor has it (`x86::isa`).
 
 use std::arch::x86_64::{
     __m128i, __m256i, __m512i, _mm_loadu_si128, _mm256_and_si256, _mm256_broadcastsi128_si256, _mm256_cmpeq_epi8, _mm256_loadu_si256,
@@ -23,6 +23,8 @@ use std::arch::x86_64::{
 };
 
 use turborel::kernels::portable::skip::{ByteSet, Stops, skip_codes};
+
+use super::block;
 
 /// The codes a step judges.
 pub(crate) const BLOCK: usize = 64;
@@ -37,11 +39,6 @@ const ODD: u64 = 0xAAAA_AAAA_AAAA_AAAA;
 /// three low ones, in each lane of 16.
 const BITS: [u8; 16] = [1, 2, 4, 8, 16, 32, 64, 128, 1, 2, 4, 8, 16, 32, 64, 128];
 
-/// The `N` bytes of `bytes` from `at`, if it has them.
-fn block<const N: usize>(bytes: &[u8], at: usize) -> Option<&[u8; N]> {
-    bytes.get(at..at.checked_add(N)?)?.try_into().ok()
-}
-
 /// Of a block's escapes, and 1 if its first code is quoted, the codes
 /// they quote, and 1 if the next block's first is, as simdjson finds
 /// them. Each run of escapes not begun quoted, taken from the odd bits,
@@ -55,8 +52,8 @@ fn quoted_of(escapes: u64, carry: u64) -> (u64, u64) {
     (ends ^ (escapes | carry), (ends & escapes) >> 63_u32)
 }
 
-/// What a block's step gives: the place found and whether it is quoted,
-/// or the carry into the next block.
+/// What a block's step gives. It is the place found and whether it is
+/// quoted, or the carry into the next block.
 enum Step {
     Found(usize, bool),
     On(u64),
@@ -113,7 +110,8 @@ pub(super) fn skip_avx512(codes: &[u8], len: usize, stops: &Stops) -> (usize, bo
 /// A table of 16 octets as a vector of SSE2, which every x86-64
 /// processor has.
 fn lane(table: &[u8; 16]) -> __m128i {
-    // SAFETY: `table` is 16 bytes, and an unaligned load reads exactly them.
+    // SAFETY: SSE2 is in every x86-64 target's baseline, so no check is
+    // needed. `table` is 16 bytes, and an unaligned load reads exactly them.
     unsafe { _mm_loadu_si128(table.as_ptr().cast()) }
 }
 

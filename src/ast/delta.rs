@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §7.6] A `<data change delta table>`: the rows a
-//! data change statement inserted, changed or deleted, read as a table by
-//! the query that runs it (RULES.md D174).
+//! [ISO/IEC 9075-2:2023 §7.6] A `<data change delta table>`. It is the
+//! rows a data change statement inserted, changed or deleted, read as a
+//! table by the query that runs it (RULES.md D174).
 
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -12,11 +12,11 @@ use crate::exec::TransitionRows;
 /// [ISO/IEC 9075-2:2023 §7.6] `<result option>` ::= FINAL | NEW | OLD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeltaResult {
-    /// OLD: the rows as they were before the statement.
+    /// OLD, the rows as they were before the statement.
     Old,
-    /// NEW: the rows as the statement left them, before its AFTER triggers.
+    /// NEW, the rows as the statement left them, before its AFTER triggers.
     New,
-    /// FINAL: as NEW, and no AFTER trigger nor referential action of the
+    /// FINAL. It is as NEW, and no AFTER trigger nor referential action of the
     /// statement may change its subject table \[GR5a\].
     Final,
 }
@@ -27,7 +27,7 @@ pub enum DeltaResult {
 pub struct DeltaTable {
     /// The `<result option>`.
     pub result: DeltaResult,
-    /// The `<data change statement>`: INSERT, UPDATE, DELETE or MERGE.
+    /// The `<data change statement>`. It is INSERT, UPDATE, DELETE or MERGE.
     pub statement: Box<SqlStatement>,
     /// The `<correlation name>`, if written.
     pub correlation: Option<String>,
@@ -56,9 +56,9 @@ impl DeltaTable {
 
 /// \[DESIGN\] The rows of a `<data change delta table>`, given once its
 /// statement ran, with the subject table's name and columns, and whether
-/// it stands where its statement is run (RULES.md D174): as the one table
-/// reference of the FROM clause of a cursor's query. Elsewhere it is
-/// refused as it is bound.
+/// it stands where its statement is run (RULES.md D174). That place is the
+/// one table reference of the FROM clause of a cursor's query. Elsewhere it
+/// is refused as it is bound.
 #[derive(Clone, Default)]
 pub struct DeltaRows(Arc<Mutex<Held>>);
 
@@ -69,7 +69,7 @@ struct Held {
     given: Option<Given>,
 }
 
-/// The rows given a delta table, of the table named, of these columns:
+/// The rows given a delta table, of the table named, of these columns. They are
 /// none for a base table's own, which the catalog holds, so that a run whose
 /// query is kept bound copies none of them.
 pub type Given = (TransitionRows, QualifiedName, Option<Vec<ColumnDesc>>);
@@ -120,9 +120,9 @@ impl super::QueryExpression {
     }
 
     /// [ISO/IEC 9075-2:2023 §7.17 SR2, SR3d iv, GR1a; §7.19 SR1] The delta
-    /// tables whose statements it runs, in the order they run: that of
-    /// each `<with list element>` of its WITH clause, in order, then its
-    /// own (RULES.md D175). Each is the one table reference of the FROM
+    /// tables whose statements it runs, in the order they run. That is the
+    /// one of each `<with list element>` of its WITH clause, in order, then
+    /// its own (RULES.md D175). Each is the one table reference of the FROM
     /// clause of a query specification, ordered or not, as `delta` finds.
     /// Anywhere else, in a subquery, in a derived table, beside another
     /// table reference, or in an operand of a set operator, a delta table
@@ -148,8 +148,8 @@ impl super::QueryExpression {
 
 impl SqlStatement {
     /// \[DESIGN\] The delta tables whose statements run before it, in the
-    /// order they run: those of an INSERT's query, or a MERGE's source
-    /// (RULES.md D175); none of another statement. Each run gives them
+    /// order they run. They are those of an INSERT's query, or a MERGE's
+    /// source (RULES.md D175). Another statement has none. Each run gives them
     /// rows of its own, so a text holding one is kept by no place a
     /// prepared statement shares (RULES.md D1419).
     pub fn deltas(&self) -> Vec<&DeltaTable> {

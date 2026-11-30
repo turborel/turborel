@@ -55,6 +55,12 @@ CREATE TABLE PACKED (S VARCHAR(40)) WITH (ENCODINGS = 'LZ4');
 ALTER TABLE PACKED SET (ENCODINGS = 'LZ4,AES-256-GCM:MASTER');
 ```
 
+```
+OK
+OK
+OK
+```
+
 A key not in the key directory is refused. An encrypted table is indexed
 only where STORAGE.ENCODINGS encrypts the files too, as an index's keys
 are its values.
@@ -71,12 +77,22 @@ ALTER TABLE S.SECRET SET (ENCODINGS = 'ChaCha20-Poly1305:SPARE');
 COMMIT;
 ```
 
+```
+OK
+OK
+```
+
 Then the table's rows are sealed again by its schema's owner, while the
 server runs.
 
 ```sql
 ALTER TABLE S.SECRET RESEAL;
 COMMIT;
+```
+
+```
+OK
+OK
 ```
 
 With the server stopped, `turboreld` seals them instead.
@@ -103,6 +119,10 @@ owner, or as the server starts.
 SET DATABASE STORAGE.ENCODINGS = 'LZ4,AES-256-GCM:SPARE';
 ```
 
+```
+OK
+```
+
 After the change, the log writes a new segment, the catalog a new file,
 and the data file each page it writes again, through the new encodings.
 What was written before is read through its own, as every file names
@@ -122,15 +142,16 @@ SELECT KIND, IS_SETTLED, BEHIND FROM INFORMATION_SCHEMA.FILE_FORMATS;
 ```
 
 ```
- KIND    | IS_SETTLED | BEHIND
----------+------------+--------
- DATA    | NO         |  41822
- LOG     | NO         |      2
- CATALOG | YES        |      0
+ KIND    | IS_SETTLED |               BEHIND
+---------+------------+----------------------
+ DATA    | YES        |                    0
+ LOG     | YES        |                    0
+ CATALOG | YES        |                    0
 (3 rows)
 ```
 
-BEHIND counts the pages of the data file not yet looked at, the log's
+Here every file is settled. While the job is at work, the data file
+shows NO, and the pages still behind. BEHIND counts the pages of the data file not yet looked at, the log's
 segments in other formats, and the catalog's file if it is behind. A
 crash, or the database closed, leaves the pages written again as they
 are. The job goes on from the first page as the database opens, looking
@@ -174,7 +195,13 @@ changed fails the checksums, so the database is refused as damaged
 encodings are.
 
 ```sql
+COMMIT;
 SET DATABASE STORAGE.CHECKSUM_KEY = 'SPARE';
+```
+
+```
+OK
+OK
 ```
 
 The old key is needed until `turborel-rekey` has written every page
@@ -209,6 +236,10 @@ table keeps the kernels registered, which it takes as it opens.
 
 ```sql
 SET EXECUTOR.KERNELS = 'PORTABLE';
+```
+
+```
+OK
 ```
 
 xxHash is Yann Collet's, under the BSD 2-Clause license, which a binary

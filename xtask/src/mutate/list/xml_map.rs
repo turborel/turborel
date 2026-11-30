@@ -5,7 +5,7 @@
 use super::{Mutation, Package};
 
 /// Each mapping mechanism broken alone, and the tests that fail.
-pub const XML_MAP: [Mutation; 25] = [
+pub const XML_MAP: [Mutation; 26] = [
     Mutation {
         name: "xml-map-nulls-nil",
         package: Package::Core,
@@ -255,5 +255,15 @@ pub const XML_MAP: [Mutation; 25] = [
         replacement: "        let choices = choices(m, crate::functions::IMPLICIT_BINARY_ENCODING, self.now.zone())?;",
         integration: &["xml_map::binary_encodings_9_5"],
         unit: &[],
+    },
+    Mutation {
+        name: "xml-map-moved-lost",
+        package: Package::Core,
+        breaks: "the data of a mapping finished once and dropped is lost",
+        file: "src/functions/xml/map/rows.rs",
+        original: "        Ok(Value::Lob(Lob::of_text(&writer?.finish(&shape)?)))",
+        replacement: "        Ok(Value::Lob(Lob::of_text(&writer?.finish(&shape)?.replace('<', \"\"))))",
+        integration: &[],
+        unit: &["functions::xml::map::tests::data_written_9_16"],
     },
 ];

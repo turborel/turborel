@@ -1,5 +1,5 @@
-//! Unit tests of the binding of an invocation of an SQL-invoked function:
-//! its subject routine, the refusals of what contains it, and its body,
+//! Unit tests of the binding of an invocation of an SQL-invoked function.
+//! They test its subject routine, the refusals of what contains it, and its body,
 //! bound over the row of its parameters (RULES.md R-TEST-1).
 
 use std::collections::BTreeSet;
@@ -22,7 +22,7 @@ fn integer() -> DataType {
     DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer }
 }
 
-/// The type `sql` spells: INTEGER, BOOLEAN or VARCHAR(10).
+/// The type `sql` spells. It is INTEGER, BOOLEAN or VARCHAR(10).
 fn ty(sql: &str) -> DataType {
     match sql {
         "INTEGER" => integer(),
@@ -158,7 +158,7 @@ fn passed_on(called: Called) -> Result<Option<(Expr, DataType)>> {
     }
 }
 
-/// The `<routine invocation>` `sql`: its schema, name and arguments.
+/// The `<routine invocation>` `sql`. It gives its schema, name and arguments.
 fn call(sql: &str) -> (Option<String>, String, Vec<ValueExpression>) {
     let ValueExpression::Call { schema, name, args, .. } = expr(sql) else { panic!("no call: {sql}") };
     (schema, name, args)
@@ -197,9 +197,9 @@ fn parameter_is_referenced_qualified_by_the_routine_name() {
     assert!(matches!(outer(&b).as_slice(), [Expr::Column(0)]));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.6 SR4, SR8] a column of a
-/// table of the body's own FROM clause hides a parameter of its name, the
-/// most local scope first; a parameter no column hides is still an outer
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.6 SR8, SR9a ii 2] a column
+/// of a table of the body's own FROM clause hides a parameter of its name,
+/// the innermost scope first; a parameter no column hides is still an outer
 /// reference, through the subquery; a body reading a table possibly reads
 /// SQL-data.
 #[test]
@@ -277,7 +277,7 @@ fn chain_of_bodies_being_bound() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.18 SR5f] of a database of
 /// no routine, or of none of the name, an invocation is none of a routine
-/// of an SQL routine body: a distinct type's or a registered function is
+/// of an SQL routine body. A distinct type's or a registered function is
 /// tried next.
 #[test]
 fn no_routine_of_the_name_is_none() {
@@ -384,8 +384,8 @@ fn refused(st: &State, purpose: Purpose) -> Option<String> {
     failure(invoked(st, ("S", purpose), "S.F()")).rule
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR25, §11.9 SR6,
-/// §11.47 SR8, §11.4 SR10e] a function that possibly modifies SQL-data is
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR25, §11.49 SR11,
+/// §11.9 SR6, §11.47 SR8, §11.4 SR10e] a function that possibly modifies SQL-data is
 /// refused in a query, a constraint and a generation expression (SQLCODE
 /// -103).
 #[test]
@@ -447,7 +447,7 @@ fn invocation_is_bound() {
     assert_eq!(*noted.borrow(), vec![qn("S", "F")]);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 GR1, §4.35.2] an
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.16 SR1am, §4.35.2] an
 /// invocation of a function that is not deterministic is not
 /// deterministic, as an expression of it is not.
 #[test]

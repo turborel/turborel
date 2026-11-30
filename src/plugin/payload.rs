@@ -1,5 +1,7 @@
-//! \[DESIGN\] What each kind's calls carry in protocol 1 (RULES.md D167):
-//! the operations of each kind and the payloads of their CALL and RESULT.
+//! \[DESIGN\] What each kind's calls carry in protocol 1 (RULES.md D167).
+//! The table gives the operations of each kind and the payloads of their
+//! CALL and RESULT. The host kinds' payloads are in `hosted.rs`,
+//! `replication.rs` and `eviction.rs`.
 //!
 //! ```text
 //! kind              op            CALL payload                          RESULT payload
@@ -48,9 +50,9 @@
 //!                   3 stop words
 //! ```
 //!
-//! The kinds from 10 (RULES.md D220) each have a module of their own,
-//! which says their payloads; no comparison, hash or search step of them
-//! is a call of its own, but a batch of them.
+//! Most kinds from 10 on (RULES.md D220) have a module of their own that
+//! gives their payloads. None of them makes a call for each comparison,
+//! hash or search step. A call carries a batch of them.
 //!
 //! An aggregate's state is the program's own bytes, kept by the host, so
 //! a program holds nothing between calls. An exchange, a target and an
@@ -72,10 +74,11 @@ pub mod types;
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
+use crate::plugin::errors::violation;
 
 /// The operation of a scalar function's call.
 pub const SCALAR_CALL: u8 = 1;
-/// An aggregate's step: values taken into a state.
+/// An aggregate's step, which takes values into a state.
 pub const AGGREGATE_STEP: u8 = 1;
 /// An aggregate's merge of two states.
 pub const AGGREGATE_MERGE: u8 = 2;
@@ -95,11 +98,11 @@ pub const EMBED: u8 = 1;
 pub const AUTH_BEGIN: u8 = 1;
 /// An authenticator's next step.
 pub const AUTH_STEP: u8 = 2;
-/// The outcome of a step: bytes to send the client.
+/// The outcome of a step that sends the client bytes.
 pub const AUTH_CHALLENGE: u8 = 0;
-/// The outcome of a step: proven, the user's name.
+/// The outcome of a step that proves the user, with the user's name.
 pub const AUTH_ACCEPT: u8 = 1;
-/// The outcome of a step: not proven, why.
+/// The outcome of a step that does not prove the user, with why.
 pub const AUTH_REFUSE: u8 = 2;
 /// A backup target opened at a location.
 pub const TARGET_OPEN: u8 = 1;
@@ -140,7 +143,7 @@ pub const QUANTIZER_TRAIN: u8 = 1;
 pub const COLLATION_KEYS: u8 = 1;
 /// A system table's page of rows (`system.rs`).
 pub const SYSTEM_ROWS: u8 = 1;
-/// An XQuery function's call: rows, as a scalar function's.
+/// An XQuery function's call, rows as a scalar function's.
 pub const XQUERY_CALL: u8 = 1;
 /// A type's values made of their text forms (`types.rs`).
 pub const TYPE_INPUT: u8 = 1;
@@ -197,7 +200,7 @@ pub const LANGUAGE_STOP: u8 = 3;
 
 /// Strings, counted.
 pub fn put_strings(out: &mut Vec<u8>, all: &[String]) {
-    out.put_u32(u32::try_from(all.len()).unwrap_or(u32::MAX));
+    out.put_u32(count(all.len()));
     for s in all {
         out.put_str(s);
     }
@@ -217,9 +220,21 @@ pub fn reader(payload: &[u8]) -> Reader<'_> {
     Reader::received(payload, "plug-in result")
 }
 
-/// A count, as a u32.
+/// A count, as a u32. It is for the payload of a message, which
+/// `Message::frame` refuses past 4 GiB. A list past `u32::MAX` items takes
+/// more than that, so a count cut to `u32::MAX` never reaches a program.
+/// What is written outside a frame takes `checked_count`.
 pub fn count(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// A count, as a u32, refused past `u32::MAX`.
+///
+/// # Errors
+///
+/// SQLSTATE 38T03 if `n` is past `u32::MAX`, more than four bytes count.
+pub fn checked_count(n: usize) -> Result<u32> {
+    u32::try_from(n).map_err(|_| violation(&format!("a list of {n} items is past the {} a count holds", u32::MAX)))
 }
 
 /// A float, as its bits.

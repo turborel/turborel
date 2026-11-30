@@ -28,11 +28,11 @@ fn interval_of(start: Field, end: Field, leading: u32, fraction: u32) -> DataTyp
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8a to GR8f] strings,
 /// binary strings and numbers map to built-in types restricted by
-/// facets: CHARACTER's length, or maxLength of a length in octets;
-/// CHARACTER VARYING's and CLOB's maxLength; a binary string's
-/// `xs:hexBinary` of maxLength; NUMERIC's totalDigits and fractionDigits;
-/// INTEGER's bounds, all the values its precision holds; an approximate
-/// number's and BOOLEAN's built-in type; DECFLOAT none.
+/// facets. CHARACTER has its length, or maxLength of a length in octets.
+/// CHARACTER VARYING and CLOB have maxLength. A binary string is
+/// `xs:hexBinary` of maxLength. NUMERIC has totalDigits and fractionDigits.
+/// INTEGER has bounds of all the values its precision holds. An approximate
+/// number and BOOLEAN have their built-in types. DECFLOAT has none.
 #[test]
 fn strings_and_numbers_9_5() {
     let character = DataType::Character { length: 5, units: CharUnits::Characters };
@@ -66,8 +66,8 @@ fn strings_and_numbers_9_5() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8g to GR8k] datetimes map
 /// to `xs:date`, `xs:time` and `xs:dateTime` restricted by their
-/// patterns: the date's; the time's, a fraction of S digits if S is more
-/// than 0, TZ of a type WITH TIME ZONE, its sign read as `\+`.
+/// patterns. The time's has a fraction of S digits if S is more than 0, and
+/// TZ of a type WITH TIME ZONE, its sign read as `\+`.
 #[test]
 fn datetimes_9_5() {
     let date = "\\p{Nd}{4}-\\p{Nd}{2}-\\p{Nd}{2}";
@@ -84,10 +84,11 @@ fn datetimes_9_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.5 GR8l] an interval maps to
-/// its duration type restricted by its pattern: `-?P`, T before its
-/// first time field, its leading field of its leading precision's
-/// digits, seconds too, the others of two, the seconds' fraction of its
-/// fractional precision's digits, none of a precision of 0.
+/// its duration type restricted by its pattern. That is `-?P`, then T
+/// before its first time field. Its leading field has its leading
+/// precision's digits, seconds too, and the others two. The seconds'
+/// fraction has its fractional precision's digits, and none of a precision
+/// of 0.
 #[test]
 fn intervals_9_5() {
     let cases = [

@@ -1,11 +1,11 @@
 //! \[EXTENSION\] The grammar of registered XQuery modules (RULES.md D106),
-//! which \[XQuery\] leaves to the implementation [XQuery §5.2.5]: the
-//! `<XQuery module definition>`, the `<alter XQuery module statement>` and
-//! the `<drop XQuery module statement>` (`parser/ddl.rs`).
+//! which \[XQuery\] leaves to the implementation [XQuery §5.2.5]. They are
+//! the `<XQuery module definition>`, the `<alter XQuery module statement>`
+//! and the `<drop XQuery module statement>` (`parser/ddl.rs`).
 //!
-//! XQUERY is no key word, so a table may be named XQUERY; MODULE follows
-//! no table name where these read XQUERY MODULE, so the two words are read
-//! together.
+//! XQUERY is no key word, so a table may be named XQUERY. MODULE follows
+//! no table name where these statements read XQUERY MODULE, so the two
+//! words are read together.
 
 use super::super::Parser;
 use super::valid::LOCATION;
@@ -23,7 +23,7 @@ impl Parser {
         word == XQUERY && matches!(self.peek_at(k.saturating_add(1)), Tok::KeyWord(kw::MODULE))
     }
 
-    /// XQUERY MODULE, read if next: whether it was.
+    /// XQUERY MODULE, read if next, and whether it was.
     pub(in crate::parser) fn accept_xquery_module(&mut self) -> bool {
         let at = self.at_xquery_module(0);
         if at {
@@ -91,11 +91,11 @@ mod tests {
         (n.auth.as_deref(), n.ident.as_str())
     }
 
-    /// Verifies: [EXTENSION] RULES.md D106 [XQuery §5.2.5]: CREATE and ALTER
+    /// Verifies: [EXTENSION] RULES.md D106 [XQuery §5.2.5]. CREATE and ALTER
     /// XQUERY MODULE read a `<schema qualified name>`, LOCATION and its
     /// `<character string literal>` if written, and AS a `<character
-    /// string literal>`, of quoted parts joined; DROP XQUERY MODULE its
-    /// name and a `<drop behavior>`, which it must have; GRANT reads
+    /// string literal>`, of quoted parts joined. DROP XQUERY MODULE reads
+    /// its name and a `<drop behavior>`, which it must have. GRANT reads
     /// XQUERY MODULE as an object. A table named XQUERY is still a table,
     /// as XQUERY is no key word.
     #[test]

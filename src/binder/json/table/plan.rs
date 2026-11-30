@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §7.11 SR1i to SR1k] The plan tree of a `<JSON
-//! table>`: its `<JSON table specific plan>`, checked, or the implicit one
+//! table>`. It is its `<JSON table specific plan>`, checked, or the implicit one
 //! its `<JSON table default plan>`, or none, makes.
 //!
 //! A path name is joined to the context item of its primitive by the
@@ -46,7 +46,7 @@ fn push(nodes: &mut Vec<PlanNode>, node: PlanNode) -> usize {
     nodes.len().saturating_sub(1)
 }
 
-/// [§7.11 SR1i viii] CPLANc, of clause `c`: its primitive alone, of no
+/// [§7.11 SR1i viii] CPLANc, of clause `c`. It is its primitive alone, of no
 /// child; joined to its one child's plan; or joined to its children's
 /// plans' union or product, as `(inner, cross)` say.
 fn implicit(clauses: &[Clause<'_>], c: usize, (inner, cross): (bool, bool), nodes: &mut Vec<PlanNode>) -> usize {
@@ -62,7 +62,7 @@ fn implicit(clauses: &[Clause<'_>], c: usize, (inner, cross): (bool, bool), node
     push(nodes, PlanNode::Parent { primitive: c, inner, child })
 }
 
-/// A plan compiled: its node, the clauses it joins to the context item of
+/// A plan compiled. It holds its node, the clauses it joins to the context item of
 /// what contains it (its heads), and every clause it names.
 struct Compiled {
     node: usize,
@@ -82,7 +82,7 @@ fn specific(clauses: &[Clause<'_>], plan: &JsonTablePlan, nodes: &mut Vec<PlanNo
     for (c, clause) in clauses.iter().enumerate() {
         let times = compiled.named.iter().filter(|&&n| n == c).count();
         if times != 1 {
-            let name = clause.name.map_or("of the row pattern, which has none written,", |(n, _)| n);
+            let name = clause.name.map_or("of the outermost path, which has none written,", |(n, _)| n);
             return Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §7.11 SR1j i] the path name {name} appears in the PLAN {times} times, not once"
             )));

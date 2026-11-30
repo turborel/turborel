@@ -1,6 +1,14 @@
 //! Contract tests for `IndexMethod` and `Index` (RULES.md R-SAFE-3), for
 //! every built-in index method. A plug-in's can be checked the same way.
+//! The comparisons' parts are here, the parts every method serves in
+//! `index_contracts/entries.rs`, and the built-in methods, each with what
+//! its capabilities say it serves, in `index_contracts/builtins.rs`.
 
+mod builtins;
+mod entries;
+mod temporary;
+
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use turborel::disk::buffer::{BufferPool, Clock, FileId};
@@ -363,4 +371,88 @@ fn full_text_method_keeps_the_index_contract() {
         let wrong: Vec<Result<RowId>> = Arc::clone(&index).key_rows(&key(1)).collect();
         assert!(matches!(wrong.as_slice(), [Err(_)]), "{wrong:?}");
     }
+}
+
+/// The built-in index methods: btree, hash, rtree, fulltext, json,
+/// adjacency, labels, reachability, diskann, hnsw, ivf, inverted, hybrid
+/// and the four XML methods, as `State::attach_builtins` and
+/// `Database::attach_pager` register them.
+const BUILT_IN_METHODS: usize = 17;
+
+/// Checks the parts of the contract `case`'s method serves: every
+/// method's; the comparisons', if it declares any; each function
+/// predicate's and approximate search's it is given.
+fn served(case: &builtins::Case) {
+    let method = &*case.method;
+    let keyed = entries::Keyed { method, types: &case.types, keys: &case.keys, make: None };
+    entries::entries_contract(&keyed);
+    entries::load_contract(&keyed);
+    match &case.compared {
+        Some(c) => {
+            assert!(method.supports(CompOp::Eq), "{} answers equality", method.name());
+            index_contract(method, &case.types, c.key);
+            prefix_contract(method, &c.column, c.value);
+            range_contract(method, &c.column, c.value);
+            if c.nulls {
+                nulls_contract(method);
+            }
+        }
+        None => assert!(OPERATORS.iter().all(|op| !method.supports(*op)), "{} answers no comparison", method.name()),
+    }
+    if !case.calls.is_empty() {
+        entries::predicate_contract(&keyed, &case.calls);
+    }
+    if let Some(query) = &case.nearest {
+        entries::approximate_contract(&keyed, query);
+    }
+}
+
+/// Checks the entries and load contracts of the indexes `case`'s method
+/// makes of a temporary table's instance in `pages`, if it serves one, as
+/// of those it makes of a base table (RULES.md D49).
+fn served_temporary(case: &builtins::Case, pages: &turborel::index::InstancePages) {
+    let method = &*case.method;
+    if method.temporary_indexes().is_none() {
+        return;
+    }
+    let make = || temporary::made_in(method, &case.types, pages).unwrap();
+    let keyed = entries::Keyed { method, types: &case.types, keys: &case.keys, make: Some(&make) };
+    entries::entries_contract(&keyed);
+    entries::load_contract(&keyed);
+}
+
+/// Verifies: [EXTENSION] RULES.md R-SAFE-3, D34, D85, D443: every one of
+/// the seventeen built-in index methods, in a pager file as a database
+/// keeps them, keeps the parts of the `IndexMethod` and `Index`
+/// contracts its capabilities say it serves. Of every method, a new index
+/// is empty; `Probe::All` gives each pair once, under the key the index
+/// declares (`Index::key_projection`); a key's rows are found, as read and
+/// whole; entries are counted, a pair inserted twice staying until removed
+/// twice, and a row's entry of one key staying as its entry of another is
+/// taken back; a load leaves what inserts would. Of a method declaring
+/// comparisons, the comparison, prefix and range contracts; of one
+/// declaring a function predicate, every match among its candidates, each
+/// once; of one declaring an approximate search, candidates of rows it
+/// holds, each once. Of a method that serves a temporary table, the
+/// indexes it makes of an instance (`TemporaryIndexes::create_in`) keep
+/// the entries and load contracts too (RULES.md D49).
+#[test]
+fn every_built_in_index_method_keeps_the_contract_it_declares() {
+    let scratch = Scratch::new("contract-every-method");
+    let (pool, file) = builtins::data_file(&scratch);
+    let cases = builtins::cases(&pool, file);
+    let names: HashSet<&str> = cases.iter().map(|c| c.method.name()).collect();
+    assert_eq!((cases.len(), names.len()), (BUILT_IN_METHODS, BUILT_IN_METHODS), "{names:?}");
+    // Each method checked whatever another breaks, so one run names them all.
+    let pages = temporary::instance(&pool, file);
+    let mut failed = Vec::new();
+    for case in &cases {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| served(case))).is_err() {
+            failed.push(case.method.name());
+        }
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| served_temporary(case, &pages))).is_err() {
+            failed.push(case.method.name());
+        }
+    }
+    assert!(failed.is_empty(), "methods breaking the contract: {failed:?}");
 }

@@ -1,11 +1,13 @@
-//! The simulator's world: a group's replicas as their drivers meet them,
-//! their disks, links, inboxes and ticks (`sim/parts.rs`), and the
-//! network between them, moved on moment by moment, with faults at random
-//! from the run's seed. The world never calls a driver or a database: each
-//! moment it puts the frames arrived in the inboxes, makes the journal
-//! writes due durable and counts the ticks due, and the drivers then take
-//! them in their turns (`sim/ground.rs`). What the drivers carry out it
-//! checks through their watches (`SimWatch`).
+//! The simulator's world. It holds a group's replicas as their drivers meet
+//! them, with their disks, links, inboxes and ticks (`sim/parts.rs`), and
+//! the network between them. It moves on moment by moment, with faults at
+//! random from the run's seed.
+//!
+//! The world never calls a driver or a database. Each moment it puts the
+//! frames arrived in the inboxes, makes the journal writes due durable, and
+//! counts the ticks due. The drivers then take them in their turns
+//! (`sim/ground.rs`). The world checks what the drivers carry out through
+//! their watches (`SimWatch`).
 
 use std::collections::VecDeque;
 use std::sync::atomic::Ordering;
@@ -23,7 +25,7 @@ use super::{Checker, Link, Network, PER_MILLE, Plan, Report, Rng, Violation, Wea
 /// A replica's membership of the group, as it told it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Membership {
-    /// No member yet: a spare, down until an epoch names it.
+    /// No member yet. It is a spare, down until an epoch names it.
     Spare,
     /// A member, or one that was and is to be removed.
     Joined,
@@ -42,35 +44,34 @@ pub struct Node {
     up: bool,
     /// While down, the moment it is made again.
     up_at: u64,
-    /// How many times it crashed.
-    lives: u64,
-    /// Whether it started over a journal holding no state, lost in a
-    /// crash or a new member's, and has not yet entered a view since: no
-    /// other loses its journal meanwhile, and no reconfiguration is
-    /// asked, as a group with two members recovering at once, a new one
-    /// among them or not, could not go on [VRR §4.3] [VRR §7].
+    /// Whether it started over a journal holding no state, lost in a crash
+    /// or a new member's, and has not yet entered a view since. Meanwhile
+    /// no other loses its journal and no reconfiguration is asked. A group
+    /// with two members recovering at once, a new one among them or not,
+    /// could not go on [VRR §4.3] [VRR §7].
     journal_lost: bool,
     /// When in each round of moments it ticks.
     phase: u64,
-    /// Its membership: a spare until an epoch names it, down until then.
+    /// Its membership. It is a spare until an epoch names it, and down until
+    /// then.
     membership: Membership,
     /// The epoch it last told it entered.
     pub(super) epoch: u64,
-    /// Its node's setting of the members: the last configuration it
-    /// entered naming it, the members as it joined for a spare.
+    /// Its node's setting of the members. It is the last configuration it
+    /// entered naming it, or for a spare the members as it joined.
     setting: Vec<ReplicaId>,
 }
 
-/// A replica made again: what its journal holds, and the parts its driver
-/// is made of.
+/// A replica made again, with what its journal holds and the parts its
+/// driver is made of.
 pub struct Started {
-    /// Whether it is a new group's replica, made as the run begins: the
+    /// Whether it is a new group's replica, made as the run begins. The
     /// others are made from their journals, recovering if those hold
     /// nothing, as a node started without `--owner`.
     pub new_group: bool,
     /// What its journal holds.
     pub recovered: Recovered,
-    /// Its disk, its journal on it.
+    /// Its disk, with its journal on it.
     pub disk: Arc<Mutex<Disk>>,
     /// Its end of the network.
     pub link: Arc<Link>,
@@ -80,14 +81,17 @@ pub struct Started {
     pub ticks: Arc<SimTicks>,
 }
 
-/// What a moment did that the drivers' side carries out: replicas crashed,
-/// and replicas to make again.
+/// What a moment did that the drivers' side carries out. It names the
+/// replicas crashed and the replicas to make again.
 #[derive(Debug, Default)]
 pub struct Moved {
-    /// Replicas crashed: their drivers and databases are lost.
+    /// Replicas crashed. Their drivers and databases are lost.
     pub crashed: Vec<usize>,
     /// Replicas down whose moment to be made again came.
     pub restart: Vec<usize>,
+    /// Replicas whose disks filled, or had room again, as each says: their
+    /// databases' files fill and are freed with them.
+    pub filled: Vec<(usize, bool)>,
 }
 
 /// The group, its network, and what the run has shown.
@@ -105,8 +109,8 @@ pub struct World {
     pub(super) report: Report,
     /// The first violation found, once one was.
     failed: Option<Violation>,
-    /// The last things the replicas told, and the crashes and starts,
-    /// each at its moment: a violation found names them.
+    /// The last things the replicas told, and the crashes and starts, each
+    /// at its moment. A violation found names them.
     trail: VecDeque<String>,
 }
 
@@ -119,8 +123,9 @@ impl World {
         &self.plan
     }
 
-    /// The world of `plan` from `seed`, every replica down until made, the
-    /// spares, numbered after the members, until an epoch names them.
+    /// The world of `plan` from `seed`. Every replica is down until made.
+    /// The spares, numbered after the members, are down until an epoch
+    /// names them.
     pub fn new(seed: u64, plan: Plan) -> World {
         let members: Vec<ReplicaId> = (1..=plan.replicas).map(ReplicaId).collect();
         let mut rng = Rng::new(seed);
@@ -129,8 +134,8 @@ impl World {
             .map(|id| {
                 let disk_rng = Rng::new(seed ^ u64::from(id.0).rotate_left(48));
                 let (write_moments, error) = (plan.faults.write_moments, plan.faults.disk_error);
-                let disk =
-                    Disk { journal: Journal::default(), due: VecDeque::new(), rng: disk_rng, now: 0, write_moments, error, failed: false };
+                let (journal, due) = (Journal::default(), VecDeque::new());
+                let disk = Disk { journal, due, rng: disk_rng, now: 0, write_moments, error, failed: false, full_until: 0, filled: false };
                 let joined = members.contains(&id);
                 Node {
                     id,
@@ -140,7 +145,6 @@ impl World {
                     ticks: Arc::default(),
                     up: false,
                     up_at: if joined { 0 } else { u64::MAX },
-                    lives: 0,
                     journal_lost: false,
                     phase: rng.below(plan.tick_moments),
                     membership: if joined { Membership::Joined } else { Membership::Spare },
@@ -177,7 +181,7 @@ impl World {
     }
 
     /// Replica `index`, serving as primary of `view` of the epoch it last
-    /// entered, confirms reads now (`Checker::reads`): a violation noted.
+    /// entered, confirms reads now (`Checker::reads`). A violation is noted.
     pub(super) fn reads(&mut self, index: usize, view: u64) {
         let node = &self.nodes[index];
         if let Err(why) = self.checker.reads(node.id, (node.epoch, view)) {
@@ -195,8 +199,8 @@ impl World {
         self.nodes[index].membership != Membership::Spare
     }
 
-    /// Whether replica `index` was a member and is none now: it must be
-    /// removed, and told so.
+    /// Whether replica `index` was a member and is none now. Such a replica
+    /// must be removed, and told so.
     pub fn left(&self, index: usize) -> bool {
         self.joined(index) && !self.members().contains(&self.nodes[index].id)
     }
@@ -206,9 +210,9 @@ impl World {
         self.nodes[index].membership == Membership::Removed
     }
 
-    /// The members replica `index`'s node is set to start with: the
+    /// The members replica `index`'s node is set to start with. They are the
     /// members now, if it is one of them, as an operator keeps the setting
-    /// current; else the last configuration it entered naming it.
+    /// current. Else they are the last configuration it entered naming it.
     pub fn setting(&self, index: usize) -> Vec<ReplicaId> {
         let id = self.nodes[index].id;
         if self.members().contains(&id) { self.members().to_vec() } else { self.nodes[index].setting.clone() }
@@ -219,10 +223,10 @@ impl World {
         self.nodes.iter().find(|n| n.membership == Membership::Spare).map(|n| n.id)
     }
 
-    /// Replica `id` entered `epoch` of `configuration`: its node's setting
-    /// if it names it; a new epoch is the members now, the spares it names
-    /// joined and made at the next moment, as an operator starts them once
-    /// told the reconfiguration is done.
+    /// Replica `id` entered `epoch` of `configuration`. The configuration is
+    /// its node's setting if it names it. A new epoch gives the members now.
+    /// The spares it names join and are made at the next moment, as an
+    /// operator starts them once told the reconfiguration is done.
     pub(super) fn entered(&mut self, id: ReplicaId, epoch: u64, configuration: &Configuration) -> Result<(), Violation> {
         let new = self.epochs.entered(id, epoch, configuration)?;
         let members: Vec<ReplicaId> = configuration.iter().map(|m| m.id).collect();
@@ -245,10 +249,10 @@ impl World {
     }
 
     /// The first spare no epoch named yet, to name in a reconfiguration,
-    /// if one waits and no replica is recovering: an operator adds a
-    /// node to a group whole, as a group with two members recovering at
-    /// once, a new one and one whose journal was lost, could not go on
-    /// [VRR §4.3] [VRR §7].
+    /// if one waits and no replica is recovering. An operator adds a node
+    /// to a group whole. A group with two members recovering at once, a new
+    /// one and one whose journal was lost, could not go on [VRR §4.3]
+    /// [VRR §7].
     pub fn spare_to_add(&self) -> Option<ReplicaId> {
         if self.recovering_any() {
             return None;
@@ -256,9 +260,9 @@ impl World {
         self.spare()
     }
 
-    /// Whether any replica is recovering, or is to: one that started over
-    /// a journal holding no state and has not entered a view since, or a
-    /// member of the epoch not started yet, a new one.
+    /// Whether any replica is recovering, or is to. That is one that started
+    /// over a journal holding no state and has not entered a view since, or
+    /// a new member of the epoch not started yet.
     fn recovering_any(&self) -> bool {
         let members = self.epochs.members();
         self.nodes.iter().any(|n| n.journal_lost || (members.contains(&n.id) && !n.disk.lock().unwrap().journal.holds_state()))
@@ -294,11 +298,6 @@ impl World {
         self.nodes.len()
     }
 
-    /// The first violation found, if one was.
-    pub fn failed(&self) -> Option<&Violation> {
-        self.failed.as_ref()
-    }
-
     /// What the run did so far.
     pub fn report(&mut self) -> &mut Report {
         &mut self.report
@@ -309,21 +308,11 @@ impl World {
         self.checker.committed()
     }
 
-    /// Replica `id` entered a view: its journal, if lost, is recovered.
+    /// Replica `id` entered a view, so its journal, if lost, is recovered.
     pub(super) fn recovered(&mut self, id: ReplicaId) {
         if let Some(node) = self.nodes.iter_mut().find(|n| n.id == id) {
             node.journal_lost = false;
         }
-    }
-
-    /// How many times replica `index` crashed.
-    pub fn lives(&self, index: usize) -> u64 {
-        self.nodes[index].lives
-    }
-
-    /// Whether replica `index` is up.
-    pub fn up(&self, index: usize) -> bool {
-        self.nodes[index].up
     }
 
     /// Whether replica `index`'s disk failed since it last started.
@@ -331,9 +320,14 @@ impl World {
         self.nodes[index].disk.lock().unwrap().failed
     }
 
-    /// The records of replica `index`'s journal, as written.
-    pub fn records(&self, index: usize) -> Vec<Vec<u8>> {
-        self.nodes[index].disk.lock().unwrap().journal.records().to_vec()
+    /// Whether replica `index`'s disk filled since it last started.
+    pub fn disk_filled(&self, index: usize) -> bool {
+        self.nodes[index].disk.lock().unwrap().filled
+    }
+
+    /// Replica `index`'s disk, its journal on it.
+    pub(super) fn disk(&self, index: usize) -> Arc<Mutex<Disk>> {
+        Arc::clone(&self.nodes[index].disk)
     }
 
     /// Notes that replica `id` told or did `what`, in the trail.
@@ -361,11 +355,11 @@ impl World {
         self.failed.clone().map_or(Ok(()), Err)
     }
 
-    /// One moment: faults begun while faulty, if `top` (a moment no
-    /// database call waits within), or ended as the calm begins; frames
-    /// arriving put in the inboxes of replicas up, journal writes due made
-    /// durable, ticks counted. The replicas crashed, if `top`, and those to
-    /// make again.
+    /// One moment. While faulty, faults are begun if `top` (a moment no
+    /// database call waits within). They are ended as the calm begins.
+    /// Frames arriving are put in the inboxes of replicas up, journal
+    /// writes due are made durable, and ticks are counted. It gives the
+    /// replicas crashed, if `top`, and those to make again.
     ///
     /// # Errors
     ///
@@ -375,6 +369,7 @@ impl World {
         let mut moved = Moved::default();
         if self.now < self.plan.faulty && top {
             moved.crashed = self.inject();
+            moved.filled = self.fill();
         } else if self.now == self.plan.faulty {
             self.end_faults();
         }
@@ -385,9 +380,13 @@ impl World {
                 node.inbox.push(from, frame);
             }
         }
-        for node in &self.nodes {
+        for (index, node) in self.nodes.iter().enumerate() {
             let mut disk = node.disk.lock().unwrap();
             disk.now = self.now;
+            if disk.full_until != 0 && disk.full_until <= self.now {
+                disk.full_until = 0;
+                moved.filled.push((index, false));
+            }
             while disk.due.front().is_some_and(|&due| due <= self.now) && node.up {
                 disk.due.pop_front();
                 disk.journal.make_durable();
@@ -400,7 +399,8 @@ impl World {
         Ok(moved)
     }
 
-    /// Faults begun at random: a partition, crashes; the replicas crashed.
+    /// Begins faults at random, a partition and crashes, and gives the
+    /// replicas crashed.
     fn inject(&mut self) -> Vec<usize> {
         let faults = self.plan.faults;
         if !self.network.parted() && self.rng.chance(faults.partition) {
@@ -423,23 +423,62 @@ impl World {
         crashed
     }
 
-    /// The faults ended: the partition healed, the network reliable, every
-    /// replica down made again at the next moment.
+    /// Fills disks of members up at random, each for a while, so long as
+    /// fewer than half the members' are full. It gives the replicas whose
+    /// disks filled, each with `true`.
+    fn fill(&mut self) -> Vec<(usize, bool)> {
+        let faults = self.plan.faults;
+        if faults.disk_full == 0 {
+            return Vec::new();
+        }
+        let members = self.epochs.members().to_vec();
+        let most = members.len().saturating_sub(1) / 2;
+        let mut full = self.nodes.iter().filter(|n| n.disk.lock().unwrap().full_until > self.now).count();
+        let mut filled = Vec::new();
+        for index in 0..self.nodes.len() {
+            let node = &self.nodes[index];
+            let room = node.disk.lock().unwrap().full_until == 0;
+            if full >= most || !node.up || !room || !members.contains(&node.id) || !self.rng.chance(faults.disk_full) {
+                continue;
+            }
+            let until = self.now + self.rng.between(1, faults.full_moments);
+            let mut disk = node.disk.lock().unwrap();
+            disk.full_until = until;
+            disk.filled = true;
+            drop(disk);
+            let id = node.id;
+            full += 1;
+            self.report.fills += 1;
+            self.note(id, &format!("its disk filled, until moment {until}"));
+            filled.push((index, true));
+        }
+        filled
+    }
+
+    /// Ends the faults. The partition is healed and the network made
+    /// reliable. Every full disk is given room at the next moment, and
+    /// every replica down is made again at the next moment.
     fn end_faults(&mut self) {
         self.network.heal();
+        for node in &self.nodes {
+            let mut disk = node.disk.lock().unwrap();
+            if disk.full_until != 0 {
+                disk.full_until = self.now + 1;
+            }
+        }
         self.weather = Weather { drop: 0, duplicate: 0, late: 0, ..self.weather };
         for node in self.nodes.iter_mut().filter(|n| n.membership != Membership::Spare) {
             node.up_at = node.up_at.min(self.now + 1);
         }
     }
 
-    /// Replica `index` crashes: of its writes waiting, some reached the
-    /// disk; its frames waiting and ticks are lost, and it stays down a
+    /// Replica `index` crashes. Of its writes waiting, some reached the
+    /// disk. Its frames waiting and ticks are lost, and it stays down a
     /// while. Its driver and database are lost with it, which the drivers'
-    /// side lets go. A member's journal may be lost, while no other
-    /// replica is recovering and no reconfiguration is pending, which
-    /// would make two recovering at once; one that left the group keeps
-    /// its, as nothing would answer its recovery.
+    /// side lets go. A member's journal may be lost, while no other replica
+    /// is recovering and no reconfiguration is pending, as either would
+    /// make two recovering at once. One that left the group keeps its
+    /// journal, as nothing would answer its recovery.
     pub fn crash(&mut self, index: usize) {
         let down = self.rng.between(1, self.plan.faults.down_moments);
         let calm = self.calm();
@@ -462,16 +501,15 @@ impl World {
         node.link.take();
         node.ticks.take();
         node.up = false;
-        node.lives += 1;
         node.up_at = if calm { self.now + 1 } else { self.now + down };
         self.report.crashes += 1;
         let id = node.id;
         self.note(id, if lose { "crashed, its journal lost" } else { "crashed" });
     }
 
-    /// Replica `index` made again: what its journal holds, and the parts
-    /// its driver is made of, its link linking its node's setting of the
-    /// members.
+    /// Makes replica `index` again. It gives what its journal holds and the
+    /// parts its driver is made of. Its link links its node's setting of
+    /// the members.
     pub fn start(&mut self, index: usize) -> Started {
         let setting = self.setting(index);
         let node = &mut self.nodes[index];
@@ -480,12 +518,15 @@ impl World {
         let recovered = {
             let mut disk = node.disk.lock().unwrap();
             disk.failed = false;
+            // Started while its disk is full, it fails of I/O and is
+            // started again in place.
+            disk.filled = disk.full_until != 0;
             disk.journal.recovered()
         };
         let (disk, link, inbox, ticks) = (Arc::clone(&node.disk), Arc::clone(&node.link), Arc::clone(&node.inbox), Arc::clone(&node.ticks));
         if recovered.state.is_none() {
-            // Recovering, as a new member or over a journal lost, until it
-            // enters a view: no journal is lost meanwhile.
+            // It is recovering, as a new member or over a journal lost,
+            // until it enters a view. No journal is lost meanwhile.
             node.journal_lost = true;
         }
         let (id, held) = (node.id, (recovered.state.is_some(), recovered.first.0, recovered.records.len()));
@@ -507,8 +548,8 @@ impl World {
         }
     }
 
-    /// The end, as replication sees it: the outcomes told agree with the
-    /// committed log. The report then names the last view served and the
+    /// The end, as replication sees it. The outcomes told must agree with
+    /// the committed log. The report then names the last view served and the
     /// outcomes told.
     ///
     /// # Errors

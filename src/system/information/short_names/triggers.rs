@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-11:2006 draft §5.77] The short name views of the views of
-//! triggers: TRIGGERS_S, TRIG_UPDATE_COLS, TRIG_TABLE_USAGE,
+//! triggers. They are TRIGGERS_S, TRIG_UPDATE_COLS, TRIG_TABLE_USAGE,
 //! TRIG_COLUMN_USAGE, TRIG_ROUT_USAGE_S and TRIG_SEQ_USAGE_S. The draft
-//! grants SELECT on TRIGGER_TABLE_USAGE after defining TRIG_TABLE_USAGE,
-//! read as a grant on TRIG_TABLE_USAGE, as on every other such view.
+//! grants SELECT on TRIGGER_TABLE_USAGE after defining TRIG_TABLE_USAGE.
+//! That is read as a grant on TRIG_TABLE_USAGE, as on every other such view.
 
 use super::SystemView;
 

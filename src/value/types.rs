@@ -1,15 +1,15 @@
-//! \[DESIGN\] What a data type does (RULES.md D39, D53): one contract,
-//! `SqlType`, for SQL's standard types, built in, and for the types beyond
-//! them, plug-ins.
+//! \[DESIGN\] What a data type does (RULES.md D39, D53). One contract,
+//! `SqlType`, serves SQL's standard types, which are built in, and the
+//! types beyond them, which are plug-ins.
 //!
 //! A `DataType` names its kind (`DataType::kind`), and every type-level
-//! operation goes through it: how the type is written, what it compares
-//! with, store assignment and CAST to it, its value's bytes in the log and
-//! on the wire, in a record and in an index key, its literal, and its
-//! descriptor in the Information Schema. Values compare and hash by their
-//! own kind (`value::compare`, `value::bucket`): a built-in kind's value is
-//! a variant of `Value` matched directly, so the hot path makes no virtual
-//! call.
+//! operation goes through it. The kind says how the type is written, what
+//! it compares with, and how store assignment and CAST to it work. It gives
+//! its value's bytes in the log and on the wire, in a record and in an
+//! index key, its literal, and its descriptor in the Information Schema.
+//! Values compare and hash by their own kind (`value::compare`,
+//! `value::bucket`). A built-in kind's value is a variant of `Value`
+//! matched directly, so the hot path makes no virtual call.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -54,6 +54,7 @@ pub use boolean::{BOOLEAN, BOOLEAN_NAME, Boolean};
 pub use character::{CHARACTER, Character};
 pub use datetime::{Chronon, DATE, TIME, TIME_ZONED, TIMESTAMP, TIMESTAMP_ZONED};
 pub(crate) use decfloat::arith as decfloat_arith;
+pub(crate) use decfloat::compare_decfloat_exact;
 pub use decfloat::{DECFLOAT, DECFLOAT_NAME, DecFloatKind};
 pub use descriptor::{Descriptor, XmlSchemaNamed};
 pub use distinct::{DISTINCT, DistinctKind, DistinctType, USER_DEFINED_NAME};
@@ -75,7 +76,7 @@ pub use xml::{XML, XML_NAME, XmlKind};
 /// it is written and as its bytes or a value's are read (RULES.md R-CF-6).
 pub const MAX_TYPE_NESTING: usize = 16;
 
-/// Bytes of a number in a record or a key: a 64-bit word.
+/// Bytes of a number in a record or a key, a 64-bit word.
 pub(crate) const NUMBER_BYTES: usize = 8;
 /// The sign bit of a 64-bit word.
 const SIGN: u64 = 1 << 63;
@@ -97,21 +98,22 @@ pub(crate) fn take<'a>(rest: &mut &'a [u8], n: usize) -> Result<&'a [u8]> {
 }
 
 /// A data type's behaviour, given the type itself (`t`) where its
-/// parameters matter: a length, a precision and scale. Each method speaks
-/// for values of its own kind; one given a value of another kind fails, or
-/// answers none, as it says.
+/// parameters matter, such as a length or a precision and scale. Each
+/// method speaks for values of its own kind. One given a value of another
+/// kind fails, or answers none, as it says.
 ///
-/// Contract (RULES.md R-SAFE-3; checked for every built-in kind by
-/// `test/integration/type_contract.rs`), for a type `t` of the kind and
-/// values `a`, `b` of `t` (as `assign` makes them):
-/// * `t` is comparable with itself; `assign` of `a` to `t` gives `a` again.
+/// The contract (RULES.md R-SAFE-3) is this, for a type `t` of the kind and
+/// values `a`, `b` of `t` as `assign` makes them. It is checked for every
+/// built-in kind by `test/integration/type_contract.rs`.
+/// * `t` is comparable with itself, and `assign` of `a` to `t` gives `a`
+///   again.
 /// * `value` reads back what `put_value` wrote, and `params` the type whose
 ///   parameters `put_params` wrote.
 /// * `decode_record` reads back what `encode_record` wrote, which is
 ///   `record_width` bytes long, if that is given.
 /// * `decode_key` reads back a value that compares equal to the one
 ///   `encode_key` wrote (-0.0 reads back as 0.0), and consumes exactly its
-///   key; the keys of `a` and `b`, compared as bytes, order as `compare`
+///   key. The keys of `a` and `b`, compared as bytes, order as `compare`
 ///   orders `a` and `b`.
 /// * If `a` and `b` compare equal, their buckets are equal.
 /// * The anchor of `a` is `a` itself, exactly.
@@ -119,13 +121,14 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     /// The name it is written by, in a `<data type>`.
     fn name(&self) -> &str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has
+    /// none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
 
-    /// \[DESIGN\] The family of types built in it is of (`family.rs`,
-    /// RULES.md D120), if any. Default: none.
+    /// \[DESIGN\] The built-in family of types it is of (`family.rs`,
+    /// RULES.md D120), if any. By default it is of none.
     fn family(&self) -> Option<&'static dyn family::Family> {
         None
     }
@@ -134,15 +137,15 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     fn written(&self, t: &DataType) -> String;
 
     /// Whether its values are comparable with those of `other`
-    /// [X3.135-1986 §4.2]: in a comparison, a union, a CASE.
+    /// [X3.135-1986 §4.2], as in a comparison, a union or a CASE.
     fn comparable(&self, other: &DataType) -> bool;
 
-    /// How `a`, of its kind, compares with `b` [X3.135-1986 §5.11]: none if
+    /// How `a`, of its kind, compares with `b` [X3.135-1986 §5.11]. None if
     /// either is null or they are not comparable.
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering>;
 
     /// The hash bucket of `v`, shared by every value it compares equal
-    /// with: none for the null value, which equals nothing.
+    /// with. None for the null value, which equals nothing.
     fn bucket(&self, v: &Value) -> Option<Bucket>;
 
     /// [ISO/IEC 9075:1992 §9.2] Store assignment of `v` to a column,
@@ -156,12 +159,12 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value>;
 
     /// \[EXTENSION\] Whether a character string is stored in a type of it
-    /// by store assignment (RULES.md D53), made a value of it as `cast`
-    /// makes one, then given to `assign`; the binder takes a character
-    /// string where a value of it is assigned [ISO/IEC 9075:1992 §9.2 SR2]
-    /// only if so. By default not: a character string becomes one only by
-    /// CAST. A built-in kind keeps the default, its assignments being the
-    /// standard's.
+    /// by store assignment (RULES.md D53). The string is made a value of it
+    /// as `cast` makes one, then given to `assign`. The binder takes a
+    /// character string where a value of it is assigned [ISO/IEC 9075:1992
+    /// §9.2 SR2] only if so. By default it is not, and a character string
+    /// becomes one only by CAST. A built-in kind keeps the default, because
+    /// its assignments are the standard's.
     fn assigns_text(&self) -> bool {
         false
     }
@@ -174,9 +177,10 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     fn cast(&self, v: Value, t: &DataType) -> Result<Value>;
 
     /// [ISO/IEC 9075:1992 §6.10] `cast`, and the warning it raises, a
-    /// completion condition [§3.3.4.1], if it raises one: as a string is
-    /// cut \[GR5c ii, GR5d, GR6c ii\], or a binary string [ISO/IEC
-    /// 9075-2:2023 §6.13 GR13]. By default, `cast`, raising none.
+    /// completion condition [§3.3.4.1], if it raises one. One is raised as
+    /// a string is cut \[GR5c ii, GR5d, GR6c ii\], or a binary string
+    /// [ISO/IEC 9075-2:2023 §6.13 GR13]. By default it is `cast`, raising
+    /// none.
     ///
     /// # Errors
     ///
@@ -186,7 +190,7 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     }
 
     /// \[EXTENSION\] [ISO/IEC 9075-2:2023 §4.9.6] What CAST of `v` to `to`
-    /// casts instead, as a transform group's FROM SQL gives it; none by default.
+    /// casts instead, as a transform group's FROM SQL gives it. None by default.
     fn lowered(&self, _v: &Value, _to: &DataType) -> Option<Value> {
         None
     }
@@ -194,8 +198,8 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     /// How `v`, of its kind, is written as a `<literal>`.
     fn literal(&self, v: &Value) -> String;
 
-    /// `v`, of its kind, as characters: as it is shown, and as CAST to a
-    /// character string gives it.
+    /// `v`, of its kind, as characters. It is as `v` is shown, and as CAST
+    /// to a character string gives it.
     fn text(&self, v: &Value) -> String;
 
     /// `v` as a number on a line, for interpolating within a histogram's
@@ -205,7 +209,7 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     /// [ISO/IEC 9075:1992 §21.3.5] How the Information Schema describes `t`.
     fn descriptor(&self, t: &DataType) -> Descriptor;
 
-    /// Appends `v`'s bytes, of its kind, to `out`: for the log, the
+    /// Appends `v`'s bytes, of its kind, to `out`. They are for the log, the
     /// catalog and the wire, which read them back with `value`.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>);
 
@@ -217,7 +221,7 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     fn value(&self, r: &mut Reader<'_>) -> Result<Value>;
 
     /// Whether a type of it may be written with `params`, `name(a [, b])`
-    /// (RULES.md D53): by default, with none.
+    /// (RULES.md D53). By default it may be written with none.
     ///
     /// # Errors
     ///
@@ -231,25 +235,25 @@ pub trait SqlType: Send + Sync + fmt::Debug {
 
     /// \[EXTENSION\] The number a word, or `*`, written as parameter `at`
     /// (from 0) of a type of it stands for, if it takes one there (RULES.md
-    /// D53): the word upper case, as read. Default: none, a kind taking
-    /// unsigned integers alone.
+    /// D53). The word is upper case, as read. By default there is none, and
+    /// the kind takes unsigned integers alone.
     fn param_word(&self, _at: usize, _word: &str) -> Option<u32> {
         None
     }
 
     /// \[EXTENSION\] The parameters a type of it keeps of those written,
-    /// each a number or as `param_word` gave it: at most `MAX_PARAMS`,
-    /// which `check_params` is then given. None if no type of it is
-    /// written so. Default: as written.
+    /// each a number or as `param_word` gave it. They are at most
+    /// `MAX_PARAMS`, and `check_params` is then given them. None if no type
+    /// of it is written so. By default they are as written.
     fn pack_params(&self, written: &[u32]) -> Option<Vec<u32>> {
         Some(written.to_vec())
     }
 
-    /// \[EXTENSION\] Whether its values are ordered and grouped: compared
-    /// by `<`, `=` and the rest, sorted, grouped, made distinct and keyed.
-    /// A kind that says not keeps `compare` for its own use alone, and the
-    /// binder refuses every ordering, grouping and key of a type of it.
-    /// Default: ordered.
+    /// \[EXTENSION\] Whether its values are ordered and grouped. Such values
+    /// are compared by `<`, `=` and the rest, sorted, grouped, made distinct
+    /// and keyed. A kind that says not keeps `compare` for its own use
+    /// alone, and the binder refuses every ordering, grouping and key of a
+    /// type of it. By default they are ordered.
     fn ordered(&self) -> bool {
         true
     }
@@ -264,37 +268,37 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     /// SQLCODE -916 if the bytes are not its parameters.
     fn params(&self, r: &mut Reader<'_>) -> Result<DataType>;
 
-    /// The width of a value of `t` in a record's fixed part, if it has one;
-    /// none for a value of variable length.
+    /// The width of a value of `t` in a record's fixed part, if it has one.
+    /// None for a value of variable length.
     fn record_width(&self, t: &DataType) -> Option<usize>;
 
-    /// The bytes of `v`, not null, as a column of `t` in a record: of the
-    /// width `record_width` says, if it says one.
+    /// The bytes of `v`, not null, as a column of `t` in a record. They are
+    /// of the width `record_width` says, if it says one.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if `v` is not a value of `t`.
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>>;
 
-    /// As `encode_record`, the bytes appended to `out`: a kind a record
-    /// holds often writes them there, so a row's record is written in place,
-    /// no value's bytes allocated apart.
+    /// As `encode_record`, the bytes appended to `out`. A kind a record
+    /// holds often writes them there, so a row's record is written in place
+    /// and no value's bytes are allocated apart.
     ///
     /// # Errors
     ///
-    /// As `encode_record`, `out` then as it was.
+    /// As `encode_record`, with `out` then as it was.
     fn encode_record_into(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {
         out.extend_from_slice(&self.encode_record(v, t)?);
         Ok(())
     }
 
-    /// The value of a column of `t` whose record bytes are `field`; none if
+    /// The value of a column of `t` whose record bytes are `field`. None if
     /// they are not one.
     fn decode_record(&self, field: &[u8], t: &DataType) -> Option<Value>;
 
-    /// Appends the key of `v`, not null, as a column of `t` to `out`:
-    /// bytes that, compared as unsigned bytes from the first, order keys as
-    /// their values compare, and that no other value's key begins with.
+    /// Appends the key of `v`, not null, as a column of `t` to `out`. The
+    /// key's bytes, compared as unsigned bytes from the first, order keys
+    /// as their values compare, and no other value's key begins with them.
     ///
     /// # Errors
     ///
@@ -310,13 +314,13 @@ pub trait SqlType: Send + Sync + fmt::Debug {
     fn decode_key(&self, rest: &mut &[u8], t: &DataType) -> Result<Value>;
 
     /// The greatest value of `t` not above `v`, and whether it is `v`
-    /// itself: the anchor among a column's keys of a value not of the
+    /// itself. It is the anchor among a column's keys of a value not of the
     /// column's type (`engine::key::anchor`). None if `v` is of a kind not
     /// comparable with `t`.
     fn anchor(&self, v: &Value, t: &DataType) -> Option<(Value, bool)>;
 }
 
-/// A type beyond the standard (RULES.md D53): its kind, a plug-in's,
+/// A type beyond the standard (RULES.md D53). It is its kind, a plug-in's
 /// registered with the database, and its parameters.
 #[derive(Debug, Clone, Copy)]
 pub struct ExtensionType {
@@ -327,22 +331,22 @@ pub struct ExtensionType {
 }
 
 /// Two extension types are the same if their kinds' names and their
-/// parameters are: a kind is registered by its name, once.
+/// parameters are, because a kind is registered by its name, once.
 impl PartialEq for ExtensionType {
     fn eq(&self, other: &ExtensionType) -> bool {
         self.kind.name() == other.kind.name() && self.params == other.params
     }
 }
 
-/// The parameters of a type beyond the standard, as written: none,
-/// `name(a)` or `name(a, b)`, each an unsigned integer.
+/// The parameters of a type beyond the standard, as written. They are
+/// none, `name(a)` or `name(a, b)`, each an unsigned integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TypeParams {
     /// The parameters, then `ABSENT` for each not written.
     values: [u32; MAX_PARAMS],
 }
 
-/// A parameter not written: no parameter is `u32::MAX`.
+/// A parameter not written. No parameter is `u32::MAX`.
 const ABSENT: u32 = u32::MAX;
 
 /// None.
@@ -371,8 +375,8 @@ impl TypeParams {
     }
 }
 
-/// A value of a type beyond the standard (RULES.md D53): its kind, and
-/// the bytes its kind gives it, which its kind compares, hashes and
+/// A value of a type beyond the standard (RULES.md D53). It is its kind,
+/// and the bytes its kind gives it, which its kind compares, hashes and
 /// encodes.
 #[derive(Debug, Clone)]
 pub struct ExtensionValue {
@@ -383,7 +387,7 @@ pub struct ExtensionValue {
 }
 
 impl DataType {
-    /// Its kind: what it does.
+    /// Its kind, which says what it does.
     pub fn kind(&self) -> &'static dyn SqlType {
         match self {
             DataType::Character { .. } => &CHARACTER,
@@ -415,8 +419,8 @@ impl DataType {
     }
 }
 
-/// The hot paths of a row's columns, a call to a built-in kind made
-/// directly, so it is inlined: a record's bytes and a key's, each way.
+/// The hot paths of a row's columns, a record's bytes and a key's, each
+/// way. A call to a built-in kind is made directly, so it is inlined.
 impl DataType {
     /// Its kind's `encode_record`.
     ///
@@ -544,8 +548,8 @@ impl DataType {
 }
 
 impl Value {
-    /// The kind of type it is a value of; none for the null value, which
-    /// is of every type.
+    /// The kind of type it is a value of. None for the null value, which is
+    /// of every type.
     pub fn kind(&self) -> Option<&'static dyn SqlType> {
         match self {
             Value::Null => None,
@@ -573,7 +577,7 @@ impl Value {
     }
 }
 
-// Unit tests: the kinds' refusals, unregistered values, registries, and
-// CHARACTER VARYING's keys.
+// Unit tests of the kinds' refusals, unregistered values, registries, and
+// CHARACTER VARYING's keys (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

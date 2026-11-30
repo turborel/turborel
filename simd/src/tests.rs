@@ -1,10 +1,10 @@
-//! Unit tests of the vector kernels: each instruction set this processor
-//! has keeps the kernels' contract, its results those of the portable
-//! loops bit for bit (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the vector kernels. Each instruction set this processor
+//! has keeps the kernels' contract, and its results are those of the
+//! portable loops bit for bit (RULES.md R-TEST-1, R-TEST-2).
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D354, D460: the kernels of every
+/// Verifies: [DESIGN] RULES.md D354, D460. The kernels of every
 /// instruction set this processor has keep the contract of `Kernels`, XXH3's
 /// loops giving what the portable ones give of every stripe count, secret
 /// and length.
@@ -17,11 +17,11 @@ fn every_available_set_keeps_the_contract() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D570: the kernels of every instruction set
+/// Verifies: [DESIGN] RULES.md D570. The kernels of every instruction set
 /// this processor has give what the portable bodies give, bit for bit, of
 /// random inputs of every length, alignment, width and operator, nulls and
-/// selections (`KERNEL_SEEDS` seeds from `KERNEL_SEEDS_FROM` if set, as
-/// `cargo xtask kernels` sets them).
+/// selections. `KERNEL_SEEDS` seeds from `KERNEL_SEEDS_FROM` run where
+/// the environment sets them (`differential::seeds`).
 #[test]
 fn every_available_set_gives_the_portable_results() {
     for level in Simd::levels() {
@@ -30,7 +30,7 @@ fn every_available_set_gives_the_portable_results() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D460, D570: a `Simd` is made only of a
+/// Verifies: [DESIGN] RULES.md D460, D570. A `Simd` is made only of a
 /// level the processor has, whose name it keeps.
 #[test]
 fn a_level_lacked_makes_no_kernels() {
@@ -39,7 +39,7 @@ fn a_level_lacked_makes_no_kernels() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D460: the portable set is always there, the
+/// Verifies: [DESIGN] RULES.md D460. The portable set is always there, the
 /// widest available is chosen, and a set the processor lacks is refused.
 #[test]
 fn levels_are_detected() {
@@ -56,7 +56,7 @@ fn levels_are_detected() {
     assert!(available.contains(&Level::Neon));
 }
 
-/// Verifies: [DESIGN] RULES.md D460: each level's loops give the portable
+/// Verifies: [DESIGN] RULES.md D460. Each level's loops give the portable
 /// loops' hash of a whole 1 MiB input, block by block.
 #[test]
 fn each_set_hashes_a_large_input_as_the_portable_loops() {
@@ -69,7 +69,7 @@ fn each_set_hashes_a_large_input_as_the_portable_loops() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1119, D1383: the substring search of every
+/// Verifies: [DESIGN] RULES.md D1119, D1383. The substring search of every
 /// instruction set this processor has finds the first place a naive search
 /// finds, of haystacks of every length from 0 to 300 of two letters, with a
 /// needle of every length from 1 to 40 placed at every place, alone and
@@ -79,7 +79,7 @@ fn each_set_hashes_a_large_input_as_the_portable_loops() {
 /// is found once, as the first, not again nor after a later copy.
 ///
 /// Decision: the needle is placed or not, before the last step, across its
-/// first place or in it; a second copy follows it or not.
+/// first place or in it, and a second copy follows it or not.
 #[test]
 fn every_set_finds_the_first_place_of_a_needle_at_every_place() {
     use turborel::hash::xxhash::xxh3_64_with_seed;

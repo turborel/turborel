@@ -2,13 +2,13 @@
 //! OBJECT and BINARY LARGE OBJECT, as values (RULES.md D79).
 //!
 //! \[DESIGN\] A large object is never held whole in memory, sent whole or
-//! logged whole. Its value is a list of parts: octets held inline, a slice
-//! of a source that keeps its octets in chunks (a table's large object, a
-//! temporary one in a scratch file), or, at a client, a locator naming one
-//! a server holds [§4.37.5]. Concatenation joins the lists and SUBSTRING
-//! slices them, so neither copies a value's octets; what reads it reads a
-//! chunk at a time (`lob/reader.rs`), and what makes a new one writes a
-//! chunk at a time (`lob/builder.rs`).
+//! logged whole. Its value is a list of parts. A part is octets held
+//! inline, a slice of a source that keeps its octets in chunks (a table's
+//! large object, a temporary one in a scratch file), or, at a client, a
+//! locator naming one a server holds [§4.37.5]. Concatenation joins the
+//! lists and SUBSTRING slices them, so neither copies a value's octets.
+//! What reads it reads a chunk at a time (`lob/reader.rs`), and what makes
+//! a new one writes a chunk at a time (`lob/builder.rs`).
 //!
 //! A character large object's octets are UTF-8, every chunk and part cut
 //! at a character's boundary, and each knows how many characters it holds,
@@ -27,45 +27,41 @@ use std::sync::Arc;
 pub use builder::{LobBuilder, TempLobs, TempWriter};
 pub use reader::{LobChars, LobReader};
 
+use super::chars::{continues, utf8_width};
 use crate::error::{Code, Result, SqlError};
 
 /// \[DESIGN\] The most octets a chunk of a large object holds (RULES.md
-/// D79): one read, one log record, one page out of line.
+/// D79). A chunk is one read, one log record and one page out of line.
 pub const CHUNK_OCTETS: usize = 262_144;
 
 /// The longest prefix of `bytes`, at most `most` octets, of whole UTF-8
-/// characters: where a chunk of a character large object is cut. A
-/// character that the end of `bytes` splits is left out too, its rest yet
-/// to come; 0 if no character ends within `most`.
+/// characters, which is where a chunk of a character large object is cut.
+/// A character that the end of `bytes` splits is left out too, its rest
+/// yet to come. It is 0 if no character ends within `most`.
 #[must_use]
 pub fn char_cut(bytes: &[u8], most: usize) -> usize {
     let mut cut = most.min(bytes.len());
     if cut < bytes.len() {
-        while cut > 0 && bytes.get(cut).is_some_and(|b| b & 0xC0 == 0x80) {
+        while cut > 0 && bytes.get(cut).is_some_and(|&b| continues(b)) {
             cut = cut.saturating_sub(1);
         }
         return cut;
     }
-    // At the end: the last character's lead octet, at most 3 back.
-    let Some(lead) = (1..=4).filter_map(|back| cut.checked_sub(back)).find(|&i| bytes.get(i).is_some_and(|b| b & 0xC0 != 0x80)) else {
+    // At the end, the last character's lead octet is at most 3 back.
+    let Some(lead) = (1..=4).filter_map(|back| cut.checked_sub(back)).find(|&i| bytes.get(i).is_some_and(|&b| !continues(b))) else {
         return cut;
     };
-    let width = bytes.get(lead).map_or(1, |&b| match b.leading_ones() {
-        2 => 2,
-        3 => 3,
-        4 => 4,
-        _ => 1,
-    });
+    let width = bytes.get(lead).map_or(1, |&b| utf8_width(b));
     if lead.saturating_add(width) > cut { lead } else { cut }
 }
 
 /// \[DESIGN\] The most octets a part held inline keeps before a builder
-/// moves what it holds to a source of chunks: one chunk's.
+/// moves what it holds to a source of chunks, which is one chunk's.
 pub const INLINE_OCTETS: usize = CHUNK_OCTETS;
 
 /// [ISO/IEC 9075-2:2023 §6.1 SR17] The greatest `<large object length>`
 /// (IL042), in octets of a BINARY LARGE OBJECT or characters of a
-/// CHARACTER LARGE OBJECT: 4G.
+/// CHARACTER LARGE OBJECT, which is 4G.
 pub const MAX_LOB_LENGTH: u64 = 4_294_967_296;
 
 /// Which large object string type a value is of.
@@ -78,7 +74,7 @@ pub enum LobKind {
     Binary,
 }
 
-/// The size of one chunk of a source: its octets, and its characters,
+/// The size of one chunk of a source, its octets and its characters,
 /// which are its octets in a binary large object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chunk {
@@ -88,8 +84,8 @@ pub struct Chunk {
     pub chars: u32,
 }
 
-/// Where a source's chunks begin, found once: each chunk's size, and the
-/// octets and characters before it.
+/// Where a source's chunks begin, found once. It holds each chunk's size,
+/// and the octets and characters before it.
 #[derive(Debug, Clone, Default)]
 pub struct Directory {
     chunks: Box<[Chunk]>,
@@ -141,8 +137,8 @@ impl Directory {
     }
 }
 
-/// Where a source keeps its large object, if a table does: the table, as
-/// its engine names it while open, and the object's id in it.
+/// Where a source keeps its large object, if a table does. It is the
+/// table, as its engine names it while open, and the object's id in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Kept {
     /// The table, of all tables open.
@@ -151,9 +147,10 @@ pub struct Kept {
     pub id: u64,
 }
 
-/// \[DESIGN\] A large object kept in chunks (RULES.md D79): a table's,
-/// handed out by its storage engine (an extension point, R-SAFE-3), or a
-/// temporary one of a scratch file. Its chunks never change once made.
+/// \[DESIGN\] A large object kept in chunks (RULES.md D79). It is a
+/// table's, handed out by its storage engine (an extension point,
+/// R-SAFE-3), or a temporary one of a scratch file. Its chunks never
+/// change once made.
 pub trait LobSource: Send + Sync + fmt::Debug {
     /// Its octets and characters, known without reading its chunks.
     fn totals(&self) -> (u64, u64);
@@ -173,16 +170,17 @@ pub trait LobSource: Send + Sync + fmt::Debug {
     /// The table that keeps it, and its id there, if a table does.
     fn kept(&self) -> Option<Kept>;
     /// \[DESIGN\] The object of id `id`, of `totals` octets and characters,
-    /// of the table that keeps it, read as it is: how a spilled row names
-    /// a table's object by its id, one source of the table held while the
-    /// spill is (`spill/named.rs`, RULES.md D79). None if no table keeps
-    /// it, or its engine makes none, the default; a spill then holds it.
+    /// of the table that keeps it, read as it is. This is how a spilled
+    /// row names a table's object by its id, one source of the table held
+    /// while the spill is (`spill/named.rs`, RULES.md D79). None if no
+    /// table keeps it, or its engine makes none, the default, and a spill
+    /// then holds it.
     fn sibling(&self, _id: u64, _totals: (u64, u64)) -> Option<Arc<dyn LobSource>> {
         None
     }
 }
 
-/// A slice of a source: its octets and characters from a chunk boundary
+/// A slice of a source, its octets and characters from a chunk boundary
 /// or within one.
 #[derive(Debug, Clone)]
 pub struct Slice {
@@ -213,7 +211,7 @@ pub enum Part {
     /// A slice of a source of chunks.
     Slice(Slice),
     /// \[DESIGN\] At a client, a locator a server gave [ISO/IEC 9075-2:2023
-    /// §4.37.5]: the whole value is the server's (RULES.md D45).
+    /// §4.37.5]. The whole value is the server's (RULES.md D45).
     Locator(u32),
     /// \[DESIGN\] The whole of the large object of this id the table of the
     /// row holding it keeps, as a record and the log name it, before the
@@ -239,7 +237,7 @@ fn len(bytes: &[u8]) -> u64 {
 
 /// The characters of `bytes`, UTF-8 cut at characters' boundaries.
 pub(crate) fn count_chars(bytes: &[u8]) -> u64 {
-    len(bytes).saturating_sub(bytes.iter().filter(|&&b| b & 0xC0 == 0x80).count().try_into().unwrap_or(0))
+    len(bytes).saturating_sub(bytes.iter().filter(|&&b| continues(b)).count().try_into().unwrap_or(0))
 }
 
 /// [ISO/IEC 9075-2:2023 §4.3, §4.4] A value of a large object string type.
@@ -306,7 +304,7 @@ impl Lob {
         self.octets
     }
 
-    /// Its length in characters: its octets, of a binary large object.
+    /// Its length in characters, its octets of a binary large object.
     pub fn chars(&self) -> u64 {
         if self.kind == LobKind::Binary { self.octets } else { self.chars }
     }
@@ -333,8 +331,8 @@ impl Lob {
         }
     }
 
-    /// The bytes it holds in memory: its parts, and the octets of those
-    /// held inline, not those of a source, which it reads by chunks.
+    /// The bytes it holds in memory. They are its parts and the octets of
+    /// those held inline, not those of a source, which it reads by chunks.
     pub fn held_bytes(&self) -> usize {
         self.parts.iter().fold(size_of_val::<[Part]>(&self.parts), |sum, p| match p {
             Part::Inline(bytes, _) => sum.saturating_add(bytes.len()),
@@ -342,12 +340,13 @@ impl Lob {
         })
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR3, GR5] How it compares with `other`, of
-    /// its kind, read a chunk at a time: equal exactly when they are, two
-    /// character large objects after the shorter is padded with spaces
-    /// \[GR3a\], two binary ones octet by octet, of one length \[GR5\]; if
-    /// not, by the first octet that differs, an order the equality
-    /// operations alone read, as no large object is ordered [§9.14 SR3].
+    /// [ISO/IEC 9075-2:2023 §8.2 GR3, GR4] How it compares with `other`, of
+    /// its kind, read a chunk at a time. It is equal exactly when they are.
+    /// Two character large objects compare after the shorter is padded with
+    /// spaces \[GR3b\], and two binary ones octet by octet, of one length
+    /// \[GR4\]. If they are not equal, the first octet that differs orders
+    /// them, an order only the equality operations read, as no large object
+    /// is ordered [§9.14 SR3].
     ///
     /// # Errors
     ///
@@ -373,7 +372,7 @@ impl Lob {
         if order != Ordering::Equal || self.octets == other.octets {
             return Ok(order);
         }
-        // [GR3a] The rest of the longer, against spaces.
+        // [GR3b] The rest of the longer, against spaces.
         let (longer, sign) = if self.octets > other.octets { (self, Ordering::Greater) } else { (other, Ordering::Less) };
         let mut rest = Ordering::Equal;
         longer.reader().each(common, longer.octets, &mut |piece| {
@@ -395,22 +394,23 @@ impl Lob {
     pub fn concat(&self, other: &Lob) -> Lob {
         let mut parts: Vec<Part> = self.parts.to_vec();
         for p in other.parts.iter() {
-            match (parts.last_mut(), p) {
-                (Some(Part::Inline(a, ac)), Part::Inline(b, bc)) if a.len().saturating_add(b.len()) <= INLINE_OCTETS => {
-                    let mut joined = a.to_vec();
-                    joined.extend_from_slice(b);
-                    *a = Arc::from(joined);
-                    *ac = ac.saturating_add(*bc);
-                }
-                (Some(Part::Inline(..) | Part::Slice(_) | Part::Locator(_) | Part::Reference(_)) | None, _) => parts.push(p.clone()),
+            if let (Some(Part::Inline(a, ac)), Part::Inline(b, bc)) = (parts.last_mut(), p)
+                && a.len().saturating_add(b.len()) <= INLINE_OCTETS
+            {
+                let mut joined = a.to_vec();
+                joined.extend_from_slice(b);
+                *a = Arc::from(joined);
+                *ac = ac.saturating_add(*bc);
+            } else {
+                parts.push(p.clone());
             }
         }
         Lob::of_parts(self.kind, parts)
     }
 
     /// Its octets from octet `from`, from 0, `count` of them, or those
-    /// there are: of a binary large object, whose characters are its
-    /// octets.
+    /// there are. It is for a binary large object, whose characters are
+    /// its octets.
     #[must_use]
     pub fn slice_octets(&self, from: u64, count: u64) -> Lob {
         let mut parts = Vec::new();
@@ -467,8 +467,9 @@ impl Lob {
         Ok(Lob::of_parts(self.kind, parts))
     }
 
-    /// Its whole value in memory, if it has no more than `most` octets:
-    /// its text, of a character large object, or its octets.
+    /// Its whole value in memory, if it has no more than `most` octets. It
+    /// is the text of a character large object, or the octets of a binary
+    /// one.
     ///
     /// # Errors
     ///
@@ -487,10 +488,10 @@ impl Lob {
     }
 }
 
-/// \[DESIGN\] A large object as a key of identity (`Value::norm`): two are
+/// \[DESIGN\] A large object as a key of identity (`Value::norm`). Two are
 /// equal if both are held inline with the same octets, or are the same
 /// value, its parts shared. Equal values not held inline may be unequal
-/// keys, which only makes a cache keyed by them miss; unequal values are
+/// keys, which only makes a cache keyed by them miss. Unequal values are
 /// never equal keys, as the key holds its parts, so their address is not
 /// given to another value while it lives. No large object is grouped
 /// [ISO/IEC 9075-2:2023 §9.12 SR3], so nothing groups by this key.
@@ -530,8 +531,9 @@ impl std::hash::Hash for LobIdentity {
 }
 
 impl LobIdentity {
-    /// Its bytes as a key: its kind, then its octets if held inline, else
-    /// the address of its parts, which the value spilled with it keeps.
+    /// Its bytes as a key. They are its kind, then its octets if held
+    /// inline, else the address of its parts, which the value spilled with
+    /// it keeps.
     pub fn put_key(&self, out: &mut Vec<u8>) {
         out.push(match self.0.kind {
             LobKind::Character => 0,
@@ -557,8 +559,8 @@ pub(crate) fn cut_bytes(bytes: &[u8], from: u64, count: u64) -> &[u8] {
 }
 
 impl fmt::Display for Lob {
-    /// Its text if held inline, as a short value is; else what it is,
-    /// which a client reads by its locator.
+    /// Its text if held inline, as a short value is. Else it says what it
+    /// is, which a client reads by its locator.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match (self.inline(), self.kind) {
             (Some(bytes), LobKind::Character) => f.write_str(&String::from_utf8_lossy(bytes)),
@@ -569,7 +571,7 @@ impl fmt::Display for Lob {
     }
 }
 
-/// \[DESIGN\] A source broken: what it keeps is not what its directory
+/// \[DESIGN\] A broken source, whose chunks are not what its directory
 /// says, or not UTF-8 of a character large object (SQLCODE -910).
 pub(crate) fn broken(what: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] a large object is broken: {what}"))

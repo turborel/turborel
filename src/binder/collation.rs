@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §9.15; ISO/IEC 9075:1992 §4.2.3] Which collation a
 //! comparison, grouping or ordering of character strings is by (RULES.md
-//! D60), found from the statement's text, beside its binding: a column is
-//! implicitly of its own, a `<collate clause>` is explicit, and an operation
-//! of two takes what §9.5 says.
+//! D60). It is found from the statement's text, beside its binding. A
+//! column is implicitly of its own, a `<collate clause>` is explicit, and
+//! an operation of two takes what §9.5 says.
 //!
 //! \[EXTENSION\] A literal, parameter, CAST or USER yields to a column's
 //! collation, as SQL-92's Coercible did. §9.15 SR4e read alone would refuse
@@ -25,6 +25,7 @@ use crate::error::Result;
 use crate::exec::{Escape, like_escape};
 use crate::functions::lobs::like::held_text;
 use crate::functions::{ScalarFunction, ScalarRef, source_of};
+use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::logical::{Cond, Expr, LogicalPlan, SortKey, Subquery};
 use crate::system::INFORMATION_SCHEMA;
 use crate::value::collation::{CollationRef, SQL_TEXT};
@@ -33,9 +34,6 @@ use crate::value::{CharUnits, CompOp, DataType, Decimal, Spelled, Value, like_co
 
 /// The collations of each subquery's columns, by the subquery's text.
 pub(super) type SubqueryCollations = Vec<(*const AstSubquery, Vec<Option<QualifiedName>>)>;
-
-/// The length of a collation's name, an SQL_IDENTIFIER's [§21.2.28].
-const MAX_IDENTIFIER_LENGTH: u32 = 128;
 
 /// How a value came by its collation [ISO/IEC 9075-2:2023 §4.3.2].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,7 +44,7 @@ pub(super) enum Derived {
     Implicit(Option<QualifiedName>),
     /// A `<collate clause>`'s.
     Explicit(QualifiedName),
-    /// None: an operation of operands implicitly of two [§9.5].
+    /// None, as of an operation of operands implicitly of two [§9.5].
     Conflicting,
 }
 
@@ -63,7 +61,7 @@ fn combined(a: Derived, b: Derived) -> Result<Derived> {
     })
 }
 
-/// [ISO/IEC 9075:1992 §8.5] A character folded as its collation folds it:
+/// [ISO/IEC 9075:1992 §8.5] A character folded as its collation folds it.
 /// LIKE of folded strings is LIKE under the collation.
 struct Folded(CollationRef);
 
@@ -120,9 +118,9 @@ fn folded_lob(lob: &Lob, fold: &dyn Fn(char) -> char, temp: Option<&dyn TempLobs
 }
 
 /// [ISO/IEC 9075-2:2023 §8.5 GR3d] LIKE under a collation whose characters
-/// do not compare one at a time: one if the match value, the pattern and
-/// the escape character, its arguments, match, zero if not, null if one is
-/// null.
+/// do not compare one at a time. Its arguments are the match value, the
+/// pattern and the escape character. It is one if they match, zero if
+/// not, and null if one is null.
 struct Collated(CollationRef);
 
 impl ScalarFunction for Collated {
@@ -162,18 +160,19 @@ impl ScalarFunction for Collated {
 }
 
 /// [ISO/IEC 9075:1992 §8.5] `e`, an operand of LIKE under `collation`,
-/// whose characters compare one at a time: each folded.
+/// whose characters compare one at a time, each character folded.
 fn liked(e: Expr, collation: &CollationRef) -> Expr {
     Expr::Call(ScalarRef(Arc::new(Folded(collation.clone()))), vec![e])
 }
 
 /// [ISO/IEC 9075-2:2023 §8.5] LIKE of `operands`, the match value, the
-/// pattern and the escape character if one was given, under `collation`:
-/// by each character folded if they compare one at a time, otherwise by
-/// substrings equal under it (IA060). LIKE is by the collation's NO PAD
-/// equivalent [§8.5 SR3d], so one that compares each character as itself
-/// folds nothing, whatever its pad characteristic: the operands stay as
-/// they are, a constant pattern a constant still (RULES.md D1183).
+/// pattern and the escape character if one was given, under `collation`.
+/// It is by each character folded if they compare one at a time,
+/// otherwise by substrings equal under it (IA060). LIKE is by the
+/// collation's NO PAD equivalent [§8.5 SR3d]. So one that compares each
+/// character as itself folds nothing, whatever its pad characteristic.
+/// The operands stay as they are, and a constant pattern is a constant
+/// still (RULES.md D1183).
 pub(super) fn like_under(operands: Vec<Expr>, collation: &CollationRef) -> Cond {
     if collation.is_scalar() {
         let mut bare = operands.into_iter();
@@ -189,14 +188,15 @@ pub(super) fn like_under(operands: Vec<Expr>, collation: &CollationRef) -> Cond 
     Cond::Compare(call, CompOp::Eq, Expr::Const(Value::Exact(Decimal::new(1, 0))))
 }
 
-/// The collation `name`, unless the default: a comparison by it stays bare.
+/// The collation `name`, unless the default, since a comparison by the
+/// default stays bare.
 fn effective(db: &State, name: &QualifiedName) -> Option<CollationRef> {
     db.collation_named(name).filter(|c| !c.is_default())
 }
 
 /// [ISO/IEC 9075-2:2023 §9.15 SR4] The collation of an operation on
-/// `operands`, `session` the session's collation if it applies, none if
-/// the default.
+/// `operands`, none if the default. `session` is the session's collation
+/// if it applies.
 pub(super) fn determined(db: &State, session: Option<&CollationRef>, operands: &[Derived]) -> Result<Option<CollationRef>> {
     let mut explicit: Option<&QualifiedName> = None;
     for operand in operands {
@@ -232,7 +232,7 @@ pub(super) fn determined(db: &State, session: Option<&CollationRef>, operands: &
     Ok(implicit.and_then(Option::as_ref).and_then(|name| effective(db, name)))
 }
 
-/// [ISO/IEC 9075:1992 §7.5 SR6c, ISO/IEC 9075-2:2023 §9.15] The collation
+/// [ISO/IEC 9075:1992 §7.5 SR6c; ISO/IEC 9075-2:2023 §9.15] The collation
 /// corresponding join columns of collations `a` and `b` are compared by.
 pub(super) fn of_join_columns(
     db: &State,
@@ -243,8 +243,8 @@ pub(super) fn of_join_columns(
     determined(db, session, &[Derived::Implicit(a.cloned()), Derived::Implicit(b.cloned())])
 }
 
-/// [ISO/IEC 9075:1992 §8.2 GR3c] The collation an operation that holds
-/// rows the same treats column `c` of a query by.
+/// [ISO/IEC 9075-2:2023 §8.2 GR3d] The collation by which an operation
+/// that holds rows the same treats column `c` of a query.
 pub(super) fn of_column(db: &State, session: Option<&CollationRef>, c: &OutColumn) -> Option<CollationRef> {
     if !c.data_type.is_character() {
         return None;
@@ -252,7 +252,7 @@ pub(super) fn of_column(db: &State, session: Option<&CollationRef>, c: &OutColum
     determined(db, session, &[Derived::Implicit(c.collation.clone())]).ok().flatten()
 }
 
-/// `collations` if any is not the default, else none: a plan node with
+/// `collations` if any is not the default, else none. A plan node with
 /// none is as it would be without collations.
 pub(super) fn any_of(collations: Vec<Option<CollationRef>>) -> Vec<Option<CollationRef>> {
     if collations.iter().any(Option::is_some) { collations } else { Vec::new() }
@@ -275,8 +275,8 @@ impl Binder<'_> {
             ValueExpression::Column(cs) => self.column_derived(cs)?,
             ValueExpression::Nested(x) | ValueExpression::Monadic(_, x) => self.derived(x)?,
             ValueExpression::Collated(_, name) => Derived::Explicit(self.db.collation_of(name, self.who())?),
-            // [ISO/IEC 9075-2:2023 §6.33 SR14d, SR15c, SR16e] a trim's or
-            // pad's, its source's.
+            // [ISO/IEC 9075-2:2023 §6.33 SR14d, SR15c, SR16e] A trim's or
+            // pad's is its source's.
             ValueExpression::Function { name, args, .. } => match source_of(name).and_then(|i| args.get(i)) {
                 Some(source) => self.derived(source)?,
                 None => self.all_derived(args.iter())?,
@@ -289,9 +289,9 @@ impl Binder<'_> {
                     Derived::Yielding
                 }
             },
-            // [ISO/IEC 9075-2:2023 §9.23 SR8b] an aggregate's over a window,
-            // its set function's; [SR5j v, SR6c] a value function's, its
-            // argument's.
+            // [ISO/IEC 9075-2:2023 §9.23 SR8b] An aggregate's over a window
+            // is its set function's. [SR5j v, SR6c] A value function's is
+            // its argument's.
             ValueExpression::Window(w) => match &w.kind {
                 WindowKind::Aggregate(aggregate) => self.derived(aggregate)?,
                 WindowKind::Offset(o) => self.derived(&o.extent)?,
@@ -299,12 +299,12 @@ impl Binder<'_> {
                 WindowKind::Measure(name) => self.measure_derived(w, name)?,
                 WindowKind::RowNumber | WindowKind::Rank(_) | WindowKind::Ntile(_) => Derived::Yielding,
             },
-            // [ISO/IEC 9075-2:2023 §6.11 SR3] VALUE_OF's, of its value
-            // expression and default as §9.5 brings them together;
-            // ROW_NUMBER's none.
-            // [ISO/IEC 9075-2:2023 §6.27 GR11] a navigation's, its value
+            // [ISO/IEC 9075-2:2023 §6.27 GR11] A navigation's is its value
             // expression's, evaluated in another row.
             ValueExpression::Navigation(n) => self.derived(&n.expr)?,
+            // [ISO/IEC 9075-2:2023 §6.11 SR3] VALUE_OF's is of its value
+            // expression and default as §9.5 brings them together.
+            // ROW_NUMBER's is none.
             ValueExpression::NestedWindow(n) => match &n.value {
                 Some((value, default)) => self.all_derived(std::iter::once(&**value).chain(default.as_deref()))?,
                 None => Derived::Yielding,
@@ -321,13 +321,13 @@ impl Binder<'_> {
             | ValueExpression::Difference { .. }
             | ValueExpression::AtZone { .. }
             | ValueExpression::NextValue { .. }
-            // An element's or field's, as arrays and rows keep none of
-            // their parts'.
+            // An element's or field's is none, as arrays and rows keep
+            // none of their parts'.
             | ValueExpression::Composite(..)
             | ValueExpression::Structured(..)
             | ValueExpression::Json(..)
-            // [ISO/IEC 9075-2:2023 §6.33 SR24b] CLASSIFIER's, its declared
-            // type's, of no column: none.
+            // [ISO/IEC 9075-2:2023 §6.33 SR24b] CLASSIFIER's is its declared
+            // type's, of no column, so none.
             | ValueExpression::Classifier { .. }
             | ValueExpression::MatchNumber { .. }
             | ValueExpression::Graph(..) => Derived::Yielding,
@@ -373,8 +373,8 @@ impl Binder<'_> {
         self.outer.map_or(Ok(Derived::Yielding), |outer| outer.binder().column_derived(cs))
     }
 
-    /// Of each column of `s`, bound already, its collation: one with none
-    /// of its own, a literal's, yields.
+    /// Of each column of `s`, bound already, its collation. A column of no
+    /// collation of its own, such as a literal's, yields.
     fn subquery_derived(&self, s: &AstSubquery) -> Vec<Derived> {
         let key: *const AstSubquery = s;
         let found = self.subquery_collations.borrow();
@@ -417,8 +417,9 @@ impl Binder<'_> {
         y: &BoundRow,
     ) -> Result<(BoundRow, BoundRow)> {
         // Only strings have a collation, and most comparisons are of none; a
-        // large object is compared by its proxies (`binder/lobs.rs`).
-        let lobs = |t: &DataType| crate::value::types::composite::lob_ordered(t);
+        // large object, held in a value or a STATE attribute, is compared
+        // by its proxies (`binder/lobs.rs`).
+        let lobs = |t: &DataType| super::lobs::lob_held(self.db, t);
         if !x.iter().zip(y).any(|((_, t), (_, u))| (t.is_character() && u.is_character()) || lobs(t) || lobs(u)) {
             return Ok((x.clone(), y.clone()));
         }
@@ -431,7 +432,7 @@ impl Binder<'_> {
             }
             let operands: Vec<Derived> = [of_left.get(i), of_right.get(i)].into_iter().flatten().cloned().collect();
             let c = if characters { self.collation_of(&operands)? } else { None };
-            if let Some((p, q)) = super::lobs::proxied(a, b, (t, u), c.as_ref()) {
+            if let Some((p, q)) = super::lobs::proxied(self.db, (a, b), (t, u), c.as_ref()) {
                 (*a, *b) = (p, q);
             } else if let Some(c) = c {
                 *a = Expr::sort_key(a.clone(), &c);
@@ -442,8 +443,8 @@ impl Binder<'_> {
     }
 
     /// `x`, row `value`, and subquery `s` of column types `types`, compared
-    /// by a quantified comparison, MATCH or IN: the pairs of character
-    /// strings by the sort keys of their collations.
+    /// by a quantified comparison, MATCH or IN. The pairs of character
+    /// strings are compared by the sort keys of their collations.
     pub(super) fn keyed_subquery(
         &self,
         (value, s): (&RowValue, &AstSubquery),
@@ -466,7 +467,7 @@ impl Binder<'_> {
         Ok((keyed, if collations.is_empty() { Arc::clone(bound) } else { keyed_subquery(bound, &collations) }))
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.10] `s`, of column types `types`, for UNIQUE,
+    /// [ISO/IEC 9075-2:2023 §8.11] `s`, of column types `types`, for UNIQUE,
     /// which compares its rows.
     pub(super) fn keyed_rows_of(&self, s: &AstSubquery, types: &[DataType], bound: &Arc<Subquery>) -> Result<Arc<Subquery>> {
         let of_rows = self.subquery_derived(s);
@@ -480,8 +481,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.7; ISO/IEC 9075:1992 §6.13 SR1] `e`, of a
-    /// `<collate clause>`: a character string, whose comparisons take the
-    /// collation (`derived`).
+    /// `<collate clause>`. It is a character string, whose comparisons take
+    /// the collation (`derived`).
     pub(super) fn collated_value(&self, e: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let bound = self.value_expression(e, scope)?;
         if !bound.1.is_character() {
@@ -490,9 +491,9 @@ impl Binder<'_> {
         Ok(bound)
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.4 GR13] COLLATION FOR (`e`): the name of `e`'s
-    /// own collation, as COLLATE takes it, whatever the session's. Of one
-    /// of no collation, derivation none, the null value.
+    /// [ISO/IEC 9075-2:2023 §6.4 GR13] COLLATION FOR (`e`), the name of
+    /// `e`'s own collation as COLLATE takes it, whatever the session's. Of
+    /// one of collation derivation none it is the null value.
     pub(super) fn collation_for(&self, e: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (_, t) = self.value_expression(e, scope)?;
         if !t.is_character() {
@@ -514,7 +515,10 @@ impl Binder<'_> {
             Derived::Yielding => named(None),
             Derived::Conflicting => Value::Null,
         };
-        Ok((Expr::Const(value), DataType::Varying { length: MAX_IDENTIFIER_LENGTH, units: CharUnits::Characters }))
+        // The length of a collation's name, an SQL_IDENTIFIER's [ISO/IEC
+        // 9075:1992 §21.2.27], that of the longest identifier.
+        let length = u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX);
+        Ok((Expr::Const(value), DataType::Varying { length, units: CharUnits::Characters }))
     }
 
     /// The collation of the select-list item `e`, as a result column's.

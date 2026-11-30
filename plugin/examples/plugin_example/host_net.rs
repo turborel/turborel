@@ -1,9 +1,9 @@
-//! The example's file system and listener (RULES.md D251, D254): PASS,
-//! the operating system's files by the paths the database names, its
-//! locks held by the process that took them; and TCP, each process
-//! listening at a port of its own, written to `listener-<pid>.port` in
-//! the plug-in's directory, for the one connection it keeps.
-//! `crash.write` makes the process die halfway through writing a page.
+//! The example's file system and listener (RULES.md D251, D254). PASS
+//! gives the operating system's files by the paths the database names,
+//! its locks held by the process that took them. With TCP each process
+//! listens at a port of its own, written to `listener-<pid>.port` in the
+//! plug-in's directory, for the one connection it keeps. `crash.write`
+//! makes the process die halfway through writing a page.
 
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};

@@ -22,12 +22,12 @@ fn subtypes_are_of_their_supertypes_4_9_3_1() {
     assert!(!is_subtype(&DataType::Boolean, &DataType::Date));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.1.4] structured types are compatible
+/// Verifies: [ISO/IEC 9075-2:2023 §4.2.4] structured types are compatible
 /// with themselves alone, a subtype with no supertype; predefined types
 /// as they compare. For MC/DC both types are structured (equal and not),
 /// one is, or neither is.
 #[test]
-fn compatibility_of_types_4_1_4() {
+fn compatibility_of_types_4_2_4() {
     let (a, b) = (structured("A", &[]), structured("B", &["A"]));
     assert!(compatible(&a, &a));
     assert!(!compatible(&a, &b));

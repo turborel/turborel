@@ -1,6 +1,6 @@
 //! \[EXTENSION\] What a plug-in's type does with its values (RULES.md
-//! D223), each read from the forms its value keeps: no call but a cast of
-//! a character or binary string to it.
+//! D223), each read from the forms its value keeps. Only a cast of a
+//! character or binary string to it makes a call.
 
 use std::cmp::Ordering;
 use std::sync::Arc;

@@ -9,7 +9,7 @@
 //! element:    alias (str), table name, kind u8 (0 vertex, 1 edge), key
 //!             (count u32, each str), labels (count u32, each a label),
 //!             endpoints (0 none, or 1, the source, the destination and
-//!             undirected u8)
+//!             undirected u8), query (0 none, or 1 and str)
 //! label:      name (str), properties (count u32, each name (str),
 //!             expression (str) and type)
 //! endpoint:   vertex alias (str), columns (count u32, each str),
@@ -17,21 +17,16 @@
 //! ```
 
 use super::super::{Connection, ElementKind, ElementTableDesc, EndpointDesc, Endpoints, GraphDesc, GraphMode, LabelDesc, PropertyDesc};
-use super::{flag, get_all, horizon, put_all, put_flag, put_horizon, put_name, put_usage, qualified, usage};
+use super::{flag, get_all, horizon, optional, put_all, put_flag, put_horizon, put_name, put_optional, put_usage, qualified, text, usage};
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::value::types::tags::{data_type, put_type};
 
-/// The tag of ENFORCED MODE; TRUSTED MODE's is 1.
-const ENFORCED: u8 = 0;
-/// The tag of a vertex table; an edge table's is 1.
-const VERTEX: u8 = 0;
-
-/// `graph` in bytes: every part of its descriptor.
+/// `graph` in bytes, every part of its descriptor.
 pub(crate) fn put_graph(out: &mut Vec<u8>, graph: &GraphDesc) {
     put_name(out, &graph.name);
     put_all(out, graph.elements.iter(), put_element);
-    out.put_u8(if graph.mode == GraphMode::Enforced { ENFORCED } else { 1 });
+    put_flag(out, graph.mode == GraphMode::Trusted);
     put_flag(out, graph.invoker);
     out.put_str(&graph.names);
     put_all(out, graph.reads.iter(), put_name);
@@ -47,7 +42,7 @@ pub(crate) fn put_graph(out: &mut Vec<u8>, graph: &GraphDesc) {
 /// SQLCODE -916 if the bytes are not one.
 pub(crate) fn graph(r: &mut Reader<'_>) -> Result<GraphDesc> {
     let (name, elements) = (qualified(r)?, get_all(r, element)?);
-    let mode = if r.u8()? == ENFORCED { GraphMode::Enforced } else { GraphMode::Trusted };
+    let mode = if flag(r)? { GraphMode::Trusted } else { GraphMode::Enforced };
     let (invoker, names, reads, horizon) = (flag(r)?, r.str()?, get_all(r, qualified)?, horizon(r)?);
     Ok(GraphDesc { name, elements, mode, invoker, names, reads, horizon, valid: flag(r)?, select: usage(r)? })
 }
@@ -56,7 +51,7 @@ pub(crate) fn graph(r: &mut Reader<'_>) -> Result<GraphDesc> {
 fn put_element(out: &mut Vec<u8>, e: &ElementTableDesc) {
     out.put_str(&e.alias);
     put_name(out, &e.table);
-    out.put_u8(if e.kind == ElementKind::Vertex { VERTEX } else { 1 });
+    put_flag(out, e.kind == ElementKind::Edge);
     put_all(out, e.key.iter(), |out, c| out.put_str(c));
     put_all(out, e.labels.iter(), put_label);
     put_flag(out, e.endpoints.is_some());
@@ -65,19 +60,16 @@ fn put_element(out: &mut Vec<u8>, e: &ElementTableDesc) {
         put_endpoint(out, &ends.destination);
         put_flag(out, ends.undirected);
     }
-    put_flag(out, e.query.is_some());
-    if let Some(q) = &e.query {
-        out.put_str(q);
-    }
+    put_optional(out, e.query.as_deref());
 }
 
 /// What `put_element` wrote.
 fn element(r: &mut Reader<'_>) -> Result<ElementTableDesc> {
     let (alias, table) = (r.str()?, qualified(r)?);
-    let kind = if r.u8()? == VERTEX { ElementKind::Vertex } else { ElementKind::Edge };
+    let kind = if flag(r)? { ElementKind::Edge } else { ElementKind::Vertex };
     let (key, labels) = (get_all(r, text)?, get_all(r, label)?);
     let endpoints = if flag(r)? { Some(Endpoints { source: endpoint(r)?, destination: endpoint(r)?, undirected: flag(r)? }) } else { None };
-    let query = if flag(r)? { Some(r.str()?) } else { None };
+    let query = optional(r)?;
     Ok(ElementTableDesc { alias, table, kind, key, labels, endpoints, query })
 }
 
@@ -110,13 +102,8 @@ fn endpoint(r: &mut Reader<'_>) -> Result<EndpointDesc> {
     Ok(EndpointDesc { vertex: r.str()?, columns: get_all(r, text)?, references: get_all(r, text)? })
 }
 
-/// A string.
-fn text(r: &mut Reader<'_>) -> Result<String> {
-    r.str()
-}
-
-/// \[EXTENSION\] A CONNECTION constraint (RULES.md D143): its tag 4, ON
-/// DELETE CASCADE, then its clauses' node tables.
+/// \[EXTENSION\] A CONNECTION constraint in bytes (RULES.md D143). It is
+/// the tag 4, ON DELETE CASCADE u8, then its clauses' node tables.
 pub(super) fn put_connection(out: &mut Vec<u8>, k: &Connection) {
     out.put_u8(4);
     put_flag(out, k.cascade);

@@ -10,9 +10,10 @@ use crate::parser::Parser;
 const LATERAL: &str = "LATERAL";
 
 impl Parser {
-    /// A table reference of a word of its own (LATERAL, UNNEST, a table
-    /// function, XMLTABLE, a search, JSON_TABLE, GRAPH_TABLE, GQL_TABLE), if
-    /// one is next.
+    /// A table reference of a word of its own, if one is next. The words are
+    /// LATERAL, UNNEST, a chunk table's name, XMLTABLE, TABLE of a
+    /// polymorphic table function, VECTOR_SEARCH, GRAPH_ALGO, JSON_TABLE,
+    /// GRAPH_TABLE, HYBRID_SEARCH and GQL_TABLE.
     pub(super) fn special_table(&mut self) -> Result<Option<TableReference>> {
         let table = if self.is_word(LATERAL) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN)) {
             self.lateral_derived_table()?

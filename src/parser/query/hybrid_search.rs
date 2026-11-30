@@ -18,11 +18,11 @@
 //!     | RRF_K = <unsigned integer>
 //! ```
 //!
-//! INDEX, QUERY_TEXT and TOP_N are written, the others at most once each,
-//! in any order. Of no QUERY_VECTOR, QUERY_TEXT is embedded by the
-//! index's MODEL (§11.2). The binder makes it
-//! the query it stands for (`binder/hybrid_search.rs`), reading each
-//! value argument again there, so it keeps their text.
+//! INDEX, QUERY_TEXT and TOP_N are required. Each argument is written at
+//! most once, in any order. With no QUERY_VECTOR, QUERY_TEXT is embedded
+//! by the index's MODEL (§11.2). The binder makes the call the query it
+//! stands for (`binder/hybrid_search.rs`) and reads each value argument
+//! again there, so the parser keeps their text.
 
 use crate::ast::{DerivedTable, Fusion, HybridSearch, SearchArgument, SearchValue, TableReference};
 use crate::error::{Code, Result, SqlError};
@@ -164,7 +164,7 @@ impl Parser {
         Ok(SearchValue { text: self.text_from(start), literal })
     }
 
-    /// FUSION's value: 'RRF' or 'WEIGHTED'.
+    /// FUSION's value, 'RRF' or 'WEIGHTED'.
     fn fusion(&mut self) -> Result<Fusion> {
         let word = match self.peek().clone() {
             Tok::CharacterString(s) | Tok::Identifier(s) => s.to_ascii_uppercase(),
@@ -186,7 +186,7 @@ impl Parser {
         Ok(fusion)
     }
 
-    /// A weight: an `<unsigned numeric literal>`, finite.
+    /// A weight. It is an `<unsigned numeric literal>`, finite.
     fn weight(&mut self) -> Result<f64> {
         let read = match self.peek() {
             Tok::ExactNumeric(text) | Tok::ApproximateNumeric(text) => text.parse::<f64>().ok().filter(|w| w.is_finite()),
@@ -207,10 +207,10 @@ impl Parser {
 
 impl Parser {
     /// \[EXTENSION\] The derived table of `text`, the query the binder
-    /// writes for HYBRID_SEARCH `search`, copies of its value arguments'
-    /// text in it, each of the argument `copies` names in their order:
-    /// read as they were, in the statement `search` is of, each dynamic
-    /// parameter of a copy numbered as it was in the argument, however
+    /// writes for HYBRID_SEARCH `search`. The query holds a copy of a value
+    /// argument's text for each entry of `copies`, in their order. It is
+    /// read as part of the statement `search` is of, and each dynamic
+    /// parameter of a copy keeps the number it has in its argument, however
     /// many copies there are.
     ///
     /// # Errors
@@ -252,8 +252,8 @@ fn dynamic_in(value: &SearchValue) -> Result<usize> {
 }
 
 /// The number of each dynamic parameter of the query of `search`, by its
-/// place: the `before` of the statement before its first value argument,
-/// then each copy's, of its argument's numbers. The arguments' own are
+/// place. It is the `before` of the statement before its first value
+/// argument, then each copy's, of its argument's numbers. The arguments' own are
 /// numbered in the order they are written in the statement.
 fn numbered(search: &HybridSearch, before: usize, copies: &[SearchArgument]) -> Result<Vec<usize>> {
     let text = dynamic_in(&search.text)?;

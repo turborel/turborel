@@ -2,15 +2,15 @@
 //! transition tables of a triggered action, as its statements see them.
 //!
 //! The values of the old and new row of the transition the action is
-//! invoked for are its dynamic values: each column of the subject table's
-//! old row, then each of its new row. A statement of the action bound to
+//! invoked for are its dynamic values. They are each column of the subject
+//! table's old row, then each of its new row. A statement of the action bound to
 //! be kept reads each as a slot (`Expr::Dynamic`), filled at each
 //! invocation, as a prepared statement's `?` is (RULES.md D45). Its
 //! transition tables are read through handles its plans hold, given the
 //! rows of each state change it is invoked for (`exec/transition.rs`).
 //!
 //! Of a BEFORE row trigger, a `<target specification>` may be a new
-//! transition variable column reference [§6.4 SR7, §6.6 SR13]: what is
+//! transition variable column reference [§6.4 SR7, §6.6 SR13]. What is
 //! assigned to it is stored in the new row by store assignment [§9.2], so
 //! the action's later statements read it, and the row is written so
 //! [§15.21 GR5b iii].
@@ -29,7 +29,7 @@ use crate::value::{DataType, Value, assign};
 pub(crate) struct Transitions {
     /// The subject table's name.
     pub(crate) subject: QualifiedName,
-    /// The columns of the subject table: of the old row and of the new.
+    /// The columns of the subject table, of the old row and of the new.
     pub(crate) columns: Vec<ColumnDesc>,
     /// The old transition variable name, if given.
     pub(crate) old_row: Option<String>,
@@ -39,16 +39,16 @@ pub(crate) struct Transitions {
     pub(crate) old_table: Option<(String, TransitionRows)>,
     /// The new transition table name, if given, and its rows.
     pub(crate) new_table: Option<(String, TransitionRows)>,
-    /// Whether a target may assign a column of the new row: of a BEFORE
+    /// Whether a target may assign a column of the new row, as of a BEFORE
     /// row trigger.
     pub(crate) assigns: bool,
     /// The columns its action sees of each base table it reads, as they
-    /// were when its trigger was defined [ISO/IEC 9075-2:2023 §11.21 GR2,
+    /// were when its trigger was defined [ISO/IEC 9075-2:2023 §11.11 GR2,
     /// Note 561].
     pub(crate) horizon: Horizon,
     /// Of the rows of a view read as a table by a statement of a triggered
-    /// action, a change of the view an INSTEAD OF trigger takes: the
-    /// action's own, which name what these do not.
+    /// action, a change of the view an INSTEAD OF trigger takes. These are
+    /// the action's own, which name what these do not.
     pub(crate) beside: Option<Arc<Transitions>>,
 }
 
@@ -80,7 +80,7 @@ impl Transitions {
 
     /// [ISO/IEC 9075-2:2023 §11.49 SR14c] Whether column `column` of the
     /// transition variable `variable` is one a BEFORE trigger's action may
-    /// not reference: a generated column of the new row.
+    /// not reference, which is a generated column of the new row.
     pub(crate) fn withheld(&self, variable: &str, column: &str) -> bool {
         if !self.own_variable(variable) {
             return self.beside.as_ref().is_some_and(|b| b.withheld(variable, column));
@@ -90,11 +90,11 @@ impl Transitions {
     }
 
     /// The transition table named `name`, if it is the old or new
-    /// transition table name, and its columns: its own, else one beside
-    /// it.
-    pub(crate) fn table(&self, name: &str) -> Option<(&TransitionRows, &[ColumnDesc])> {
+    /// transition table name, its columns and its subject table's name. It
+    /// is its own, else one beside it.
+    pub(crate) fn table(&self, name: &str) -> Option<(&TransitionRows, &[ColumnDesc], &QualifiedName)> {
         match [&self.old_table, &self.new_table].into_iter().flatten().find(|(n, _)| n == name) {
-            Some((_, rows)) => Some((rows, &self.columns)),
+            Some((_, rows)) => Some((rows, &self.columns, &self.subject)),
             None => self.beside.as_ref()?.table(name),
         }
     }
@@ -116,7 +116,7 @@ fn generated_column(name: &str) -> SqlError {
 
 impl Params {
     /// The parameters of a triggered action whose transition variables
-    /// and tables `transitions` names, invoked with `values`: those of the
+    /// and tables `transitions` names, invoked with `values`. These are the
     /// old row's columns and then the new row's.
     pub(crate) fn transitional(values: Vec<Value>, transitions: Arc<Transitions>) -> Params {
         let mut params = Params::executing(values);
@@ -153,7 +153,7 @@ impl Params {
 
     /// The columns a triggered action sees of each base table it reads,
     /// as its trigger was defined, and those the body of an SQL-invoked
-    /// procedure sees, as it was defined; of other parameters, every
+    /// procedure sees, as it was defined. Of other parameters, it is every
     /// column.
     pub(crate) fn horizon(&self) -> &Horizon {
         match (&self.transitions, self.routine_scope()) {
@@ -197,11 +197,8 @@ impl Params {
     /// or it is a generated column.
     pub(crate) fn check_transition(&self, name: &str) -> Result<()> {
         let Some(transitions) = self.transitions.as_ref().filter(|t| t.assigns) else { return Err(no_column(name)) };
-        match transitions.columns.iter().find(|c| c.name == name) {
-            None => Err(no_column(name)),
-            Some(c) if c.generation().is_some() => Err(generated_column(name)),
-            Some(_) => Ok(()),
-        }
+        let Some(column) = transitions.columns.iter().find(|c| c.name == name) else { return Err(no_column(name)) };
+        if column.generation().is_some() { Err(generated_column(name)) } else { Ok(()) }
     }
 
     /// [ISO/IEC 9075-2:2023 §9.2] Stores `value` in column `name` of the
@@ -209,8 +206,8 @@ impl Params {
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if the new row has no such column a target may assign;
-    /// store assignment's, of a value its type takes not.
+    /// SQLCODE -103 if the new row has no such column a target may assign,
+    /// and store assignment's, of a value its type takes not.
     pub(crate) fn assign_transition(&mut self, name: &str, value: Value, rule: &str) -> Result<()> {
         self.check_transition(name)?;
         let (at, t) = self.assignable(name).ok_or_else(|| no_column(name))?;

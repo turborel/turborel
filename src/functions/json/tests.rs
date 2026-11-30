@@ -1,5 +1,5 @@
-//! Tests of a call of an SQL/JSON query operator as a function: the name
-//! it shows, the types of its `?` operands, and its arguments.
+//! Tests of a call of an SQL/JSON query operator as a function. They cover
+//! the name it shows, the types of its `?` operands, and its arguments.
 
 use super::*;
 use crate::json::parse_path;
@@ -21,9 +21,9 @@ fn query() -> JsonOperation {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D84: a call shows its operator and every
+/// Verifies: [DESIGN] RULES.md D84 a call shows its operator and every
 /// clause, each explicit, so two calls of other clauses are two
-/// expressions; a path's quotation mark is doubled, as a literal's.
+/// expressions. A path's quotation mark is doubled, as a literal's.
 #[test]
 fn a_call_shows_its_clauses() {
     let exists = JsonCall::new(
@@ -46,9 +46,9 @@ fn a_call_shows_its_clauses() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §20.7 GR5a] A `?` context
-/// item or argument FORMAT JSON is CHARACTER VARYING, one without it none;
-/// past the arguments, of JSON_VALUE a DEFAULT of the returned type, of
-/// the others nothing.
+/// item or argument FORMAT JSON is CHARACTER VARYING, and one without it has
+/// no type. Past the arguments, a DEFAULT of JSON_VALUE is of the returned
+/// type, and the other operators type nothing.
 #[test]
 fn dynamic_parameters_20_7() {
     let passing = vec![("A".to_owned(), true), ("B".to_owned(), false)];
@@ -63,9 +63,10 @@ fn dynamic_parameters_20_7() {
     assert_eq!(value.parameter_type(3, &[]), Some(ParameterType::Of(DataType::Date)));
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-1: a call of fewer arguments than it
-/// was bound with, of no context item, an argument or a DEFAULT missing,
-/// is SQLCODE -910, never a panic; of them all, its value.
+/// Verifies: [DESIGN] RULES.md R-ERR-1 a call of fewer arguments than it
+/// was bound with, of no context item, or with an argument or a DEFAULT
+/// missing, is SQLCODE -910, never a panic. With them all it gives its
+/// value.
 #[test]
 fn a_call_short_of_arguments_is_refused() {
     let value = JsonOperation::Value { returning: DataType::varying(4), on_empty: ValueSlot::Default, on_error: ValueSlot::Error };

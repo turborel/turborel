@@ -1,14 +1,14 @@
-//! [ISO/IEC 9075:1992 §17] Dynamic SQL in SQL text: the grammar of its
-//! statements, and of the names of the prepared statements, cursors and
+//! [ISO/IEC 9075:1992 §17] Dynamic SQL in SQL text. This is the grammar of
+//! its statements, and of the names of the prepared statements, cursors and
 //! descriptor areas they use [§5.4], with the Syntax Rules the text alone
 //! decides. A session runs them (`db/dynamic.rs`, RULES.md D58).
 //!
 //! A `<simple value specification>` or `<simple target specification>` of
-//! these statements is a parameter, written as SQL-86 writes one, an
-//! `<identifier>` declared, without an indicator [§6.2], or, of a value,
-//! a `<literal>`; so an `<identifier>` that is a parameter's name, where
-//! a name of a statement or cursor may stand, is the parameter, and makes
-//! the name an extended one.
+//! these statements is a parameter or, of a value, a `<literal>` [§6.2].
+//! A parameter is written as SQL-86 writes one, a declared `<identifier>`
+//! without an indicator. So where a statement's or cursor's name may
+//! stand, an `<identifier>` that names a parameter is the parameter, and
+//! makes the name an extended one.
 
 use super::Parser;
 use crate::ast::{
@@ -18,18 +18,18 @@ use crate::ast::{
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, delim, kw};
 
-/// A `<using clause>` as read: whether INTO was written, rather than
-/// USING; the clause; and where it begins.
+/// A `<using clause>` as read. It holds whether INTO was written, rather
+/// than USING, the clause, and where it begins.
 type Using = (bool, UsingClause, usize);
 
-/// [ISO/IEC 9075:1992 §17.5 SR3; ISO/IEC 9075-2:2023 §20.5 SR3a] The
-/// `<descriptor item name>`s a `<set descriptor statement>` shall not set.
-/// [ISO/IEC 9075-2:2023 §20.5 SR3b] The items of `NOT_SET` set of a PTF
-/// descriptor area.
+/// [ISO/IEC 9075-2:2023 §20.5 SR3b] The items of `NOT_SET` that may be set
+/// of a PTF descriptor area.
 const PTF_SET: [DescriptorItem; 4] =
     [DescriptorItem::Name, DescriptorItem::CollationCatalog, DescriptorItem::CollationSchema, DescriptorItem::CollationName];
 
-const NOT_SET: [DescriptorItem; 16] = [
+/// [ISO/IEC 9075:1992 §17.5 SR3; ISO/IEC 9075-2:2023 §20.5 SR3a, SR3b] The
+/// `<descriptor item name>`s a `<set descriptor statement>` shall not set.
+const NOT_SET: [DescriptorItem; 17] = [
     DescriptorItem::ReturnedLength,
     DescriptorItem::ReturnedCardinality,
     DescriptorItem::ReturnedOctetLength,
@@ -46,6 +46,7 @@ const NOT_SET: [DescriptorItem; 16] = [
     DescriptorItem::ParameterSpecificCatalog,
     DescriptorItem::ParameterSpecificSchema,
     DescriptorItem::ParameterSpecificName,
+    DescriptorItem::UserDefinedTypeCode,
 ];
 
 /// [ISO/IEC 9075-2:2023 §20.4] TOP_LEVEL_COUNT, a `<header item name>`.
@@ -63,13 +64,13 @@ fn dynamic(statement: DynamicStatement) -> SqlStatement {
 }
 
 impl Parser {
-    /// A Syntax Rule broken at `at`: SQLCODE -103.
+    /// A Syntax Rule broken at `at`, SQLCODE -103.
     fn rule_at(at: usize, msg: String) -> SqlError {
         SqlError::at(Code::SyntaxRule, at, msg)
     }
 
-    /// A `<parameter name>` [§5.4] as SQL-86 writes one: an `<identifier>`
-    /// declared, without an indicator.
+    /// A `<parameter name>` [§5.4] as SQL-86 writes one, a declared
+    /// `<identifier>` without an indicator.
     fn parameter_name(&mut self) -> Result<ParameterSpecification> {
         let at = self.here();
         let name = self.identifier()?;
@@ -111,7 +112,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.4] A `<simple value specification>` in an
-    /// SQL routine's body or a triggered action: an SQL variable or
+    /// SQL routine's body or a triggered action. It is an SQL variable or
     /// parameter reference, or a `<literal>`.
     fn scoped_value(&mut self) -> Result<ValueSpecification> {
         if let Some(variable) = self.variable_target() {
@@ -181,8 +182,9 @@ impl Parser {
         Ok(Some((into, UsingClause::Arguments(self.target_list()?), at)))
     }
 
-    /// A `<using clause>` of USING alone, if one is next: \[SR1\] INTO only
-    /// in a `<dynamic fetch statement>` or a `<result using clause>`.
+    /// A `<using clause>` of USING alone, if one is next. INTO is written
+    /// only in a `<dynamic fetch statement>` or a `<result using clause>`
+    /// \[SR1\].
     fn using_only(&mut self) -> Result<Option<UsingClause>> {
         match self.using_clause()? {
             None => Ok(None),
@@ -389,8 +391,8 @@ impl Parser {
         Ok(dynamic(DynamicStatement::Describe { input, nesting, name, descriptor }))
     }
 
-    /// [§17.10] \[`<result using clause>`\] \[`<parameter using clause>`\]:
-    /// the first of INTO \[SR2\], the second of USING [§17.9 SR1]; one
+    /// [§17.10] \[`<result using clause>`\] \[`<parameter using clause>`\].
+    /// The first is of INTO \[SR2\], the second of USING [§17.9 SR1]; one
     /// alone is the one its key word says.
     fn execute_clauses(&mut self) -> Result<(Option<UsingClause>, Option<UsingClause>)> {
         let Some((into, first, at)) = self.using_clause()? else { return Ok((None, None)) };
@@ -417,7 +419,7 @@ impl Parser {
     }
 
     /// [§17.14] OPEN `<cursor name>` `<using clause>`, the cursor's name
-    /// read: a dynamic OPEN if a using clause is next.
+    /// read. It is a dynamic OPEN if a using clause is next.
     pub(super) fn dynamic_open_using(&mut self, cursor: &str, at: usize) -> Result<Option<SqlStatement>> {
         let Some(using) = self.using_only()? else { return Ok(None) };
         let open = DynamicStatement::Open { cursor: DynamicName::Named(cursor.to_owned(), at), using: Some(using) };
@@ -425,10 +427,10 @@ impl Parser {
     }
 
     /// [§17.15] The `<dynamic cursor name>` and `<using clause>` of a
-    /// dynamic FETCH, after FETCH \[\[`<fetch orientation>`\] FROM\]: an
-    /// extended cursor name, or a cursor's with USING, or INTO SQL
-    /// DESCRIPTOR; the `<using clause>` of INTO \[SR2\]. None if neither is
-    /// next.
+    /// dynamic FETCH, after FETCH \[\[`<fetch orientation>`\] FROM\]. The
+    /// name is an extended cursor name, or a cursor's with USING, or INTO
+    /// SQL DESCRIPTOR. The `<using clause>` is of INTO \[SR2\]. None if
+    /// neither is next.
     pub(super) fn dynamic_fetch(&mut self, orientation: FetchOrientation) -> Result<std::result::Result<SqlStatement, FetchOrientation>> {
         let into_descriptor = matches!(self.peek_at(1), Tok::KeyWord(kw::INTO)) && matches!(self.peek_at(2), Tok::KeyWord(kw::SQL));
         let named_dynamic = matches!(self.peek_at(1), Tok::KeyWord(kw::USING)) || into_descriptor;
@@ -449,9 +451,9 @@ impl Parser {
 
     /// [§17.19, §17.20] The table a `<preparable dynamic delete statement:
     /// positioned>` or `<preparable dynamic update statement: positioned>`
-    /// of no `<table name>` is of: that of the `<cursor specification>` of
-    /// the cursor it names \[SR1\], which the statement's preparer found
-    /// (`Parser::implying`); then WHERE CURRENT OF `<cursor name>`.
+    /// of no `<table name>` is of. It is that of the `<cursor specification>`
+    /// of the cursor it names \[SR1\], which the statement's preparer found
+    /// (`Parser::implying`). Then comes WHERE CURRENT OF `<cursor name>`.
     pub(super) fn preparable_positioned(&mut self) -> Result<(TableName, (String, usize))> {
         self.expect_kw(kw::WHERE)?;
         self.expect_kw(kw::CURRENT)?;

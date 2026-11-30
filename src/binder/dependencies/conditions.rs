@@ -21,16 +21,16 @@ fn and_components<'c>(c: &'c Cond, out: &mut Vec<&'c Cond>) {
     }
 }
 
-/// Whether `e` is deterministic and references no column: one value in
-/// all the rows, as a `<literal>` is [§4.26.12 note 68], the types of
-/// base tables' columns read of `catalog`.
+/// Whether `e` is deterministic and references no column. It is then one value in
+/// all the rows, as a `<literal>` is [§4.26.12 note 68]. The types of base
+/// tables' columns are read of `catalog`.
 fn constant(e: &Expr, catalog: &dyn Catalog) -> bool {
     let mut read = Vec::new();
     expr_columns(e, &mut read);
     read.is_empty() && deterministic(e, catalog)
 }
 
-/// The column `e` is, a null where the column is: the column, or a sort
+/// The column `e` is, a null where the column is. It is the column, or a sort
 /// key of it.
 fn bare_column(e: &Expr) -> Option<usize> {
     match e {
@@ -59,7 +59,7 @@ pub(super) fn by_sort_key(e: &Expr) -> bool {
 }
 
 impl Known {
-    /// The column `e` is a reference to, compared by its own values: the
+    /// The column `e` is a reference to, compared by its own values. It is the
     /// column itself, or its sort key by the collation of its base table's
     /// column, which compares its values as they are told apart.
     pub(super) fn compared_column(&self, e: &Expr) -> Option<usize> {
@@ -87,7 +87,7 @@ impl Known {
         }
     }
 
-    /// [§4.26.12, §4.26.14] The rows of it `cond` is true of: what is
+    /// [§4.26.12, §4.26.14] The rows of it `cond` is true of. What is
     /// known of it holds of them, and of each equality AND-component of
     /// `cond`, as `equal` says; each column an AND-component compares, or
     /// says IS NOT NULL of, is not null in them. What is deterministic is
@@ -124,19 +124,20 @@ impl Known {
         self
     }
 
-    /// That the column `e` is, if it is one, is not null: a comparison
-    /// true of it is of a value.
+    /// Records that the column `e` is, if it is one, is not null, as a
+    /// comparison true of it is of a value.
     fn compared(&mut self, e: &Expr) {
         if let Some(a) = bare_column(e).and_then(|c| self.attribute_of(c)) {
             self.not_null.insert(a);
         }
     }
 
-    /// [§4.26.12] An equality AND-component of `l` and `r`: of two column
-    /// references, each determines the other; of a column reference and a
-    /// `<literal>`, or another deterministic expression of no column [note
-    /// 68], none determines the column; of a column reference and a
-    /// deterministic expression of columns, they determine it [note 69].
+    /// [§4.26.12] An equality AND-component of `left` and `right`. Of two
+    /// column references, each determines the other. Of a column reference
+    /// and a `<literal>`, or another deterministic expression of no column
+    /// [note 68], the empty set determines the column. Of a column reference
+    /// and a deterministic expression of columns, those columns determine it
+    /// [note 69].
     fn equal(&mut self, left: &Expr, right: &Expr, catalog: &dyn Catalog) {
         let attribute = |e: &Expr| self.compared_column(e).and_then(|column| self.attribute_of(column));
         match (attribute(left), attribute(right)) {
@@ -152,7 +153,7 @@ impl Known {
     }
 
     /// [§4.26.7] Of an outer join, the operand whose rows may be extended
-    /// with nulls: only its dependencies A ↦ B of its own columns where a
+    /// with nulls. Only its dependencies A ↦ B of its own columns where a
     /// column of A is known not null hold, as an extended row has a null
     /// there and a row of it has not; none of its columns is known not
     /// null.
@@ -165,7 +166,7 @@ impl Known {
 
     /// [§4.26.7] Of a LEFT join if `left`, else a RIGHT one, on a
     /// deterministic condition `cond`, of `width` columns of its first
-    /// operand: the columns of the preserved operand `cond` references
+    /// operand. The columns of the preserved operand `cond` references
     /// (DJA, or DJB) determine each column of the other that an equality
     /// AND-component of it compares with a constant or with a column of
     /// the preserved operand; and that column is null wherever that one is,
@@ -198,7 +199,7 @@ impl Known {
 }
 
 /// [§4.26.7] A LEFT, RIGHT or FULL join `kind` of the rows `left` and
-/// `right` on `cond`: of each operand whose rows may be extended with
+/// `right` on `cond`. What is known of it is, of each operand whose rows may be extended with
 /// nulls, only what `Known::null_extended` keeps; of the preserved one,
 /// what is known; of a LEFT or RIGHT join on a deterministic condition,
 /// what `Known::preserving` adds; of each operand's BUC-sets and BPK-sets,

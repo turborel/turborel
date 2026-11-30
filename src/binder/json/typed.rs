@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §6.36 to §6.41] The functions of the JSON type
-//! bound, each a call of a function of its own: JSON ( ) (`JsonParse`),
+//! bound, each a call of a function of its own. They are JSON ( ) (`JsonParse`),
 //! JSON_SCALAR (`JsonScalar`) and JSON_SERIALIZE (`JsonSerialize`); and
 //! the simplified accessor, bound as the JSON_VALUE or JSON_QUERY it is
 //! equivalent to \[§6.36 SR3\] (`binder/json/accessor.rs`).
@@ -14,7 +14,8 @@ use crate::json::{JSON_SERIALIZE, JsonParse, JsonScalar, JsonSerialize, Keys, sc
 use crate::logical::Expr;
 use crate::value::DataType;
 
-/// The Syntax Rule the operand of JSON ( ) breaks if of no string type.
+/// The rule the operand of JSON ( ) breaks if of no string type. It is the
+/// Format of §6.40, which takes a `<string value expression>`.
 const PARSE_RULE: &str = "[ISO/IEC 9075-2:2023 §6.40 Format] the operand of JSON ( ) is a <string value expression>";
 
 impl Binder<'_> {

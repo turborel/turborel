@@ -73,8 +73,9 @@ impl Parser {
             }
             self.advance();
         }
-        let words = self.text_from(start).replace(',', " ");
-        Ok(Spec::parse(&words)?.written())
+        // `Spec::parse` reads a comma outside a quoted string as a space,
+        // and keeps one within, as of SPLIT_ON's.
+        Ok(Spec::parse(&self.text_from(start))?.written())
     }
 
     /// A `<chunk table>`, read as the collection derived table it stands

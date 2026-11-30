@@ -1,15 +1,15 @@
 //! [ISO/IEC 9075-2:2023 §11.60, §16.2, §6.6 SR8] The SQL routine body of
-//! an SQL-invoked function, bound: its `<return statement>`'s value as a
+//! an SQL-invoked function, bound. It is its `<return statement>`'s value as a
 //! subquery over the row of the function's parameters (RULES.md D73).
 //!
 //! The body is bound as the owner of the routine's schema binds it, its
 //! routine authorization identifier [§11.60 GR3u], with the names it
 //! writes with no schema of the schema it was defined with, and no
-//! statement parameter: its parameters are the columns of the one row of
+//! statement parameter. Its parameters are the columns of the one row of
 //! a FROM clause enclosing it, named by the routine's name as correlation
-//! name. So a parameter `P` is referenced as `P` or `F.P` [§6.6 SR8], and
-//! a column of a table of the body's own FROM clause hides it, the most
-//! local scope first [§6.6 SR4]. Each reference is an outer reference
+//! name. So a parameter `P` is referenced as `P` or `F.P` [§6.6 SR9a ii,
+//! SR9b ii], and a column of a table of the body's own FROM clause hides
+//! it, the innermost scope first [§6.6 SR9a ii 2]. Each reference is an outer reference
 //! of the body's subquery, whose outer expression is the parameter's
 //! column of that row.
 //!
@@ -42,22 +42,25 @@ use crate::parser::{MAX_NESTING_DEPTH, Parser};
 use crate::value::DataType;
 use crate::value::precedence::in_precedence_list;
 
-/// \[DESIGN\] What a function's body is bound as: its value, and what it
+/// \[DESIGN\] What a function's body is bound as. It holds its value, and what it
 /// possibly does with SQL-data.
 #[derive(Debug, Clone)]
 pub struct FunctionBody {
-    /// The value of its `<return statement>`: a subquery of one row and one
+    /// The value of its `<return statement>`. It is a subquery of one row and one
     /// column over the row of the function's parameters, each parameter's
     /// outer expression `Expr::Column` of its ordinal position. None of a
-    /// body that is no `<return statement>`, which returns no value
-    /// [§9.18 GR8b ix].
+    /// body run as a program, and of a body that is neither a `<return
+    /// statement>` nor an SQL control statement, which returns no value
+    /// [§9.18 GR8b ix 1].
     pub body: Option<Arc<Subquery>>,
     /// [ISO/IEC 9075-4:2006 draft §11.2] Of a body that is an SQL control
-    /// statement, its program.
+    /// statement, or a `<return statement>` of a function that possibly
+    /// modifies SQL-data, its program.
     pub(crate) program: Option<Arc<Program>>,
-    /// What the body possibly does: reads SQL-data if it reads a table or
-    /// invokes a routine that possibly reads SQL-data; modifies it if it
-    /// invokes one that possibly modifies it; else neither.
+    /// What the body possibly does. It modifies SQL-data if it invokes a
+    /// routine that possibly modifies it or its program changes a table.
+    /// Else it reads SQL-data if it reads a table or invokes a routine that
+    /// possibly reads it. Else neither.
     pub access: DataAccess,
 }
 
@@ -98,7 +101,7 @@ pub fn routine_definition(text: &str, module: Option<String>) -> Result<RoutineD
 }
 
 /// The `<SQL-invoked routine>` of the routine `desc`, read again from its
-/// text: of a module's, in the module, so MODULE.T names its declared
+/// text. A module's is read in the module, so MODULE.T names its declared
 /// tables [ISO/IEC 9075-4:2006 draft §12.8 GR2b].
 ///
 /// # Errors
@@ -148,7 +151,7 @@ pub fn bind_function_body(cx: Context<'_>, desc: &SqlRoutineDesc, definition: &R
 }
 
 /// The specific names of the functions whose bodies are being bound, the
-/// outermost first: what `invoked` holds before its entry of no schema,
+/// outermost first. They are what `invoked` holds before its entry of no schema,
 /// which marks where the routines a body invokes begin. None if it has
 /// none, as a statement's own list has not.
 pub(super) fn chain_of(invoked: Option<&Invoked>) -> Vec<QualifiedName> {
@@ -175,8 +178,8 @@ pub(super) fn bind_body(
             let path = routine_path(&*body_cx.db.catalog, desc);
             return Ok((None, Some(Arc::new(bind_program(body_cx, stmt, inline_frame(desc, path))?))));
         }
-        // [§9.18 GR8b ix] any other statement returns no value: raised as
-        // the function is invoked, not as it is defined.
+        // [§9.18 GR8b ix 1] Any other statement returns no value. That is
+        // raised as the function is invoked, not as it is defined.
         Ok((None, None))
     })?;
     let access = access_of(cx, (body.as_deref(), program.as_deref()), &invoked);
@@ -205,7 +208,7 @@ pub(crate) fn bind_procedure_program(cx: Context<'_>, desc: &SqlRoutineDesc) -> 
 }
 
 /// [ISO/IEC 9075-4:2006 draft §11.2] What the body of `desc`, an SQL control
-/// statement, is bound over: its parameters, its CALLs bound with it.
+/// statement, is bound over. It holds its parameters, and its CALLs bound with it.
 fn inline_frame(desc: &SqlRoutineDesc, path: Vec<String>) -> Frame {
     let scope = RoutineScope::of(desc, path);
     let kind = if desc.function() { Kind::Function } else { Kind::Procedure };
@@ -304,7 +307,7 @@ fn returned(cx: Context<'_>, (desc, definition): (&SqlRoutineDesc, &RoutineDefin
 }
 
 /// [ISO/IEC 9075-2:2023 §6.6 SR8] The row of the parameters of `desc`, as
-/// a table of no schema whose correlation name is the routine's name: a
+/// a table of no schema whose correlation name is the routine's name. It has a
 /// column of each parameter, in order, of its declared type.
 fn parameters_item(desc: &SqlRoutineDesc) -> FromItem {
     let columns: Vec<ColumnDesc> = desc
@@ -333,7 +336,7 @@ fn parameters_item(desc: &SqlRoutineDesc) -> FromItem {
         generation: 0,
         temporary: None,
     };
-    // Its rows are never read: the values of the parameters come as the
+    // Its rows are never read. The values of the parameters come as the
     // outer values of the body, as each invocation runs it.
     let source = Source::Derived(LogicalPlan::Values { rows: Vec::new(), types });
     FromItem { correlation: Some(desc.name.ident.clone()), ..FromItem::alone(name, 0, (table, source)) }

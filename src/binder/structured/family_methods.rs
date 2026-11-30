@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §6.18, §9.18, §9.19; ISO/IEC 13249-3:2016 (DIS,
 //! SC32 N2593) §5 to §10] A method invocation of a value of a geometry
-//! type, bound by the types' method table (`geometry/methods.rs`): the
-//! subject routine its declared type, or the type a `<generalized
+//! type, bound by the types' method table (`geometry/methods.rs`). It is
+//! the subject routine its declared type, or the type a `<generalized
 //! expression>` names, finds first [§9.18 SR10b], run as the method of
 //! the overriding set the value's most specific type, or that named type,
 //! finds first [§9.18 GR3b] (RULES.md D120).
@@ -26,7 +26,7 @@ impl Binder<'_> {
     /// # Errors
     ///
     /// SQLCODE -103 if `as_type` is no supertype of the subject's type
-    /// [§6.18 SR, §9.18 SR10a], or no method of the name and arity is the
+    /// [§9.18 SR10e], or no method of the name and arity is the
     /// type's or a supertype's [§9.18 SR10b]; an argument's.
     pub(super) fn family_method(
         &self,
@@ -71,7 +71,7 @@ impl Binder<'_> {
         Ok(Some((Expr::Call(ScalarRef(Arc::new(dispatched)), exprs), result)))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] The geometry type `written`
+    /// [ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] The geometry type `written`
     /// names, a supertype of `declared`, the subject's declared type.
     ///
     /// # Errors
@@ -82,6 +82,6 @@ impl Binder<'_> {
         let (t, _) = self.db.resolve_type(written, (self.schema, self.who()))?;
         of_data_type(&t)
             .filter(|k| declared.is_subtype_of(*k))
-            .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {t} is no supertype of {}", declared.sql_name())))
+            .ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {t} is no supertype of {}", declared.sql_name())))
     }
 }

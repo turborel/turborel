@@ -40,7 +40,7 @@ enum ColumnBehavior {
 }
 
 impl Parser {
-    /// Whether a `<JSON table>` begins here: JSON_TABLE before "(".
+    /// Whether a `<JSON table>` begins here. One does at JSON_TABLE before "(".
     pub(in crate::parser) fn at_json_table(&self) -> bool {
         self.at_json(JSON_TABLE)
     }
@@ -53,7 +53,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if it does not conform to the Format; -900 of a
+    /// SQLCODE -102 if it does not conform to the Format; -900 of a
     /// `<row pattern recognition clause and name>`, which a JSON table
     /// does not take here.
     pub(in crate::parser) fn json_table(&mut self) -> Result<TableReference> {
@@ -104,7 +104,7 @@ impl Parser {
         Ok(Some((self.identifier()?, at)))
     }
 
-    /// [§7.11] \[`<JSON table error behavior>` ON ERROR\]: ERROR or EMPTY.
+    /// [§7.11] \[`<JSON table error behavior>` ON ERROR\]. The behavior is ERROR or EMPTY.
     fn table_error_behavior(&mut self) -> Result<Option<TableErrorBehavior>> {
         let behavior = if self.accept_word(ERROR) {
             TableErrorBehavior::Error
@@ -131,8 +131,8 @@ impl Parser {
         Ok(columns)
     }
 
-    /// [§7.11] `<JSON table column definition>`: nested columns, NESTED
-    /// before PATH or a path specification; else a column of a name.
+    /// [§7.11] `<JSON table column definition>`. It is nested columns, NESTED
+    /// before PATH or a path specification, else a column of a name.
     fn json_table_column(&mut self) -> Result<JsonTableColumn> {
         let nested = self.is_word(NESTED) && matches!(self.peek_at(1), Tok::Identifier(w) if w == PATH);
         if nested || (self.is_word(NESTED) && matches!(self.peek_at(1), Tok::CharacterString(_))) {
@@ -202,7 +202,7 @@ impl Parser {
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 of DEFAULT, which only a regular column has.
+    /// SQLCODE -102 of DEFAULT, which only a regular column has.
     fn formatted_behavior(&self, behavior: Option<&ColumnBehavior>) -> Result<Option<QueryBehavior>> {
         match behavior {
             None => Ok(None),
@@ -215,8 +215,8 @@ impl Parser {
         }
     }
 
-    /// [§7.11] A behavior of a column ON EMPTY or ON ERROR, if one is next:
-    /// ERROR, NULL, DEFAULT `<value expression>`, EMPTY ARRAY or EMPTY
+    /// [§7.11] A behavior of a column ON EMPTY or ON ERROR, if one is next.
+    /// It is ERROR, NULL, DEFAULT `<value expression>`, EMPTY ARRAY or EMPTY
     /// OBJECT.
     fn column_behavior(&mut self) -> Result<Option<ColumnBehavior>> {
         if self.is_word(EMPTY) && matches!(self.peek_at(1), Tok::KeyWord(k) if *k == kw::ON) {
@@ -228,7 +228,7 @@ impl Parser {
         Ok(self.value_behavior()?.map(ColumnBehavior::Regular))
     }
 
-    /// [§7.11] `<JSON table plan clause>`, PLAN read: `( <JSON table plan>
+    /// [§7.11] `<JSON table plan clause>`, PLAN read. It is `( <JSON table plan>
     /// )` or DEFAULT ( `<JSON table default plan choices>` ).
     fn json_table_plan_clause(&mut self) -> Result<JsonTablePlanClause> {
         if !self.accept_kw(kw::DEFAULT) {
@@ -255,7 +255,7 @@ impl Parser {
         Ok(JsonTablePlanClause::Default { inner: inner.unwrap_or(false), cross: cross.unwrap_or(false) })
     }
 
-    /// [§7.11] `<JSON table plan>`: a path name, alone or the parent of
+    /// [§7.11] `<JSON table plan>`. It is a path name, alone or the parent of
     /// OUTER or INNER, or primaries of UNION or of CROSS.
     fn json_table_plan(&mut self) -> Result<JsonTablePlan> {
         let first = self.json_table_plan_primary()?;

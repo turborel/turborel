@@ -1,9 +1,9 @@
 //! \[EXTENSION\] Choosing the versions of a set of packages (RULES.md
-//! D171, D261): each requirement, a name and a range,
-//! met by the newest version of the name that keeps every other
-//! requirement met, trying older ones where a newer leads to a conflict;
-//! one version of each name; a version pinned taken alone; a package
-//! whose TURBOREL range leaves out this release passed over. A set that
+//! D171). A requirement is a name and a range. Each is met by the newest
+//! version of the name that keeps every other requirement met. Older
+//! versions are tried where a newer leads to a conflict. Each name has
+//! one version. A pinned version is the only one taken. A package whose
+//! TURBOREL range leaves out this release is passed over. A set that
 //! cannot be had, or whose requirements form a cycle, is refused with
 //! SQLSTATE 38T09 naming why.
 
@@ -77,7 +77,7 @@ pub fn this_release() -> Version {
     Version::parse(crate::VERSION).unwrap_or_else(|_| Version::new(0, 0, 0))
 }
 
-/// A requirement waiting: a name, a range, and what required it.
+/// A requirement waiting. It is a name, a range, and what required it.
 #[derive(Debug, Clone)]
 struct Need {
     name: String,
@@ -95,8 +95,8 @@ struct Search<'a> {
     why: Option<(usize, String)>,
 }
 
-/// The versions `request` asks for, of those `source` has: every package
-/// of the set, each after those it requires.
+/// The versions `request` asks for, of those `source` has. It returns
+/// every package of the set, each after those it requires.
 ///
 /// # Errors
 ///
@@ -115,7 +115,8 @@ pub fn resolve(source: &dyn Source, request: &Request) -> Result<Vec<Candidate>>
 }
 
 impl Search<'_> {
-    /// Meets `pending` with what is `chosen`: whether it can.
+    /// Whether `pending` can be met along with what is `chosen`. On
+    /// success `chosen` holds the set.
     fn solve(&mut self, chosen: &mut Vec<Candidate>, pending: &[Need]) -> Result<bool> {
         let Some((need, rest)) = pending.split_first() else { return Ok(true) };
         if let Some(held) = chosen.iter().find(|c| c.name == need.name) {
@@ -249,7 +250,7 @@ impl Source for InstalledSource<'_> {
 /// # Errors
 ///
 /// The manifest's errors.
-pub fn installed_candidate(dir: &Path, name: &str, version: &Version) -> Result<Option<Candidate>> {
+fn installed_candidate(dir: &Path, name: &str, version: &Version) -> Result<Option<Candidate>> {
     let Ok(text) = std::fs::read_to_string(dir.join(MANIFEST_FILE)) else { return Ok(None) };
     let manifest = Manifest::parse(&text)?;
     if manifest.name != name || Version::parse(&manifest.version).ok().as_ref() != Some(version) {
@@ -269,9 +270,10 @@ pub fn candidate_of(manifest: &Manifest, version: Version, origin: Origin) -> Re
     Ok(Candidate { name: manifest.name.clone(), version, requires, turborel, origin })
 }
 
-/// The packages installed under `dirs` that `name` and `range` (any
-/// version but a prerelease if none) need, `pinned` kept: each name,
-/// version and directory, each after those it requires.
+/// The packages installed under `dirs` that `name` and `range` need,
+/// with `pinned` kept. A `range` of none is any version but a
+/// prerelease. It returns each name, version and directory, each after
+/// those it requires.
 ///
 /// # Errors
 ///

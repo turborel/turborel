@@ -1,6 +1,6 @@
-//! Tests of the functions of XMLQUERY, XMLEXISTS and XMLTABLE as functions:
-//! their names and types, a call outside a statement, and the arguments
-//! the binder never gives them.
+//! Tests of the functions of XMLQUERY, XMLEXISTS and XMLTABLE as functions.
+//! They cover their names and types, a call outside a statement, and the
+//! arguments the binder never gives them.
 
 use std::sync::Arc;
 
@@ -45,10 +45,10 @@ fn shown(v: &Value) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR1, GR4, §8.4 GR2] [DESIGN]
-/// RULES.md D106: XMLQUERY and XMLEXISTS called outside a statement, by
-/// their names and of their types: a copy of the value BY VALUE; Unknown of
-/// a null context item; a context item of more than one item SQLSTATE
-/// 2200V; a value passed not XML SQLCODE -910.
+/// RULES.md D106 XMLQUERY and XMLEXISTS are called outside a statement, by
+/// their names and of their types. BY VALUE gives a copy of the value. A
+/// null context item gives Unknown. A context item of more than one item
+/// is SQLSTATE 2200V. A value passed not XML is SQLCODE -910.
 #[test]
 fn query_and_exists_as_functions() {
     let query = XmlQueryOf { evaluation: evaluation("1, 2", false), by_value: true, null_on_empty: false };
@@ -63,8 +63,9 @@ fn query_and_exists_as_functions() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.1 SR4h, GR1] [DESIGN] RULES.md
-/// D106: XMLTABLE called outside a statement, by its name and of its type:
-/// a row of each item, its ordinal; no row of a null context item.
+/// D106 XMLTABLE is called outside a statement, by its name and of its
+/// type. It gives a row of each item, with its ordinal, and no row of a
+/// null context item.
 #[test]
 fn table_as_a_function() {
     let array = DataType::Boolean;
@@ -77,10 +78,11 @@ fn table_as_a_function() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §7.1 SR4h, §8.4 GR2]
-/// RULES.md D106: XMLTABLE's row pattern as a filter of the rows it is of
-/// is XMLEXISTS of it: true of a value it gives an item of, unknown of the
-/// null value; its reduction an implied filter's, exact and raising no
-/// error of a value of one node passed, neither of a sequence's.
+/// RULES.md D106 XMLTABLE's row pattern as a filter of the rows it is of
+/// is XMLEXISTS of it. It is true of a value it gives an item of, and
+/// unknown of the null value. Its reduction is an implied filter's. It is
+/// exact and raises no error of a value of one node passed, and is neither
+/// of a sequence's.
 #[test]
 fn row_pattern_as_a_filter() {
     let rows = XmlRowsOf(evaluation(".", true));

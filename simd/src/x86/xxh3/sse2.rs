@@ -58,7 +58,7 @@ fn load128(bytes: &[u8; 64], at: usize) -> __m128i {
     unsafe { _mm_loadu_si128(part.as_ptr().cast()) }
 }
 
-/// One SSE2 register's lanes of a stripe: `XXH3_accumulate_512_sse2`.
+/// One SSE2 register's lanes of a stripe, as `XXH3_accumulate_512_sse2`.
 #[target_feature(enable = "sse2")]
 fn round_sse2(acc: __m128i, data: __m128i, key: __m128i) -> __m128i {
     let data_key = _mm_xor_si128(data, key);
@@ -66,7 +66,7 @@ fn round_sse2(acc: __m128i, data: __m128i, key: __m128i) -> __m128i {
     _mm_add_epi64(product, _mm_add_epi64(acc, _mm_shuffle_epi32::<SWAP_LANES>(data)))
 }
 
-/// One SSE2 register's lanes scrambled: `XXH3_scrambleAcc_sse2`.
+/// One SSE2 register's lanes scrambled, as `XXH3_scrambleAcc_sse2`.
 #[target_feature(enable = "sse2")]
 fn scramble_lane_sse2(acc: __m128i, key: __m128i) -> __m128i {
     let data_key = _mm_xor_si128(_mm_xor_si128(acc, _mm_srli_epi64::<SHIFT_I32>(acc)), key);

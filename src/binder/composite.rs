@@ -1,8 +1,9 @@
 //! Arrays and rows bound [ISO/IEC 9075-2:2023 §6.16, §6.25, §6.31, §6.47,
-//! §6.48, §6.49, §7.1]: each expression a call of a function of
-//! `functions/arrays.rs` or `functions/rows.rs` (RULES.md D68); the
-//! identifier chain whose basis is a column of a row type [§6.6]; and the
-//! rules of the operations arrays and rows take part in [§9.12, §9.14].
+//! §6.48, §6.49, §7.1]. Each expression is a call of a function of
+//! `functions/arrays.rs` or `functions/rows.rs` (RULES.md D68). Here too
+//! are the identifier chain whose basis is a column of a row type [§6.6]
+//! and the rules of the operations arrays and rows take part in [§9.12,
+//! §9.14].
 
 mod fields;
 
@@ -26,7 +27,7 @@ use crate::value::types::{Field, MAX_ARRAY_CARDINALITY, MAX_TYPE_NESTING};
 use crate::value::{DataType, Decimal, INTEGER_PRECISION, Spelled, Value};
 
 /// [ISO/IEC 9075-2:2023 §6.31 SR9, SR10] The type of CARDINALITY and
-/// ARRAY_MAX_CARDINALITY (IV152, IV153): INTEGER.
+/// ARRAY_MAX_CARDINALITY (IV152, IV153), INTEGER.
 pub(super) fn integer() -> DataType {
     DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer }
 }
@@ -38,7 +39,7 @@ fn call(f: impl crate::functions::ScalarFunction + 'static, args: Vec<Expr>) -> 
 
 /// [ISO/IEC 9075-14:2006 draft §10.8 SR1 to §10.11 SR1] The error of an
 /// operand, `what`, of type `t`, of an operation that `verb` its values,
-/// by the rule `clause`, if `t` is XML-ordered: no XML value is compared.
+/// by the rule `clause`, if `t` is XML-ordered. No XML value is compared.
 ///
 /// # Errors
 ///
@@ -50,8 +51,8 @@ pub(crate) fn not_xml(t: &DataType, what: &str, verb: &str, clause: &str) -> Res
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §9.14 SR3] An operand of an ordering operation,
-/// `what`, of type `t`, is neither LOB-ordered nor array-ordered.
+/// [ISO/IEC 9075-2:2023 §9.14 SR3] That an operand of an ordering
+/// operation, `what`, of type `t`, is of a type that may be ordered.
 ///
 /// # Errors
 ///
@@ -68,8 +69,8 @@ pub(super) fn ordering_operand(db: &State, t: &DataType, what: &str) -> Result<(
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §9.12 SR3] An operand of a grouping operation,
-/// `what`, of type `t`, is neither LOB-ordered nor array-ordered.
+/// [ISO/IEC 9075-2:2023 §9.12 SR3] That an operand of a grouping
+/// operation, `what`, of type `t`, is of a type that may be grouped.
 ///
 /// # Errors
 ///
@@ -84,10 +85,10 @@ pub(crate) fn grouping_operand(db: &State, t: &DataType, what: &str) -> Result<(
     Ok(())
 }
 
-/// \[EXTENSION\] An operand of an ordering, grouping or equality
-/// operation, or a key, `what`, of type `t`: of no kind whose values have
-/// no order, as VECTOR's have none and no `=` (vector_standard §3.3
-/// R3.11, R3.12; RULES.md D93).
+/// \[EXTENSION\] That an operand of an ordering, grouping or equality
+/// operation, or a key, `what`, of type `t`, is of no kind whose values
+/// have no order. VECTOR's have none and no `=` (vector_standard
+/// §3.3 R3.11, R3.12; RULES.md D93).
 ///
 /// # Errors
 ///
@@ -103,9 +104,9 @@ pub(crate) fn orderless_operand(t: &DataType, what: &str) -> Result<()> {
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §9.12 SR2i, SR2j, SR3] A column of a unique or
-/// referential constraint or of an index, `what`, of type `t`: neither
-/// LOB-ordered nor array-ordered, nor of a structured type.
+/// [ISO/IEC 9075-2:2023 §9.12 SR2j, SR3] That a column of a unique or
+/// referential constraint or of an index, `what`, of type `t`, is of a
+/// type that may be grouped and is no structured type.
 ///
 /// # Errors
 ///
@@ -125,16 +126,17 @@ pub(crate) fn key_operand(t: &DataType, what: &str) -> Result<()> {
     Ok(())
 }
 
-/// [ISO/IEC 9075-2:2023 §6.13 SR5-SR8] Whether CAST takes a value of
-/// `from` to `to`, either a collection, a row or a distinct type: an array
-/// or a multiset to an array or a multiset whose element type its
-/// elements cast to [SR5, SR6]; a row to a row of its degree, field by
-/// field; neither from nor to another type. Of others, true, as their own
-/// rules say.
+/// [ISO/IEC 9075-2:2023 §6.13 SR7, SR14, SR15] Whether CAST takes a value
+/// of `from` to `to`, either a collection, a row or a distinct type. An
+/// array or a multiset is cast to an array or a multiset whose element
+/// type its elements cast to [SR14]. A row is cast to a row of its
+/// degree, field by field [SR15]. Neither is cast from or to another type.
+/// Of others it is true, as their own rules say.
 pub(super) fn castable(from: &DataType, to: &DataType) -> bool {
-    // [§6.13 SR12] By a user-defined cast whose source's designator is in
-    // `from`'s type precedence list, to its target: as an appropriate one
-    // assigns, implicitly invocable as a distinct type's casts are.
+    // [§6.13 SR12] A cast may be by a user-defined cast whose source's
+    // designator is in `from`'s type precedence list, to its target. It is
+    // as an appropriate one assigns, implicitly invocable as a distinct
+    // type's casts are.
     if let Some(cast) = super::statements::distinct_assignable(to, from) {
         return cast;
     }
@@ -145,8 +147,8 @@ pub(super) fn castable(from: &DataType, to: &DataType) -> bool {
     if let (DataType::Row(a), DataType::Row(b)) = (from, to) {
         return a.fields.len() == b.fields.len() && a.fields.iter().zip(&b.fields).all(|(x, y)| part(&x.data_type, &y.data_type));
     }
-    // [§6.13 SR, Table 6] JSON to JSON alone; \[EXTENSION\] a character
-    // string to JSON and back (`types::json`).
+    // [§6.13 SR7] JSON is cast to JSON alone. \[EXTENSION\] A character
+    // string is cast to JSON and back (`types::json`).
     let json = |t: &DataType| matches!(t, DataType::Json);
     if json(from) || json(to) {
         return (json(from) || from.is_character()) && (json(to) || to.is_character());
@@ -205,10 +207,10 @@ pub(super) fn bounded(t: DataType) -> Result<DataType> {
 }
 
 /// Whether a part of `from` casts to `to`, as the rules of predefined
-/// types say: a binary string with a binary string alone [§6.13 SR7]; an
-/// XML type with an XML type alone, BY REF as CAST of one is, so to an
-/// UNTYPED type of an UNTYPED one [ISO/IEC 9075-14:2006 draft §6.5 SR3,
-/// SR4a].
+/// types say. A binary string casts with a binary string alone [§6.13
+/// SR7]. An XML type casts with an XML type alone, BY REF as CAST of one
+/// is, so to an UNTYPED type only of an UNTYPED one [ISO/IEC 9075-14:2006
+/// draft §6.5 SR3, SR4a].
 fn element_castable(from: &DataType, to: &DataType) -> bool {
     if let (DataType::Xml(source), DataType::Xml(target)) = (from, to) {
         return target.takes(source);
@@ -217,11 +219,12 @@ fn element_castable(from: &DataType, to: &DataType) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.5 SR3g, SR3h, SR3i] The result type of
-/// `types`, one of them a row or a collection type: a row of the result
-/// types of the fields in each place, named as all name it there, else F
-/// and its place (UV094); an array of the result type of the element
-/// types, of the greatest maximum cardinality; a multiset of the result
-/// type of the element types. None if none is a row or a collection type.
+/// `types`, one of them a row or a collection type. Of rows it is a row
+/// of the result types of the fields in each place, named as all name it
+/// there, else F and its place (UV094). Of arrays it is an array of the
+/// result type of the element types, of the greatest maximum cardinality.
+/// Of multisets it is a multiset of the result type of the element types.
+/// It is none if none is a row or a collection type.
 pub(super) fn composite_set_type(types: &[DataType], clause: &str) -> Option<Result<DataType>> {
     let rows: Vec<_> = types.iter().filter_map(|t| if let DataType::Row(r) = t { Some(r) } else { None }).collect();
     let arrays: Vec<_> = types.iter().filter_map(|t| if let DataType::Array(a) = t { Some(a) } else { None }).collect();
@@ -258,8 +261,8 @@ pub(super) fn composite_set_type(types: &[DataType], clause: &str) -> Option<Res
 }
 
 /// [ISO/IEC 9075-2:2023 §7.1 SR3b] The name of the field at `i`, from 0,
-/// of a row made of values (UV077): F and its place, as [§14.15 NOTE 688]
-/// names them.
+/// of a row made of values (UV077). It is F and its place, as [§14.15
+/// NOTE 688] names them.
 pub(super) fn anonymous(i: usize) -> String {
     format!("F{}", i.saturating_add(1))
 }
@@ -307,9 +310,10 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.49 SR2, GR2] `<array value constructor by
-    /// enumeration>`: of the type of all its elements \[§9.5\], each cast to
-    /// it, its maximum cardinality their number. ARRAY[] has a type only
-    /// where its context gives it one [§6.5 SR1], as `typed` takes it.
+    /// enumeration>`. It is of the type of all its elements \[§9.5\], each
+    /// cast to it, and its maximum cardinality is their number. ARRAY[] has
+    /// a type only where its context gives it one [§6.5 SR1], as `typed`
+    /// takes it.
     fn array_of(&self, values: &[ValueExpression], scope: Scope<'_>) -> Result<(Expr, DataType)> {
         if values.is_empty() {
             return Err(rule("[ISO/IEC 9075-2:2023 §6.5 SR1] ARRAY[] is of the element type its context gives, and none is given here"));
@@ -329,8 +333,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §7.1 SR3b, GR3b] `<explicit row value
-    /// constructor>`: a row of its values, each field of its value's type,
-    /// named as `anonymous` names it.
+    /// constructor>`, a row of its values. Each field is of its value's
+    /// type, named as `anonymous` names it.
     pub(super) fn row_of(&self, values: &[ValueExpression], scope: Scope<'_>) -> Result<(Expr, DataType)> {
         self.row_typed(values, &|_| None, scope)
     }
@@ -361,12 +365,12 @@ impl Binder<'_> {
         Ok((call(RowOf(t.clone()), bound.into_iter().map(|(e, _)| e).collect()), t))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.25] `<array element reference>`: of the
-    /// element type \[SR1\], its position exact of scale 0 \[SR2\], a `?`
-    /// taking INTEGER.
+    /// [ISO/IEC 9075-2:2023 §6.25] `<array element reference>`, of the
+    /// element type \[SR1\]. Its position is exact of scale 0 \[SR2\], and
+    /// a `?` takes INTEGER.
     fn element(&self, array: &ValueExpression, index: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (a, t) = self.value_expression(array, scope)?;
-        // [§6.36] of the JSON type, an array accessor.
+        // [§6.36] Of the JSON type it is an array accessor.
         if let DataType::Json = &t {
             return self.json_step((a, t), super::json::Step::Element(index), scope);
         }
@@ -378,8 +382,8 @@ impl Binder<'_> {
         Ok((call(ElementOf(element.clone()), vec![a, i]), element))
     }
 
-    /// A position in an array, `index`: of an exact numeric type of scale
-    /// 0, as `clause` says, a `?` taking INTEGER.
+    /// A position in an array, `index`, of an exact numeric type of scale
+    /// 0 as `clause` says. A `?` takes INTEGER.
     pub(super) fn position(&self, index: &ValueExpression, clause: &str, scope: Scope<'_>) -> Result<Expr> {
         let (i, t) = self.typed(index, ParameterType::Of(integer()), scope)?;
         if !matches!(t, DataType::Exact { scale: 0, .. }) {
@@ -394,26 +398,28 @@ impl Binder<'_> {
         let operand = || args.first().ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 §6.31] {name} has an operand")));
         let array = |p: &Self| -> Result<(Expr, DataType)> {
             let (e, t) = p.value_expression(operand()?, scope)?;
-            if !matches!(t, DataType::Array(_)) {
+            if !matches!(t.represented(), DataType::Array(_)) {
                 return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.31, §6.47 SR2, §6.48] the operand of {name} is an array, not of {t}")));
             }
             Ok((e, t))
         };
-        // [§6.31 SR1] <cardinality expression> ::= CARDINALITY (
-        // <collection value expression> ), an array or a multiset, or a
-        // distinct type of a multiset [§6.50 SR1].
+        // [§6.31] `<cardinality expression> ::= CARDINALITY ( <collection
+        // value expression> )`, of an array or a multiset, or a distinct
+        // type of either [§6.47 SR2, §6.50 SR1].
         let collection = |p: &Self| -> Result<Expr> {
             let (e, t) = p.value_expression(operand()?, scope)?;
-            if !matches!(t, DataType::Array(_)) && t.multiset_type().is_none() {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.31 SR1] the operand of CARDINALITY is a collection, not of {t}")));
+            if !matches!(t.represented(), DataType::Array(_)) && t.multiset_type().is_none() {
+                return Err(rule(format!(
+                    "[ISO/IEC 9075-2:2023 §6.47 SR2, §6.50 SR1] the operand of CARDINALITY is a collection, not of {t}"
+                )));
             }
             Ok(e)
         };
         Some(match name {
             CARDINALITY => collection(self).map(|e| (call(CardinalityOf(integer()), vec![e]), integer())),
-            // [§6.31 GR1a] the maximum cardinality of the declared type.
+            // [§6.31 GR1a] The maximum cardinality of the declared type.
             ARRAY_MAX_CARDINALITY => array(self).map(|(_, t)| {
-                let max = if let DataType::Array(a) = &t { a.max } else { 0 };
+                let max = if let DataType::Array(a) = t.represented() { a.max } else { 0 };
                 (Expr::Const(Value::Exact(Decimal::new(i128::from(max), 0))), integer())
             }),
             crate::functions::TRIM_ARRAY => array(self).and_then(|(e, t)| {
@@ -429,8 +435,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.47 SR3, GR2] `<array concatenation>` of
-    /// `left` and `right`, if both are arrays: of the type of both \[§9.5\]
-    /// whose maximum cardinality is the sum of theirs, up to IL008.
+    /// `left` and `right`, if both are arrays. It is of the type of both
+    /// \[§9.5\] whose maximum cardinality is the sum of theirs, up to IL008.
     pub(super) fn array_concatenation((left, right): (&(Expr, DataType), &(Expr, DataType))) -> Option<Result<(Expr, DataType)>> {
         let (DataType::Array(a), DataType::Array(b)) = (&left.1, &right.1) else { return None };
         let max = a.max.saturating_add(b.max).min(MAX_ARRAY_CARDINALITY);
@@ -442,10 +448,10 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.6 SR9b iv 2, SR9c, SR11] The `<column
-    /// reference>` `cs` of three identifiers, if its basis is the second,
-    /// a column of a row type of the table its first names, the third a
-    /// field: that field reference; none if its basis is not, so it is a
-    /// column's.
+    /// reference>` `cs` of three identifiers as a field reference. It is
+    /// one if its basis is the second identifier, a refinable column of the
+    /// table its first names, and the third is a field. It is none if its
+    /// basis is not, so it is a column's.
     pub(super) fn field_chain(&self, cs: &ColumnSpecification, scope: Scope<'_>) -> Result<Option<(Expr, DataType)>> {
         let (Some(TableName { auth: Some(first), ident: second, at }), None) = (&cs.qualifier, &cs.catalog) else { return Ok(None) };
         let basis = ColumnSpecification {
@@ -458,8 +464,8 @@ impl Binder<'_> {
         if !refinable {
             return Ok(None);
         }
-        // [SR9c] exactly one candidate basis: not the column too of the
-        // table the first two name.
+        // [SR9c] There is exactly one candidate basis. It is not also the
+        // column of the table the first two name.
         if matches!(self.local(cs), Ok(Some(_))) {
             return Err(rule(format!(
                 "[ISO/IEC 9075-2:2023 §6.6 SR9c] {first}.{second}.{} is both a column of table {first}.{second} and a field of column {second}",
@@ -474,10 +480,10 @@ impl Binder<'_> {
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §14.15 SR11a, §15.5 GR3b i] The new value of
     /// the column `col` of `sc`, whose `<update target>` is its element at
-    /// `index`: its array with that element its `<update source>`, stored
-    /// in the element type [§9.2], at a position from 1 to the maximum
-    /// cardinality. DEFAULT is the default of a column, not of an element
-    /// [§6.5 SR3].
+    /// `index`. It is its array with that element its `<update source>`,
+    /// stored in the element type [§9.2], at a position from 1 to the
+    /// maximum cardinality. DEFAULT is the default of a column, not of an
+    /// element [§6.5 SR3].
     pub(super) fn element_assignment(
         &self,
         (sc, col): (&SetClause, &ColumnDesc),
@@ -504,7 +510,8 @@ impl Binder<'_> {
                 if assignable(&a.element, &t) {
                     super::datetime::stored(e, t, &a.element, self.now)
                 } else {
-                    // [ISO/IEC 9075-2:2023 §9.2 GR2] by an appropriate cast.
+                    // [ISO/IEC 9075-2:2023 §9.2 GR2] It is assigned by an
+                    // appropriate cast.
                     self.assigned((e, &t), &a.element)?.ok_or_else(|| {
                         rule(format!(
                             "[ISO/IEC 9075-2:2023 §14.15 SR11a, §9.2 SR3] a {t} value is not assigned to an element of {}",
@@ -521,19 +528,18 @@ impl Binder<'_> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.16] The field `name` of `bound`, a value of a
-/// row type \[SR2\]: of its type \[SR5\], none if the row is null \[GR2a\].
 /// [ISO/IEC 9075-2:2023 §6.6 SR6, SR7] Whether a column or SQL parameter
-/// of type `t` is refinable: of a row type, a JSON type or a structured
-/// type.
+/// of type `t` is refinable, that is, of a row type, a JSON type or a
+/// structured type.
 pub(super) fn refinable(t: &DataType) -> bool {
     matches!(t, DataType::Row(_) | DataType::Structured(_) | DataType::Json)
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §6.6 SR11] `bound` . `name`: a field reference
-    /// of a row [§6.16], or of a value of a structured type its attribute's
-    /// observer or the method of the name of no argument [§6.18].
+    /// [ISO/IEC 9075-2:2023 §6.6 SR11] `bound` . `name`. Of a row it is a
+    /// field reference [§6.16]. Of a value of a structured type it is its
+    /// attribute's observer or the method of the name of no argument
+    /// [§6.18].
     ///
     /// # Errors
     ///
@@ -544,7 +550,7 @@ impl Binder<'_> {
             let t = Arc::clone(t);
             return self.attribute_or_method(bound, (&t, name));
         }
-        // [§6.36] of the JSON type, a member accessor.
+        // [§6.36] Of the JSON type it is a member accessor.
         if let DataType::Json = &bound.1 {
             return self.json_step(bound, super::json::Step::Member(name), Scope::Select);
         }
@@ -552,6 +558,9 @@ impl Binder<'_> {
     }
 }
 
+/// [ISO/IEC 9075-2:2023 §6.16] The field `name` of `row`, a value of a
+/// row type \[SR2, SR4\]. It is of the field's type \[SR5\], and null if
+/// the row is null \[GR2a\].
 pub(super) fn field_of((row, row_type): (Expr, DataType), name: &str) -> Result<(Expr, DataType)> {
     let DataType::Row(described) = &row_type else {
         return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.16 SR2] field {name} is referenced of a row, not of {row_type}")));
@@ -564,8 +573,8 @@ pub(super) fn field_of((row, row_type): (Expr, DataType), name: &str) -> Result<
 }
 
 /// `bound`, a value of a row type, spread into its fields [ISO/IEC
-/// 9075-2:2023 §7.2 `<row value special case>`]: each a field reference
-/// of it, and its type.
+/// 9075-2:2023 §7.2 `<row value special case>`]. Each is a field
+/// reference of it, with its type.
 pub(super) fn spread((e, t): (Expr, DataType)) -> Vec<(Expr, DataType)> {
     let DataType::Row(r) = &t else { return vec![(e, t)] };
     r.fields.iter().enumerate().map(|(i, f)| (call(FieldOf(f.data_type.clone(), i), vec![e.clone()]), f.data_type.clone())).collect()

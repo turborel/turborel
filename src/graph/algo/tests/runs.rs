@@ -94,3 +94,24 @@ fn a_cancelled_run_stops() {
         assert_eq!(k_core(&u, &stopped).unwrap_err().code, Code::Cancelled);
     }
 }
+
+/// Verifies: [DESIGN] RULES.md D55, R-SAFE-5: a run's threads are the
+/// thread manager's, each named `turborel-graph-algo-<n>`. Four morsels on
+/// four threads each wait for the other three, so each runs on a thread of
+/// its own: the caller's, and three started for the run.
+/// Regression test (R-TEST-7): they were named `graph-algo-<n>`, outside
+/// the `turborel-<kind>` names every other thread has.
+#[test]
+fn a_runs_threads_are_named_as_the_thread_manager_names_them() {
+    let caller = std::thread::current().name().map(str::to_owned);
+    let met = std::sync::Barrier::new(4);
+    let names = with(4, |c| {
+        parallel::morsels(c, (4, 1), |_| {
+            met.wait();
+            Ok(std::thread::current().name().map(str::to_owned))
+        })
+    });
+    let mut started: Vec<String> = names.into_iter().filter(|n| *n != caller).flatten().collect();
+    started.sort_unstable();
+    assert_eq!(started, ["turborel-graph-algo-1", "turborel-graph-algo-2", "turborel-graph-algo-3"]);
+}

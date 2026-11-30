@@ -131,9 +131,12 @@ pub const BACKUP: [Mutation; 14] = [
         package: Package::Core,
         breaks: "a directory target replaces an object finished twice",
         file: "src/backup/directory.rs",
-        original: "        if OsFileSystem.exists(&target)? {",
-        replacement: "        if OsFileSystem.exists(&target)? && target.as_os_str().is_empty() {",
-        integration: &["backup_targets::a_directory_target_keeps_the_contract"],
+        original: "if let Err(e) = std::fs::hard_link(&held.path, &target) {",
+        replacement: "if let Err(e) = std::fs::rename(&held.path, &target) {",
+        integration: &[
+            "backup_targets::a_directory_target_keeps_the_contract",
+            "backup_targets::a_directory_object_is_never_replaced_by_a_second_upload",
+        ],
         unit: &[],
     },
     Mutation {

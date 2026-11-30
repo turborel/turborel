@@ -1,7 +1,7 @@
-//! Abstract syntax of dynamic SQL [ISO/IEC 9075:1992 §17]: its statements,
-//! the names of prepared statements, cursors and descriptor areas they use
-//! [§5.4], their `<using clause>`s [§17.9] and the `<descriptor item
-//! name>`s [§17.4].
+//! Abstract syntax of dynamic SQL [ISO/IEC 9075:1992 §17]. It covers its
+//! statements, the names of prepared statements, cursors and descriptor
+//! areas they use [§5.4], their `<using clause>`s [§17.9] and the
+//! `<descriptor item name>`s [§17.4].
 
 use super::{FetchOrientation, ParameterSpecification, SetClause, TableName, ValueSpecification};
 
@@ -9,11 +9,11 @@ use super::{FetchOrientation, ParameterSpecification, SetClause, TableName, Valu
 /// extended name, LOCAL if none is written \[SR17\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// LOCAL: of the module, here the session that plays its part.
+    /// LOCAL, of the module, here the session that plays its part.
     Local,
-    /// GLOBAL: of the SQL-session.
+    /// GLOBAL, of the SQL-session.
     Global,
-    /// [ISO/IEC 9075-2:2023 §5.4] PTF: a `<PTF descriptor name>` or `<PTF
+    /// [ISO/IEC 9075-2:2023 §5.4] PTF, a `<PTF descriptor name>` or `<PTF
     /// cursor name>`, of the PTF data area of the polymorphic table
     /// function whose component procedure runs (Feature B209).
     Ptf,
@@ -37,8 +37,8 @@ pub struct ExtendedName {
 /// `<cursor name>` | `<extended cursor name>`.
 #[derive(Debug, Clone)]
 pub enum DynamicName {
-    /// A `<statement name>` or `<cursor name>`: an `<identifier>`, and
-    /// where it is written.
+    /// A `<statement name>` or `<cursor name>`. It is an `<identifier>`,
+    /// and where it is written.
     Named(String, usize),
     /// An extended name.
     Extended(ExtendedName),
@@ -49,15 +49,15 @@ pub enum DynamicName {
 /// it stands.
 #[derive(Debug, Clone)]
 pub enum UsingClause {
-    /// `<using arguments>`: each `<argument>`, a `<target specification>`.
+    /// `<using arguments>`. Each `<argument>` is a `<target specification>`.
     Arguments(Vec<ParameterSpecification>),
     /// `<using descriptor>` ::= {USING | INTO} SQL DESCRIPTOR `<descriptor
     /// name>`.
     Descriptor(ExtendedName),
 }
 
-/// [ISO/IEC 9075:1992 §17.4] `<descriptor item name>`: the fields of an
-/// item descriptor area [§17.1, Table 17].
+/// [ISO/IEC 9075:1992 §17.4] `<descriptor item name>`. These are the fields
+/// of an item descriptor area [§17.1, Table 17].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DescriptorItem {
     /// TYPE.
@@ -100,7 +100,7 @@ pub enum DescriptorItem {
     CharacterSetSchema,
     /// CHARACTER_SET_NAME.
     CharacterSetName,
-    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] LEVEL: how deep it is among
+    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] LEVEL, how deep it is among
     /// the items that describe a row's fields and an array's element.
     Level,
     /// [ISO/IEC 9075-2:2023 §20.1, Table 29] DEGREE, of a row type.
@@ -128,24 +128,24 @@ pub enum DescriptorItem {
     ScopeSchema,
     /// [ISO/IEC 9075-2:2023 §20.1, Table 29] SCOPE_NAME.
     ScopeName,
-    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] KEY_MEMBER: 1 of a column of
+    /// [ISO/IEC 9075-2:2023 §20.1, Table 29] KEY_MEMBER. It is 1 of a column of
     /// the key KEY_TYPE says [§20.10 GR7c i 3], else 0.
     KeyMember,
     /// [ISO/IEC 9075-2:2023 §9.24 GR2b iii 2 D III, Table 29]
-    /// SORT_DIRECTION, of an ordering column of a table argument: 1 of
-    /// ASC, -1 of DESC (Feature B209).
+    /// SORT_DIRECTION, of an ordering column of a table argument. It is 1
+    /// of ASC and -1 of DESC (Feature B209).
     SortDirection,
     /// [ISO/IEC 9075-2:2023 §9.24 GR2b iii 2 D IV, Table 29]
-    /// NULL_ORDERING: 1 of NULLS FIRST, -1 of NULLS LAST (Feature B209).
+    /// NULL_ORDERING. It is 1 of NULLS FIRST, -1 of NULLS LAST (Feature B209).
     NullOrdering,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e iv, Table 29] PARAMETER_MODE, of a
-    /// `?` of a CALL: its parameter's mode's code [Table 33].
+    /// `?` of a CALL, is its parameter's mode's code [Table 33].
     ParameterMode,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e v, Table 29]
-    /// PARAMETER_ORDINAL_POSITION, of a `?` of a CALL: its parameter's.
+    /// PARAMETER_ORDINAL_POSITION, of a `?` of a CALL, is its parameter's.
     ParameterOrdinalPosition,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e vi, Table 29]
-    /// PARAMETER_SPECIFIC_CATALOG, of a `?` of a CALL: of the procedure's
+    /// PARAMETER_SPECIFIC_CATALOG, of a `?` of a CALL, is that of the procedure's
     /// specific name.
     ParameterSpecificCatalog,
     /// [ISO/IEC 9075-2:2023 §20.10 GR7e vi, Table 29]
@@ -215,11 +215,11 @@ impl DescriptorItem {
 /// SQL descriptor area [§20.1, Table 28].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HeaderItem {
-    /// COUNT: of every item descriptor area set.
+    /// COUNT, of every item descriptor area set.
     Count,
-    /// TOP_LEVEL_COUNT: of those of LEVEL 0.
+    /// TOP_LEVEL_COUNT, of those of LEVEL 0.
     TopLevelCount,
-    /// KEY_TYPE: of the result DESCRIBE OUTPUT described, 1 of its primary
+    /// KEY_TYPE, of the result DESCRIBE OUTPUT described, is 1 of its primary
     /// key, 2 of its preferred candidate key, else 0 [§20.10 GR6d].
     KeyType,
 }
@@ -228,7 +228,7 @@ pub enum HeaderItem {
 #[derive(Debug, Clone)]
 pub enum GetDescriptor {
     /// [ISO/IEC 9075-2:2023 §20.4] `<get header information>` \[{,
-    /// `<get header information>`}...\]: each `<simple target
+    /// `<get header information>`}...\]. Each is `<simple target
     /// specification>` = `<header item name>`.
     Header(Vec<(ParameterSpecification, HeaderItem)>),
     /// VALUE `<item number>` `<get item information>` \[{, ...}...\].
@@ -275,7 +275,7 @@ pub enum ExecuteStatement {
 
 /// [ISO/IEC 9075:1992 §17] An `<SQL dynamic statement>` [§12.5] but
 /// EXECUTE and EXECUTE IMMEDIATE, and the `<dynamic declare cursor>`'s
-/// statements: each as its Subclause gives it.
+/// statements. Each is as its Subclause gives it.
 #[derive(Debug, Clone)]
 pub enum DynamicStatement {
     /// [§17.2] ALLOCATE DESCRIPTOR `<descriptor name>` \[WITH MAX
@@ -320,7 +320,7 @@ pub enum DynamicStatement {
         /// INPUT, rather than OUTPUT, written or implicit.
         input: bool,
         /// WITH NESTING, rather than WITHOUT NESTING, written or implicit
-        /// \[SR2\]: the items of a row's fields and an array's element
+        /// \[SR2\]. The items of a row's fields and an array's element are
         /// described too.
         nesting: bool,
         /// The `<SQL statement name>`.
@@ -340,8 +340,8 @@ pub enum DynamicStatement {
         /// The `<extended statement name>`.
         statement: ExtendedName,
     },
-    /// [§17.14] OPEN `<dynamic cursor name>` \[`<using clause>`\]: of an
-    /// extended name, or with a `<using clause>`.
+    /// [§17.14] OPEN `<dynamic cursor name>` \[`<using clause>`\]. It is
+    /// of an extended name, or with a `<using clause>`.
     Open {
         /// The `<dynamic cursor name>`.
         cursor: DynamicName,
@@ -349,12 +349,12 @@ pub enum DynamicStatement {
         using: Option<UsingClause>,
     },
     /// [§17.15] FETCH \[\[`<fetch orientation>`\] FROM\] `<dynamic cursor
-    /// name>` `<using clause>`, of INTO: of an extended name, or into a
-    /// descriptor.
+    /// name>` `<using clause>`, of INTO. It is of an extended name, or into
+    /// a descriptor.
     Fetch {
         /// The `<dynamic cursor name>`.
         cursor: DynamicName,
-        /// The `<fetch orientation>`: NEXT if none is written \[SR1\].
+        /// The `<fetch orientation>`. It is NEXT if none is written \[SR1\].
         orientation: FetchOrientation,
         /// The `<using clause>`.
         using: UsingClause,
@@ -366,7 +366,7 @@ pub enum DynamicStatement {
     DeletePositioned {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written.
+        /// [ISO/IEC 9075-2:2023 §14.8] ONLY ( `<table name>` ) was written.
         only: bool,
         /// The `<extended cursor name>`.
         cursor: ExtendedName,
@@ -376,16 +376,16 @@ pub enum DynamicStatement {
     UpdatePositioned {
         /// The `<table name>`.
         table: TableName,
-        /// [ISO/IEC 9075-2:2023 §14.9] ONLY ( `<table name>` ) was written.
+        /// [ISO/IEC 9075-2:2023 §14.13] ONLY ( `<table name>` ) was written.
         only: bool,
         /// The `<set clause>`s, in order.
         set: Vec<SetClause>,
         /// The `<extended cursor name>`.
         cursor: ExtendedName,
     },
-    /// [ISO/IEC 9075-2:2023 §20.6] `<copy descriptor statement>`: COPY
-    /// `<source descriptor name>` TO `<target descriptor name>`, whole or
-    /// one item (Feature B209).
+    /// [ISO/IEC 9075-2:2023 §20.6] `<copy descriptor statement>`. It is
+    /// COPY `<source descriptor name>` TO `<target descriptor name>`, whole
+    /// or one item (Feature B209).
     CopyDescriptor {
         /// The `<source descriptor name>`.
         source: ExtendedName,
@@ -401,8 +401,8 @@ pub enum DynamicStatement {
 }
 
 /// [ISO/IEC 9075-2:2023 §20.6] What a `<copy item descriptor statement>`
-/// copies: VALUE `<item number 1>` ( `<copy descriptor options>` ) of the
-/// source, to VALUE `<item number 2>` of the target.
+/// copies. It copies VALUE `<item number 1>` ( `<copy descriptor options>`
+/// ) of the source, to VALUE `<item number 2>` of the target.
 #[derive(Debug, Clone)]
 pub struct CopiedItem {
     /// `<item number 1>`.

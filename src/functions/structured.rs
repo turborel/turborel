@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §4.9.3, §6.17, §6.33, §8.19] The functions the
 //! binder makes of a structured type's definition and of the expressions
-//! of its values: observers and mutators of its attributes, its
-//! constructor function, TREAT, the `<type predicate>`, SPECIFICTYPE, and
-//! a value with its comparison key (RULES.md D81).
+//! of its values. They are the observers and mutators of its attributes,
+//! its constructor function, TREAT, the `<type predicate>`, SPECIFICTYPE,
+//! and a value with its comparison key (RULES.md D81).
 //!
 //! Each is told at bind time what the catalog holds, the attribute's
 //! position or the names of the types it tests, so none reads the catalog
@@ -16,8 +16,9 @@ use crate::value::types::{Structured, UdtName};
 use crate::value::{CharUnits, DataType, Value, assign};
 
 /// [ISO/IEC 9075-2:2023 §6.33 SR19] (IL046) The most characters of the
-/// result of SPECIFICTYPE: three identifiers of 128 characters, each
-/// double quote doubled and each quoted, and the two periods between them.
+/// result of SPECIFICTYPE. It holds three identifiers of 128 characters,
+/// each double quote doubled and each quoted, and the two periods between
+/// them.
 pub const SPECIFICTYPE_LENGTH: u32 = 776;
 
 /// The name a call of SPECIFICTYPE is written with.
@@ -38,8 +39,9 @@ fn structured<'v>(v: Option<&'v Value>, of: &str) -> Result<Option<&'v Structure
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.9.3.2] The observer function of an attribute:
-/// its value of an instance, null of the null value.
+/// [ISO/IEC 9075-2:2023 §4.9.3.2] The observer function of an attribute.
+/// It gives the attribute's value of an instance, and null of the null
+/// value.
 #[derive(Debug)]
 pub struct Observer {
     /// The attribute's name.
@@ -69,9 +71,9 @@ fn missing(attribute: &str, s: &Structured) -> SqlError {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.9.3.3, §9.18 GR8a] The mutator function of an
-/// attribute: a copy of the instance, the attribute set to the value
-/// assigned to its type; of the null value, data exception, null value
-/// substituted for mutator subject parameter.
+/// attribute. It gives a copy of the instance, the attribute set to the
+/// value assigned to its type. Of the null value it raises data exception,
+/// null value substituted for mutator subject parameter.
 #[derive(Debug)]
 pub struct Mutator {
     /// The attribute's name.
@@ -102,14 +104,12 @@ impl ScalarFunction for Mutator {
         *slot = value;
         Ok(Value::Structured(Arc::new(Structured::new(Arc::clone(&s.of), attributes.into()))))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
-/// [ISO/IEC 9075-2:2023 §11.51 GR3] The constructor function of a type:
-/// an instance of it whose attributes are their defaults, the arguments
-/// the binder gives it, each already of its attribute's type.
+/// [ISO/IEC 9075-2:2023 §11.51 GR3] The constructor function of a type.
+/// It gives an instance of it whose attributes are their defaults, which
+/// are the arguments the binder gives it, each already of its attribute's
+/// type.
 #[derive(Debug)]
 pub struct Constructed {
     /// The type.
@@ -130,10 +130,11 @@ impl ScalarFunction for Constructed {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.17 GR1] TREAT of a value as a subtype: the value
-/// itself if its most specific type is one of `types`, the target and its
-/// subtypes, null of the null value; else invalid target type
-/// specification.
+/// [ISO/IEC 9075-2:2023 §6.17 GR1] TREAT of a value as a subtype. It is
+/// the value itself if its most specific type is one of `types`, the
+/// target and its subtypes, and null of the null value. Else it raises
+/// invalid target type specification. The value keeps its comparison
+/// key, so TREAT of a keyed value compares as the value does.
 #[derive(Debug)]
 pub struct Treat {
     /// The target type and each of its proper subtypes.
@@ -152,24 +153,21 @@ impl ScalarFunction for Treat {
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(s) = structured(args.first(), TREAT)? else { return Ok(Value::Null) };
         if self.types.iter().any(|t| *t == *s.of) {
-            return Ok(Value::Structured(Arc::new(Structured::new(Arc::clone(&s.of), Arc::clone(&s.attributes)))));
+            return Ok(Value::Structured(Arc::new(s.clone())));
         }
         let msg = format!("[ISO/IEC 9075-2:2023 §6.17 GR1b] a value of most specific type {} is no value of {}", s.of, self.result);
         fail_with(Code::Data, SqlState::INVALID_TARGET_TYPE, msg)
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// [ISO/IEC 9075-2:2023 §6.17 GR, Feature S162] TREAT of a reference to
-/// a reference type of a subtype: the reference itself, if the row it
+/// a reference type of a subtype. It is the reference itself, if the row it
 /// identifies is of a table whose type is the target's referenced type or
 /// a subtype of it. Its arguments are the reference, then whether a row of
 /// such a table has it, then whether a row of any other table of its
 /// referenced type has it, each true or null.
 ///
-/// \[DESIGN\] RULES.md D81 a reference's most specific type is the
+/// \[DESIGN\] (RULES.md D81) A reference's most specific type is the
 /// reference type of the type of the table whose row it identifies. One
 /// that identifies no row keeps its declared type, `same` if that is the
 /// target.
@@ -203,7 +201,7 @@ impl ScalarFunction for TreatReference {
 
 /// [ISO/IEC 9075-2:2023 §8.19 GR1, GR2] Whether a value's most specific
 /// type is one of `types`, the types its `<type list>` names and, of each
-/// not written with ONLY, their subtypes: null of the null value.
+/// not written with ONLY, their subtypes. It is null of the null value.
 #[derive(Debug)]
 pub struct TypeTest {
     /// The types a value of which is in the list.
@@ -221,14 +219,11 @@ impl ScalarFunction for TypeTest {
         let Some(s) = structured(args.first(), TYPE_PREDICATE)? else { return Ok(Value::Null) };
         Ok(Value::Bool(self.types.iter().any(|t| *t == *s.of)))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.33 GR15] SPECIFICTYPE: the name of a value's
+/// [ISO/IEC 9075-2:2023 §6.33 GR15] SPECIFICTYPE, the name of a value's
 /// most specific type, "catalog"."schema"."name", each part's double
-/// quotes doubled; null of the null value.
+/// quotes doubled. It is null of the null value.
 #[derive(Debug)]
 pub struct SpecificType {
     /// The catalog's name.
@@ -251,14 +246,12 @@ impl ScalarFunction for SpecificType {
         let Some(s) = structured(args.first(), SPECIFICTYPE)? else { return Ok(Value::Null) };
         Ok(Value::Char(format!("{}.{}.{}", quoted(&self.catalog), quoted(&s.of.schema), quoted(&s.of.name)).into()))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// \[DESIGN\] A value of a structured type with its comparison key, the
-/// second argument (RULES.md D81): the value its ordering compares, as
-/// comparison, grouping and sorting see it; null of the null value.
+/// second argument (RULES.md D81). The key is the value its ordering
+/// compares, as comparison, grouping and sorting see it. It is null of the
+/// null value.
 #[derive(Debug)]
 pub struct Keyed {
     /// The value's declared type.
@@ -277,14 +270,11 @@ impl ScalarFunction for Keyed {
         let key = args.get(1).cloned().unwrap_or(Value::Null);
         Ok(Value::Structured(Arc::new(Structured { key: Some(key), ..s.clone() })))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// [ISO/IEC 9075-2:2023 §6.24 GR] The row of a typed table, its
-/// attributes' columns in order, as an instance of the table's type: of a
-/// null row, the null value.
+/// attributes' columns in order, as an instance of the table's type. Of a
+/// null row it is the null value.
 #[derive(Debug)]
 pub struct Instanced {
     /// The table's type, the instance's most specific type.
@@ -307,11 +297,8 @@ impl ScalarFunction for Instanced {
             Some(other) => fail(Code::Api, format!("[DESIGN] an instance of {} was made of {other}, not a row", self.of)),
         }
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
-// Unit tests: the types the functions report, and their refusals.
+// Unit tests of the types the functions report, and of their refusals.
 #[cfg(test)]
 mod tests;

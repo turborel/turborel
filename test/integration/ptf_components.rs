@@ -123,7 +123,10 @@ fn pipe_row_is_of_a_component_alone_20_28() {
     let e = a.run("CALL LOOSE ('X')").unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "0700H", "{e:?}");
     // Of a function a query evaluates, too.
-    a.run("CREATE FUNCTION LOOSE_F () RETURNS INTEGER CONTAINS SQL BEGIN PIPE ROW PTF 'X'; RETURN 1; END").unwrap();
+    a.run(
+        "CREATE FUNCTION LOOSE_F () RETURNS INTEGER CONTAINS SQL BEGIN DECLARE X VARCHAR(128) DEFAULT 'X'; PIPE ROW PTF X; RETURN 1; END",
+    )
+    .unwrap();
     let e = a.open_cursor("SELECT LOOSE_F () FROM T").and_then(|mut c| c.fetch().map(drop)).unwrap_err();
     assert_eq!(e.sqlstate().as_str(), "0700H", "{e:?}");
     a.run("CREATE PROCEDURE WRONG_F (IN CR VARCHAR(128), IN CU VARCHAR(128), IN RR VARCHAR(128), INOUT ST CHAR(5)) CONTAINS SQL PIPE ROW PTF CR").unwrap();

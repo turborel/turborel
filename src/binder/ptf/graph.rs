@@ -1,12 +1,12 @@
 //! \[EXTENSION\] An invocation of a function of GRAPH_ALGO, the graph
-//! standard's §18 (RULES.md D145), bound as a `<PTF derived
-//! table>`: its arguments put at their parameters' places, positionally
-//! and then by name, as the standard writes `PAGERANK(g, damping =>
-//! 0.85)`; its table arguments, the edges and the vertices, bound as a
-//! polymorphic table function's are, so their rows are read with the
-//! statement's privileges [GS §18 R18.2]; its value arguments bound to
-//! their parameters' types; and its result's columns, a vertex's key and
-//! its value, of a correlation name the function's own unless written.
+//! standard's §18 (RULES.md D145), bound as a `<PTF derived table>`. Its
+//! arguments are put at their parameters' places, positionally and then by
+//! name, as the standard writes `PAGERANK(g, damping => 0.85)`. Its table
+//! arguments, the edges and the vertices, are bound as a polymorphic table
+//! function's are, so their rows are read with the statement's privileges
+//! [GS §18 R18.2]. Its value arguments are bound to their parameters'
+//! types. Its result's columns, a vertex's key and its value, are of a
+//! correlation name the function's own unless written.
 //!
 //! The edges argument is a table, its first two columns each edge's
 //! source and destination, or a property graph's name, whose edge tables'
@@ -26,16 +26,15 @@ use crate::catalog::{ColumnDesc, QualifiedName};
 use crate::db::ptf::{GraphCall, GraphShape, Invoked};
 use crate::error::{At, Result, SqlError};
 use crate::graph::algo::{Algorithm, Kind, Output, Parameter, SCHEMA};
+use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::logical::{Expr, LogicalPlan, Polymorphic};
 use crate::params::ParameterType;
 use crate::value::{BIGINT_PRECISION, CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
 
-/// The longest COST, a column's name.
-const COST_LENGTH: u32 = 128;
 /// The edges' key columns, the source's and the destination's.
 const ENDS: usize = 2;
-/// How the edges and the vertices are read: whole, of no column passed
-/// through.
+/// How the edges and the vertices are read. They are read whole, of no
+/// column passed through.
 pub(super) const WHOLE: GenericTable = GenericTable { pass_through: false, semantics: TableSemantics::Set { prune: false } };
 
 /// Whether `inv` invokes a function of GRAPH_ALGO.
@@ -48,8 +47,8 @@ pub(super) fn refused(algorithm: Algorithm, msg: &str) -> SqlError {
     rule(format!("[EXTENSION] GRAPH_ALGO.{}: {msg}", algorithm.name()))
 }
 
-/// The arguments of `inv` at the places of the parameters of `algorithm`:
-/// those written without a name first, in order, then those named.
+/// The arguments of `inv` at the places of the parameters of `algorithm`.
+/// Those written without a name come first, in order, then those named.
 fn placed(algorithm: Algorithm, inv: &PtfInvocation) -> Result<Vec<Option<&PtfArgument>>> {
     let parameters = algorithm.parameters();
     let mut placed: Vec<Option<&PtfArgument>> = vec![None; parameters.len()];
@@ -72,7 +71,7 @@ fn placed(algorithm: Algorithm, inv: &PtfInvocation) -> Result<Vec<Option<&PtfAr
     Ok(placed)
 }
 
-/// The type of a vertex's key: the edges' source's.
+/// The type of a vertex's key, which is the edges' source's.
 fn key_type(tables: &[BoundTable]) -> DataType {
     tables.first().and_then(|t| t.columns.first()).map_or_else(bigint, |c| c.data_type.clone())
 }
@@ -113,12 +112,16 @@ fn value(b: Bounds<'_>, (algorithm, p): (Algorithm, &Parameter), value: &ValueEx
 }
 
 /// The type of a value parameter of kind `kind`, `key` a vertex's key's.
+/// A COST names a column, so it is as long as an identifier may be.
 fn declared(kind: Kind, key: &DataType) -> DataType {
     match kind {
         Kind::Number => double(),
         Kind::Count => bigint(),
         Kind::Start | Kind::Edges | Kind::Vertices => key.clone(),
-        Kind::Cost => DataType::Varying { length: COST_LENGTH, units: CharUnits::Characters },
+        Kind::Cost => {
+            let length = u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX);
+            DataType::Varying { length, units: CharUnits::Characters }
+        }
     }
 }
 
@@ -193,8 +196,8 @@ pub(super) fn bound_graph_algorithm(
     Ok(BoundPtf { plan, columns, ranges })
 }
 
-/// The table arguments of an invocation, bound: the edges' then the
-/// vertices' if given, or a property graph's element tables.
+/// The table arguments of an invocation, bound. They are the edges' then
+/// the vertices' if given, or a property graph's element tables.
 struct Inputs {
     /// Their plans' tables.
     tables: Vec<BoundTable>,
@@ -241,7 +244,7 @@ fn inputs<'a>(b: Bounds<'_>, algorithm: Algorithm, placed: &[Option<&'a PtfArgum
     Ok(Inputs { tables, key, edge_columns, shape: None })
 }
 
-/// What `arguments` binds: the value parameters' names; their arguments.
+/// What `arguments` binds, the value parameters' names and their arguments.
 type Arguments = (Vec<&'static str>, Vec<Expr>);
 
 /// The value arguments `placed` of the parameters of `algorithm`, bound,

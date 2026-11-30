@@ -1,4 +1,4 @@
-//! \[EXTENSION\] [GS §16 R16.8] The hints of a GRAPH_TABLE, checked: each
+//! \[EXTENSION\] [GS §16 R16.8] The hints of a GRAPH_TABLE, checked. Each
 //! names a variable of its pattern or an element table of its graph, as
 //! the hint asks.
 

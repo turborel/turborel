@@ -22,16 +22,16 @@
 //!
 //! A row's partition is of bits of its key's hash as a join's table
 //! hashes it (`exec/table/join.rs`, RULES.md D389), by the database's
-//! seed, mixed by MurmurHash3's finalizer with a word its work area draws
-//! for each partitioning (`Work::drawn`), so a partitioning again splits
-//! by another hash, and two runs alike split alike. Each
-//! pair's right partition held in memory is put in a join's table, its
+//! seed. That hash is hashed again by XXH3's path for one word, seeded by
+//! a word its work area draws for each partitioning (`Work::drawn`,
+//! RULES.md D460). So a partitioning again splits by another hash, and two
+//! runs alike split alike. Each pair's right partition held in memory is put in a join's table, its
 //! left's rows probing it a batch at a time, each joined row written with
 //! its left row's number.
 
 use crate::exec::batch::SharedTable;
 use crate::exec::table::{Hashing, Seed, values_hash};
-use crate::hash::murmur::fmix64;
+use crate::hash::xxhash::Words;
 use crate::storage::{BATCH_ROWS, Batch};
 
 use super::super::partition::{Merge, merge_all, numbered, unnumbered};
@@ -54,8 +54,9 @@ pub const DEFAULT_PARTITION_DEPTH: usize = 8;
 /// A hash join's operands, as they are partitioned.
 pub(in crate::exec) struct Partitions {
     keys: Vec<JoinKey>,
-    /// The seed its keys hash by, and the word their hash is mixed with.
-    seed: (Seed, u64),
+    /// The seed its keys hash by, and the hash of one word seeded by the
+    /// word drawn, which picks a key's partition from its hash.
+    seed: (Seed, Words),
     /// The right operand's partitions, each with the bytes its rows take
     /// in memory.
     right: Vec<(Box<dyn SpillRun>, usize)>,
@@ -71,7 +72,7 @@ impl Partitions {
         for _ in 0..work.width().min(work.partitions()) {
             right.push((work.run()?, 0));
         }
-        Ok(Partitions { keys, seed: (work.seed().clone(), work.drawn()), right, lobs: work.lobs().clone() })
+        Ok(Partitions { keys, seed: (work.seed().clone(), Words::new(work.drawn())), right, lobs: work.lobs().clone() })
     }
 
     /// The right operand's partitions, of the rows `built` holds and the
@@ -96,7 +97,7 @@ impl Partitions {
         let nulls: Vec<bool> = self.keys.iter().map(|k| k.nulls).collect();
         let hash =
             values_hash(values, &nulls, Hashing { seed: &self.seed.0, keyed: true, direct: false, kernels: None })?.unwrap_or_default();
-        let hash = fmix64(hash ^ self.seed.1);
+        let hash = self.seed.1.hash(hash);
         let n = u64::try_from(self.right.len()).unwrap_or(1);
         Ok(usize::try_from((hash >> TAG_BITS).checked_rem(n).unwrap_or_default()).unwrap_or_default())
     }

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §10.9] The `<filter clause>` of an `<aggregate
-//! function>` bound: its `<search condition>`, over the rows the set
-//! function aggregates, so a row it is not true of is not fed to it
-//! \[GR4\].
+//! function>` bound. Its `<search condition>` is over the rows the set
+//! function aggregates, and a row it is not true of is not fed to the
+//! function \[GR4\].
 
 use super::set_functions::{column_references, is_aggregate_call};
 use super::{Binder, Scope, rule};
@@ -10,7 +10,8 @@ use crate::error::Result;
 use crate::logical::{Cond, render_cond};
 
 impl Binder<'_> {
-    /// `filter`, bound in `scope`, the rows the set function aggregates.
+    /// `filter`, bound in `scope`, which holds the rows the set function
+    /// aggregates.
     ///
     /// # Errors
     ///

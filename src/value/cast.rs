@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use crate::error::{Code, Result, SqlState, fail_with};
 
 /// [ISO/IEC 9075:1992 §6.10 GR2-GR5] `v` cast to `to`, as its kind casts
-/// (`SqlType::cast`): null stays null \[GR2a\]. Every one of SQL-86's types
+/// (`SqlType::cast`). Null stays null \[GR2a\]. Every one of SQL-86's types
 /// may be cast to every other \[SR4\].
 ///
 /// # Errors
@@ -23,23 +23,25 @@ pub fn cast(v: Value, to: &DataType) -> Result<Value> {
 }
 
 /// [ISO/IEC 9075:1992 §6.10] `cast`, and the warning the cast raises, a
-/// completion condition [§3.3.4.1], if it raises one: of a string cut
-/// \[GR5c ii, GR6c ii\], or a binary string [ISO/IEC 9075-2:2023 §6.13
-/// GR13], as the target type's kind says (`SqlType::cast_warned`).
+/// completion condition [§3.3.4.1], if it raises one. A cut string raises
+/// one \[GR5c ii, GR6c ii\], and so does a cut binary string [ISO/IEC
+/// 9075-2:2023 §6.13 GR13], as the target type's kind says
+/// (`SqlType::cast_warned`).
 ///
 /// # Errors
 ///
 /// As `cast`.
 pub fn cast_warned(v: Value, to: &DataType) -> Result<(Value, Option<SqlState>)> {
-    // [ISO/IEC 9075-2:2023 §6.13 GR11d, GR12d, GR13] A large object to a
-    // type of no large object: what fits, read, and taken as a string.
+    // [ISO/IEC 9075-2:2023 §6.13 GR11d, GR12d, GR13] A large object cast
+    // to a type of no large object is read as far as it fits and taken as
+    // a string.
     if let Value::Lob(l) = &v
         && let Some((lowered, cut)) = super::types::lob::lowered(l.clone(), to, super::types::lob::Lowering::Cast)?
     {
         let (cast, warning) = to.kind().cast_warned(lowered, to)?;
         return Ok((cast, cut.or(warning)));
     }
-    // [EXTENSION] JSON to a character string: its JSON text, as
+    // [EXTENSION] JSON cast to a character string is its JSON text, as
     // JSON_SERIALIZE gives it [ISO/IEC 9075-2:2023 §6.37] (`types::json`).
     if let Value::Json(j) = &v
         && to.is_character()
@@ -57,17 +59,18 @@ pub fn cast_warned(v: Value, to: &DataType) -> Result<(Value, Option<SqlState>)>
     to.kind().cast_warned(v, to)
 }
 
-/// [ISO/IEC 9075:1992 §6.10 SR4] `v` has no value of `t`: of a kind CAST
-/// does not take to `t`, as a plug-in function might give.
+/// [ISO/IEC 9075:1992 §6.10 SR4] `v` has no value of `t`, because CAST
+/// does not take its kind to `t`. A plug-in function might give such a
+/// value.
 ///
 /// # Errors
 ///
-/// Always: SQLSTATE 22005.
+/// Always, with SQLSTATE 22005.
 pub(crate) fn uncastable(v: &Value, t: &DataType) -> Result<Value> {
     fail_with(Code::Data, SqlState::ERROR_IN_ASSIGNMENT, format!("[ISO/IEC 9075:1992 §6.10 SR4] the value {v} cannot be cast to {t}"))
 }
 
-/// `x` at an approximate type's precision: REAL's rounded to single.
+/// `x` at an approximate type's precision, so rounded to single for REAL.
 pub(crate) fn at_precision(x: f64, precision: u32) -> f64 {
     if precision <= REAL_PRECISION { round_to_single(x) } else { x }
 }
@@ -90,8 +93,8 @@ pub(crate) fn approximate_to_exact(x: f64, (precision, scale): (u32, u32), rule:
     Ok(Value::Exact(Decimal::new(units, scale)))
 }
 
-/// \[GR5b i\] The shortest `<approximate numeric literal>` of `x`: its
-/// mantissa one digit not zero, a period and digits; 0E0 for zero.
+/// \[GR5b i\] The shortest `<approximate numeric literal>` of `x`. Its
+/// mantissa is one digit not zero, a period and digits. Zero is 0E0.
 pub(crate) fn approximate_literal(x: f64) -> String {
     if x == 0.0_f64 {
         return "0E0".to_owned();
@@ -161,15 +164,15 @@ fn placed(t: &str) -> bool {
 }
 
 /// The digits of `t`, an `<unsigned decimal integer>` `placed` approves,
-/// its underscores passed over: no string is made of them.
+/// its underscores passed over. No string is made of them.
 fn digits_in(t: &str) -> impl Iterator<Item = u8> + Clone + '_ {
     t.bytes().filter(u8::is_ascii_digit)
 }
 
-/// [ISO/IEC 9075:1992 §5.3] A `<signed numeric literal>`, read: its
-/// sign, its digits, whole and fraction together without underscores, how
-/// many are of the fraction, and its exponent, if it is approximate,
-/// saturated past the range of an `i64`.
+/// [ISO/IEC 9075:1992 §5.3] A `<signed numeric literal>` as read. It
+/// holds its sign, its digits, whole and fraction together without
+/// underscores, how many are of the fraction, and its exponent if it is
+/// approximate, saturated past the range of an `i64`.
 pub(crate) struct NumericLiteral {
     /// Whether it is negative.
     pub negative: bool,
@@ -181,8 +184,8 @@ pub(crate) struct NumericLiteral {
     pub exponent: Option<i64>,
 }
 
-/// A `<signed numeric literal>` read where it lies: its sign, its
-/// mantissa's text, its whole digits' and its fraction's, each perhaps
+/// A `<signed numeric literal>` read where it lies. It holds its sign,
+/// its mantissa's text, its whole digits' and its fraction's, each perhaps
 /// with underscores, and its exponent, saturated, if it is approximate.
 struct LiteralParts<'a> {
     /// Whether it is negative.
@@ -198,8 +201,8 @@ struct LiteralParts<'a> {
 }
 
 /// The value of an `<exponent>`'s digits `unsigned`, of the sign
-/// `negative` says, saturated past an `i64`: as many digits no `i64`
-/// holds are its greatest.
+/// `negative` says, saturated past an `i64`. Digits more than an `i64`
+/// holds give its greatest.
 fn exponent_value(negative: bool, unsigned: &str) -> i64 {
     let magnitude =
         digits_in(unsigned).fold(0_i64, |m, d| m.saturating_mul(i64::from(DECIMAL_BASE)).saturating_add(i64::from(d.wrapping_sub(b'0'))));
@@ -207,9 +210,9 @@ fn exponent_value(negative: bool, unsigned: &str) -> i64 {
 }
 
 /// [ISO/IEC 9075:1992 §5.3] `s` read, if it is a `<signed numeric
-/// literal>`: an exact one, [+|-] digits with a period among or before
-/// them, or an approximate one, that followed by E and a signed integer;
-/// its digits perhaps with underscores [ISO/IEC 9075-2:2023 §5.3,
+/// literal>`. An exact one is [+|-] digits, perhaps with a period among,
+/// before or after them. An approximate one is that, then E and a signed
+/// integer. Its digits may hold underscores [ISO/IEC 9075-2:2023 §5.3,
 /// §6.13 GR8b, GR9b, GR10b].
 fn literal_parts(s: &str) -> Option<LiteralParts<'_>> {
     let (negative, body) = match s.strip_prefix('-') {
@@ -226,8 +229,11 @@ fn literal_parts(s: &str) -> Option<LiteralParts<'_>> {
     }
     let exponent = match exponent {
         Some(e) => {
-            let e = e.strip_prefix('+').unwrap_or(e);
-            let (minus, unsigned) = e.strip_prefix('-').map_or((false, e), |u| (true, u));
+            // [§5.3] A `<signed integer>` has one sign at most.
+            let (minus, unsigned) = match e.strip_prefix('-') {
+                Some(u) => (true, u),
+                None => (false, e.strip_prefix('+').unwrap_or(e)),
+            };
             if !placed(unsigned) || unsigned.is_empty() {
                 return None;
             }
@@ -282,7 +288,7 @@ const EXPONENT_ROOM: usize = 22;
 /// target truncates them \[GR3a, implementation-defined\]; of one whose
 /// whole digits are more than that, the approximate number nearest, as no
 /// exact one holds it. Of an approximate one it is approximate, if finite.
-/// Its units are summed digit by digit: no text is made of them.
+/// Its units are summed digit by digit, and no text is made of them.
 fn literal_value(lit: &LiteralParts<'_>) -> Option<Value> {
     if lit.exponent.is_some() {
         return nearest(lit).map(Value::Approx);
@@ -300,6 +306,6 @@ fn literal_value(lit: &LiteralParts<'_>) -> Option<Value> {
     Some(Value::Exact(Decimal::new(if lit.negative { units.checked_neg()? } else { units }, scale)))
 }
 
-// Unit tests: the literals a cast reads and writes (RULES.md R-TEST-1).
+// Unit tests of the literals a cast reads and writes (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -2,7 +2,7 @@
 //! (RULES.md D168), that the grammar cannot hold.
 
 use super::{BOUND, Declared, NON_NEGATIVE, ObjectKind, REWRITTEN, SERVED_PARTS, STANDARD_AGGREGATES, SYMMETRIC, TRIANGLE};
-use super::{EQUALITY, NEAREST, RANGE};
+use super::{EQUALITY, EXPRESSIONS, NEAREST, RANGE};
 use crate::error::Result;
 use crate::plugin::errors::invalid_manifest;
 use crate::vector::Element;
@@ -73,7 +73,7 @@ fn check_rule(d: &Declared) -> Result<()> {
 }
 
 /// That a language SERVES at least one part, each one known, is named as
-/// no built-in language is, and is LIKE a built-in one, if written.
+/// no built-in language is, and is LIKE a built-in one if that is written.
 fn check_language(d: &Declared) -> Result<()> {
     let built_in = |name: &str| crate::fulltext::Language::all().any(|l| l.name().eq_ignore_ascii_case(name));
     let fault = if let Some(s) = d.supports.iter().find(|s| !SERVED_PARTS.contains(&s.as_str())) {
@@ -90,13 +90,14 @@ fn check_language(d: &Declared) -> Result<()> {
     Err(invalid_manifest(&format!("LANGUAGE {} {fault}", d.name)))
 }
 
-/// That an index method SUPPORTS at least one search, each one known.
+/// That an index method SUPPORTS at least one search, and nothing it
+/// names unknown.
 fn check_supports(d: &Declared) -> Result<()> {
-    let known = [EQUALITY, RANGE, NEAREST];
-    if let Some(s) = d.supports.iter().find(|s| !known.contains(&s.as_str())) {
+    let searches = [EQUALITY, RANGE, NEAREST];
+    if let Some(s) = d.supports.iter().find(|s| !searches.contains(&s.as_str()) && s.as_str() != EXPRESSIONS) {
         return Err(invalid_manifest(&format!("INDEX METHOD {} supports no search {s}", d.name)));
     }
-    if d.supports.is_empty() {
+    if !d.supports.iter().any(|s| searches.contains(&s.as_str())) {
         return Err(invalid_manifest(&format!("INDEX METHOD {} supports no search", d.name)));
     }
     Ok(())

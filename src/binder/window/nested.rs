@@ -1,9 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §6.11] Nested window functions, bound: only while
-//! the aggregated argument of a window function's set function is
-//! \[SR1\], each a placeholder column of its place among that call's, ROW_NUMBER
-//! of a row marker of COUNT's type (IV085) \[SR2\], VALUE_OF of the type of
-//! its value expression and default \[SR3\], an offset exact of scale 0
-//! \[SR4\].
+//! [ISO/IEC 9075-2:2023 §6.11] Nested window functions, bound. One is
+//! bound only in the aggregated argument of a window function's set
+//! function \[SR1\], as a placeholder column of its place among that
+//! call's nested functions. ROW_NUMBER of a row marker is of COUNT's type
+//! (IV085) \[SR2\]. VALUE_OF is of the type of its value expression and
+//! default \[SR3\]. An offset is exact of scale 0 \[SR4\].
 
 use super::super::case::set_type;
 use super::super::{Binder, Scope, rule};
@@ -14,7 +14,7 @@ use crate::params::ParameterType;
 use crate::value::{BIGINT_PRECISION, DataType, Spelled, Value};
 
 /// \[DESIGN\] The placeholder column of the first nested window function of
-/// a call: far past the columns of any row, and short of the window
+/// a call. It is far past the columns of any row, and short of the window
 /// functions' (`PLACEHOLDER`), so the plan's placing of them alone moves
 /// them.
 pub(super) const NESTED: usize = usize::MAX >> 2_u32;
@@ -47,7 +47,7 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.11] The nested window function `n` in
-    /// `scope`: a placeholder column of its value, and its type.
+    /// `scope`. It gives a placeholder column of its value, and its type.
     ///
     /// # Errors
     ///

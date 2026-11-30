@@ -378,10 +378,9 @@ fn the_longest_network_name() {
     assert_eq!(state(&a, &format!("CALL ST_INITTOPONET('{}')", "M".repeat(129))), "22001");
 }
 
-/// The message of the error of statement `sql` in `s`, which begins
-/// with the rule it cites.
+/// The rule the error of statement `sql` in `s` cites.
 fn cited(s: &Session, sql: &str) -> String {
-    s.run(sql).unwrap_err().msg
+    s.run(sql).unwrap_err().rule.unwrap_or_default()
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.7
@@ -393,7 +392,7 @@ fn an_invalid_name_to_init_cites_the_schema_it_creates() {
     let db = database();
     let a = network(&db);
     assert_eq!(state(&a, "CALL ST_INITTOPONET('')"), "2FF64");
-    assert!(cited(&a, "CALL ST_INITTOPONET('')").contains("§12.3.7 Description 2c i]"));
+    assert!(cited(&a, "CALL ST_INITTOPONET('')").ends_with("§12.3.7 Description 2c i"));
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3.1, §12.3.17
@@ -404,7 +403,7 @@ fn an_invalid_name_to_init_cites_the_schema_it_creates() {
 fn no_network_cites_the_routine_called() {
     let db = database();
     let a = network(&db);
-    assert!(cited(&a, "INSERT INTO R VALUES (ST_ADDISONETNODE('NOWHERE', ST_POINT(5, 5)))").contains("§12.3.1 Description 2b]"));
-    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").msg;
-    assert!(validate.contains("§12.3.17 Description 2b]"));
+    assert!(cited(&a, "INSERT INTO R VALUES (ST_ADDISONETNODE('NOWHERE', ST_POINT(5, 5)))").ends_with("§12.3.1 Description 2b"));
+    let validate = failed(&a, "SELECT * FROM TABLE(ST_VALIDLOGICALNET('NOWHERE')) AS V").rule.unwrap_or_default();
+    assert!(validate.ends_with("§12.3.17 Description 2b"));
 }

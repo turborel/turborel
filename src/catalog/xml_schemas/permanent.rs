@@ -1,25 +1,25 @@
 //! The permanently registered XML Schemas [ISO/IEC 9075-14:2006 draft
-//! §4.2.6 Table 1]: those of the namespaces of XML Schema, of XML Schema
-//! instances and of SQL/XML, registered always.
+//! §4.2.6 Table 1]. They are those of the namespaces of XML Schema, of XML
+//! Schema instances and of SQL/XML, registered always.
 //!
-//! \[DESIGN\] Implementation-defined [§4.2.6; Annex B 1b]: their
-//! `<registered XML Schema name>`s are INFORMATION_SCHEMA.XS, XSI and
+//! \[DESIGN\] Some of this is implementation-defined [§4.2.6; Annex B 1b].
+//! Their `<registered XML Schema name>`s are INFORMATION_SCHEMA.XS, XSI and
 //! SQLXML, after the prefixes Table 1 associates with them, and their
 //! schema location URIs their target namespace URIs followed by `.xsd`.
 //! Their namespaces and global element declarations are those of the
 //! schema documents XML Schema Part 1 and Part 2 and Part 14 give them
 //! [Schema1 Appendix A, Schema2 Appendix A, §22.1]. They are not catalog
-//! objects but these constants, so no statement
-//! makes, changes or drops one, and each is usable by every user, as the
-//! Information Schema's objects are.
+//! objects but these constants, so no statement makes, changes or drops
+//! one. Each is usable by every user, as the Information Schema's objects
+//! are.
 
 use super::super::QualifiedName;
 use crate::system::INFORMATION_SCHEMA;
 use crate::xml::{SQLXML_NAMESPACE, XML_NAMESPACE, XS_NAMESPACE, XSI_NAMESPACE};
 
-/// A namespace of a permanently registered XML Schema [§4.2.6]: its URI,
-/// the local names of its global element declarations, and whether it
-/// and each of them is deterministic.
+/// A namespace of a permanently registered XML Schema [§4.2.6]. It holds
+/// its URI, the local names of its global element declarations, and
+/// whether it and each of them is deterministic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PermanentNamespace {
     /// Its URI.

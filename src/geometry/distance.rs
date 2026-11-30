@@ -9,8 +9,8 @@ use super::crossing::segments;
 use super::robust::distance::{point, segment};
 use super::shape::{Point, Shape};
 use crate::error::Result;
-use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
 use crate::spatial::{Bounds, DIMENSIONS};
+use crate::value::binary64::{EXPONENT_MASK, FRACTION_BITS};
 
 /// A deliberately conservative domain for an error-free distance scan.
 /// Differences are at most MAX/4 and point L1 norms at most MAX/2.

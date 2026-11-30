@@ -1,9 +1,10 @@
 //! [ISO/IEC 9075-2:2023 §4.13, §9.10 to §9.14, §11.65] Values of
 //! user-defined types compared by their types' orderings, bound.
 //!
-//! A type of no ordering is UDT-NC-ordered, one of EQUALS ONLY UDT-EC-
-//! ordered [§4.2.4]: neither is an operand of a grouping or an ordering
-//! operation, nor the first of an equality operation. Of a structured type
+//! A type of no ordering is UDT-NC-ordered, and one of EQUALS ONLY
+//! UDT-EC-ordered [§4.2.4]. Neither is an operand of a grouping or an
+//! ordering operation, and the first is no operand of an equality
+//! operation either. Of a structured type
 //! ordered by MAP, each operand is given its map function's value as its
 //! comparison key (`functions::Keyed`), so comparing, grouping and sorting
 //! it compare that. Ordered by RELATIVE, `x op y` is `RF(x, y) op 0`. By
@@ -11,7 +12,7 @@
 //! values themselves do (RULES.md D81).
 //!
 //! A type of a family built in (`value/types/family.rs`) is ordered as
-//! its family says: the geometry types EQUALS ONLY BY RELATIVE with
+//! its family says. The geometry types are EQUALS ONLY BY RELATIVE with
 //! ST_OrderingEquals [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.65]
 //! (RULES.md D120), so they are compared for equality as
 //! `RF(x, y) = 0`, and neither grouped nor sorted.
@@ -32,11 +33,11 @@ use crate::value::{DataType, Decimal, Value};
 /// What an operation needs of its operands' orderings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::binder) enum Need {
-    /// An equality operation [§9.10]: a comparison form.
+    /// An equality operation [§9.11], which needs a comparison form.
     Equality,
-    /// A grouping operation [§9.12]: FULL.
+    /// A grouping operation [§9.12], which needs FULL.
     Grouping,
-    /// An ordering operation [§9.14]: FULL, and no reference.
+    /// An ordering operation [§9.14], which needs FULL, and no reference.
     Ordering,
 }
 
@@ -51,8 +52,9 @@ impl Need {
     }
 }
 
-/// The user-defined type `t` is, its name and ordering in `db`: of a
-/// structured type, its maximal supertype's [§4.13]; none of another type.
+/// The user-defined type `t` is, its name and ordering in `db`. Of a
+/// structured type, they are its maximal supertype's [§4.13]. Of another
+/// type, there is none.
 fn ordering_of<'d>(db: &'d State, t: &DataType) -> Option<(QualifiedName, Option<&'d OrderingDesc>)> {
     let qn = match t {
         DataType::Structured(s) => {
@@ -85,7 +87,7 @@ fn ordering_of<'d>(db: &'d State, t: &DataType) -> Option<(QualifiedName, Option
     Some((qn, ordering))
 }
 
-/// [ISO/IEC 9075-2:2023 §9.10 SR3, §9.12 SR3, §9.14 SR3] That `t`, an
+/// [ISO/IEC 9075-2:2023 §9.11 SR3, §9.12 SR3, §9.14 SR3] That `t`, an
 /// operand of `what`, is neither UDT-NC-ordered nor, unless `need` is an
 /// equality operation's, UDT-EC-ordered; nor reference-ordered of an
 /// ordering operation.
@@ -161,7 +163,7 @@ impl Binder<'_> {
             }
             OrderingCategory::State(_) => Ok((e, t)),
             OrderingCategory::Relative(_) if need == Need::Equality => Ok((e, t)),
-            // Valid SQL [§9.12 SR3, §9.14 SR3]: a sort or a grouping of
+            // Valid SQL [§9.12 SR3, §9.14 SR3], but a sort or a grouping of
             // values compared by a function alone is not built.
             OrderingCategory::Relative(_) => Err(SqlError::new(
                 Code::Unsupported,
@@ -172,9 +174,9 @@ impl Binder<'_> {
         }
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR] `x` and `y` compared: of a structured
-    /// type ordered by RELATIVE, `RF(x, y)` and 0, so any comparison of the
-    /// two is of `RF(x, y)` with 0; else each as `compared_as` gives it.
+    /// [ISO/IEC 9075-2:2023 §8.2 GR1b iv] `x` and `y` compared. Of a structured
+    /// type ordered by RELATIVE, they are `RF(x, y)` and 0, so any comparison
+    /// of the two is of `RF(x, y)` with 0. Else each is as `compared_as` gives it.
     ///
     /// # Errors
     ///
@@ -203,12 +205,12 @@ impl Binder<'_> {
         Ok((self.compared_as(x, need, "the comparison")?, self.compared_as(y, need, "the comparison")?))
     }
 
-    /// [ISO/IEC 9075-2:2023 §8.2 GR, §8.7, §8.10] `x`, a row compared by
+    /// [ISO/IEC 9075-2:2023 §8.2 GR1b iv, §8.7, §8.10] `x`, a row compared by
     /// `need` with each row of `s`, of column types `types`, and `s`, each
-    /// pair of user-defined type as its ordering compares it: of MAP, both
-    /// by their keys; of RELATIVE, 0 in `x` and `RF(x, y)` in `s`, `x`
-    /// reaching it as an outer value; of STATE, or of another type, as
-    /// they are.
+    /// pair of user-defined type as its ordering compares it. Of MAP, both
+    /// are by their keys. Of RELATIVE, 0 is in `x` and `RF(x, y)` in `s`, `x`
+    /// reaching it as an outer value. Of STATE, or of another type, they are
+    /// as they are.
     ///
     /// # Errors
     ///
@@ -256,9 +258,9 @@ impl Binder<'_> {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.12, §9.14] `e`, of type `t`, an operand of the
-/// grouping or ordering operation `what` bound in `cx`: of a structured
-/// type ordered by MAP, given its comparison key, so the operation
-/// compares that; else `e`.
+/// grouping or ordering operation `what` bound in `cx`. Of a structured
+/// type ordered by MAP, it is given its comparison key, so the operation
+/// compares that. Else it is `e`.
 ///
 /// # Errors
 ///

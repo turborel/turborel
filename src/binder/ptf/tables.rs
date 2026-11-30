@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §9.18 SR12b to SR12d] The `<table argument>`s of
-//! an invocation of a polymorphic table function: each one's row type and
-//! range variables, its partitioning and ordering columns found among the
-//! columns of its range variables, whether it is pruned, and its
-//! `<co-partition specification>`; its rows, each with the keys its
+//! an invocation of a polymorphic table function. Of each one it finds its
+//! row type and range variables, its partitioning and ordering columns
+//! among the columns of its range variables, whether it is pruned, and its
+//! `<co-partition specification>`. Its rows each have the keys its
 //! partitioning compares and its ordering sorts by after its columns.
 
 use super::super::collation::of_column;
@@ -39,7 +39,7 @@ fn broken(rule_of: &str, msg: &str) -> SqlError {
     rule(format!("[ISO/IEC 9075-2:2023 §9.18 {rule_of}] {msg}"))
 }
 
-/// SELECT * FROM `table`: the rows of a `<table or query name>` [SR12b ii
+/// SELECT * FROM `table`, the rows of a `<table or query name>` [SR12b ii
 /// 2 A I].
 fn all_of(table: &NamedTable) -> QueryExpression {
     let from = vec![TableReference::Table(table.clone())];
@@ -53,8 +53,8 @@ fn all_of(table: &NamedTable) -> QueryExpression {
 pub(super) fn table_argument(b: Bounds<'_>, ta: &TableArgument, g: GenericTable, depth: usize) -> Result<BoundTable> {
     let (plan, columns, ranges) = match &ta.proper {
         TableArgumentProper::Invocation(i) => {
-            // [SR12b ii 1] TABLE ( PTFI ) AS TACN (TAPDCL): its row type
-            // and range variables.
+            // [SR12b ii 1] TABLE ( PTFI ) AS TACN (TAPDCL) gives its row
+            // type and range variables.
             let BoundPtf { plan, columns, ranges } = bound_ptf(b, (i, ta.correlation.as_deref(), ta.columns.as_deref()), depth)?;
             (plan, columns, ranges)
         }
@@ -87,8 +87,8 @@ fn unpartitioned(g: GenericTable) -> TableInput {
 }
 
 /// [SR12b ii 2] The rows, row type and range variable `range` of the
-/// `<table argument>` `ta` whose proper is the query `query`: its columns
-/// renamed by its `<table argument parenthesized derived column list>`
+/// `<table argument>` `ta` whose proper is the query `query`. Its columns
+/// are renamed by its `<table argument parenthesized derived column list>`
 /// [SR12b ii 2 D].
 fn queried(
     b: Bounds<'_>,
@@ -120,8 +120,8 @@ fn queried(
 }
 
 /// [SR12b iii, SR12b vi] The column `spec` of a partitioning or ordering
-/// of `bound` references: of its range variable, or of the one of them
-/// alone with a column of the name, by its place among its columns.
+/// of `bound` references. It is of its range variable, or of the one of
+/// them alone with a column of the name, by its place among its columns.
 fn column(bound: &BoundTable, spec: &ColumnSpecification, schema: &str, rule_of: &str) -> Result<usize> {
     let named = |r: &&Range| spec.qualifier.as_ref().is_none_or(|q| r.designated_by(q, schema));
     let found: Vec<usize> = bound
@@ -157,9 +157,9 @@ fn semantics_allow(ta: &TableArgument, g: GenericTable) -> Result<()> {
 }
 
 /// The place among `exprs` of what the column `c` of `columns` is compared
-/// by, bound in `cx`: of a structured type ordered by MAP its comparison
-/// key, or of a collation its sort key, added to `exprs`; else the column
-/// itself.
+/// by, bound in `cx`. Of a structured type ordered by MAP it is its
+/// comparison key, or of a collation its sort key, added to `exprs`. Else
+/// it is the column itself.
 ///
 /// # Errors
 ///
@@ -189,8 +189,8 @@ fn keyed(cx: Context<'_>, columns: &[ColumnDesc], c: usize, exprs: &mut Vec<Expr
 
 /// [SR12b iii to SR12b vi] The partitioning, pruning and ordering of `ta`,
 /// an argument of `g`, made those of `bound`, and its rows each with the
-/// keys they need after its columns: of a partitioning or ordering column
-/// of a collation, its sort key.
+/// keys they need after its columns. A partitioning or ordering column of
+/// a collation needs its sort key.
 fn partitioned(cx: Context<'_>, bound: &mut BoundTable, ta: &TableArgument, g: GenericTable) -> Result<()> {
     semantics_allow(ta, g)?;
     let width = bound.columns.len();
@@ -230,7 +230,7 @@ fn partitioned(cx: Context<'_>, bound: &mut BoundTable, ta: &TableArgument, g: G
 /// of the table arguments `tables` are alike, and the `<co-partition
 /// clause>` `copartition` names each table argument once at most, of as
 /// many partitioning columns, at least one, each comparable with its
-/// counterparts: each one's `<co-partition specification>` noted.
+/// counterparts. Each one's `<co-partition specification>` is noted.
 pub(super) fn copartitioned(tables: &mut [BoundTable], copartition: &[Vec<(TableName, usize)>], schema: &str) -> Result<()> {
     let names: Vec<(QualifiedName, usize)> =
         tables.iter().flat_map(|t| t.ranges.iter()).filter_map(|r| r.name().map(|n| (n, r.at))).collect();

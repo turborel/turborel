@@ -15,7 +15,7 @@
 //! (`cypher/pattern.rs`) are matched DIFFERENT EDGES, as Cypher matches
 //! no relationship twice in a clause. A query names one graph, SYS_GRAPH
 //! of the default schema if it names none. The return items and ORDER BY
-//! read the variables through the GRAPH_TABLEs' columns (`rewrite.rs`);
+//! read the variables through the GRAPH_TABLEs' columns (`compat/rewrite.rs`);
 //! a return item with an aggregate makes the others the grouping keys,
 //! by the columns they read. Expressions are SQL's, a string in single
 //! quotes.
@@ -59,7 +59,7 @@ struct Returned {
 }
 
 impl Parser {
-    /// Whether a Cypher query begins here: MATCH or OPTIONAL MATCH,
+    /// Whether a Cypher query begins here. One does at MATCH or OPTIONAL MATCH,
     /// either after USE and a graph's name or not. No other query begins
     /// so.
     pub(in crate::parser) fn at_cypher(&self) -> bool {
@@ -104,7 +104,7 @@ impl Parser {
         Ok((read, self.cypher_rest()?))
     }
 
-    /// What follows a Cypher query's clauses: the return items and ORDER
+    /// What follows a Cypher query's clauses. It is the return items and ORDER
     /// BY, and the row counts of LIMIT and SKIP.
     fn cypher_rest(&mut self) -> Result<Returned> {
         self.expect_word(RETURN)?;
@@ -135,7 +135,7 @@ impl Parser {
     }
 }
 
-/// [GS §10.3] The grouping of return items `items`: none if none has an
+/// [GS §10.3] The grouping of return items `items`. It is none if none has an
 /// aggregate, else by the matches' columns the others read.
 fn grouping(items: &[SelectItem]) -> Option<GroupBy> {
     let aggregated = |v: &ValueExpression| v.any(&|x| matches!(x, ValueExpression::SetFunction(_)));

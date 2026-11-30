@@ -1,5 +1,5 @@
 //! Tests of the CASE a JSON_VALUE of a DEFAULT that can raise is bound
-//! as: its parts, of each ON ERROR behavior.
+//! as. They test its parts, of each ON ERROR behavior.
 
 use super::*;
 use crate::value::Spelled;
@@ -10,10 +10,10 @@ fn integer() -> DataType {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.48 GR4c iii, GR5] the ON EMPTY
-/// branch: of ERROR ON ERROR the cast alone, whose exception is raised;
+/// branch. Of ERROR ON ERROR it is the cast alone, whose exception is raised;
 /// of NULL ON ERROR or DEFAULT ON ERROR a CASE whose WHEN is whether the
 /// cast fails, its THEN the null value or ON ERROR's value. MC/DC of
-/// `on_error`: each of its three values.
+/// `on_error` covers each of its three values.
 #[test]
 fn the_on_empty_branch_replaces_a_failed_cast_as_on_error_says() {
     let raw = Expr::Column(0);

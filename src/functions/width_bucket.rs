@@ -1,5 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §6.31] The `<width bucket function>`: which of
-//! WBC buckets of equal width, between two bounds, a number falls in.
+//! [ISO/IEC 9075-2:2023 §6.31] The `<width bucket function>`. It finds
+//! which of WBC buckets of equal width, between two bounds, a number falls
+//! in.
 //!
 //! The binder makes each call its own function (`width_bucket`), which
 //! learns its result type as it is bound \[SR21\], so it can tell whether
@@ -11,8 +12,8 @@
 //! approximate arithmetic, and of a decimal floating-point operand in
 //! decimal floating point, as the operands' arithmetic would be
 //! [§6.30 SR1]. A bucket so found that rounding puts past either end of
-//! the range is the bucket at that end, since GR17 iii places every number
-//! inside the range in one of 1 to WBC.
+//! the range is the bucket at that end, since GR17d iii and GR17e iii place
+//! every number inside the range in one of 1 to WBC.
 
 use std::cmp::Ordering;
 use std::sync::{Arc, OnceLock};
@@ -28,14 +29,14 @@ pub const WIDTH_BUCKET: &str = "WIDTH_BUCKET";
 /// The place of `<width bucket count>` among the operands.
 const COUNT: usize = 3;
 
-/// \[EXTENSION\] The type a `?` count takes: NUMERIC(P, 0), P the greatest
-/// precision, as SUBSTRING's length [ISO/IEC 9075:1992 §17.6 GR5c].
+/// \[EXTENSION\] The type a `?` count takes, NUMERIC(18, 0), as SUBSTRING's
+/// length takes [ISO/IEC 9075:1992 §17.6 GR5c].
 const COUNTED: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
 /// The bits of a `u128`, each of which a product is built from.
 const U128_BITS: u32 = u128::BITS;
 
-/// WIDTH_BUCKET, a new call; none if `name` is not its name.
+/// WIDTH_BUCKET, a new call. None if `name` is not its name.
 pub fn width_bucket(name: &str) -> Option<Arc<dyn ScalarFunction>> {
     (name == WIDTH_BUCKET).then(|| -> Arc<dyn ScalarFunction> { Arc::new(WidthBucket::default()) })
 }
@@ -53,8 +54,8 @@ impl ScalarFunction for WidthBucket {
         WIDTH_BUCKET
     }
 
-    /// \[SR21\] Each operand a number, WBC exact of scale 0; the result of
-    /// WBC's type.
+    /// \[SR21\] Each operand is a number, and WBC exact of scale 0. The
+    /// result is of WBC's type.
     fn return_type(&self, args: &[DataType]) -> Result<DataType> {
         let [operand, bound_1, bound_2, count] = args else { return fail(Code::Api, "[DESIGN] WIDTH_BUCKET takes four operands") };
         for (name, t) in [("operand", operand), ("bound 1", bound_1), ("bound 2", bound_2), ("count", count)] {
@@ -71,9 +72,9 @@ impl ScalarFunction for WidthBucket {
         Ok(self.result.get_or_init(|| count.clone()).clone())
     }
 
-    /// \[EXTENSION\] A `?` count NUMERIC(P, 0); a `?` operand or bound the
-    /// type of the first of the other two not itself a `?`, against which
-    /// it is compared; none if each is one.
+    /// \[EXTENSION\] A `?` count is NUMERIC(18, 0). A `?` operand or bound
+    /// is of the type of the first of the other two not itself a `?`,
+    /// against which it is compared. None if each is one.
     fn parameter_type(&self, position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
         if position == COUNT {
             return Some(ParameterType::Of(COUNTED));
@@ -81,8 +82,8 @@ impl ScalarFunction for WidthBucket {
         args.iter().take(COUNT).enumerate().find_map(|(i, t)| t.clone().filter(|_| i != position)).map(ParameterType::Of)
     }
 
-    /// \[GR17\] Null if an operand is; 2201G if WBC is not positive, or the
-    /// bounds are equal; else the bucket.
+    /// \[GR17\] Null if an operand is. It raises 2201G if WBC is not
+    /// positive, or the bounds are equal. Else it is the bucket.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let [operand, bound_1, bound_2, count] = args else { return fail(Code::Api, "[DESIGN] WIDTH_BUCKET takes four operands") };
         // [GR17a]
@@ -109,8 +110,8 @@ impl ScalarFunction for WidthBucket {
 
 impl WidthBucket {
     /// \[GR17d, GR17e\] The bucket `span`'s operand falls in, of `wbc`
-    /// buckets: 0 before bound 1, WBC+1 at or past bound 2, which shall fit
-    /// the result's type (22003); else the bucket inside.
+    /// buckets. It is 0 before bound 1, and WBC+1 at or past bound 2, which
+    /// shall fit the result's type (22003). Else it is the bucket inside.
     fn placed(&self, span: Span<'_>, wbc: i128) -> Result<i128> {
         let (below, past) = span.ends()?;
         if below {
@@ -152,11 +153,11 @@ impl Span<'_> {
         })
     }
 
-    /// \[GR17d iii, GR17e iii\] The bucket inside the range: the greatest
-    /// whole number not above WBC × (WBO − WBB1) / (WBB2 − WBB1) + 1 of
-    /// bound 1 the lesser, WBC × (WBB1 − WBO) / (WBB1 − WBB2) + 1 of bound
-    /// 1 the greater; each WBC × the distance from bound 1 over the
-    /// range's width.
+    /// \[GR17d iii, GR17e iii\] The bucket inside the range. Of bound 1 the
+    /// lesser it is the greatest whole number not above
+    /// WBC × (WBO − WBB1) / (WBB2 − WBB1) + 1. Of bound 1 the greater it is
+    /// that of WBC × (WBB1 − WBO) / (WBB1 − WBB2) + 1. Each is WBC times
+    /// the distance from bound 1 over the range's width, plus 1.
     fn inside(&self, wbc: i128) -> Result<i128> {
         let start = if self.rising { self.low } else { self.high };
         let operands = [self.operand, start, self.low, self.high];
@@ -167,14 +168,14 @@ impl Span<'_> {
         } else {
             approximate_floor(wbc, operands)
         };
-        let Some(floor) = floor else { return out_of_range() };
+        let Some(floor) = floor else { return unrepresentable() };
         // Rounding keeps the bucket inside the range; see the module's doc.
         Ok(floor.min(wbc.saturating_sub(1)).max(0).saturating_add(1))
     }
 }
 
 /// Of exact operands `[WBO, S, L, H]`, ⌊WBC × |WBO − S| / (H − L)⌋, S
-/// bound 1, L and H the lesser and greater bound, found exactly; none if
+/// bound 1, L and H the lesser and greater bound, found exactly. None if
 /// their digits at one scale are past 128 bits.
 fn exact_floor(wbc: i128, operands: [Decimal; 4]) -> Option<i128> {
     let [operand, start, low, high] = operands;
@@ -186,9 +187,9 @@ fn exact_floor(wbc: i128, operands: [Decimal; 4]) -> Option<i128> {
 }
 
 /// ⌊`factor` × `part` / `whole`⌋, `part` less than `whole`, without
-/// forming the product, which may be past 128 bits: the product is built
-/// a bit of `factor` at a time, its quotient and remainder by `whole`
-/// kept, the remainder always less than `whole`. None if `whole` is 0 or
+/// forming the product, which may be past 128 bits. The product is built
+/// a bit of `factor` at a time, and its quotient and remainder by `whole`
+/// are kept, the remainder always less than `whole`. None if `whole` is 0 or
 /// past 127 bits.
 fn product_over(factor: u128, part: u128, whole: u128) -> Option<u128> {
     if whole == 0 || whole > u128::MAX >> 1_u32 || part >= whole {
@@ -266,6 +267,18 @@ fn out_of_range<T>() -> Result<T> {
         Code::Data,
         SqlState::NUMERIC_VALUE_OUT_OF_RANGE,
         "[ISO/IEC 9075-2:2023 §6.31 GR17d ii] the width bucket count plus 1 is past the type of the width bucket count",
+    )
+}
+
+/// [§6.31 GR17d iii, GR17e iii] The bucket inside the range past what the
+/// arithmetic holds, 22003. Exact operands whose digits at one scale are
+/// past 128 bits, or a DECFLOAT quotient outside the range of DECFLOAT,
+/// give no bucket.
+fn unrepresentable<T>() -> Result<T> {
+    fail_with(
+        Code::Data,
+        SqlState::NUMERIC_VALUE_OUT_OF_RANGE,
+        "[ISO/IEC 9075-2:2023 §6.31 GR17d iii, GR17e iii] the width bucket operands need more digits than the arithmetic holds",
     )
 }
 

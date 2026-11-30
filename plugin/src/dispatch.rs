@@ -1,13 +1,15 @@
 //! \[EXTENSION\] A CALL's payload read, its object's trait called for each
 //! row, value or string of its batch, and its RESULT's payload written
-//! (RULES.md D167): kinds 1 to 9 here, those from 10 in `later.rs`, an
-//! optimizer rule's in `rule.rs`.
+//! (RULES.md D167). Kinds 1 to 9 are answered here and kinds 10 to 19 in
+//! `later.rs`. An optimizer rule's calls are answered in `rule.rs`, a
+//! language's in `later.rs`, and a host kind's in `host.rs`.
 
 mod later;
 mod stores;
 
 use turborel::bytes::{Put, Reader};
 use turborel::plugin::bridge::partition::{bound, put_bound, restriction};
+use turborel::plugin::manifest::{HostKind, LANGUAGE_CODE, ObjectKind, RULE_CODE};
 use turborel::plugin::payload::{self as p, strings};
 use turborel::plugin::values::{put_value, put_values, value, values};
 use turborel::plugin::wire::{put_rows, rows};
@@ -19,8 +21,25 @@ use super::registry::{Plugin, find};
 use super::serve::Cx;
 use super::{Answer, PluginError, coordinates, dense_vector};
 
-/// The code of kind 37, an optimizer rule (`rule.rs`).
-const RULE_KIND: u8 = 37;
+/// The codes of the kinds answered here, as the manifest gives them.
+const SCALAR: u8 = ObjectKind::Scalar.code();
+const AGGREGATE: u8 = ObjectKind::Aggregate.code();
+const TABLE: u8 = ObjectKind::Table.code();
+const PROCEDURE: u8 = ObjectKind::Procedure.code();
+const METRIC: u8 = ObjectKind::Metric.code();
+const EMBEDDING: u8 = ObjectKind::Embedding.code();
+const AUTHENTICATOR: u8 = ObjectKind::Authenticator.code();
+const TARGET: u8 = ObjectKind::Target.code();
+const PARTITION: u8 = ObjectKind::Partition.code();
+/// The lowest code of a host kind. Every code from it up is a host kind's,
+/// but the rule's and the language's.
+const FIRST_HOST: u8 = HostKind::Encoding.code();
+
+/// What a call of an operation `op` its kind does not have fails with.
+/// `kind` names the kind, as in "an aggregate".
+pub(super) fn no_operation(kind: &str, op: u8) -> PluginError {
+    PluginError::external(&format!("{kind} has no operation {op}"))
+}
 
 /// What a payload's reader fails with.
 fn malformed(e: &turborel::error::SqlError) -> PluginError {
@@ -54,22 +73,22 @@ pub(super) fn f64s_written(xs: &[f64]) -> Vec<u8> {
 pub(super) fn answer(plugin: &mut Plugin, cx: &mut Cx<'_>, (kind, op, object): (u8, u8, &str), payload: &[u8]) -> Answer<Vec<u8>> {
     let mut r = p::reader(payload);
     match kind {
-        1 => scalar(plugin, cx, object, &mut r),
-        2 => aggregate(plugin, object, op, &mut r),
-        3 => table(plugin, cx, object, op, &mut r),
-        4 => {
+        SCALAR => scalar(plugin, cx, object, &mut r),
+        AGGREGATE => aggregate(plugin, object, op, &mut r),
+        TABLE => table(plugin, cx, object, op, &mut r),
+        PROCEDURE => {
             let args = read(&mut r, values)?;
             find(&mut plugin.procedures, object)?.call(cx, &args)?;
             Ok(Vec::new())
         }
-        5 => metric(plugin, object, &mut r),
-        6 => embed(plugin, object, &mut r),
-        7 => authenticate(plugin, object, op, &mut r),
-        8 => target(find(&mut plugin.targets, object)?.as_mut(), &mut plugin.held, op, &mut r),
-        9 => partition(plugin, object, op, &mut r),
-        RULE_KIND => super::rule::rewrite(plugin, cx, (op, object), &mut r),
-        super::registry::LANGUAGE_CODE => later::language(plugin, object, op, &mut r),
-        20.. => super::host::answer(plugin, cx, (kind, op, object), payload),
+        METRIC => metric(plugin, object, &mut r),
+        EMBEDDING => embed(plugin, object, &mut r),
+        AUTHENTICATOR => authenticate(plugin, object, op, &mut r),
+        TARGET => target(find(&mut plugin.targets, object)?.as_mut(), &mut plugin.held, op, &mut r),
+        PARTITION => partition(plugin, object, op, &mut r),
+        RULE_CODE => super::rule::rewrite(plugin, cx, (op, object), &mut r),
+        LANGUAGE_CODE => later::language(plugin, object, op, &mut r),
+        FIRST_HOST.. => super::host::answer(plugin, cx, (kind, op, object), payload),
         _ => later::answer(plugin, cx, (kind, op, object), &mut r),
     }
 }
@@ -93,7 +112,8 @@ fn aggregate(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> A
     match op {
         p::AGGREGATE_STEP => read(r, values)?.iter().try_for_each(|v| f.step(&mut state, v))?,
         p::AGGREGATE_MERGE => f.merge(&mut state, &read(r, |r| r.bytes().map(<[u8]>::to_vec))?)?,
-        _ => return finish(&f.finish(&state)?),
+        p::AGGREGATE_FINISH => return finish(&f.finish(&state)?),
+        _ => return Err(no_operation("an aggregate", op)),
     }
     let mut out = Vec::new();
     out.put_bytes(&state);
@@ -124,6 +144,9 @@ fn table(plugin: &mut Plugin, cx: &mut Cx<'_>, object: &str, op: u8, r: &mut Rea
         let mut out = Vec::new();
         p::put_strings(&mut out, &reads);
         return Ok(out);
+    }
+    if op != p::TABLE_ROWS {
+        return Err(no_operation("a table function", op));
     }
     let read_rows = read(r, |r| (0..r.u32()?).map(|_| rows(r)).collect::<turborel::error::Result<Vec<_>>>())?;
     let made = f.rows(cx, &args, &read_rows)?;
@@ -162,6 +185,9 @@ fn authenticate(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -
         out.put_u64(n);
         return Ok(out);
     }
+    if op != p::AUTH_STEP {
+        return Err(no_operation("an authenticator", op));
+    }
     let (n, bytes) = read(r, |r| Ok((r.u64()?, r.bytes()?.to_vec())))?;
     match numbered(&mut plugin.held.exchanges, n, "exchange")?.step(&bytes)? {
         Step::Challenge(b) => {
@@ -177,9 +203,9 @@ fn authenticate(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -
     Ok(out)
 }
 
-/// A backup target's operation, its stores and uploads kept in `held`:
-/// a kind 8 target's in the plug-in's, an archive's in its own (RULES.md
-/// D274), so the two of one name never share one.
+/// A backup target's operation, its stores and uploads kept in `held`. A
+/// kind 8 target keeps them in the plug-in's, and an archive in its own
+/// (RULES.md D274), so the two of one name never share one.
 pub(super) fn target(scheme: &mut dyn super::Target, held: &mut Held, op: u8, r: &mut Reader<'_>) -> Answer<Vec<u8>> {
     let mut out = Vec::new();
     if op == p::TARGET_OPEN {
@@ -222,7 +248,7 @@ fn stored(store: &mut dyn super::kinds::TargetStore, op: u8, r: &mut Reader<'_>)
         }
         p::TARGET_LIST => p::put_strings(&mut out, &store.list(&name)?),
         p::TARGET_REMOVE => store.remove(&name)?,
-        _ => return Err(PluginError::external(&format!("a target has no operation {op}"))),
+        _ => return Err(no_operation("a target", op)),
     }
     Ok(out)
 }
@@ -253,10 +279,11 @@ fn partition(plugin: &mut Plugin, object: &str, op: u8, r: &mut Reader<'_>) -> A
             }
             Ok(out)
         }
-        _ => {
+        p::PARTITION_ADMITS => {
             let b = read(r, bound)?;
             let restrictions = read(r, |r| (0..r.u32()?).map(|_| restriction(r)).collect::<turborel::error::Result<Vec<_>>>())?;
             truth(s.admits(&b, &restrictions)?)
         }
+        _ => Err(no_operation("a partitioning strategy", op)),
     }
 }

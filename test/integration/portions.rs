@@ -131,7 +131,9 @@ fn a_part_kept_is_inserted_as_a_row_15_14() {
 /// The rules refuse a period the table has not, a view, a SET clause of the
 /// period's columns, a point in time of a column of the table, of no
 /// datetime or of one not comparable with the period's, and a
-/// non-deterministic function in one.
+/// non-deterministic function in one, also in a subquery's select list or
+/// condition, as a point in time shall not generally contain one. Regression
+/// test. A function in a subquery was once not looked for.
 #[test]
 fn for_portion_of_is_refused_against_its_rules_14_14() {
     let db = database();
@@ -144,6 +146,7 @@ fn for_portion_of_is_refused_against_its_rules_14_14() {
         ],
     );
     let jan = "FROM DATE '2026-01-01' TO DATE '2026-01-05'";
+    let valid = "DELETE FROM PRICES FOR PORTION OF VALID";
     for (sql, cited) in [
         (format!("DELETE FROM PRICES FOR PORTION OF OTHER {jan}"), "§14.9 SR7a"),
         (format!("DELETE FROM V FOR PORTION OF VALID {jan}"), "§14.9 SR7a"),
@@ -153,6 +156,9 @@ fn for_portion_of_is_refused_against_its_rules_14_14() {
         ("DELETE FROM PRICES FOR PORTION OF VALID FROM 1 TO 2".into(), "§14.9 SR7a ii"),
         ("DELETE FROM PRICES FOR PORTION OF VALID FROM TIMESTAMP '2026-01-01 00:00:00' TO DATE '2026-01-05'".into(), "§8.2 SR1"),
         ("DELETE FROM PRICES FOR PORTION OF VALID FROM SOMEDAY() TO DATE '2027-01-01'".into(), "§14.9 SR7a ii"),
+        (format!("{valid} FROM (SELECT SOMEDAY() FROM PRICES WHERE ITEM = 1) TO DATE '2027-01-01'"), "§14.9 SR7a ii"),
+        (format!("{valid} FROM DATE '2026-01-01' TO (SELECT MIN(S) FROM PRICES WHERE S < SOMEDAY())"), "§14.9 SR7a iii"),
+        (format!("{valid} FROM (SELECT MIN(P.S) FROM PRICES P WHERE P.ITEM = PRICES.ITEM) TO DATE '2027-01-01'"), "§14.9 SR7a ii"),
     ] {
         refused_by(&s, &sql, cited);
     }

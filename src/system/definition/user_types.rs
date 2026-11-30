@@ -2,13 +2,13 @@
 //! Schema's tables of user-defined types and of the routines, casts and
 //! transforms each distinct type's definition makes, as ISO/IEC 9075-11
 //! names them. USER_DEFINED_TYPES has one row for each distinct type, then
-//! one for each structured type, UDT_PRIVILEGES one for each privilege on
-//! one, and TRANSFORMS two for each distinct type, its group's FROM SQL
+//! one for each structured type. UDT_PRIVILEGES has one for each privilege
+//! on one. TRANSFORMS has two for each distinct type, its group's FROM SQL
 //! and TO SQL functions, then one for each function of each transform
 //! group a `<transform definition>` made [§11.67]. ROUTINES, PARAMETERS
 //! and ROUTINE_PRIVILEGES show the routines each definition makes
 //! (`definition/implicit.rs`). A type's ordering is the one the catalog
-//! holds [§4.13], and of a distinct type of none the one GR2c gives.
+//! holds [§4.9.5]. A distinct type of none has the one GR2c gives.
 //!
 //! ISO/IEC 9075:1992 has none of these, so §21.3 defines no table of them,
 //! and each row holds the columns of the data type descriptor it names, as
@@ -29,14 +29,12 @@
 use std::sync::Arc;
 
 use super::descriptors::{DESCRIBED, data_type, described_as};
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::{Columns, catalog_name, defined, ids, text};
 use crate::ast::{OrderingForm, TransformKind};
-use crate::catalog::{
-    ColumnDesc, OrderingDesc, QualifiedName, RefRepresentation, Routine, StructuredDesc, UsageDesc, UserTypeDesc, owner_of, sole,
-};
+use crate::catalog::{ColumnDesc, OrderingDesc, QualifiedName, RefRepresentation, Routine, StructuredDesc, UserTypeDesc, owner_of, sole};
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, yes};
+use crate::system::{Rows, Seen, SystemTable, holders, owned, yes};
 use crate::value::{DataType, Value};
 
 /// The DTD_IDENTIFIER of a distinct type's source type.
@@ -46,8 +44,8 @@ pub(super) const SOURCE_DTD: &str = "1";
 pub(super) const RESULT_DTD: &str = "0";
 
 /// The DTD_IDENTIFIER of the representation type of a structured type's
-/// user-defined reference type: none of its attributes', which are their
-/// ordinal positions (`definition/structured.rs`).
+/// user-defined reference type. It is none of its attributes', which are
+/// their ordinal positions (`definition/structured.rs`).
 pub(super) const REF_DTD: &str = "0";
 
 /// The tables.
@@ -59,7 +57,7 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
     ]
 }
 
-/// A function a distinct type's definition makes: its type, and which.
+/// A function a distinct type's definition makes, as its type and which.
 pub(super) type Function<'a> = (&'a UserTypeDesc, Routine);
 
 /// Each distinct type's two functions.
@@ -81,22 +79,12 @@ pub(super) fn signature((t, which): Function<'_>) -> (&'static str, DataType, Da
 }
 
 /// The objects whose descriptors ELEMENT_TYPES and FIELDS show those
-/// subordinate to: each distinct type's source type. Each is the object's
-/// name, its OBJECT_TYPE, the descriptor's DTD_IDENTIFIER, and its data
-/// type. Its functions' are among the routines' (`routines::heads`).
+/// subordinate to. Here that is each distinct type's source type. Each is
+/// the object's name, its OBJECT_TYPE, the descriptor's DTD_IDENTIFIER, and
+/// its data type. Its functions' are among the routines' (`routines::heads`).
 pub(super) fn heads(seen: &Seen<'_>) -> Vec<(QualifiedName, &'static str, String, DataType)> {
     let types = seen.state.catalog.user_types().into_iter();
     types.map(|t| (t.name.clone(), "USER-DEFINED TYPE", SOURCE_DTD.to_owned(), t.source.clone())).collect()
-}
-
-/// The grantor, grantee and grantability of each privilege of `granted`
-/// on an object of schema `schema`: its owner's, of "_SYSTEM", grantable,
-/// then each granted [§11.51 GR2, §12.2].
-pub(super) fn holders<'a>(seen: &'a Seen<'_>, schema: &'a str, granted: &'a [UsageDesc]) -> Vec<(&'a str, &'a str, bool)> {
-    let owner = owner_of(&*seen.state.catalog, schema);
-    let mut all = vec![(SYSTEM_GRANTOR, owner, true)];
-    all.extend(granted.iter().map(|u| (u.grantor.as_str(), u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable)));
-    all
 }
 
 // ---------------------------------------------------------------------------
@@ -120,8 +108,8 @@ fn user_types_columns() -> Vec<ColumnDesc> {
     described_as(columns, false).done()
 }
 
-/// [§11.51 GR1, GR2c] Each distinct type: instantiable and final, of its
-/// ordering, and its source type's descriptor; then each structured type.
+/// [§11.51 GR1, GR2c] Each distinct type, instantiable and final, with its
+/// ordering and its source type's descriptor. Then each structured type.
 fn user_types(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let row = |t: &UserTypeDesc| {
@@ -135,10 +123,10 @@ fn user_types(seen: &Seen<'_>) -> Vec<Row> {
     rows
 }
 
-/// [§11.51 GR2c] A distinct type's ordering: the catalog's, else FULL BY
-/// MAP with FNSDT, of its specific name, unless its source type is a
-/// collection type or an XML type, whose values are not comparable
-/// [ISO/IEC 9075-14:2006 draft §4.2.4], which leaves it none.
+/// [§11.51 GR2c] A distinct type's ordering. It is the catalog's, or else
+/// FULL BY MAP with FNSDT, of its specific name. A source type that is a
+/// collection type or an XML type leaves it none, as its values are not
+/// comparable [ISO/IEC 9075-14:2006 draft §4.2.4].
 fn distinct_ordering(seen: &Seen<'_>, catalog: &Value, t: &UserTypeDesc) -> Vec<Value> {
     if let Some(o) = seen.state.catalog.ordering(&t.name) {
         return ordering(catalog, Some(o));
@@ -152,7 +140,7 @@ fn distinct_ordering(seen: &Seen<'_>, catalog: &Value, t: &UserTypeDesc) -> Vec<
 
 /// [ISO/IEC 9075-11:2006 draft §6.61 Description 6 to 8] ORDERING_FORM,
 /// ORDERING_CATEGORY and the specific name of the ordering function of
-/// `o`; of none, NONE and nulls.
+/// `o`. Of none they are NONE and nulls.
 fn ordering(catalog: &Value, o: Option<&OrderingDesc>) -> Vec<Value> {
     let Some(o) = o else { return vec![text("NONE"), Value::Null, Value::Null, Value::Null, Value::Null] };
     let form = text(match o.form {
@@ -164,13 +152,14 @@ fn ordering(catalog: &Value, o: Option<&OrderingDesc>) -> Vec<Value> {
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.61 Description 2 to 10] A structured
-/// type: STRUCTURED, instantiable or not, final or not, of its ordering,
-/// of no source type, and how its reference type's values are made; of a
-/// user-defined representation, its representation type's descriptor.
+/// type's row. It is STRUCTURED, instantiable or not, final or not, with
+/// its ordering, no source type, and how its reference type's values are
+/// made. One of a user-defined representation has its representation
+/// type's descriptor.
 fn structured_type(seen: &Seen<'_>, catalog: &Value, s: &StructuredDesc) -> Row {
     let head = vec![text("STRUCTURED"), yes(s.instantiable), yes(s.is_final)];
-    // [Description 9] The draft's names: a user-defined representation's
-    // values are USER GENERATED.
+    // [Description 9] These are the draft's names. A user-defined
+    // representation's values are USER GENERATED.
     let (kind, represented) = match &s.reference {
         RefRepresentation::System => ("SYSTEM GENERATED", None),
         RefRepresentation::User(t) => ("USER GENERATED", Some(t)),
@@ -186,38 +175,28 @@ fn udt_privileges_columns() -> Vec<ColumnDesc> {
     Columns::of().id("GRANTOR", true).id("GRANTEE", true).ids("UDT", true).data("PRIVILEGE_TYPE", true).data("IS_GRANTABLE", true).done()
 }
 
-/// [§12.3 SR4a] Each privilege on each distinct type, TYPE USAGE, its
-/// owner's and each granted; then on each structured type, TYPE USAGE
+/// [§12.3 SR4a] Each privilege on each distinct type, which is TYPE USAGE,
+/// its owner's and each granted. Then on each structured type, TYPE USAGE
 /// likewise, and UNDER [§11.51 GR5]. \[EXTENSION\] UNDER is shown as
 /// TYPE USAGE is, though the 2006 draft's check names TYPE USAGE alone.
 fn udt_privileges(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
-    let mut push = |name: &QualifiedName, privilege: &str, (grantor, grantee, grantable): (&str, &str, bool)| {
-        let tail = vec![text(privilege), yes(grantable)];
-        rows.push([vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), tail].concat());
-    };
+    // [§11.51 GR2, §12.2] The owner's comes first, then each granted.
     for t in seen.state.catalog.user_types() {
-        for h in holders(seen, &t.name.auth, &t.usage) {
-            push(&t.name, "TYPE USAGE", h);
-        }
+        rows.extend(privilege_rows(&catalog, (&t.name, "TYPE USAGE"), owned(seen, &t.name.auth, &t.usage)));
     }
     for s in seen.state.catalog.structured_types() {
-        for h in holders(seen, &s.name.auth, &s.usage) {
-            push(&s.name, "TYPE USAGE", h);
-        }
+        rows.extend(privilege_rows(&catalog, (&s.name, "TYPE USAGE"), owned(seen, &s.name.auth, &s.usage)));
         let owner = owner_of(&*seen.state.catalog, &s.name.auth);
-        push(&s.name, "UNDER", (SYSTEM_GRANTOR, owner, under_grantable(seen, s)));
-        for u in &s.under {
-            push(&s.name, "UNDER", (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable));
-        }
+        rows.extend(privilege_rows(&catalog, (&s.name, "UNDER"), holders(Some((owner, under_grantable(seen, s))), &s.under)));
     }
     rows
 }
 
-/// [§11.51 GR5] Whether the owner's UNDER on `s` is grantable: if its
-/// owner holds UNDER on its direct supertype WITH GRANT OPTION, or it has
-/// none.
+/// [§11.51 GR5] Whether the owner's UNDER on `s` is grantable. It is if
+/// its owner holds UNDER on its direct supertype WITH GRANT OPTION, or if
+/// it has no supertype.
 fn under_grantable(seen: &Seen<'_>, s: &StructuredDesc) -> bool {
     let catalog = &*seen.state.catalog;
     let Some(supertype) = s.supertype.as_ref() else { return true };

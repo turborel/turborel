@@ -98,7 +98,7 @@ const RULE_CLAUSES: [&str; 2] = ["PHASE", "PASSES"];
 const LANGUAGE_CLAUSES: [&str; 2] = ["SERVES", "LIKE"];
 
 impl Parser {
-    /// `word`, a key word or not, if it is next: whether it was.
+    /// `word`, a key word or not, if it is next. The result is whether it was.
     fn accept_manifest_word(&mut self, word: &str) -> bool {
         if self.accept_kw(word) {
             return true;
@@ -111,7 +111,7 @@ impl Parser {
         if self.accept_manifest_word(word) { Ok(()) } else { Err(self.syntax(format!("expected {word}"))) }
     }
 
-    /// `<manifest>`, read whole: its items, in order.
+    /// `<manifest>`, read whole. The result is its items, in order.
     ///
     /// # Errors
     ///
@@ -154,7 +154,7 @@ impl Parser {
     }
 
     /// REQUIRES, TURBOREL, LICENSE or UPGRADE, the items of a package
-    /// (RULES.md D171, D265), if one is next.
+    /// (RULES.md D171, D265, D266), if one is next.
     fn package_item(&mut self) -> Option<Result<Item>> {
         let [requires, turborel, upgrade, from, script] = PACKAGE_WORDS;
         if self.accept_manifest_word(requires) {
@@ -232,7 +232,7 @@ impl Parser {
         Ok(d)
     }
 
-    /// The words a declaration begins with: its kind.
+    /// The words a declaration begins with. The result is its kind.
     fn object_kind(&mut self) -> Result<ObjectKind> {
         for (first, second, kind) in DECLARATIONS {
             if self.accept_manifest_word(first) {
@@ -392,7 +392,7 @@ impl Parser {
         self.expect_delim(delim::RIGHT_PAREN)
     }
 
-    /// `first` SQL DATA, if `first` is next: whether it was.
+    /// `first` SQL DATA, if `first` is next. The result is whether it was.
     fn sql_data(&mut self, first: &str) -> Result<bool> {
         if !self.accept_manifest_word(first) {
             return Ok(false);
@@ -424,7 +424,7 @@ impl Parser {
         Ok(words)
     }
 
-    /// `<determinism>`, if written: whether it is DETERMINISTIC.
+    /// `<determinism>`, if written. The result is whether it is DETERMINISTIC.
     fn determinism(&mut self) -> Result<bool> {
         let [.., deterministic, not] = WORDS;
         if self.accept_manifest_word(not) {

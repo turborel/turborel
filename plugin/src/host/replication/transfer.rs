@@ -1,9 +1,9 @@
-//! \[EXTENSION\] A state transfer (kind 34, RULES.md D272): the frames of
-//! a replica's state transfer, made and read by the program, the export
-//! and the staging kept by the host. Serving, an export is told once and
-//! each request answered from it, asking the host for the pieces of its
-//! files it needs; fetching, requests are made and answers taken until
-//! the fetch is done, then its files copied out in chunks, each with the
+//! \[EXTENSION\] A state transfer (kind 34, RULES.md D272). The program
+//! makes and reads the frames of a replica's state transfer, and the host
+//! keeps the export and the staging. To serve, an export is told once and
+//! each request is answered from it, asking the host for the pieces of its
+//! files it needs. To fetch, requests are made and answers taken until the
+//! fetch is done. Its files are then copied out in chunks, each with the
 //! digest the host checks.
 
 use turborel::bytes::Put;
@@ -22,46 +22,47 @@ fn u32_of(r: &mut turborel::bytes::Reader<'_>) -> turborel::error::Result<u32> {
 
 /// \[EXTENSION\] A state transfer.
 pub trait StateTransfer: Send {
-    /// Begins a fetch from replica `from`: its number, and its first
-    /// request if any.
+    /// Begins a fetch from replica `from`. It answers the fetch's number,
+    /// and its first request if any.
     ///
     /// # Errors
     ///
-    /// The transfer's: the node stops.
+    /// The transfer's, and the node stops.
     fn begin(&mut self, from: u32) -> Answer<(u64, Option<Vec<u8>>)>;
-    /// Takes an answer to fetch `fetch`: whether it is done, and the next
-    /// request if any.
+    /// Takes an answer to fetch `fetch`. It answers whether the fetch is
+    /// done, and the next request if any.
     ///
     /// # Errors
     ///
-    /// The transfer's: the node stops.
+    /// The transfer's, and the node stops.
     fn take(&mut self, fetch: u64, frame: &[u8]) -> Answer<(bool, Option<Vec<u8>>)>;
     /// The manifest of fetch `fetch`, done.
     ///
     /// # Errors
     ///
-    /// The transfer's: the node stops.
+    /// The transfer's, and the node stops.
     fn fetched(&mut self, fetch: u64) -> Answer<Manifest>;
     /// At most `max` bytes of fetch `fetch`'s file `file` from `at`, at
     /// least one while any are left.
     ///
     /// # Errors
     ///
-    /// The transfer's: the node stops.
+    /// The transfer's, and the node stops.
     fn chunk(&mut self, fetch: u64, file: u32, at: u64, max: u32) -> Answer<Vec<u8>>;
     /// The export of number `export` is `manifest`, until another is told.
     ///
     /// # Errors
     ///
-    /// The transfer's: the node stops.
+    /// The transfer's, and the node stops.
     fn export(&mut self, export: u64, manifest: Manifest) -> Answer<()>;
-    /// The answer to `request` of a replica, out of an export, the two
-    /// numbers `to_export`,
-    /// given the piece asked last, if one was.
+    /// The answer to `request` of a replica, out of an export. `to_export`
+    /// is the replica's number and the export's. `given` is the piece of a
+    /// file asked for last, if one was, as the file's number, the offset
+    /// and the bytes.
     ///
     /// # Errors
     ///
-    /// The transfer's: the node stops.
+    /// The transfer's, and the node stops.
     fn serve(&mut self, to_export: (u32, u64), request: &[u8], given: Option<(u32, u64, Vec<u8>)>) -> Answer<Served>;
 }
 

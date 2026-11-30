@@ -1,6 +1,6 @@
 //! Abstract syntax of a `<references specification>` [ISO/IEC 9075:1992
-//! §11.8; ISO/IEC 9075-2:2023 §11.8]: the table and columns referenced,
-//! its period, its match type and its referential actions.
+//! §11.8; ISO/IEC 9075-2:2023 §11.8]. It holds the table and columns
+//! referenced, its period, its match type and its referential actions.
 
 use super::TableName;
 
@@ -29,11 +29,11 @@ pub struct References {
 /// none written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MatchType {
-    /// None written: a row with a null matches [§8.10 GR2a].
+    /// None written. A row with a null matches [§8.10 GR2a].
     Simple,
-    /// PARTIAL: the values not null match [§8.10 GR3].
+    /// PARTIAL. The values not null match [§8.10 GR3].
     Partial,
-    /// FULL: all null, or none null and matching [§8.10 GR4].
+    /// FULL, all null, or none null and matching [§8.10 GR4].
     Full,
 }
 
@@ -45,18 +45,18 @@ pub enum ReferentialAction {
     Cascade,
     /// SET NULL.
     SetNull,
-    /// SET DEFAULT: each column's default [§11.5].
+    /// SET DEFAULT, each column's default [§11.5].
     SetDefault,
     /// NO ACTION.
     NoAction,
-    /// [ISO/IEC 9075-2:2023 §15.18 GR9a iv, GR10a iv] RESTRICT: refused
+    /// [ISO/IEC 9075-2:2023 §15.18 GR9a iv, GR10a iv] RESTRICT, refused
     /// while a row matched the row before the statement (Feature T191).
     Restrict,
 }
 
 impl ReferentialAction {
-    /// Whether it writes the rows that match a row deleted or updated:
-    /// CASCADE, SET NULL and SET DEFAULT.
+    /// Whether it writes the rows that match a row deleted or updated.
+    /// CASCADE, SET NULL and SET DEFAULT do.
     pub fn writes(self) -> bool {
         matches!(self, ReferentialAction::Cascade | ReferentialAction::SetNull | ReferentialAction::SetDefault)
     }

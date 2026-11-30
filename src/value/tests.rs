@@ -1,9 +1,12 @@
+//! Unit tests of arithmetic and assignment of mistyped values, and of how
+//! an assignment's error cites its standards (RULES.md R-TEST-1).
+
 use super::*;
 
 /// Verifies: [X3.135-1986 §5.9 GR5] an approximate zero divisor is a data exception.
 ///
-/// Decision `op == Div && y == 0.0`. MC/DC: (T T) error; (F T) adding zero is
-/// fine; (T F) dividing by one is fine.
+/// Decision `op == Div && y == 0.0`. Its MC/DC cases are (T T) an error,
+/// (F T) adding zero, which is fine, and (T F) dividing by one, also fine.
 #[test]
 fn approximate_division_by_zero() {
     let one = Value::Approx(1.0);

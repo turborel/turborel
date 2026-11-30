@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §7.6, §7.7, §7.8, §7.9] Row pattern recognition:
-//! a `<row pattern recognition clause and name>` after a table or derived
+//! [ISO/IEC 9075-2:2023 §7.6, §7.7, §7.8, §7.9] Row pattern recognition.
+//! It reads a `<row pattern recognition clause and name>` after a table or derived
 //! table, its `<row pattern measures>` and the `<row pattern common
 //! syntax>` it shares with a window [§7.15]. The `<row pattern>` itself is
 //! in `row_pattern.rs`, and the scalar expressions only row pattern
@@ -86,7 +86,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §7.6] A `<derived table>` written with no
     /// `<row pattern input name>` before MATCH_RECOGNIZE. Its range
-    /// variable is implementation-dependent \[SR6b i 4 D\], here the empty
+    /// variable is implementation-dependent \[SR12b i 4 D\], here the empty
     /// name. No `<identifier>` is empty [ISO/IEC 9075:1992 §5.2], so the
     /// name is distinct from every other.
     pub(super) fn unnamed_input(&mut self, query: DerivedTable) -> Result<TableReference> {
@@ -339,7 +339,7 @@ fn is_named(t: &Tok, word: &str) -> bool {
     if let Tok::Identifier(s) = t { s == word } else { false }
 }
 
-// Unit tests: each form of the clause, its pattern and its expressions
+// Unit tests of each form of the clause, its pattern and its expressions
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -166,9 +166,9 @@ fn a_read_ahead_stops_where_it_cannot_go_on() {
     let ids = written(&torn_pager, &[b"a".to_vec(), b"b".to_vec()]);
     torn_pager.sync(Durability::Data).unwrap();
     drop(torn_pager);
-    // Page 1, at the third page-sized slot, after the header's.
+    // Page 1, at the fifth 4 KiB slot, after the header's three.
     let mut bytes = std::fs::read(&torn).unwrap();
-    bytes[2 * 4096 + 10] ^= 1;
+    bytes[4 * 4096 + 10] ^= 1;
     std::fs::write(&torn, bytes).unwrap();
     // Two pages read ahead at once, of 16 frames.
     let wide = self::pool(16);

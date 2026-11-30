@@ -1,10 +1,10 @@
 //! [ISO/IEC 9075:1992 §5.3, §6.6, §6.8, §6.10] Datetimes as a statement
-//! binds them: a `<datetime literal>`, of the SQL-session's time zone
-//! displacement if it writes none; CURRENT_DATE, CURRENT_TIME and
-//! CURRENT_TIMESTAMP, each the statement's one instant [§6.8 GR3]; EXTRACT,
-//! of a datetime or an interval; and CAST to or from a datetime or an
-//! interval, given the session's displacement and the current date, which
-//! its rules read.
+//! binds them. A `<datetime literal>` is of the SQL-session's time zone
+//! displacement if it writes none. CURRENT_DATE, CURRENT_TIME and
+//! CURRENT_TIMESTAMP are each the statement's one instant [§6.8 GR3].
+//! EXTRACT is of a datetime or an interval. CAST to or from a datetime or
+//! an interval is given the session's displacement and the current date,
+//! which its rules read.
 
 use std::sync::Arc;
 
@@ -21,9 +21,9 @@ use crate::value::interval::{MAX_LEADING_PRECISION, Qualifier, field_name};
 use crate::value::types::datetime::{cast_at, current, current_local};
 use crate::value::{DataType, Decimal, SMALLINT_PRECISION, Value, pow10};
 
-/// [ISO/IEC 9075:1992 §6.1 SR25] The `<time precision>` implied: 0.
+/// [ISO/IEC 9075:1992 §6.1 SR25] The `<time precision>` implied.
 const TIME_PRECISION: u32 = 0;
-/// [ISO/IEC 9075:1992 §6.1 SR25] The `<timestamp precision>` implied: 6.
+/// [ISO/IEC 9075:1992 §6.1 SR25] The `<timestamp precision>` implied.
 const TIMESTAMP_PRECISION: u32 = 6;
 
 /// The datetime type of `moment`, of `precision`, `zoned` or not.
@@ -36,9 +36,9 @@ pub(super) fn type_of(moment: Moment, precision: u32, zoned: bool) -> DataType {
 }
 
 /// [ISO/IEC 9075:1992 §5.3 SR15-SR18] The value and type of the
-/// `<datetime literal>` `w`: of its `<time zone interval>`, WITH TIME ZONE,
-/// or else of the session's displacement, `zone`; of as many digits of
-/// the second's fraction as it writes.
+/// `<datetime literal>` `w`. It is of its `<time zone interval>`, WITH TIME
+/// ZONE, or else of the session's displacement, `zone`. It has as many
+/// digits of the second's fraction as it writes.
 ///
 /// # Errors
 ///
@@ -56,9 +56,9 @@ pub(crate) fn literal(w: &Written, zone: i16) -> Result<(Value, DataType)> {
     Ok((Value::Datetime(d), type_of(w.moment, w.precision, w.zone.is_some())))
 }
 
-/// [ISO/IEC 9075:1992 §6.10] CAST to `to`, a datetime type or from a
-/// datetime, in the session `now` gives: a function of the statement, its
-/// instant and displacement fixed in it.
+/// [ISO/IEC 9075:1992 §6.10] CAST to `to`, to or from a datetime, in the
+/// session `now` gives. It is a function of the statement, whose instant
+/// and displacement are fixed in it.
 struct CastAt {
     to: DataType,
     now: Now,
@@ -74,24 +74,24 @@ impl ScalarFunction for CastAt {
     fn call(&self, args: &[Value]) -> Result<Value> {
         cast_at(args.first().cloned().unwrap_or(Value::Null), &self.to, self.now)
     }
-    /// \[DESIGN\] (RULES.md D1320) Of a vector of datetimes cast to a
-    /// datetime type, each one cast as `call` casts it, of its
-    /// microseconds and displacement, no value made: none if a row's cast
-    /// would raise, or of any other cast.
+    /// \[DESIGN\] (RULES.md D1320) A vector of datetimes cast to a datetime
+    /// type, each one cast as `call` casts it, of its microseconds and
+    /// displacement, with no value made. It is none if a row's cast would
+    /// raise, and none of any other cast.
     fn eval_batch(&self, args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
         let [Arg::Column(Column::Datetimes(given))] = args else { return None };
         datetimes::cast(given, fields(&self.to)?, self.now).map(|made| Ok(Column::Datetimes(made)))
     }
 }
 
-/// `e`, of type `from`, as the SQL-session `now` gives shows it: a datetime
-/// without time zone in its displacement [§6.1 GR5], so its fields are
-/// read as shown; any other as it is.
+/// `e`, of type `from`, as the SQL-session of `now` shows it. A datetime
+/// without time zone is put in its displacement [§6.1 GR5], so its fields
+/// are read as shown. Any other is as it is.
 pub(super) fn shown(e: Expr, from: DataType, now: Clocked<'_>) -> Expr {
     match from {
         DataType::Time { zoned: false, .. } | DataType::Timestamp { zoned: false, .. } => {
-            // A CAST to its own type reads the displacement alone, which
-            // what keeps a plan compares (RULES.md D613).
+            // A CAST to its own type reads the displacement alone, which is
+            // what a kept plan compares (RULES.md D613).
             Expr::Call(ScalarRef(Arc::new(CastAt { to: from, now: Now { utc: 0, zone: now.zone() } })), vec![e])
         }
         DataType::Date
@@ -120,23 +120,23 @@ pub(super) fn shown(e: Expr, from: DataType, now: Clocked<'_>) -> Expr {
 }
 
 /// [ISO/IEC 9075:1992 §9.2 GR3l, §6.1 GR5] `e`, of type `from`, as stored
-/// in a column of type `to`: a time or timestamp without time zone, in one
-/// WITH TIME ZONE, of the session's displacement, `now`'s, which it
-/// implies; any other as it is.
+/// in a column of type `to`. A time or timestamp without time zone, stored
+/// in one WITH TIME ZONE, is of the session's displacement, `now`'s, which
+/// it implies. Any other is as it is.
 pub(super) fn stored(e: Expr, from: DataType, to: &DataType, now: Clocked<'_>) -> Expr {
-    if takes_zone(&from.clone(), to) { shown(e, from, now) } else { e }
+    if takes_zone(&from, to) { shown(e, from, now) } else { e }
 }
 
 /// Whether a value of `from`, stored in a column of `to`, takes the
-/// session's displacement: a time or timestamp without time zone, in one
-/// WITH TIME ZONE.
+/// session's displacement. It does if it is a time or timestamp without
+/// time zone stored in one WITH TIME ZONE.
 pub(super) fn takes_zone(from: &DataType, to: &DataType) -> bool {
     matches!(from, DataType::Time { zoned: false, .. } | DataType::Timestamp { zoned: false, .. })
         && matches!(to, DataType::Time { zoned: true, .. } | DataType::Timestamp { zoned: true, .. })
 }
 
 /// [ISO/IEC 9075:1992 §6.10 SR4] Whether CAST takes a value of `from` to
-/// `to`: as `castable` says, either a datetime or interval type; else as
+/// `to`. If either is a datetime or interval type, `castable` says. Else
 /// `binary_castable` says, as `Binder::cast` refuses.
 pub(crate) fn cast_is_valid(from: &DataType, to: &DataType) -> bool {
     if from.is_datetime() || to.is_datetime() || from.is_interval() || to.is_interval() {
@@ -146,17 +146,18 @@ pub(crate) fn cast_is_valid(from: &DataType, to: &DataType) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.13 SR7] Whether CAST takes a value of `from` to
-/// `to` as far as binary strings go: a binary string to and from binary
-/// strings alone, or a type beyond the standard, which says for itself.
+/// `to` as far as binary strings go. A binary string is cast to and from
+/// binary strings alone. A type beyond the standard says for itself.
 pub(crate) fn binary_castable(from: &DataType, to: &DataType) -> bool {
     let beyond = matches!(from, DataType::Extension(_)) || matches!(to, DataType::Extension(_));
     beyond || from.is_binary() == to.is_binary()
 }
 
 /// [ISO/IEC 9075:1992 §6.10 SR4] Whether CAST takes a value of `from` to
-/// `to`, either a datetime type: from and to a character string, a
-/// datetime of the same fields, a date and a timestamp, a time and a
-/// timestamp; no number, no binary string.
+/// `to`, either a datetime type. A datetime is cast to and from a
+/// character string, a datetime of the same fields, a date and a
+/// timestamp, and a time and a timestamp. It is cast to and from no number
+/// and no binary string.
 fn castable(from: &DataType, to: &DataType) -> bool {
     if from.is_interval() || to.is_interval() {
         return interval_castable(from, to);
@@ -194,9 +195,9 @@ fn castable(from: &DataType, to: &DataType) -> bool {
 }
 
 /// [ISO/IEC 9075:1992 §6.10 SR4-SR6] Whether CAST takes a value of `from`
-/// to `to`, either an interval type: from and to a character string, an
-/// interval of the same class, an exact number to and from one of a
-/// single field.
+/// to `to`, either an interval type. An interval is cast to and from a
+/// character string and an interval of the same class. An exact number is
+/// cast to and from an interval of a single field.
 fn interval_castable(from: &DataType, to: &DataType) -> bool {
     let single = |t: &DataType| if let DataType::Interval(q) = t { q.start == q.end } else { false };
     match (from, to) {
@@ -212,7 +213,7 @@ fn interval_castable(from: &DataType, to: &DataType) -> bool {
 /// or from an interval.
 struct Extract {
     field: ExtractField,
-    /// The scale of its result: of SECOND, the source's precision.
+    /// The scale of its result, which of SECOND is the source's precision.
     scale: u32,
     /// The digits of its result before the point.
     digits: u32,
@@ -225,9 +226,9 @@ impl ScalarFunction for Extract {
     fn return_type(&self, _args: &[DataType]) -> Result<DataType> {
         Ok(DataType::Exact { precision: self.digits.saturating_add(self.scale), scale: self.scale, spelled: Spelled::Numeric })
     }
-    /// [GR3a] The field's value; [GR3a ii] of TIMEZONE_HOUR and
-    /// TIMEZONE_MINUTE, the hours and minutes of its displacement, of its
-    /// sign; [GR3b] null of null.
+    /// [GR3a] The field's value. [GR3a ii] Of TIMEZONE_HOUR and
+    /// TIMEZONE_MINUTE it is the hours and minutes of its displacement, of
+    /// its sign. [GR3b] It is null of null.
     fn call(&self, args: &[Value]) -> Result<Value> {
         let n = match (args.first(), self.field) {
             (Some(Value::Datetime(d)), ExtractField::TimezoneHour) => Some(i128::from(d.zone.checked_div(60).unwrap_or(0))),
@@ -245,10 +246,10 @@ impl ScalarFunction for Extract {
         Ok(Value::Exact(Decimal::new(n.checked_div(unit).unwrap_or(0), self.scale)))
     }
     /// \[DESIGN\] (RULES.md D363, D1320) Of a vector of datetimes, each
-    /// one's field as `call` gives it, an exact number, of the scale of
-    /// SECOND or else of 0, computed of its microseconds and displacement,
-    /// no value made: none of a field the type has not, whose rows `call`
-    /// gives null.
+    /// one's field as `call` gives it. It is an exact number, of the scale
+    /// of SECOND or else of 0, computed of its microseconds and
+    /// displacement with no value made. It is none of a field the type has
+    /// not, whose rows `call` gives null.
     fn eval_batch(&self, args: &[Arg<'_>], _rows: usize) -> Option<Result<Column>> {
         let [Arg::Column(Column::Datetimes(given))] = args else { return None };
         let unit = i64::try_from(pow10(MAX_TIME_PRECISION.saturating_sub(self.scale))?).ok()?;
@@ -259,8 +260,8 @@ impl ScalarFunction for Extract {
 }
 
 /// [ISO/IEC 9075:1992 §6.6 SR3a, SR4, GR3a i] EXTRACT of `field` from
-/// `e`, an interval of `q`: a field it has, of its sign, SECOND of the
-/// scale of its fraction.
+/// `e`, an interval of `q`. The field is one it has, of its sign. SECOND
+/// is of the scale of its fraction.
 ///
 /// # Errors
 ///
@@ -316,28 +317,28 @@ fn has(moment: Moment, field: Field) -> bool {
     }
 }
 
-/// [ISO/IEC 9075:1992 §6.8 SR1] The type of `f`: of a type WITH TIME
-/// ZONE, of the precision written or the one implied [§6.1 SR25]; of
-/// LOCALTIME or LOCALTIMESTAMP, WITHOUT TIME ZONE [ISO/IEC 9075-2:2023
-/// §6.43 SR2, SR3].
+/// [ISO/IEC 9075:1992 §6.8 SR1] The type of `f`. It is a type WITH TIME
+/// ZONE, of the precision written or the one implied [§6.1 SR25]. Of
+/// LOCALTIME or LOCALTIMESTAMP it is WITHOUT TIME ZONE [ISO/IEC
+/// 9075-2:2023 §6.43 SR2, SR3].
 pub fn function_type(f: DatetimeFunction) -> DataType {
     let implied = if f.moment == Moment::Time { TIME_PRECISION } else { TIMESTAMP_PRECISION };
     type_of(f.moment, f.precision.unwrap_or(implied), !f.local)
 }
 
 /// The value of the `<datetime literal>` `w`, of the displacement `zone`
-/// if it writes none [ISO/IEC 9075:1992 §5.3 SR18]: where a statement's
-/// `Now` is not at hand.
+/// if it writes none [ISO/IEC 9075:1992 §5.3 SR18]. It serves where a
+/// statement's `Now` is not at hand.
 pub fn literal_value(w: &Written, zone: i16) -> Value {
     Value::Datetime(Datetime::of_local(w.moment, w.local, w.zone.unwrap_or(zone), w.zone.is_some(), w.precision))
 }
 
 impl Binder<'_> {
     /// [ISO/IEC 9075:1992 §6.8] CURRENT_DATE, CURRENT_TIME or
-    /// CURRENT_TIMESTAMP: the statement's instant, a constant of it [GR3];
-    /// [ISO/IEC 9075-2:2023 §6.43 SR2, SR3] LOCALTIME or LOCALTIMESTAMP,
-    /// that instant CAST to a time or timestamp WITHOUT TIME ZONE; in no
-    /// constraint [§11.9 SR5, §11.34 SR6].
+    /// CURRENT_TIMESTAMP, the statement's instant, a constant of it [GR3].
+    /// [ISO/IEC 9075-2:2023 §6.43 SR2, SR3] LOCALTIME or LOCALTIMESTAMP is
+    /// that instant CAST to a time or timestamp WITHOUT TIME ZONE. None is
+    /// in a constraint [ISO/IEC 9075:1992 §11.9 SR5, §11.34 SR6].
     pub(super) fn datetime_function(&self, f: DatetimeFunction) -> Result<(Expr, DataType)> {
         if self.purpose.constrains() {
             return Err(rule(
@@ -358,10 +359,10 @@ impl Binder<'_> {
         Ok((Expr::Const(value), t))
     }
 
-    /// [ISO/IEC 9075:1992 §6.6] EXTRACT (`field` FROM `source`), its source
-    /// a datetime that has the field \[SR3a\], or of TIMEZONE_HOUR or
-    /// TIMEZONE_MINUTE one WITH TIME ZONE \[SR3b\]; exact, of scale 0, but of
-    /// SECOND the source's precision \[SR4\].
+    /// [ISO/IEC 9075:1992 §6.6] EXTRACT (`field` FROM `source`). Its source
+    /// is a datetime that has the field \[SR3a\], or of TIMEZONE_HOUR or
+    /// TIMEZONE_MINUTE one WITH TIME ZONE \[SR3b\]. Its result is exact, of
+    /// scale 0, but of SECOND of the source's precision \[SR4\].
     pub(super) fn extract(&self, field: ExtractField, source: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (e, t) = self.value_expression(source, scope)?;
         if let DataType::Interval(q) = t {
@@ -383,7 +384,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §6.10] CAST of `e`, of type `from`, to `to`, one
-    /// of them a datetime or interval type: of the session's displacement and date.
+    /// of them a datetime or interval type, of the session's displacement
+    /// and date.
     ///
     /// # Errors
     ///
@@ -393,8 +395,8 @@ impl Binder<'_> {
             return Err(SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075:1992 §6.10 SR4] CAST of {from} to {to} is not valid")));
         }
         // [§6.10 GR11c] Only a time CAST to a timestamp, or a string, may
-        // read the current date; any other the displacement alone, which
-        // what keeps a plan compares, so its instant is not held.
+        // read the current date. Any other reads the displacement alone,
+        // which is what a kept plan compares, so its instant is not held.
         let dated = matches!(from, DataType::Date | DataType::Timestamp { .. });
         let now = if dated { Now { utc: 0, zone: self.now.zone() } } else { self.now.instant() };
         Ok(Expr::Call(ScalarRef(Arc::new(CastAt { to, now })), vec![e]))
@@ -403,8 +405,9 @@ impl Binder<'_> {
 
 /// [ISO/IEC 9075:1992 §6.8] CURRENT_DATE, CURRENT_TIME, CURRENT_TIMESTAMP,
 /// LOCALTIME or LOCALTIMESTAMP of a statement kept with its instant a
-/// slot: the value of `moment` and `precision` of the instant its one
-/// argument gives, a TIMESTAMP WITH TIME ZONE, of type `to` (RULES.md D613).
+/// slot (RULES.md D613). It is the value of `moment` and `precision`, of
+/// type `to`, of the instant its one argument gives, a TIMESTAMP WITH TIME
+/// ZONE.
 struct Current {
     moment: Moment,
     precision: u32,
@@ -431,7 +434,7 @@ impl ScalarFunction for Current {
     }
 }
 
-/// The key word of `field`: its `<datetime field>`'s, or TIMEZONE_HOUR or
+/// The key word of `field`, its `<datetime field>`'s, or TIMEZONE_HOUR or
 /// TIMEZONE_MINUTE.
 fn extract_name(field: ExtractField) -> &'static str {
     match field {
@@ -441,7 +444,7 @@ fn extract_name(field: ExtractField) -> &'static str {
     }
 }
 
-// Unit tests: the bodies over vectors of EXTRACT and CAST against their
+// Unit tests of the bodies over vectors of EXTRACT and CAST against their
 // calls of each value (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

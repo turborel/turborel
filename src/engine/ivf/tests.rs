@@ -457,6 +457,12 @@ impl FileSystem for FailingFiles {
     fn exists(&self, path: &Path) -> Result<bool> {
         self.inner.exists(path)
     }
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.inner.rename(from, to)
+    }
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.inner.remove_tree(path)
+    }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.inner.create_dir_all(path)
     }

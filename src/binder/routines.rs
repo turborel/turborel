@@ -1,15 +1,15 @@
 //! [ISO/IEC 9075-2:2023 §10.4, §9.18] Routine invocation, of the two
-//! functions each distinct type's definition makes [§11.51 GR2]: FNUDT,
-//! from its source type, and FNSDT, to it (RULES.md D69). A name not
+//! functions each distinct type's definition makes [§11.51 GR2]. They are
+//! FNUDT, from its source type, and FNSDT, to it (RULES.md D69). A name not
 //! qualified is found in the schema the statement's names are of, the
 //! SQL-path [§9.18 SR10b] (ID047); a routine of the name is found before
-//! a function registered [EXTENSION] (RULES.md D53). Which function of a
+//! a function registered [EXTENSION] (RULES.md D53, D74). Which function of a
 //! name a call invokes is chosen among these and the schema's SQL-invoked
 //! functions (`invocation/candidates.rs`).
 //!
 //! Each function's body is the change of representation its cast is
 //! [§11.51 GR2b], which none is, a distinct type's value being its
-//! source's (UV103): FNUDT binds as its argument assigned to the source
+//! source's (UV103). FNUDT binds as its argument assigned to the source
 //! type, and FNSDT as its argument, typed as the source.
 
 use super::invocation::{Candidate, Prebound, functions_named};
@@ -22,13 +22,14 @@ use crate::logical::Expr;
 use crate::params::ParameterType;
 use crate::value::DataType;
 
-/// A function a distinct type's definition makes: its type, and which.
+/// A function a distinct type's definition makes, its type and which.
 type Function<'a> = (&'a UserTypeDesc, Routine);
 
 /// Whether a call of `name` of no schema with `arity` arguments, in a
 /// statement whose names are of schema `path`, is of a function of the
-/// schema, not of an aggregate registered: an SQL-invoked function's or a
-/// distinct type's of the name and of as many parameters (RULES.md D74).
+/// schema, not of an aggregate registered. It is if an SQL-invoked function
+/// or a distinct type's function is of the name and of as many parameters
+/// (RULES.md D74).
 /// \[DESIGN\] It is told before the arguments are bound, as whether a
 /// query is grouped depends on it, so their types do not decide.
 pub(super) fn names_routine(db: &State, path: &str, (name, arity): (&str, usize)) -> bool {
@@ -37,11 +38,11 @@ pub(super) fn names_routine(db: &State, path: &str, (name, arity): (&str, usize)
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 SR xxx, §11.51 GR2b]
+    /// [ISO/IEC 9075-2:2023 §9.18 SR10l iii, §20.7 GR5a xxx, §11.51 GR2b]
     /// The invocation of `f`, a distinct type's function, with `args`, the
     /// one argument bound as `bound` unless a `?`, which takes the
-    /// parameter's type: FNUDT its argument assigned to the source type,
-    /// typed as the distinct type; FNSDT its argument, typed as the source.
+    /// parameter's type. FNUDT is its argument assigned to the source type,
+    /// typed as the distinct type. FNSDT is its argument, typed as the source.
     ///
     /// # Errors
     ///
@@ -89,12 +90,12 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §6.13 AR2] That the statement's authorization
     /// identifier holds EXECUTE on the cast function of CAST from `from`
-    /// to `to`, if a distinct type's: FNUDT to it, FNSDT from it
-    /// [§11.51 GR2d, GR2e]. A CAST of a type to itself invokes none.
+    /// to `to`, if a distinct type's. That is FNUDT to it, and FNSDT from it
+    /// [§11.51 GR2b]. A CAST of a type to itself invokes none.
     ///
     /// # Errors
     ///
-    /// SQLCODE -104 if it does not; -103 if the type is no longer there.
+    /// SQLCODE -104 if it does not; -103 if there is no such type.
     pub(super) fn cast_function(&self, from: &DataType, to: &DataType) -> Result<()> {
         if from == to {
             return Ok(());

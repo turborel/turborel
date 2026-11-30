@@ -1,33 +1,31 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §21.1] INFORMATION_SCHEMA.COLUMN_STORAGE
-//! (RULES.md D1165): what each column of each base table takes, by the way
-//! its values are kept, as TABLE_STATISTICS shows what the table takes
-//! (`TableStorage::sizes`).
+//! (RULES.md D1165) shows what each column of each base table takes, by
+//! the way its values are kept. TABLE_STATISTICS shows the same of the
+//! whole table (`TableStorage::sizes`).
 //!
-//! A row is of a column and an encoding. Of a column store's frozen
-//! groups, it is the chunks of one encoding (FIXED, VARYING, CONSTANT,
-//! FRAME, DICTIONARY, RUNS, ALP, FSST), as each chunk's first byte names
-//! it: their count, the rows they hold, their bytes encoded, and the bytes
-//! of the pages they take, a page each of a chunk on a page of its own.
-//! Reading the view reads each chunk, so it reads every group's pages. A
-//! VARCHAR column's lengths lane (RULES.md D1319) is rows of the column
-//! with the encoding LENGTHS, which count the column's rows again, so a
-//! sum of ROW_COUNT by column leaves them out. Of a tree's rows, of either store, it is
-//! ROW: the rows, and their number times the column's mean width the
-//! table's statistics last measured, NULL if they never did; no chunks and
-//! no pages, as a column's values share the tree's pages with the others'.
-//! A partitioned table's are those of its partitions, one after another.
-//! A table whose engine does not know its sizes has no row.
+//! A row is of a column and an encoding. In a column store's frozen groups
+//! it is the chunks of one encoding, as each chunk's first byte names it.
+//! It gives their count, the rows they hold, their bytes encoded, and the
+//! bytes of the pages they take. Reading the view reads every group's
+//! pages. A VARCHAR column's lengths lane (RULES.md D1319) shows as rows
+//! with the encoding LENGTHS. Those count the column's rows again, so a sum
+//! of ROW_COUNT by column leaves them out. A tree's rows, in either store,
+//! are one row of the encoding ROW. Its bytes are the rows times the
+//! column's mean width as the table's statistics last measured it, or NULL
+//! if they never did. It has no chunks and no pages, because the column's
+//! values share the tree's pages with the others'. A partitioned table's
+//! rows are those of its partitions, one after another. A table whose
+//! engine does not know its sizes has no row.
 //!
 //! The database's owner, and a user granted the role MONITOR, see every
-//! column's rows; any other user those of the columns on which it holds a
-//! privilege, as COLUMN_STATISTICS shows them.
+//! column's rows. Any other user sees those of the columns on which it
+//! holds a privilege, as COLUMN_STATISTICS shows them.
 
 use std::sync::Arc;
 
 use super::column_stats::on_column;
 use super::sizes::{maybe, named, shown, sizes_of};
-use super::statements::{count, counted};
-use super::{Seen, SystemTable, cardinal, identifier, number, text};
+use super::{Seen, SystemTable, cardinal, counted, identifier, number, text};
 use crate::catalog::{ColumnDesc, Who, applicable};
 use crate::error::Result;
 use crate::storage::Row;
@@ -51,9 +49,7 @@ impl SystemTable for ColumnStorage {
             ["TABLE_CATALOG", "TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME"].iter().map(|n| identifier(n, true)).collect();
         columns.push(cardinal("ORDINAL_POSITION", true));
         columns.push(identifier("ENCODING", false));
-        columns.push(ColumnDesc { not_null: false, ..counted("CHUNKS") });
-        columns.push(counted("ROW_COUNT"));
-        columns.extend(["BYTES", "PAGE_BYTES"].map(|n| ColumnDesc { not_null: false, ..counted(n) }));
+        columns.extend(["CHUNKS", "ROW_COUNT", "BYTES", "PAGE_BYTES"].map(|n| counted(n, false)));
         columns
     }
 
@@ -70,7 +66,7 @@ impl SystemTable for ColumnStorage {
                 let mut row = named(seen, &t.name);
                 row.extend([text(&column.name), number(c.column.saturating_add(1))]);
                 row.push(c.encoding.map_or(Value::Null, text));
-                row.extend([maybe(c.chunks), count(c.rows), maybe(c.bytes), maybe(c.page_bytes)]);
+                row.extend([maybe(c.chunks), maybe(Some(c.rows)), maybe(c.bytes), maybe(c.page_bytes)]);
                 rows.push(row);
             }
         }

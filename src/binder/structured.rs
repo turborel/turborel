@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.18 to §6.24, §8.19] Expressions and predicates
+//! [ISO/IEC 9075-2:2023 §6.17 to §6.24, §8.19] Expressions and predicates
 //! of user-defined types and references, bound (RULES.md D81).
 //!
 //! An observer, a mutator and a type's constructor function are built-in
@@ -26,11 +26,11 @@ pub(crate) use casts::assignment_cast;
 use std::sync::Arc;
 
 use super::{Binder, Scope, rule};
-use crate::ast::{ColumnSpecification, RowValue, StructuredExpression, TypeList, TypeName, ValueExpression};
-use crate::catalog::StructuredDesc;
+use crate::ast::{ColumnSpecification, StructuredExpression, TypeName, ValueExpression};
+use crate::catalog::{QualifiedName, StructuredDesc};
 use crate::error::{At, Result};
 use crate::functions::{Constructed, ScalarFunction, ScalarRef};
-use crate::logical::{Cond, Expr};
+use crate::logical::Expr;
 use crate::params::ParameterType;
 use crate::parser::Parser;
 use crate::value::DataType;
@@ -51,8 +51,8 @@ pub(super) fn udt_name(t: &StructuredDesc) -> UdtName {
 }
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §11.51 GR3, §4.9.3.4] The invocation of the
-    /// constructor function of `t`: an instance of it each of whose
+    /// [ISO/IEC 9075-2:2023 §11.51 GR3c, §4.9.3.3] The invocation of the
+    /// constructor function of `t`. It is an instance of it each of whose
     /// attributes is its default, null if it has none.
     ///
     /// # Errors
@@ -64,13 +64,19 @@ impl Binder<'_> {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.20 SR2] {} is not instantiable", t.name)));
         }
         let args = t.attributes.iter().map(|a| self.attribute_default(a)).collect::<Result<Vec<Expr>>>()?;
+        // [§4.35.2] A definition invokes it as it does any routine, so it is
+        // the one subject routine of its invocations as the definition is
+        // bound again (`candidates.rs`).
+        if let Some(c) = &t.constructor {
+            super::invocation::note_specific(self.invoked, &QualifiedName { auth: t.name.auth.clone(), ident: c.specific.clone() });
+        }
         let result = t.data_type();
         let constructed = Constructed { of: Arc::new(udt_name(t)), result: result.clone() };
         Ok((call(constructed, args), result))
     }
 
     /// [ISO/IEC 9075-2:2023 §6.5 SR3, §4.9.3.1] The default of attribute
-    /// `a`, cast to its type: of no `<default option>`, the null value.
+    /// `a`, cast to its type. Of no `<default option>`, it is the null value.
     pub(super) fn attribute_default(&self, a: &crate::catalog::AttributeDesc) -> Result<Expr> {
         let Some(text) = &a.default else { return Ok(Expr::Const(crate::value::Value::Null)) };
         let written = Parser::for_stored(text)?.generation_expression()?;
@@ -134,11 +140,11 @@ impl Binder<'_> {
         }
         if let DataType::Distinct(d) = &t {
             let of = UdtName::new(&d.schema, &d.name);
-            // [§6.18 SR, §9.19 SR6a] a distinct type has no proper supertype.
+            // [§9.19 SR6a, §9.18 SR10e] A distinct type has no proper supertype.
             if let Some(written) = as_type
                 && self.db.resolve_type(written, (self.schema, self.who()))?.0 != t
             {
-                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {} has no proper supertype", d.name)));
+                return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {} has no proper supertype", d.name)));
             }
             return self.method_of(((e, t.clone()), &of), (name, args), (as_type.is_some(), scope));
         }
@@ -149,17 +155,17 @@ impl Binder<'_> {
             let of = declared.name.clone();
             return self.method_of(((e, t), &of), (name, args), (false, scope));
         };
-        // [§9.19 SR6a] (VEP AS DT): SELF of DT, a supertype of VEP's type.
+        // [§9.19 SR6a] (VEP AS DT) is SELF of DT, a supertype of VEP's type.
         let dt = self.named_structured(written)?;
         let of = udt_name(dt);
         if of != declared.name && !declared.supertypes.contains(&of) {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] {} is no supertype of {}", dt.name, declared.name)));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] {} is no supertype of {}", dt.name, declared.name)));
         }
         self.method_of(((e, dt.data_type()), &of), (name, args), (true, scope))
     }
 
     /// [ISO/IEC 9075-2:2023 §6.6 SR11, §6.18] `subject` . `name` (`args`),
-    /// written as a routine invocation of schema `subject`: the method
+    /// written as a routine invocation of schema `subject`. It is the method
     /// invocation of the column, of a structured type or a row type.
     ///
     /// # Errors
@@ -189,24 +195,15 @@ impl Binder<'_> {
         };
         self.method_of(((e, t), &of), (name, args), (false, scope))
     }
-
-    /// [ISO/IEC 9075-2:2023 §8.19] `<type predicate>`.
-    ///
-    /// # Errors
-    ///
-    /// As `type_predicate_of`'s.
-    pub(super) fn type_predicate(&self, value: &RowValue, types: &TypeList, not: bool, scope: Scope<'_>) -> Result<Cond> {
-        self.type_predicate_of(value, types, not, scope)
-    }
 }
 
 impl Binder<'_> {
     /// \[EXTENSION\] (RULES.md D87) A method of a value of a registered
     /// type, as `doc.Contains(p)` of SQL/MM Full-Text [ISO/IEC 13249-2:2002
-    /// §5.1.2]: the call of the registered function of its name whose
+    /// §5.1.2]. It is the call of the registered function of its name whose
     /// first argument is the value, `CONTAINS(doc, p)`. A registered type
     /// is no user-defined type, so it declares no methods of its own, and
-    /// has no supertype for AS to name; a geometry type has its method
+    /// has no supertype for AS to name. A geometry type has its method
     /// table (`family_method`), and each of SQL/MM Spatial's types beside
     /// them its methods (`support_method`).
     ///
@@ -234,11 +231,12 @@ impl Binder<'_> {
             }
         }
         if as_type.is_some() {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10a] a value of a registered type has no supertype for {name}")));
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §6.18, §9.18 SR10e] a value of a registered type has no supertype for {name}")));
         }
         let args = std::iter::once(subject.clone()).chain(args.iter().cloned()).collect();
-        // A call by name, as SQL.FUNCTION_CALLS takes it or not, would
-        // refuse a method written as the standard writes it.
+        // The call is marked an extension, so it binds whatever
+        // SQL.FUNCTION_CALLS is. A method written as the standard writes it
+        // is never refused.
         let call = ValueExpression::Call { schema: None, name: name.to_owned(), args, at, extension: true };
         self.value_expression(&call, scope)
     }

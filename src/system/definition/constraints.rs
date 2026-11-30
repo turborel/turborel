@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075:1992 §21.3.13-§21.3.18] The Definition Schema's tables of
-//! table constraints: TABLE_CONSTRAINTS, KEY_COLUMN_USAGE,
+//! table constraints. They are TABLE_CONSTRAINTS, KEY_COLUMN_USAGE,
 //! REFERENTIAL_CONSTRAINTS, CHECK_CONSTRAINTS, CHECK_TABLE_USAGE and
 //! CHECK_COLUMN_USAGE. A NOT NULL constraint is the CHECK constraint `C IS
 //! NOT NULL` it is equivalent to [§11.4 SR9a].
@@ -15,7 +15,8 @@ use crate::storage::Row;
 use crate::system::{Rows, Seen, SystemTable, catalog_name, number, text, yes};
 use crate::value::Value;
 
-/// \[EXTENSION\] The CONSTRAINT_TYPE of a CONNECTION constraint (§4.2).
+/// \[EXTENSION\] The CONSTRAINT_TYPE of a CONNECTION constraint (the
+/// property graph implementation standard's §4.2).
 pub(super) const CONNECTION: &str = "CONNECTION";
 
 /// The tables.
@@ -58,10 +59,11 @@ fn table_constraints_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// Each, of its type, deferrable or not and initially deferred or not
-/// [§10.6 GR1, GR2]; \[EXTENSION\] and, of a UNIQUE constraint, YES if
-/// NULLS DISTINCT, NO if NULLS NOT DISTINCT [ISO/IEC 9075-2:2023 §11.7
-/// GR2d], as ISO/IEC 9075-11 names the column; null of another.
+/// Each table constraint, with its type, and whether it is deferrable and
+/// initially deferred [§10.6 GR1, GR2]. \[EXTENSION\] NULLS_DISTINCT, as
+/// ISO/IEC 9075-11 names the column, is YES for a UNIQUE constraint of NULLS
+/// DISTINCT and NO for one of NULLS NOT DISTINCT [ISO/IEC 9075-2:2023 §11.7
+/// GR2d]. It is null for any other.
 fn table_constraints(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     constraints(seen)
@@ -106,10 +108,11 @@ fn referenced<'c>(catalog: &'c dyn Catalog, fk: &ForeignKey) -> Option<(&'c Cons
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.28 Description 3, 4] Each column of each
-/// UNIQUE, PRIMARY KEY and referential constraint, at its position in it,
-/// from 1; of a referencing column, POSITION_IN_UNIQUE_CONSTRAINT the
+/// UNIQUE, PRIMARY KEY and referential constraint, at its position in it
+/// from 1. For a referencing column, POSITION_IN_UNIQUE_CONSTRAINT is the
 /// position in the referenced unique constraint of the column it
-/// references, null of a UNIQUE or PRIMARY KEY constraint's.
+/// references. For a column of a UNIQUE or PRIMARY KEY constraint it is
+/// null.
 fn key_columns(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -154,9 +157,9 @@ fn action(a: ReferentialAction) -> Value {
     })
 }
 
-/// Each referential constraint, the unique constraint it references, its
-/// `<match type>`, NONE if none was written \[Description 3\], and its
-/// rules.
+/// Each referential constraint, with the unique constraint it references,
+/// its `<match type>`, and its rules. The match type is NONE if none was
+/// written \[Description 3\].
 fn referential(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -183,8 +186,8 @@ fn checks_columns() -> Vec<ColumnDesc> {
     Columns::of().ids("CONSTRAINT", true).data("CHECK_CLAUSE", false).done()
 }
 
-/// Each CHECK constraint, its `<search condition>` as written, or that of
-/// the CHECK a NOT NULL constraint is.
+/// Each CHECK constraint, with its `<search condition>` as written. A NOT
+/// NULL constraint has that of the CHECK it is.
 fn checks(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -196,7 +199,7 @@ fn checks(seen: &Seen<'_>) -> Vec<Row> {
         };
         rows.push([ids(&catalog, &c.name).to_vec(), vec![clause]].concat());
     }
-    // [§21.3.16] the domains' constraints too, and the assertions.
+    // [§21.3.16] The domains' constraints are here too, and the assertions.
     let domains = seen.state.catalog.domains().into_iter().flat_map(|d| d.constraints.iter());
     for c in domains.chain(seen.state.catalog.assertions()) {
         if let ConstraintKind::Check { text: condition, .. } = &c.kind {
@@ -235,8 +238,8 @@ fn check_tables_columns() -> Vec<ColumnDesc> {
     Columns::of().ids("CONSTRAINT", true).ids("TABLE", true).done()
 }
 
-/// Each table or view each CHECK constraint references, once: whose
-/// columns it references, and those its subqueries name.
+/// Each table or view each CHECK constraint references, once. Those are
+/// the tables whose columns it references, and those its subqueries name.
 fn check_tables(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -275,8 +278,9 @@ fn check_columns(seen: &Seen<'_>) -> Result<Vec<Row>> {
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.14 Description 2] The CHECK_CLAUSE of
-/// the condition the catalog keeps as `text`: its `<search condition>`, without the XML options
-/// before it [ISO/IEC 9075-14:2006 draft §12.2, §12.4].
+/// the condition the catalog keeps as `text`. That is its `<search
+/// condition>`, without the XML options before it [ISO/IEC 9075-14:2006
+/// draft §12.2, §12.4]. A text the parser does not take is shown as kept.
 fn check_clause(text: &str) -> Value {
     long(&crate::parser::Parser::check_clause(text).unwrap_or_else(|_| text.to_owned()))
 }

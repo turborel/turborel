@@ -1,18 +1,24 @@
-//! \[DESIGN\] The buffer pool's operations (RULES.md D30): registering
-//! files, holding pages, filling frames on a miss, evicting, writing back
-//! and syncing.
+//! \[DESIGN\] The buffer pool's operations (RULES.md D30). They register
+//! files, hold pages, fill frames on a miss, evict, write back and sync.
 //!
-//! The page table is sharded by page. A frame is pinned under the shard of the page it holds,
-//! locked shared, so threads reading one page (a tree's root) pin it at once, or, found by its
-//! hint, under its latch held shared (`hits.rs`); and claimed for another page under the shards
-//! of both, locked exclusively in shard order, after latching it exclusively without waiting,
-//! as a read that hit by its hint holds its latch but no pin, and checking under that latch
-//! that it is still unpinned (`hits.rs`; how a claim treats frames held, `claim.rs`);
-//! then it is marked loading, and the old page's content is written back and the new one read
-//! with no lock held. A dirty old page stays mapped to the frame until it is written back, so a
-//! thread wanting it waits for the frame rather than reading the file's older copy. A thread
-//! that waited for a frame checks that it holds the page it wanted, and tries again if not, so
-//! a load or a write-back that fails need only put the frame back as it was.
+//! The page table is sharded by page. A frame is pinned under the shard of
+//! the page it holds, locked shared, so threads reading one page, such as a
+//! tree's root, pin it at once. A frame found by its hint is pinned under
+//! its latch held shared instead (`hits.rs`).
+//!
+//! A frame is claimed for another page under the shards of both pages,
+//! locked exclusively in shard order. The claim latches it exclusively
+//! without waiting, because a read that hit by its hint holds its latch but
+//! no pin. It checks under that latch that the frame is still unpinned
+//! (`claim.rs` says how a claim treats frames held). The frame is then
+//! marked loading. The old page's content is written back and the new one
+//! read with no lock held.
+//!
+//! A dirty old page stays mapped to the frame until it is written back.
+//! A thread wanting it then waits for the frame rather than reading the
+//! file's older copy. A thread that waited for a frame checks that it holds
+//! the page it wanted, and tries again if not. So a load or a write-back
+//! that fails need only put the frame back as it was.
 
 use std::mem;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -35,7 +41,7 @@ use super::{BufferPool, Clock, Counters, Eviction, FileId, Frame, Key, PageMut, 
 use crate::disk::block::{BlockFile, BlockId};
 use crate::disk::pager::{Extent, PageId, Pager, PagerCounts};
 use crate::error::{Code, Result, SqlError};
-use crate::hash::xxhash::{Words, Xxh3Map};
+use crate::hash::xxhash::Xxh3Map;
 use crate::memory::MemoryBudget;
 use crate::sync::lock_builtin;
 
@@ -52,9 +58,8 @@ fn write_map(map: &RwLock<Xxh3Map<Key, usize>>) -> Map<'_> {
 }
 
 /// \[DESIGN\] The largest buffer of a page emptied from a frame that is
-/// kept for the page read into it (RULES.md D474): a page read allocates
-/// and frees no buffer, where every miss freed one and allocated another,
-/// each taking the allocator's lock; one larger, of a page with an
+/// kept for the page read into it (RULES.md D474). A page read so
+/// allocates and frees no buffer. A larger buffer, of a page with an
 /// overflow, is let go.
 const REUSED_BYTES: usize = 64 * 1024;
 
@@ -63,7 +68,7 @@ const REUSED_BYTES: usize = 64 * 1024;
 pub(super) enum Fill {
     /// With its page's content, read from its file.
     Read,
-    /// With no content: a page just allocated.
+    /// With no content, for a page just allocated.
     Empty,
 }
 
@@ -73,10 +78,11 @@ pub(super) enum Fill {
 /// files spread alike.
 const SHARD_SHIFT: u32 = 56;
 
-/// A frame claimed for a page: its index, and the page it held, if that
-/// page was dirty and must be written back, or owed to a checkpoint's
-/// capture (`capture.rs`), and which; and whether it held a page at all,
-/// evicted for this one, or was empty (RULES.md D1230).
+/// A frame claimed for a page. It keeps the frame's index and the page it
+/// held, if that page must be written back because it was dirty or owed to
+/// a checkpoint's capture (`capture.rs`), and which of the two. It also
+/// keeps whether the frame held a page evicted for this one, or was empty
+/// (RULES.md D1230).
 #[derive(Clone, Copy)]
 struct Claim {
     frame: usize,
@@ -113,10 +119,10 @@ impl BufferPool {
         })
     }
 
-    /// \[DESIGN\] A pool of `bytes` of pages of `page_size` bytes, as many
-    /// frames as they fill, at least one, evicting by CLOCK; its frames'
-    /// pages reserved of `budget` while it lives (RULES.md D38), as held by
-    /// `what`.
+    /// \[DESIGN\] A pool of `bytes` of pages of `page_size` bytes, evicting
+    /// by CLOCK. It has as many frames as they fill, and at least one. Its
+    /// frames' pages are reserved of `budget` while it lives (RULES.md D38),
+    /// as held by `what`.
     ///
     /// # Errors
     ///
@@ -143,8 +149,9 @@ impl BufferPool {
         Ok(BufferPool { reservation: Some(reservation), ..pool })
     }
 
-    /// It, its reservation standing while the database is open (RULES.md
-    /// D683): a database's pool, not a statement's spill area's.
+    /// The pool, its reservation standing while the database is open
+    /// (RULES.md D683). It is a database's pool, not a statement's spill
+    /// area's.
     #[must_use]
     pub fn standing(mut self) -> BufferPool {
         if let Some(held) = &mut self.reservation {
@@ -164,8 +171,8 @@ impl BufferPool {
     }
 
     /// Registers a block file read through the pool while its owner holds
-    /// it: once it is dropped, its file is closed, and a read of it refused
-    /// (RULES.md D1146).
+    /// it. Once it is dropped, its file is closed and a read of it is
+    /// refused (RULES.md D1146).
     pub fn add_held_blocks(&self, blocks: &Arc<BlockFile>) -> FileId {
         self.add(Source::Held(Arc::downgrade(blocks)))
     }
@@ -244,7 +251,7 @@ impl BufferPool {
 
     /// The shard of `key`'s page.
     fn shard_of(key: Key) -> usize {
-        let hash = Words::new(0).pair(u64::from(key.file.0), key.id);
+        let hash = super::hits::Hints::hash(key);
         usize::try_from(hash >> SHARD_SHIFT).unwrap_or_default() % SHARDS
     }
 
@@ -257,13 +264,14 @@ impl BufferPool {
         Ok(write_map(&self.shard(Self::shard_of(key))?.frames))
     }
 
-    /// The map of `key`'s shard, locked shared: enough to pin a frame, as
-    /// a frame is claimed for another page only under the exclusive lock.
+    /// The map of `key`'s shard, locked shared. That is enough to pin a
+    /// frame, as a frame is claimed for another page only under the
+    /// exclusive lock.
     fn shared_map(&self, key: Key) -> Result<RwLockReadGuard<'_, Xxh3Map<Key, usize>>> {
-        Ok(self.shard(Self::shard_of(key))?.frames.read().unwrap_or_else(PoisonError::into_inner))
+        self.shard(Self::shard_of(key))?.frames.read().map_err(crate::sync::poisoned)
     }
 
-    /// The maps of the shards of `a` and `b`, locked in shard order; the
+    /// The maps of the shards of `a` and `b`, locked in shard order. The
     /// second is `None` when they share a shard.
     fn maps(&self, a: Key, b: Key) -> Result<(Map<'_>, Option<Map<'_>>)> {
         let (sa, sb) = (Self::shard_of(a), Self::shard_of(b));
@@ -293,8 +301,8 @@ impl BufferPool {
         self.read_noting(Key { file, id }).map(|(page, _)| page)
     }
 
-    /// Holds `key` for reading, as `read`; and whether the pool missed it
-    /// and evicted another page for it (`hold`, `tally.rs`).
+    /// Holds `key` for reading, as `read` does, and says whether the pool
+    /// missed it and evicted another page for it (`hold`, `tally.rs`).
     pub(super) fn read_noting(&self, key: Key) -> Result<(PageRef<'_>, bool)> {
         self.read_noting_at(key, super::hits::Hints::hash(key))
     }
@@ -306,10 +314,10 @@ impl BufferPool {
         }
         let (frame, missed) = self.hold(key, Fill::Read)?;
         let pin = Pin(frame);
-        Ok((PageRef { content: frame.content.read().unwrap_or_else(PoisonError::into_inner), frame, _pin: Some(pin) }, missed))
+        Ok((PageRef { content: frame.content.read().map_err(crate::sync::poisoned)?, frame, _pin: Some(pin) }, missed))
     }
 
-    /// Holds page `id` of pager file `file` for writing; it is dirty from
+    /// Holds page `id` of pager file `file` for writing. It is dirty from
     /// now on.
     ///
     /// # Errors
@@ -332,7 +340,7 @@ impl BufferPool {
     /// back the page whose frame it takes.
     pub fn new_page(&self, file: FileId) -> Result<(PageId, PageMut<'_>)> {
         let pager = self.pager(file)?;
-        let id = pager.allocate(1).first().map_or(PageId(0), |e| e.start);
+        let id = passing::one_page(pager)?;
         match pager.reserve(id).and_then(|()| self.hold(Key { file, id: id.0 }, Fill::Empty)) {
             Ok((frame, _)) => Ok((id, self.held_for_writing(frame))),
             Err(e) => {
@@ -343,7 +351,7 @@ impl BufferPool {
         }
     }
 
-    /// Frees page `id` of pager file `file`: in the pool, and in its file.
+    /// Frees page `id` of pager file `file`, in the pool and in its file.
     ///
     /// # Errors
     ///
@@ -354,9 +362,9 @@ impl BufferPool {
     }
 
     /// Frees page `id` of pager file `file` as `free` does, once no one
-    /// holds it: for a structure whose readers lock nothing, which may be
-    /// reading the page, each for as long as one read takes, and find it no
-    /// longer theirs when they look again (`engine/hash.rs`).
+    /// holds it. It is for a structure whose readers lock nothing. They may
+    /// be reading the page, each for as long as one read takes, and find it
+    /// no longer theirs when they look again (`engine/hash.rs`).
     ///
     /// # Errors
     ///
@@ -371,8 +379,8 @@ impl BufferPool {
     /// `free`, waiting for the page to be released if `wait`, else refusing
     /// a page held. Either hold is waited for a bounded while only
     /// (`claim.rs`), as it may be the calling thread's own, which no pool
-    /// tracks: a pin a while longer than a latch, as a reader holding a
-    /// pin may wait for a frame for another page meanwhile.
+    /// tracks. A pin is waited for longer than a latch, as a reader holding
+    /// a pin may wait for a frame for another page meanwhile.
     fn free_page(&self, file: FileId, id: PageId, wait: bool) -> Result<()> {
         let pager = self.pager(file)?;
         let key = Key { file, id: id.0 };
@@ -382,13 +390,14 @@ impl BufferPool {
             let mut map = self.map(key)?;
             let Some(&index) = map.get(&key) else { break };
             let frame = self.frame(index)?;
-            // Being written back from a frame now another page's: wait.
+            // The page is being written back from a frame that now holds
+            // another page, so wait.
             if frame.key() != Some(key) {
                 drop(map);
                 frame.settled();
                 continue;
             }
-            // Held: pinned, or latched by a read that hit by its hint. The
+            // Held if pinned, or latched by a read that hit by its hint. The
             // pins are looked at again under the latch (`Frame::taken`).
             let taken = if frame.pins.load(Ordering::Acquire) > 0 { Err(Kept::Pinned) } else { frame.taken() };
             let mut content = match taken {
@@ -427,11 +436,11 @@ impl BufferPool {
 }
 
 impl BufferPool {
-    /// Pins the frame holding `key`, filling one if none does; the hint of
-    /// `key` the frame. Whether it filled one that held another page,
-    /// evicted for it: a miss of a pool with no frame empty, which a
-    /// structure's tally counts, a first read into an empty frame not
-    /// (RULES.md D1230).
+    /// Pins the frame holding `key`, filling one if none does, and makes it
+    /// the hint of `key`. It says whether it filled a frame that held
+    /// another page, evicted for it. That is a miss of a pool with no frame
+    /// empty, which a structure's tally counts. A first read into an empty
+    /// frame is not counted (RULES.md D1230).
     pub(super) fn hold(&self, key: Key, fill: Fill) -> Result<(&Frame, bool)> {
         // Found by its hint, it is pinned with no shard locked (`hits.rs`).
         if let Some(frame) = self.pin_hinted(key) {
@@ -443,7 +452,7 @@ impl BufferPool {
                     self.hints.note(key, pinned.0);
                     return Ok((frame, false));
                 }
-                // Its load failed, or it was put back: try again.
+                // Its load failed, or it was put back, so try again.
                 continue;
             }
             if let Some(claim) = self.claim(key)? {
@@ -454,10 +463,10 @@ impl BufferPool {
         }
     }
 
-    /// Pins the frame mapped to `key`, if one is: its index, and whether it
-    /// was loading when pinned, seen under the shard's lock, as a frame
-    /// starts loading, and a page mapped to a loading frame is unmapped,
-    /// only under the shard's exclusive lock.
+    /// Pins the frame mapped to `key`, if one is. It gives the frame's index
+    /// and whether it was loading when pinned, seen under the shard's lock.
+    /// A frame starts loading, and a page mapped to a loading frame is
+    /// unmapped, only under the shard's exclusive lock.
     pub(super) fn pin_mapped(&self, key: Key) -> Result<Option<(usize, bool)>> {
         let map = self.shared_map(key)?;
         let Some(&index) = map.get(&key) else { return Ok(None) };
@@ -467,10 +476,11 @@ impl BufferPool {
     }
 
     /// The frame pinned as `pin_mapped` gave it, once it is not loading, if
-    /// it holds `key`; unpinned otherwise. A frame that was not loading when
-    /// pinned holds `key` and cannot change page while pinned; one that was
-    /// is checked, whether or not it is loading still: it may have been
-    /// filled for another page while `key` was written back, or emptied.
+    /// it holds `key`. Otherwise it is unpinned. A frame that was not
+    /// loading when pinned holds `key` and cannot change page while pinned.
+    /// One that was loading is checked, whether or not it is loading still.
+    /// It may have been filled for another page while `key` was written
+    /// back, or emptied.
     pub(super) fn settled_holding(&self, (index, loading): (usize, bool), key: Key) -> Result<Option<&Frame>> {
         let frame = self.frame(index)?;
         // Not loading when pinned, it cannot start to while pinned.
@@ -493,7 +503,7 @@ impl BufferPool {
     /// and the error returned.
     fn fill(&self, key: Key, claim: Claim, fill: Fill) -> Result<&Frame> {
         let frame = self.frame(claim.frame)?;
-        // [DESIGN] RULES.md D474: the buffer of the page it held, reused.
+        // [DESIGN] RULES.md D474. The buffer of the page it held is reused.
         let mut content = self.emptied(key, claim)?;
         if fill == Fill::Read {
             count(&self.counters.misses);
@@ -512,11 +522,11 @@ impl BufferPool {
         Ok(frame)
     }
 
-    /// Empties `claim`'s frame, claimed for `key`, writing back what it
-    /// held if it must: the buffer that held it, cleared, for the page
-    /// read into the frame, unless it grew past `REUSED_BYTES` (RULES.md
-    /// D474). If writing back fails, the frame is put back as it was and
-    /// the error returned.
+    /// Empties `claim`'s frame, claimed for `key`, and writes back what it
+    /// held if it must. It returns the buffer that held the old page,
+    /// cleared, for the page read into the frame, unless it grew past
+    /// `REUSED_BYTES` (RULES.md D474). If writing back fails, the frame is
+    /// put back as it was and the error returned.
     fn emptied(&self, key: Key, claim: Claim) -> Result<Vec<u8>> {
         let frame = self.frame(claim.frame)?;
         let old_content = mem::take(&mut *frame.latched());
@@ -526,7 +536,8 @@ impl BufferPool {
                 self.restore(claim.frame, key, old, old_content);
                 return Err(e);
             }
-            // Written back: a thread wanting it now reads it from the file.
+            // Written back, so a thread wanting it now reads it from the
+            // file.
             if let Ok(mut map) = self.map(old)
                 && map.get(&old) == Some(&claim.frame)
             {
@@ -558,8 +569,8 @@ impl BufferPool {
     }
 
     /// Puts frame `index` back holding `old`, dirty, after writing it back
-    /// failed; `key`, which claimed it, is unmapped, and `old`, still
-    /// mapped, mapped to it again.
+    /// failed. `key`, which claimed it, is unmapped, and `old`, still
+    /// mapped, is mapped to it again.
     fn restore(&self, index: usize, key: Key, old: Key, content: Vec<u8>) {
         let Some(frame) = self.frames.get(index) else { return };
         if let Ok((mut map, mut old_map)) = self.maps(key, old) {

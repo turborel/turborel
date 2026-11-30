@@ -1,6 +1,6 @@
-//! Unit tests of interval values (RULES.md R-TEST-1, R-TEST-2): strings
-//! read and written in each qualifier, fields, and conversion between
-//! qualifiers.
+//! Unit tests of interval values, of strings read and written in each
+//! qualifier, fields, and conversion between qualifiers (RULES.md
+//! R-TEST-1, R-TEST-2).
 
 use super::*;
 use crate::error::SqlState;
@@ -84,8 +84,8 @@ fn date(text: &str) -> Datetime {
 /// is found, where the arithmetic of an expression raises 22008. A day
 /// the month has is kept, and a year past 9999 is still 22008.
 ///
-/// Decision: the day is past the month's last, or not, and the move
-/// clamps, or not; each changes the outcome alone.
+/// The decision is whether the day is past the month's last and whether
+/// the move clamps, and each changes the outcome alone.
 #[test]
 fn a_frame_bound_takes_the_months_last_day_7_15() {
     let month = Interval { units: 1, qualifier: q(Field::Month, Field::Month, 2) };

@@ -1,5 +1,5 @@
-//! \[DESIGN\] Values in the plug-in protocol, version 1 (RULES.md D171):
-//! a tag byte, then the value's body.
+//! \[DESIGN\] Values in the plug-in protocol, version 1 (RULES.md D167).
+//! A value is a tag byte, then the value's body.
 //!
 //! ```text
 //! 0  null                      (nothing)
@@ -8,7 +8,7 @@
 //! 3  approximate numeric       the f64's bits u64
 //! 4  character string, CLOB    str
 //! 5  binary string, BLOB       bytes
-//! 6  text form                 str: DATE, TIME, TIMESTAMP, INTERVAL, DECFLOAT,
+//! 6  text form                 str of DATE, TIME, TIMESTAMP, INTERVAL, DECFLOAT,
 //!                              JSON, XML and other types, cast to CHARACTER VARYING
 //! 7  ARRAY, MULTISET           count u32 | each a value
 //! 8  ROW                       count u32 | each a value
@@ -29,6 +29,7 @@ use crate::value::{Binary, DataType, Decimal, Value, assign, cast};
 use crate::vector::{Element, Layout, Vector, value_of, vector_of};
 
 use super::errors::violation;
+use super::payload::count;
 
 /// The tag of the null value.
 pub const NULL: u8 = 0;
@@ -53,16 +54,12 @@ pub const DENSE_VECTOR: u8 = 9;
 /// The tag of a sparse vector.
 pub const SPARSE_VECTOR: u8 = 10;
 
-/// The longest text form, in characters: a value's cast to CHARACTER
-/// VARYING of it.
+/// The longest text form, in characters, as the length of the CHARACTER
+/// VARYING a value is cast to. A large object is read whole up to it, in
+/// characters or octets.
 const TEXT_LENGTH: u32 = 1_048_576;
 /// What an assignment of a returned value cites.
 const RETURNED: &str = "ISO/IEC 9075-2:2023 §9.2";
-
-/// A count, as a u32.
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
-}
 
 /// Appends `v`.
 ///
@@ -119,7 +116,7 @@ fn read_whole(v: &Value) -> Result<Value> {
     cast(v.clone(), &to).map_err(|e| violation(&format!("a large object could not be read: {}", e.msg)))
 }
 
-/// `v` cast to CHARACTER VARYING: its text form.
+/// `v` cast to CHARACTER VARYING, its text form.
 fn text_form(v: &Value) -> String {
     match cast(v.clone(), &DataType::varying(TEXT_LENGTH)) {
         Ok(Value::Char(s)) => s.to_string(),
@@ -167,8 +164,8 @@ pub fn put_values(out: &mut Vec<u8>, all: &[Value]) -> Result<()> {
     all.iter().try_for_each(|v| put_value(out, v))
 }
 
-/// The value `r` holds next, as it is written: text form a character
-/// string.
+/// The value `r` holds next, as it is written. A text form reads as a
+/// character string.
 ///
 /// # Errors
 ///
@@ -215,10 +212,10 @@ pub fn values(r: &mut Reader<'_>) -> Result<Vec<Value>> {
     (0..r.u32()?).map(|_| value(r)).collect()
 }
 
-/// `v`, a program's, stored in the declared type `t`: a string or number
-/// assigned [ISO/IEC 9075-2:2023 §9.2], so a longer string or a number out
-/// of range is a data exception; a text form, a vector, an array or a row
-/// cast to it [§6.13].
+/// `v`, a program's, stored in the declared type `t`. A string or number
+/// is assigned [ISO/IEC 9075-2:2023 §9.2], so a longer string or a number
+/// out of range is a data exception. A text form, a vector, an array or a
+/// row is cast to it [§6.13].
 ///
 /// # Errors
 ///
@@ -250,19 +247,19 @@ mod tests;
 #[cfg(test)]
 mod carried;
 
-/// \[EXTENSION\] The coordinates of `v`, a vector, dense: what a plug-in
-/// reads of a vector it is given (`turborel_plugin`).
+/// \[EXTENSION\] The coordinates of `v`, a vector, as dense. This is what a
+/// plug-in reads of a vector it is given (`turborel_plugin`).
 pub fn coordinates(v: &Value) -> Option<Vec<f64>> {
     vector_of(v).map(|image| Vector::of(image).values())
 }
 
-/// \[EXTENSION\] The dense vector of `coordinates`, of DOUBLE elements: what
-/// a plug-in gives as a vector.
+/// \[EXTENSION\] The dense vector of `coordinates`, of DOUBLE elements. This
+/// is what a plug-in gives as a vector.
 ///
 /// # Errors
 ///
-/// SQLSTATE 38T03 if it is no vector: empty, or of a coordinate not
-/// finite.
+/// SQLSTATE 38T03 if it is no vector, as it is empty or has a coordinate
+/// not finite.
 pub fn dense_vector(coordinates: Vec<f64>) -> Result<Value> {
     vector_value(Vector::dense(Element::Float64, coordinates))
 }

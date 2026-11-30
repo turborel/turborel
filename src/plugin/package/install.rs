@@ -1,9 +1,9 @@
-//! \[EXTENSION\] Installing a package, and checking one installed (RULES.md
-//! D173, D261).
+//! \[EXTENSION\] Installing a package, and checking one installed
+//! (RULES.md D173, D261).
 //!
-//! A package is unpacked into `<directory>/<name>/<version>/`, the
-//! directory the first of PLUGINS.DIRECTORIES, beside a file of its
-//! entries' digests and its signature (`DIGESTS_FILE`), format 1:
+//! A package is unpacked into `<directory>/<name>/<version>/`, where the
+//! directory is the first of PLUGINS.DIRECTORIES. Beside it goes a file of
+//! its entries' digests and its signature (`DIGESTS_FILE`), of format 1.
 //!
 //! ```text
 //! turborel-package 1
@@ -11,9 +11,9 @@
 //! <SHA-256 hex> <path>                           (each entry, in order)
 //! ```
 //!
-//! and one that says whether it was installed by name or as another's
-//! dependency (`STATE_FILE`). Every file is checked against its digest
-//! as a package is installed and each time its program starts, so a file
+//! A second file (`STATE_FILE`) says whether it was installed by name or
+//! as another's dependency. Every file is checked against its digest as a
+//! package is installed and each time its program starts. So a file
 //! changed after is refused.
 
 use std::fmt::Write as _;
@@ -68,14 +68,15 @@ pub fn install_file(file: &Path, dirs: &Directories, crypto: &dyn PackageCrypto,
 }
 
 /// Unpacks `package` into the first of `dirs`, its signature checked as
-/// `trust` says, marked as `how` it is installed: its directory. One
-/// installed already of the same digests is kept.
+/// `trust` says, and marks it as installed `how`. It returns the
+/// package's directory. One installed already of the same digests is kept.
 ///
 /// # Errors
 ///
 /// SQLSTATE 38T08 if its signature does not verify or one required is
 /// not there; 38T07 if the version is installed already with other
 /// files; 38T05 if `dirs` names none; the manifest's errors; of writing.
+/// SQLCODE -915 if the digests of a version installed cannot be read.
 pub fn install_package(
     package: &Package,
     dirs: &Directories,
@@ -92,8 +93,7 @@ pub fn install_package(
     let target = root.join(&manifest.name).join(version.to_string());
     let digests = digests_text(package);
     if target.exists() {
-        let theirs = std::fs::read_to_string(target.join(DIGESTS_FILE)).unwrap_or_default();
-        if theirs != digests {
+        if installed_digests(&target)? != digests {
             return Err(changed(&format!("{} is installed already, with other files", target.display())));
         }
         if how == Installed::Explicit {
@@ -109,6 +109,18 @@ pub fn install_package(
         let _ = std::fs::remove_dir_all(&staging);
     }
     written.map(|()| target)
+}
+
+/// The digests file of the version installed in `target`, empty if it
+/// has none, as a directory no package made.
+///
+/// # Errors
+///
+/// SQLCODE -915 if it is there but cannot be read.
+fn installed_digests(target: &Path) -> Result<String> {
+    let file = target.join(DIGESTS_FILE);
+    std::fs::read_to_string(&file)
+        .or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(String::new()) } else { Err(read_error(&file, &e)) })
 }
 
 /// Writes `package`'s entries, its digests and its state into `into`.
@@ -152,14 +164,15 @@ pub fn mark(dir: &Path, how: Installed) -> Result<()> {
     std::fs::write(&file, format!("{text}\n")).map_err(|e| write_error(&file, &e))
 }
 
-/// How the package in `dir` is installed: by name unless its state file
-/// says it is a dependency.
+/// How the package in `dir` is installed. It is by name unless its state
+/// file says it is a dependency.
 pub fn installed_how(dir: &Path) -> Installed {
     let text = std::fs::read_to_string(dir.join(STATE_FILE)).unwrap_or_default();
     if text.trim() == DEPENDENCY { Installed::Dependency } else { Installed::Explicit }
 }
 
-/// The digests file of `package`.
+/// The digests file of `package`. Writing to a `String` cannot fail, so
+/// each `writeln!` result is dropped.
 fn digests_text(package: &Package) -> String {
     let mut text = format!("{DIGESTS_HEADER} {FORMAT}\n");
     if let Some((key, signature)) = &package.signature {
@@ -171,8 +184,8 @@ fn digests_text(package: &Package) -> String {
     text
 }
 
-/// What a digests file says: the signature, and each entry's digest and
-/// path.
+/// What a digests file says. It holds the signature, and each entry's
+/// digest and path.
 struct Digests {
     signature: Option<(PublicKey, Signature)>,
     entries: Vec<(Digest, String)>,
@@ -199,30 +212,50 @@ fn read_digests(text: &str) -> Result<Digests> {
     Ok(d)
 }
 
-/// Checks the plug-in installed in `dir`: each file its digests file names
-/// is what its digest says, and its signature as `trust` says. A
-/// directory no package installed has no digests file, and passes unless
-/// a signature is required.
+/// The contents of `file`, none if there is no such file.
 ///
-/// The signer, in hexadecimal, if a key trusted signed it.
+/// # Errors
+///
+/// SQLCODE -915 if it is there and cannot be read. A read that fails is
+/// not taken for a file absent, nor for one changed.
+fn read_if_there(file: &Path) -> Result<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(content) => Ok(Some(content)),
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                Ok(None)
+            } else {
+                Err(read_error(file, &e))
+            }
+        }
+    }
+}
+
+/// Checks the plug-in installed in `dir`. Each file its digests file
+/// names must be what its digest says, and its signature is checked as
+/// `trust` says. A directory no package installed has no digests file,
+/// and passes unless a signature is required. It returns the signer in
+/// hexadecimal if a key trusted signed it.
 ///
 /// # Errors
 ///
 /// SQLSTATE 38T07 if a file changed or is missing; 38T08 if its
 /// signature does not verify, or none by a key trusted is there and one is
-/// required.
+/// required; SQLCODE -915 if the digests file or a file it names is there
+/// and cannot be read.
 pub fn verify_installed(dir: &Path, crypto: &dyn PackageCrypto, trust: &Trust) -> Result<Option<String>> {
     let file = dir.join(DIGESTS_FILE);
-    let Ok(text) = std::fs::read_to_string(&file) else {
+    let Some(bytes) = read_if_there(&file)? else {
         if trust.require_signed {
             return Err(untrusted(&format!("{} was installed from no signed package, and PLUGINS.REQUIRE_SIGNED is ON", dir.display())));
         }
         return Ok(None);
     };
+    let text = String::from_utf8(bytes).map_err(|_| malformed(&format!("its {DIGESTS_FILE} is not UTF-8")))?;
     let digests = read_digests(&text)?;
     let mut manifest = None;
     for (digest, path) in &digests.entries {
-        let content = std::fs::read(place(dir, path)).map_err(|e| changed(&format!("{path} cannot be read: {e}")))?;
+        let content = read_if_there(&place(dir, path))?.ok_or_else(|| changed(&format!("{path} is missing from {}", dir.display())))?;
         if crypto.sha256(&content) != *digest {
             return Err(changed(&format!("{path} in {} is not what it was when installed", dir.display())));
         }
@@ -237,8 +270,9 @@ pub fn verify_installed(dir: &Path, crypto: &dyn PackageCrypto, trust: &Trust) -
 }
 
 /// The scripts of SQL that upgrade `manifest`'s package from the version
-/// `from`: of each UPGRADE FROM whose range holds `from`, in the order of
-/// the lowest version each range names, then as written.
+/// `from`. They are those of each UPGRADE FROM whose range holds `from`.
+/// They are in the order of the lowest version each range names, and
+/// then as written.
 ///
 /// # Errors
 ///

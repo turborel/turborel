@@ -287,7 +287,7 @@ fn a_failed_write_stops_appends_until_recovery() {
 /// in one call, a large one in two.
 #[test]
 fn a_file_opened_from_a_known_end_checks_only_what_follows() {
-    use turborel::disk::measured::MeasuredFileSystem;
+    use crate::common::measured::MeasuredFileSystem;
     let scratch = Scratch::new("blocks-known-end");
     let path = scratch.path("f");
     let ids = three_blocks(&path);

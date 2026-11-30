@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-4:2006 draft §14.1 to §14.4, §12.1] `<compound
-//! statement>`, and the declarations of its lists, in their order:
-//! variables and conditions, cursors, then handlers.
+//! statement>`, and the declarations of its lists, in their order. The
+//! order is variables and conditions, cursors, then handlers.
 
 use super::{ATOMIC, Block, BlockKind, DECLARED_FIRST, rule_at};
 use crate::ast::{
@@ -94,7 +94,7 @@ impl Parser {
         self.is_kw(kw::DECLARE) && matches!(self.peek_at(1), Tok::Identifier(_)) && cursor(self.peek_at(2))
     }
 
-    /// Whether DECLARE begins a `<local declaration>` here: of a variable
+    /// Whether DECLARE begins a `<local declaration>` here, of a variable
     /// or a condition.
     fn at_local_declaration(&self) -> bool {
         self.is_kw(kw::DECLARE) && matches!(self.peek_at(1), Tok::Identifier(_)) && !self.at_handler() && !self.at_local_cursor()
@@ -103,7 +103,8 @@ impl Parser {
     /// [§14.4] `<SQL variable declaration>` ::= DECLARE `<SQL variable name
     /// list>` `<data type>` \[`<default clause>`\], or [§14.3] `<condition
     /// declaration>` ::= DECLARE `<condition name>` CONDITION \[FOR
-    /// `<sqlstate value>`\]: each name new to the block \[SR10, SR11\].
+    /// `<sqlstate value>`\], each name new to the block \[§14.1 SR10,
+    /// SR11\].
     fn local_declaration(&mut self) -> Result<LocalDeclaration> {
         self.expect_kw(kw::DECLARE)?;
         let mut names = vec![self.label()?];
@@ -129,8 +130,8 @@ impl Parser {
         Ok(Label { name: self.identifier()?, at })
     }
 
-    /// Notes `name` among the names `list` gives of the innermost block,
-    /// refused as `rule` says if it is there already: a `what`.
+    /// Notes `name`, a `what`, among the names `list` gives of the innermost
+    /// block. A name there already is refused as `rule` says.
     fn declared(&mut self, name: &Label, list: impl Fn(&mut Block) -> &mut Vec<String>, rule: &str, what: &str) -> Result<()> {
         let Some(block) = self.blocks.last_mut() else { return Ok(()) };
         let names = list(block);
@@ -143,9 +144,9 @@ impl Parser {
     }
 
     /// [§12.1] A `<declare cursor>` of a `<local cursor declaration
-    /// list>`: DECLARE `<cursor name>` \[`<cursor sensitivity>`\]
+    /// list>`. It is DECLARE `<cursor name>` \[`<cursor sensitivity>`\]
     /// \[SCROLL\] CURSOR FOR `<cursor specification>`, its name new to the
-    /// block \[SR12\].
+    /// block \[§14.1 SR12\].
     fn local_cursor_declaration(&mut self) -> Result<LocalCursor> {
         self.expect_kw(kw::DECLARE)?;
         let name = self.label()?;
@@ -161,7 +162,7 @@ impl Parser {
     }
 
     /// `<cursor sensitivity>` ::= SENSITIVE | INSENSITIVE | ASENSITIVE, if
-    /// one is next: whether INSENSITIVE.
+    /// one is next, and whether it is INSENSITIVE.
     pub(super) fn cursor_sensitivity(&mut self) -> bool {
         if self.accept_kw(kw::INSENSITIVE) {
             return true;

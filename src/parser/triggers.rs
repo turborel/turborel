@@ -105,7 +105,7 @@ impl Transition {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.49 SR7c] Whether a trigger on `event`
-    /// may not name it: OLD of INSERT, NEW of DELETE.
+    /// may not name it. That is OLD of INSERT, NEW of DELETE.
     fn refused_by(self, event: &TriggerEvent) -> bool {
         match event {
             TriggerEvent::Insert => self.is_old(),
@@ -129,8 +129,8 @@ enum ActionStatement {
     Calling,
     /// A statement of a kind §11.49 SR13 names, as the standard calls it.
     Refused(&'static str),
-    /// A cursor statement: the rule its `<cursor name>` breaks and the
-    /// statement's production.
+    /// A cursor statement. It gives the rule its `<cursor name>` breaks
+    /// and the statement's production.
     Cursor(&'static str, &'static str),
     /// No `<SQL procedure statement>`.
     Other,
@@ -205,7 +205,8 @@ fn is_parameter_token(tok: &Tok) -> bool {
 }
 
 impl Parser {
-    /// Whether a `<trigger definition>` begins here: CREATE, then TRIGGER.
+    /// Whether a `<trigger definition>` begins here. It does at CREATE,
+    /// then TRIGGER.
     pub(super) fn next_is_trigger(&self) -> bool {
         let Tok::Identifier(word) = self.peek_at(1) else { return false };
         word == TRIGGER
@@ -406,9 +407,9 @@ impl Parser {
         if self.toks.iter().any(|t| t.start == at && is_parameter_token(&t.tok)) { parameter_refused(at) } else { e }
     }
 
-    /// `<triggered action>` after FOR EACH: \[`<triggered when clause>`\]
-    /// `<triggered SQL statement>`, of a trigger at `time`, with the
-    /// latter's text.
+    /// `<triggered action>` after FOR EACH. It is \[`<triggered when
+    /// clause>`\] `<triggered SQL statement>`, of a trigger at `time`, with
+    /// the latter's text.
     fn triggered_action(&mut self, time: ActionTime) -> Result<(Option<Written<SearchCondition>>, StatementList, String)> {
         let when = if self.is_kw(kw::WHEN) {
             if time == ActionTime::InsteadOf {
@@ -430,10 +431,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-4:2006 draft §9.19] The `<triggered SQL statement>`
-    /// of a trigger at `time`: an `<SQL procedure statement>`, a compound
-    /// one ATOMIC. One of only statements, BEGIN ATOMIC {`<SQL procedure
-    /// statement>` `<semicolon>`}... END as ISO/IEC 9075-2:2023 §11.49
-    /// has it, is its statements, run as one atomic statement as before.
+    /// next, an `<SQL procedure statement>` or a compound one ATOMIC. BEGIN
+    /// ATOMIC {`<SQL procedure statement>` `<semicolon>`}... END, as ISO/IEC
+    /// 9075-2:2023 §11.49 writes it, is read as its statements, run as one.
     fn triggered_statements(&mut self) -> Result<StatementList> {
         let at = self.here();
         let compound = self.is_kw(kw::BEGIN);
@@ -484,10 +484,10 @@ impl Parser {
         }
     }
 
-    /// A statement read whole, refused if it names a cursor: a positioned
-    /// UPDATE or DELETE, whose cursor no `<triggered action>` declares
-    /// [ISO/IEC 9075-2:2023 §14.8 SR1, §14.13 SR1], or one of dynamic SQL
-    /// [§11.49 SR13].
+    /// A statement read whole, refused if it names a cursor. That is a
+    /// positioned UPDATE or DELETE, whose cursor no `<triggered action>`
+    /// declares [ISO/IEC 9075-2:2023 §14.8 SR1, §14.13 SR1], or one of
+    /// dynamic SQL [§11.49 SR13].
     fn cursorless_statement(&mut self) -> Result<SqlStatement> {
         let at = self.here();
         let statement = self.sql_statement()?;
@@ -544,8 +544,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.49 SR13] The kind of the statement SET
-    /// begins: of a transaction, a connection, dynamic SQL or else the
-    /// session.
+    /// begins. It is of a transaction, a connection, dynamic SQL or else
+    /// the session.
     fn set_statement_kind(&self) -> ActionStatement {
         if self.next_is_kw(kw::TRANSACTION) || self.next_is_kw(kw::CONSTRAINTS) {
             return ActionStatement::Refused("an <SQL transaction statement>");
@@ -563,7 +563,7 @@ impl Parser {
     /// target specification>` in a `<triggered action>`, where the one
     /// kind it may be is a new transition variable column reference
     /// `N`.`C` of a BEFORE trigger's `<new transition variable name>` N
-    /// [§6.4 SR7, §6.6 SR13]: C, marked as such.
+    /// [§6.4 SR7, §6.6 SR13]. It gives C, marked as such.
     pub(super) fn transition_target(&mut self) -> Result<ParameterSpecification> {
         let at = self.here();
         if self.at_new_transition_column() {
@@ -594,7 +594,7 @@ impl Parser {
     }
 }
 
-// Unit tests: each form of the statements parsed, and each Syntax Rule
-// refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests. Each form of the statements is parsed, and each Syntax Rule
+// is refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

@@ -1,13 +1,13 @@
 //! Abstract syntax of periods [ISO/IEC 9075-2:2023 §4.16, §11.3, §11.27,
-//! §11.28]: a `<table period definition>` in a table's elements or added
-//! by ALTER TABLE, and DROP PERIOD; and the `<period predicate>`s that
-//! compare periods [§8.20].
+//! §11.28]. It covers a `<table period definition>` in a table's elements
+//! or added by ALTER TABLE, and DROP PERIOD. It also covers the `<period
+//! predicate>`s that compare periods [§8.20].
 
 /// [ISO/IEC 9075-2:2023 §11.3] The name of the system-time period.
 pub const SYSTEM_TIME: &str = "SYSTEM_TIME";
 
 /// [ISO/IEC 9075-2:2023 §11.3] `<system or application time period
-/// specification>`: the name of a period.
+/// specification>`. It is the name of a period.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PeriodName {
     /// `<system time period specification>` ::= PERIOD FOR SYSTEM_TIME.
@@ -18,8 +18,8 @@ pub enum PeriodName {
 }
 
 impl PeriodName {
-    /// The name as the period descriptor holds it: SYSTEM_TIME, or the
-    /// application-time period's [§4.16.1].
+    /// The name as the period descriptor holds it. It is SYSTEM_TIME, or
+    /// the application-time period's [§4.16.1].
     pub fn name(&self) -> &str {
         match self {
             PeriodName::SystemTime => SYSTEM_TIME,
@@ -62,9 +62,9 @@ pub enum PeriodOperator {
     ImmediatelySucceeds,
 }
 
-/// [ISO/IEC 9075-2:2023 §8.20] An operand of a `<period predicate>`: a
-/// `<period predicand>` PERIOD ( start , end ); or a value, which the
-/// binder finds a `<period reference>`, a `<basic identifier chain>`
+/// [ISO/IEC 9075-2:2023 §8.20] An operand of a `<period predicate>`. It is
+/// a `<period predicand>` PERIOD ( start , end ), or a value. The binder
+/// finds the value a `<period reference>`, a `<basic identifier chain>`
 /// naming a period, or, after CONTAINS, a point in time.
 #[derive(Debug, Clone)]
 pub enum PeriodOperand {
@@ -75,7 +75,8 @@ pub enum PeriodOperand {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6] A `<query system time period
-/// specification>`: the system rows of a system-versioned table read.
+/// specification>`. It names the system rows of a system-versioned table
+/// that are read.
 #[derive(Debug, Clone)]
 pub struct SystemTimeRead {
     /// Which rows.
@@ -87,7 +88,7 @@ pub struct SystemTimeRead {
 impl SystemTimeRead {
     /// [ISO/IEC 9075-2:2023 §7.6 SR9c] Whether it is FOR SYSTEM_TIME AS
     /// OF CURRENT_TIMESTAMP, as a system-versioned table read with none
-    /// is read: its current rows.
+    /// is read. That reads its current rows.
     #[must_use]
     pub fn current(&self) -> bool {
         let SystemTimeKind::AsOf(super::ValueExpression::Datetime(f)) = &self.kind else { return false };
@@ -99,11 +100,11 @@ impl SystemTimeRead {
 /// period specification>` reads.
 #[derive(Debug, Clone)]
 pub enum SystemTimeKind {
-    /// FOR SYSTEM_TIME AS OF `<point in time 1>`: the rows current then.
+    /// FOR SYSTEM_TIME AS OF `<point in time 1>`. It reads the rows current then.
     AsOf(super::ValueExpression),
     /// FOR SYSTEM_TIME BETWEEN \[SYMMETRIC\] `<point in time 1>` AND
-    /// `<point in time 2>`: the rows current at a time from the first to
-    /// the second, both included; SYMMETRIC if written.
+    /// `<point in time 2>`. It reads the rows current at a time from the
+    /// first to the second, both included. It holds SYMMETRIC if written.
     Between(bool, super::ValueExpression, super::ValueExpression),
     /// FOR SYSTEM_TIME FROM `<point in time 1>` TO `<point in time 2>`:
     /// the rows current at a time from the first, included, to the

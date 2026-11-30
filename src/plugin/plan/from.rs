@@ -1,23 +1,23 @@
-//! \[DESIGN\] The plan form of a logical plan (RULES.md D275): each node
-//! the form says whole made of its parts, the rest kept, with what the
-//! planner knows of each node's columns and size. What the form keeps, of
-//! nodes and expressions alike, is held here (`Kept`), so the plan of the
-//! form rewritten (`back.rs`) takes it back unopened.
+//! \[DESIGN\] The plan form of a logical plan (RULES.md D275). Each node
+//! the form says whole is made of its parts, and the rest are kept. Each
+//! node carries what the planner knows of its columns and size. What the
+//! form keeps, of nodes and expressions alike, is held here (`Kept`). So
+//! the plan of the form rewritten (`back.rs`) takes it back unopened.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use super::estimate::{Sized, of_node, scanned};
 use super::typed::{Typed, of_node as types_of, of_value, parsed, same, text};
-use super::{Body, Column, Expression, Form, JoinKind, Key, MAX_DEPTH, Node, Op, Operator, SetKind};
+use super::{Body, Column, ColumnStatistics, Expression, Form, JoinKind, Key, MAX_DEPTH, Node, Op, Operator, SetKind};
 use crate::db::State;
 use crate::error::Result;
 use crate::logical::{Cond, Expr, LogicalPlan, OuterJoin, SetOp, cond_columns, expr_columns};
 use crate::plugin::errors::violation;
 use crate::value::{ArithOp, CompOp, DataType, Value};
 
-/// A node of the planner's the form keeps: it with its inputs taken out,
-/// its inputs' types and its own.
+/// A node of the planner's that the form keeps. It is held with its inputs
+/// taken out, beside its inputs' types and its own.
 #[derive(Debug, Clone)]
 pub(super) struct KeptNode {
     pub(super) node: LogicalPlan,
@@ -25,8 +25,8 @@ pub(super) struct KeptNode {
     pub(super) types: Vec<Typed>,
 }
 
-/// An expression of the planner's the form shows opaque: a value's or a
-/// condition's.
+/// An expression of the planner's that the form shows opaque, a value or a
+/// condition.
 #[derive(Debug, Clone)]
 pub(super) enum Held {
     Expr(Expr),
@@ -98,9 +98,9 @@ fn kept_op(plan: &LogicalPlan) -> Op {
     }
 }
 
-/// Whether a node kept shows its inputs: all but a recursive query's
-/// members and a polymorphic table function's tables, whose plans are
-/// read by a fixpoint or its components alone.
+/// Whether a node kept shows its inputs. All do but a recursive query's
+/// members and a polymorphic table function's tables, whose plans only a
+/// fixpoint or its components read.
 fn opens_inputs(plan: &LogicalPlan) -> bool {
     !matches!(plan, LogicalPlan::Recursive { .. } | LogicalPlan::Polymorphic(_))
 }
@@ -116,7 +116,10 @@ impl Making<'_> {
         let deeper = within(depth)?;
         let id = self.next;
         self.next = self.next.saturating_add(1);
-        let body = self.body(plan, deeper)?;
+        // A scan's statistics are read once, for its body and its size.
+        let scan = if let LogicalPlan::Scan { table, names, .. } = plan { Some(scanned(self.st, table, names.len())) } else { None };
+        let (scan_size, statistics) = scan.unzip();
+        let body = self.body(plan, deeper, statistics)?;
         let (mut inputs, mut inner, mut sizes) = (Vec::new(), Vec::new(), Vec::new());
         if body.is_some() || opens_inputs(plan) {
             for input in plan.inputs() {
@@ -127,11 +130,7 @@ impl Making<'_> {
             }
         }
         let types = types_of(plan, &inner, self.st);
-        let size = if let LogicalPlan::Scan { table, names, .. } = plan {
-            scanned(self.st, table, names.len()).0
-        } else {
-            of_node(self.st, plan, &sizes)
-        };
+        let size = scan_size.unwrap_or_else(|| of_node(self.st, plan, &sizes));
         let kept = body.is_none();
         if kept {
             let node = if opens_inputs(plan) { stripped(plan) } else { plan.clone() };
@@ -146,12 +145,12 @@ impl Making<'_> {
         Ok((Node { op, id, kept, columns, rows: size.rows, width: size.width, body, inputs }, types, size))
     }
 
-    /// The operator and body of `plan`, if the form says it whole.
-    fn body(&mut self, plan: &LogicalPlan, depth: usize) -> Result<Option<(Op, Body)>> {
+    /// The operator and body of `plan`, if the form says it whole. A scan's
+    /// `statistics` are those `scanned` read.
+    fn body(&mut self, plan: &LogicalPlan, depth: usize, statistics: Option<Vec<ColumnStatistics>>) -> Result<Option<(Op, Body)>> {
         Ok(Some(match plan {
-            LogicalPlan::Scan { table, names, located: false, .. } => {
-                let statistics = scanned(self.st, table, names.len()).1;
-                (Op::Scan, Body::Scan { table: table.to_string(), statistics })
+            LogicalPlan::Scan { table, located: false, .. } => {
+                (Op::Scan, Body::Scan { table: table.to_string(), statistics: statistics.unwrap_or_default() })
             }
             LogicalPlan::Filter { cond, .. } => (Op::Filter, Body::Filter(self.cond(cond, depth)?)),
             LogicalPlan::Project { exprs, .. } => (Op::Project, Body::Project(self.exprs(exprs, depth)?)),
@@ -177,8 +176,9 @@ impl Making<'_> {
             LogicalPlan::Values { rows, .. } => {
                 (Op::Values, Body::Values(rows.iter().map(|row| self.exprs(row, depth)).collect::<Result<_>>()?))
             }
-            // A mark's three values are no join kind of the form: the node is
-            // kept (RULES.md D641).
+            // A mark's three values are no join kind of the form, so the node
+            // is kept (RULES.md D641). A scan that reads its rows' ids, and
+            // a set operator that compares only leading columns, are kept too.
             LogicalPlan::Scan { .. }
             | LogicalPlan::MarkJoin(_)
             | LogicalPlan::SetOp { .. }
@@ -289,13 +289,14 @@ fn column(i: usize) -> u32 {
     u32::try_from(i).unwrap_or(u32::MAX)
 }
 
-/// Whether `v` is a literal the form says: the null value, or a value of
-/// a type it writes, which protocol 1 carries as itself.
+/// Whether `v` is a literal the form says. It is the null value, or a
+/// value of a type the form writes, which protocol 1 carries as itself.
 fn literal(v: &Value) -> bool {
     v.is_null() || of_value(v).is_some()
 }
 
-/// Whether the form says CAST to `t`: its text read again is it.
+/// Whether the form says CAST to `t`, which it does when `t`'s text reads
+/// back as `t`.
 fn says(t: &DataType) -> bool {
     let typed: Typed = Some(t.clone());
     parsed(&t.to_string()).is_ok_and(|back| same(&back, &typed))

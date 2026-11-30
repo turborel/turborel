@@ -30,6 +30,7 @@ use super::super::hash::{Seed, canonical};
 use super::direct::NULL_NUMBER;
 use crate::error::Result;
 use crate::storage::{Batch, Column, Ints, Texts};
+use crate::value::binary64::{FRACTION_BITS, FRACTION_MASK};
 use crate::value::{Bucket, Datetime, DecFloat, Decimal, MAX_EXACT_PRECISION, Value, key_bucket, pow10};
 
 /// \[DESIGN\] 1.5 × 2^52, to which an integer of fewer than 51 bits is
@@ -45,10 +46,6 @@ const MAGIC_UNITS: u64 = 1_u64 << 51_u32;
 
 /// \[DESIGN\] As `MAGIC_RANGE`, as an `f64`.
 const MAGIC_RANGE_F64: f64 = 2_251_799_813_685_248.0_f64;
-
-/// \[DESIGN\] (RULES.md D1288) The bits of an `f64`'s mantissa, which its
-/// exponent's 11 bits and its sign follow (IEEE 754 binary64).
-const MANTISSA_BITS: u32 = 52;
 
 /// \[DESIGN\] (RULES.md D1288) The exponent's bits of an `f64` of 2^51 or
 /// more and below 2^52, the least a whole number read from an `f64`'s
@@ -234,9 +231,9 @@ fn whole_f64(f: f64) -> Option<i64> {
     }
     // Of the magnitude, so no sign is above the exponent's bits.
     let bits = f.abs().to_bits();
-    let above = 1_u64 << MANTISSA_BITS;
-    let mantissa = (bits & above.wrapping_sub(1)) | above;
-    let magnitude = match u32::try_from((bits >> MANTISSA_BITS).checked_sub(LEAST_EXPONENT)?).ok()?.checked_sub(1) {
+    let above = 1_u64 << FRACTION_BITS;
+    let mantissa = (bits & FRACTION_MASK) | above;
+    let magnitude = match u32::try_from((bits >> FRACTION_BITS).checked_sub(LEAST_EXPONENT)?).ok()?.checked_sub(1) {
         Some(up) => mantissa.checked_shl(up)?,
         None => (mantissa & 1 == 0).then_some(mantissa >> 1_u32)?,
     };

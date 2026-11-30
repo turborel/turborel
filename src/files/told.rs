@@ -1,8 +1,9 @@
 //! \[DESIGN\] What the file manager tells the database's sink (RULES.md
-//! D56): a failure no caller is left to tell, as a file nothing needs not
-//! removed (`FileSystem::discard`); and FILES.MAX_OPEN too low for the
-//! work, more files opened again in a minute than it lets be open, told
-//! at most once a minute.
+//! D56). It tells a failure no caller is left to tell, such as a file
+//! nothing needs that could not be removed (`FileSystem::discard`). It
+//! also tells when FILES.MAX_OPEN is too low for the work, that is, when
+//! more files are opened again in a minute than it lets be open. That is
+//! told at most once a minute.
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -13,9 +14,9 @@ use crate::diagnostics::{Diagnostics, Event, NoDiagnostics};
 use crate::error::SqlError;
 
 /// \[DESIGN\] The span reopens are counted over, and the least between two
-/// warnings. Fixed, not a setting (RULES.md D36): how often the
-/// diagnostics hear of one trouble, not a pace of work; FILES.MAX_OPEN is
-/// what an operator tunes.
+/// warnings. It is fixed, not a setting (RULES.md D36), because it is how
+/// often the diagnostics hear of one trouble, not a pace of work.
+/// FILES.MAX_OPEN is what an operator tunes.
 const WINDOW: Duration = Duration::from_secs(60);
 
 /// Where the registry tells, and its count of reopens.
@@ -55,8 +56,8 @@ impl Registry {
         self.tell(&Event::Failed(e.clone()));
     }
 
-    /// Counts a file opened again, at `now`: past the limit in the span,
-    /// warned once a span.
+    /// Counts a file opened again, at `now`. Past the limit in the span, it
+    /// warns once a span.
     pub(super) fn reopened(&self, now: Instant) {
         let limit = u64::try_from(self.limit.load(Ordering::Acquire)).unwrap_or(u64::MAX);
         let mut window = self.teller.window.lock().unwrap_or_else(PoisonError::into_inner);

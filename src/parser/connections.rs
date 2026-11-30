@@ -9,11 +9,11 @@ use crate::lexer::{Tok, kw, lex};
 
 impl Parser {
     /// [ISO/IEC 9075:1992 §15] The connection statement `src` is, if it is
-    /// one: CONNECT, SET CONNECTION or DISCONNECT, read whole.
+    /// one. It is CONNECT, SET CONNECTION or DISCONNECT, read whole.
     ///
     /// # Errors
     ///
-    /// `src` begins as one and is not one: a syntax error.
+    /// A syntax error if `src` begins as one and is not one.
     pub fn connection_statement(src: &str) -> Result<Option<ConnectionStatement>> {
         let tokens = lex(src)?;
         let words: Vec<&Tok> = tokens.iter().take(2).map(|t| &t.tok).collect();

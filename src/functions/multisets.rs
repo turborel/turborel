@@ -30,7 +30,7 @@ pub const MULTISET: &str = "MULTISET";
 const SET: &str = "SET";
 const SET_PREDICATE: &str = "IS A SET";
 
-/// The elements of `v`, a multiset; none if it is null.
+/// The elements of `v`, a multiset. None if it is null.
 fn elements<'v>(v: Option<&'v Value>, of: &str) -> Result<Option<&'v [Value]>> {
     match v {
         Some(Value::Multiset(m)) => Ok(Some(m)),
@@ -40,7 +40,8 @@ fn elements<'v>(v: Option<&'v Value>, of: &str) -> Result<Option<&'v [Value]>> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.52 GR2] `<multiset value constructor by
-/// enumeration>`: its elements, each already cast to the element type.
+/// enumeration>`. It makes its elements, each already cast to the element
+/// type, a multiset.
 pub struct MultisetOf(pub DataType);
 
 impl ScalarFunction for MultisetOf {
@@ -56,9 +57,9 @@ impl ScalarFunction for MultisetOf {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.26 SR1] `<multiset element reference>`, as the
-/// scalar subquery of UNNEST of it: null of a null or empty multiset, as
-/// of no row [§7.11 GR1b]; its element of one; else cardinality violation
-/// [§7.11 GR1a], 21000.
+/// scalar subquery of UNNEST of it. It is null of a null or empty multiset,
+/// as of no row [§7.11 GR1b], and its element of one. Else it raises
+/// cardinality violation [§7.11 GR1a], 21000.
 pub struct ElementOfMultiset(pub DataType);
 
 impl ScalarFunction for ElementOfMultiset {
@@ -81,9 +82,9 @@ impl ScalarFunction for ElementOfMultiset {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.51 SR2] `<multiset set function>`: null of a
-/// null multiset; else one element of each class of elements not
-/// distinct from one another, as SELECT DISTINCT of UNNEST of it keeps.
+/// [ISO/IEC 9075-2:2023 §6.51 SR2] `<multiset set function>`. It is null
+/// of a null multiset. Else it keeps one element of each class of elements
+/// not distinct from one another, as SELECT DISTINCT of UNNEST of it keeps.
 pub struct SetOf(pub DataType);
 
 impl ScalarFunction for SetOf {
@@ -101,8 +102,8 @@ impl ScalarFunction for SetOf {
 
 /// [ISO/IEC 9075-2:2023 §6.50 SR2d, SR3d, SR4d] MULTISET UNION, EXCEPT or
 /// INTERSECT, DISTINCT if `.1`, of operands already cast to the result
-/// type `.2`: null if either is; else as `multisets::combined` makes it,
-/// within `MAX_MULTISET_CARDINALITY` [§10.9 GR3b].
+/// type `.2`. It is null if either is. Else it is as `multisets::combined`
+/// makes it, within `MAX_MULTISET_CARDINALITY` [§10.9 GR3b].
 pub struct MultisetCombination(pub BagOp, pub bool, pub DataType);
 
 impl MultisetCombination {
@@ -135,7 +136,7 @@ impl ScalarFunction for MultisetCombination {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.2 GR1] Whether `x` = `e`, unknown if either is
-/// or holds a null as that rule says; of large objects, read as they must
+/// or holds a null as that rule says. Large objects are read as they must
 /// be (`value::proxies`).
 fn equals(x: &Value, e: &Value) -> Result<Option<bool>> {
     Ok(match proxies(x, e)? {
@@ -149,10 +150,10 @@ fn truth(t: Option<bool>) -> Value {
     t.map_or(Value::Null, Value::Bool)
 }
 
-/// [ISO/IEC 9075-2:2023 §8.16 GR3] "XV MEMBER OF MV": false of an empty
-/// multiset \[GR3a\]; unknown if either is null \[GR3b\]; true if XV = an
-/// element \[GR3c i\]; else unknown if an element is null \[GR3c ii\];
-/// else false. An element compared unknown, as a row holding a null is,
+/// [ISO/IEC 9075-2:2023 §8.16 GR3] "XV MEMBER OF MV". It is false of an
+/// empty multiset \[GR3a\], and unknown if either is null \[GR3b\]. It is
+/// true if XV = an element \[GR3c i\]. Else it is unknown if an element is
+/// null \[GR3c ii\], and false if not. An element compared unknown, as a row holding a null is,
 /// is not equal and leaves it unknown, as `=` of it is [§8.2 GR1].
 pub struct MemberOf;
 
@@ -182,10 +183,10 @@ impl ScalarFunction for MemberOf {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §8.17 GR3] "CV SUBMULTISET OF MV": true of an
-/// empty CV \[GR3a\]; unknown if either is null \[GR3b\]; false if CV has
-/// more elements \[GR3c i\]; else as `multisets::submultiset` pairs them
-/// \[GR3c ii to iv\].
+/// [ISO/IEC 9075-2:2023 §8.17 GR3] "CV SUBMULTISET OF MV". It is true of
+/// an empty CV \[GR3a\], and unknown if either is null \[GR3b\]. It is
+/// false if CV has more elements \[GR3c i\]. Else it is as
+/// `multisets::submultiset` pairs them \[GR3c ii to iv\].
 pub struct SubmultisetOf;
 
 impl ScalarFunction for SubmultisetOf {
@@ -209,8 +210,8 @@ impl ScalarFunction for SubmultisetOf {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.18 SR4] "CVE IS A SET", CARDINALITY ( CVE ) =
-/// CARDINALITY ( SET ( CVE ) ): unknown if CVE is null; else whether no
-/// two of its elements are not distinct from each other.
+/// CARDINALITY ( SET ( CVE ) ). It is unknown if CVE is null. Else it is
+/// whether no two of its elements are not distinct from each other.
 pub struct IsASet;
 
 impl ScalarFunction for IsASet {
@@ -242,11 +243,11 @@ pub struct MultisetAggregate {
 /// multisets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gathering {
-    /// COLLECT: the multiset of the values.
+    /// COLLECT, the multiset of the values.
     Collect,
-    /// FUSION: the multiset of the elements of the multisets.
+    /// FUSION, the multiset of the elements of the multisets.
     Fusion,
-    /// INTERSECTION: the multiset of the elements all the multisets have.
+    /// INTERSECTION, the multiset of the elements all the multisets have.
     Intersection,
 }
 
@@ -273,8 +274,10 @@ impl AggregateFunction for MultisetAggregate {
             (Gathering::Collect, Some(DataType::Row(r))) => {
                 r.fields.first().map(|f| DataType::multiset(f.data_type.clone())).ok_or_else(|| no_argument(self.kind))
             }
-            (Gathering::Fusion | Gathering::Intersection, Some(t)) if t.multiset_type().is_some() => Ok(t),
             (Gathering::Fusion | Gathering::Intersection, Some(t)) => {
+                if t.multiset_type().is_some() {
+                    return Ok(t);
+                }
                 fail(Code::SyntaxRule, format!("[ISO/IEC 9075-2:2023 §10.9 SR7m, SR7n] {} is of a multiset, not of {t}", self.kind.name()))
             }
             (Gathering::Collect, Some(_)) | (_, None) => Err(no_argument(self.kind)),
@@ -284,7 +287,7 @@ impl AggregateFunction for MultisetAggregate {
         Box::new(Gathered { kind: self.kind, by_query: self.by_query, elements: None })
     }
     /// COLLECT gathers an element of each row, within any bound on a
-    /// multiset's elements of one row; FUSION and INTERSECTION gather the
+    /// multiset's elements of one row. FUSION and INTERSECTION gather the
     /// elements of their values.
     fn gathers(&self) -> bool {
         self.kind == Gathering::Collect
@@ -303,7 +306,7 @@ struct Gathered {
 }
 
 impl Gathered {
-    /// [ISO/IEC 9075-2:2023 §10.9 GR3b] multiset value overflow past
+    /// [ISO/IEC 9075-2:2023 §10.9 GR3b] It raises multiset value overflow past
     /// `MAX_MULTISET_CARDINALITY`, as soon as it is passed, so it holds no
     /// more.
     fn within(&self, total: usize) -> Result<()> {
@@ -323,12 +326,12 @@ impl Accumulator for Gathered {
                 self.within(held.saturating_add(1))?;
                 self.elements.get_or_insert_with(Vec::new).push(row.first().cloned().unwrap_or(Value::Null));
             }
-            // [GR7d x] each element of each multiset.
+            // [GR7d x] Each element of each multiset.
             (Gathering::Fusion, Value::Multiset(m)) => {
                 self.within(held.saturating_add(m.len()))?;
                 self.elements.get_or_insert_with(Vec::new).extend(m.iter().cloned());
             }
-            // [GR7d xi] as many of each value as the multiset of fewest.
+            // [GR7d xi] As many of each value as the multiset of fewest.
             (Gathering::Intersection, Value::Multiset(m)) => {
                 let kept = match self.elements.take() {
                     None => m.to_vec(),
@@ -340,8 +343,8 @@ impl Accumulator for Gathered {
         }
         Ok(())
     }
-    /// [ISO/IEC 9075-2:2023 §10.9 GR7d ii] null of no values; of a
-    /// `<multiset value constructor by query>`, the empty multiset
+    /// [ISO/IEC 9075-2:2023 §10.9 GR7d ii] Null of no values. Of a
+    /// `<multiset value constructor by query>` it is the empty multiset
     /// [§6.52 GR3b].
     fn finish(&self) -> Result<Value> {
         Ok(match (&self.elements, self.by_query) {
@@ -352,7 +355,7 @@ impl Accumulator for Gathered {
     }
 }
 
-// Unit tests: each multiset value overflow, at the limit and one past it,
-// and the aggregates' null of no values (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of each multiset value overflow, at the limit and one past it,
+// and of the aggregates' null of no values (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

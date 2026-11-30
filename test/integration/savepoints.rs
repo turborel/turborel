@@ -142,7 +142,7 @@ fn savepoint_exceptions_17_8() {
     assert_eq!(state(a.run("ROLLBACK AND CHAIN TO SAVEPOINT S")), "42000");
     assert_eq!(state(a.run("SAVEPOINT")), "42000");
     let raised = a.run("RELEASE SAVEPOINT NONE").unwrap_err().sqlstate();
-    assert_eq!(raised.class(), SqlState::SAVEPOINT_EXCEPTION.class());
+    assert_eq!(raised.class(), SqlState::SAVEPOINT_INVALID_SPECIFICATION.class(), "of class 3B");
     a.run(
         "CREATE PROCEDURE H (OUT C CHAR(5)) MODIFIES SQL DATA BEGIN \
          DECLARE EXIT HANDLER FOR SQLEXCEPTION GET DIAGNOSTICS CONDITION 1 C = RETURNED_SQLSTATE; \

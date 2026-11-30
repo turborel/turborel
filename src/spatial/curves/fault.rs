@@ -47,26 +47,26 @@ pub enum Fault {
 
 impl Fault {
     /// The SQLSTATE, class 2F with the condition's subclass.
-    pub fn sqlstate(self) -> &'static str {
+    pub fn sqlstate(self) -> SqlState {
         match self {
-            Fault::InvalidArgument => "2FF02",
-            Fault::NonContiguousCurves => "2FF11",
-            Fault::UnsupportedUnit => "2FF14",
-            Fault::InvalidText => "2FF22",
-            Fault::InvalidGml => "2FF24",
-            Fault::MixedDimensions => "2FF25",
-            Fault::UnknownSrs => "2FF59",
-            Fault::TrianglesHaveNoHoles => "2FF66",
-            Fault::ThreePointsRequired => "2FF71",
-            Fault::InvalidGeometry => "2FF74",
-            Fault::FourPointRing => "2FF75",
-            Fault::MultipleSegments => "2FF76",
-            Fault::ExactlyThreePoints => "2FF77",
-            Fault::Collinear => "2FF78",
-            Fault::DistanceTooLong => "2FF79",
-            Fault::PointNotOnCurve => "2FF80",
-            Fault::MissingMeasures => "2FF84",
-            Fault::VectorCount => "2FF86",
+            Fault::InvalidArgument => SqlState::SPATIAL_INVALID_ARGUMENT,
+            Fault::NonContiguousCurves => SqlState::SPATIAL_NON_CONTIGUOUS_CURVES,
+            Fault::UnsupportedUnit => SqlState::SPATIAL_UNSUPPORTED_UNIT_SPECIFIED,
+            Fault::InvalidText => SqlState::SPATIAL_INVALID_WKT,
+            Fault::InvalidGml => SqlState::SPATIAL_INVALID_GML,
+            Fault::MixedDimensions => SqlState::SPATIAL_MIXED_COORDINATE_DIMENSIONS,
+            Fault::UnknownSrs => SqlState::SPATIAL_UNKNOWN_SPATIAL_REFERENCE_SYSTEM,
+            Fault::TrianglesHaveNoHoles => SqlState::SPATIAL_TRIANGLES_CANNOT_HAVE_HOLES,
+            Fault::ThreePointsRequired => SqlState::SPATIAL_AT_LEAST_THREE_POINTS,
+            Fault::InvalidGeometry => SqlState::SPATIAL_INVALID_GEOMETRY,
+            Fault::FourPointRing => SqlState::SPATIAL_EXTERIOR_RING_NOT_FOUR_POINTS,
+            Fault::MultipleSegments => SqlState::SPATIAL_CURVE_HAS_MULTIPLE_SEGMENTS,
+            Fault::ExactlyThreePoints => SqlState::SPATIAL_EXACTLY_THREE_POINTS,
+            Fault::Collinear => SqlState::SPATIAL_POINTS_ARE_COLLINEAR,
+            Fault::DistanceTooLong => SqlState::SPATIAL_DISTANCE_LONGER_THAN_CURVE,
+            Fault::PointNotOnCurve => SqlState::SPATIAL_POINT_NOT_ON_CURVE,
+            Fault::MissingMeasures => SqlState::SPATIAL_MISSING_MEASURE_VALUES,
+            Fault::VectorCount => SqlState::SPATIAL_INCORRECT_NUMBER_OF_VECTORS,
         }
     }
 
@@ -96,11 +96,7 @@ impl Fault {
 
     /// The error, its message the rule `rule` cites and then `detail`.
     pub fn at(self, rule: &str, detail: &str) -> SqlError {
-        let error = SqlError::new(Code::Data, format!("[{rule}] SQL/MM Spatial exception - {}: {detail}", self.words()));
-        match SqlState::parse(self.sqlstate()) {
-            Some(state) => error.with_state(state),
-            None => error,
-        }
+        SqlError::new(Code::Data, format!("[{rule}] SQL/MM Spatial exception - {}: {detail}", self.words())).with_state(self.sqlstate())
     }
 }
 
@@ -130,9 +126,9 @@ mod tests {
         assert_eq!(error.code, Code::Data);
         assert_eq!(error.sqlstate().as_str(), "2FF25");
         assert!(error.msg.contains("mixed coordinate dimensions"));
-        assert!(error.msg.contains("§5.1.67"));
+        assert_eq!(error.rule.as_deref(), Some("ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67"));
         for kind in [Fault::InvalidArgument, Fault::VectorCount, Fault::DistanceTooLong, Fault::Collinear] {
-            assert!(kind.sqlstate().starts_with("2FF"));
+            assert!(kind.sqlstate().as_str().starts_with("2FF"));
             assert_ne!(kind.words(), "");
         }
     }
@@ -164,7 +160,7 @@ mod tests {
         ];
         let mut seen = std::collections::BTreeSet::new();
         for (kind, state, words) in table {
-            assert_eq!(kind.sqlstate(), state);
+            assert_eq!(kind.sqlstate().as_str(), state);
             assert_eq!(kind.words(), words);
             assert_eq!(fault(kind, "§22", "detail").sqlstate().as_str(), state);
             assert!(seen.insert(state), "{state} is given twice");

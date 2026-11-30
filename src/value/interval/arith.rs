@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075:1992 §6.14, §6.15] Arithmetic of intervals: of two of one
-//! class, of one and a number, of a datetime and one, and the difference
-//! of two datetimes in one.
+//! [ISO/IEC 9075:1992 §6.14, §6.15] Arithmetic of intervals. It covers two
+//! of one class, one and a number, a datetime and one, and the difference
+//! of two datetimes as one.
 
 use super::{Interval, MAX_LEADING_PRECISION, Qualifier, unit};
 use crate::error::{Code, Result, SqlState, fail_with};
@@ -11,7 +11,7 @@ use crate::value::{ArithOp, NARROW_EXACT_PRECISION, Value, pow10};
 /// The digits of fraction an approximate factor is taken to.
 const FACTOR_SCALE: u32 = 9;
 
-/// SQLSTATE 22015: `what` leaves `q`'s leading field.
+/// SQLSTATE 22015, as `what` leaves `q`'s leading field.
 fn overflow<T>(what: &str, q: Qualifier) -> Result<T> {
     fail_with(Code::Data, SqlState::INTERVAL_FIELD_OVERFLOW, format!("[ISO/IEC 9075:1992 §6.15 GR4, GR5] {what} does not fit INTERVAL {q}"))
 }
@@ -28,9 +28,9 @@ fn within(units: Option<i128>, q: Qualifier, what: &str) -> Result<Value> {
     }
 }
 
-/// [ISO/IEC 9075:1992 §6.15 GR5] `a` plus, or minus, `b`, of one class:
-/// of the fields of both, its leading field one digit more than either's,
-/// up to `MAX_LEADING_PRECISION`, so no digit is lost.
+/// [ISO/IEC 9075:1992 §6.15 GR5] `a` plus, or minus, `b`, of one class.
+/// The result has the fields of both, and its leading field one digit more
+/// than either's, up to `MAX_LEADING_PRECISION`, so no digit is lost.
 ///
 /// # Errors
 ///
@@ -43,8 +43,8 @@ pub fn add(a: &Interval, b: &Interval, subtract: bool) -> Result<Value> {
 }
 
 /// [ISO/IEC 9075:1992 §6.15 GR4] `interval` times, or divided by, the
-/// number `factor`: of its fields, in units of its least, truncated, its
-/// leading field of `MAX_LEADING_PRECISION` digits.
+/// number `factor`. The result has its fields, truncated to units of its
+/// least, and its leading field of `MAX_LEADING_PRECISION` digits.
 ///
 /// # Errors
 ///
@@ -101,7 +101,7 @@ pub fn scale(interval: &Interval, op: ArithOp, factor: &Value) -> Result<Value> 
     within(units, result, "the product")
 }
 
-/// SQLSTATE 22008: `d` plus, or minus, `i` leaves the datetimes.
+/// SQLSTATE 22008, as `d` plus, or minus, `i` leaves the datetimes.
 fn datetime_overflow<T>(d: &Datetime, i: &Interval, subtract: bool) -> Result<T> {
     let sign = if subtract { '-' } else { '+' };
     let interval = format!("INTERVAL '{i}' {}", i.qualifier);
@@ -112,10 +112,11 @@ fn datetime_overflow<T>(d: &Datetime, i: &Interval, subtract: bool) -> Result<T>
     )
 }
 
-/// [ISO/IEC 9075:1992 §6.14 GR3] `d` plus, or minus, `i`: a year-month
-/// interval's months added to its year and month, its day kept; a day-time
-/// interval's microseconds to its instant, a time's modulo 24 hours; of
-/// `d`'s precision \[SR2\], a fraction past it dropped.
+/// [ISO/IEC 9075:1992 §6.14 GR3] `d` plus, or minus, `i`. A year-month
+/// interval's months are added to its year and month, and its day is kept.
+/// A day-time interval's microseconds are added to its instant, a time's
+/// modulo 24 hours. The result is of `d`'s precision \[SR2\], and a
+/// fraction past it is dropped.
 ///
 /// # Errors
 ///
@@ -127,7 +128,7 @@ pub fn shift(d: &Datetime, i: &Interval, subtract: bool) -> Result<Value> {
 
 /// [ISO/IEC 9075-2:2023 §7.15 GR5b i 1 A] `shift`, but a day past the last
 /// of the year and month a year-month interval gives is that month's last
-/// day: how a RANGE frame's bound is found.
+/// day. This is how a RANGE frame's bound is found.
 ///
 /// # Errors
 ///
@@ -174,9 +175,9 @@ fn shifted(d: &Datetime, i: &Interval, subtract: bool, day_past: Day) -> Result<
 }
 
 /// [ISO/IEC 9075:1992 §6.15 GR6] `a` minus `b`, of the same fields, as an
-/// interval of `q`: of a year-month interval, the months between their
-/// years and months as shown; of a day-time one, the microseconds between
-/// their instants; truncated to `q`'s least field.
+/// interval of `q`, truncated to `q`'s least field. Of a year-month
+/// interval it is the months between their years and months as shown. Of
+/// a day-time one it is the microseconds between their instants.
 ///
 /// # Errors
 ///
@@ -194,8 +195,8 @@ pub fn difference(a: &Datetime, b: &Datetime, q: Qualifier) -> Result<Value> {
     within(units, q, "the difference")
 }
 
-/// The interval `units` microseconds, of whole minutes, a time zone
-/// displacement is: its minutes; none if not whole.
+/// The minutes of the interval `i`, a time zone displacement of whole
+/// minutes. None if they are not whole.
 pub fn minutes(i: &Interval) -> Option<i16> {
     let per = unit(Field::Minute);
     (i.units.checked_rem(per) == Some(0)).then(|| i16::try_from(i.units.checked_div(per).unwrap_or(0)).ok()).flatten()

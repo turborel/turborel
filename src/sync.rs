@@ -1,13 +1,14 @@
 //! \[DESIGN\] Locks on state that threads share (RULES.md D27, R-ERR-4).
 //!
-//! A `std` lock is poisoned when a thread panics while holding it: the data
-//! it guards may be half changed. Production code does not panic (R-ERR-1),
-//! so poisoning means a plug-in panicked. Taking a poisoned lock is reported
-//! as SQLCODE -910 rather than unwrapped, so the database refuses to go on
-//! with state it cannot trust.
+//! A `std` lock is poisoned when a thread panics while holding it, as the
+//! data it guards may be half changed. Production code does not panic
+//! (R-ERR-1), so poisoning means a plug-in panicked. Taking a poisoned lock
+//! is reported as SQLCODE -910 rather than unwrapped, so the database
+//! refuses to go on with state it cannot trust.
 //!
-//! And the gate checkpoints shut (`Gate`), the stripe of each thread
-//! (`thread_stripe`), and a condition variable that counts its waiters
+//! It also holds the gate a checkpoint shuts (`Gate`), the stripe of each
+//! thread (`thread_stripe`), a value alone on its cache lines (`Alone`,
+//! `sync/alone.rs`), and a condition variable that counts its waiters
 //! (`Signal`, `sync/signal.rs`).
 
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -20,7 +21,8 @@ mod signal;
 pub(crate) use alone::Alone;
 pub(crate) use signal::Signal;
 
-/// The error for a lock whose holder panicked.
+/// The error for a lock whose holder panicked. A condition variable's wait
+/// maps its error through it too.
 pub(crate) fn poisoned<T>(_: PoisonError<T>) -> SqlError {
     SqlError::new(Code::Api, "[DESIGN] a thread panicked while it held shared state, which may be inconsistent (RULES.md D27)")
 }
@@ -53,8 +55,9 @@ pub(crate) fn write<T>(lock: &RwLock<T>) -> Result<RwLockWriteGuard<'_, T>, SqlE
 }
 
 /// Locks a mutex of a built-in engine or index that runs no plug-in code
-/// while holding it, so no panic can poison it; if one somehow did, the data
-/// is used as it is. For methods whose signature cannot report an error.
+/// while holding it, so no panic can poison it. If one somehow did, the
+/// data is used as it is. It serves methods whose signature cannot report
+/// an error.
 pub(crate) fn lock_builtin<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -71,7 +74,7 @@ pub(crate) fn write_builtin<T>(lock: &RwLock<T>) -> RwLockWriteGuard<'_, T> {
     lock.write().unwrap_or_else(PoisonError::into_inner)
 }
 
-// Unit tests: a lock poisoned by a panicking thread is reported, not
+// Unit tests that a lock poisoned by a panicking thread is reported, not
 // unwrapped (RULES.md R-ERR-1, R-TEST-2 robustness).
 #[cfg(test)]
 mod tests {
@@ -85,9 +88,9 @@ mod tests {
         assert!(thread::spawn(hold).join().is_err(), "the holder panicked");
     }
 
-    /// Verifies: [DESIGN] RULES.md D27: taking a mutex or a read-write lock
-    /// whose holder panicked gives SQLCODE -910; a built-in's own lock is used
-    /// as it is.
+    /// Verifies: [DESIGN] RULES.md D27. Taking a mutex or a read-write lock
+    /// whose holder panicked gives SQLCODE -910. A built-in's own lock is
+    /// used as it is.
     #[test]
     fn poisoned_locks_are_reported() {
         let mutex = Arc::new(Mutex::new(0_u8));
@@ -122,7 +125,7 @@ const GATE_STRIPES: usize = 64;
 static NEXT_THREAD: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 std::thread_local! {
-    /// The gates this thread holds, by address: taking one again is free.
+    /// The gates this thread holds, by address. Taking one again is free.
     static HELD: std::cell::RefCell<Vec<usize>> = const { std::cell::RefCell::new(Vec::new()) };
     /// This thread's number, given in turn as it first takes a stripe.
     static THREAD: usize = NEXT_THREAD.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -168,12 +171,7 @@ pub(crate) struct Entered<'a> {
 impl Drop for Entered<'_> {
     fn drop(&mut self) {
         if let Some((gate, _)) = &self.held {
-            HELD.with(|held| {
-                let mut held = held.borrow_mut();
-                if let Some(at) = held.iter().rposition(|g| g == gate) {
-                    held.swap_remove(at);
-                }
-            });
+            released(*gate);
         }
     }
 }
@@ -187,13 +185,18 @@ pub(crate) struct Shut<'a> {
 
 impl Drop for Shut<'_> {
     fn drop(&mut self) {
-        HELD.with(|held| {
-            let mut held = held.borrow_mut();
-            if let Some(at) = held.iter().rposition(|g| *g == self.gate) {
-                held.swap_remove(at);
-            }
-        });
+        released(self.gate);
     }
+}
+
+/// The gate at `gate` no longer held by this thread, once.
+fn released(gate: usize) {
+    HELD.with(|held| {
+        let mut held = held.borrow_mut();
+        if let Some(at) = held.iter().rposition(|g| *g == gate) {
+            held.swap_remove(at);
+        }
+    });
 }
 
 impl Gate {
@@ -223,9 +226,9 @@ impl Gate {
     }
 }
 
-/// \[DESIGN\] The thread's stripe of `stripes`: given in turn as threads
-/// first ask, so threads working at once seldom share one, for counters
-/// and marks kept by stripe, each on cache lines of its own.
+/// \[DESIGN\] The thread's stripe of `stripes`, for counters and marks kept
+/// by stripe, each on cache lines of its own. Stripes are given in turn as
+/// threads first ask, so threads working at once seldom share one.
 #[inline]
 pub(crate) fn thread_stripe(stripes: usize) -> usize {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);

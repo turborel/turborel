@@ -3,17 +3,19 @@
 //! a table's object by its id alone, which only the table of the row
 //! holding it resolves, and writes any other kept apart as no octets. A
 //! record of rows an operator or a statement holds past its work area
-//! names each value so kept by what keeps it, after the values naming it:
-//! octets held inline as they are, a slice of a table's object by the
-//! table's tag and the object's id, and a slice of any other source, a
-//! temporary object, by the source itself, which the spill holds.
+//! names each value so kept by what keeps it, after the values naming it.
+//! Octets held inline are written as they are. A slice of a table's object
+//! is named by the table's tag and the object's id. A slice of any other
+//! source, such as a temporary object, is named by the source itself,
+//! which the spill holds.
 //!
-//! A spill so holds one source of each table its records name, which makes
-//! a source of any other object of that table (`LobSource::sibling`), and
-//! each other source they name: a handle a table, and one a temporary
-//! object of a chunk or more, never one a row. A table's object read back
-//! is valid as the value spilled was, while the statement's snapshot is
-//! held, as no object a snapshot reads is freed (D79).
+//! So a spill holds one source of each table its records name, and that
+//! source makes a source of any other object of the table
+//! (`LobSource::sibling`). It also holds each other source they name. That
+//! is one handle a table and one a temporary object of a chunk or more,
+//! never one a row. A table's object read back is valid as the value
+//! spilled was while the statement's snapshot is held, because no object a
+//! snapshot reads is freed (D79).
 //!
 //! ```text
 //! named: 0 | 1, its values u32, then each value's parts u32, then each
@@ -42,7 +44,7 @@ use crate::value::lob::{Lob, LobSource, Part, Slice};
 use crate::value::types::{MAX_TYPE_NESTING, Structured};
 use crate::value::xml::XmlValue;
 
-/// The forms of a part of a value named.
+/// The forms of a part of a value named (the module's `named` grammar).
 const INLINE: u8 = 0;
 const TABLE: u8 = 1;
 const SOURCE: u8 = 2;
@@ -52,11 +54,11 @@ const LOCATOR: u8 = 4;
 /// The sources a spill's records name.
 #[derive(Default)]
 struct Sources {
-    /// A source of each table named, by the table's tag: what makes a
-    /// source of each of its objects named.
+    /// A source of each table named, by the table's tag. It makes a source
+    /// of each of its objects named.
     tables: HashMap<u64, Arc<dyn LobSource>>,
-    /// Each other source named, by where it is held, which it is held at
-    /// while the spill is, so no other is.
+    /// Each other source named, by where it is held. It stays there while
+    /// the spill holds it, so no other source is named by that place.
     others: HashMap<u64, Arc<dyn LobSource>>,
 }
 
@@ -74,7 +76,7 @@ impl fmt::Debug for SpilledLobs {
 }
 
 /// Whether `v`, inside `depth` values, holds a large object not held
-/// inline, alone or in an XML value: what a record names.
+/// inline, alone or in an XML value. A record names such objects.
 fn apart(v: &Value, depth: usize) -> bool {
     match v {
         Value::Lob(l) => l.inline().is_none(),
@@ -155,7 +157,8 @@ impl SpilledLobs {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Holds also what `other` holds: a spill whose records joined its own.
+    /// Holds also what `other` holds, as when another spill's records join
+    /// its own.
     pub fn absorb(&self, other: &SpilledLobs) {
         if Arc::ptr_eq(&self.0, &other.0) {
             return;
@@ -186,8 +189,8 @@ impl SpilledLobs {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if it is not one; SQLCODE -910 if a source it names is
-    /// not held.
+    /// SQLCODE -916 if it is not one, and SQLCODE -910 if a source it names
+    /// is not held.
     pub fn row(&self, r: &mut Reader<'_>) -> Result<Row> {
         let mut found = row(r)?;
         if let Some(named) = self.read_named(r)? {
@@ -291,8 +294,9 @@ impl SpilledLobs {
         Lob::of_reference(l.kind(), n, (l.octets(), l.chars()))
     }
 
-    /// Writes `s` to `out`, its source held: by its table and id, if a
-    /// table keeps it and makes another of its objects; else by itself.
+    /// Writes `s` to `out` and holds its source. It is named by its table
+    /// and id if a table keeps it and makes another of its objects, else by
+    /// the source itself.
     fn put_slice(&self, s: &Slice, out: &mut Vec<u8>) {
         let mut held = self.held();
         if let Some(kept) = s.source.kept() {
@@ -321,7 +325,8 @@ impl SpilledLobs {
         put_range(s, out);
     }
 
-    /// The parts of each value named after what `r` read, none if none is.
+    /// The parts of each value named after what `r` read, or none if none
+    /// is named.
     fn read_named(&self, r: &mut Reader<'_>) -> Result<Option<Vec<Vec<Part>>>> {
         match r.u8()? {
             0 => return Ok(None),
@@ -356,7 +361,7 @@ impl Naming {
     }
 }
 
-/// Appends the range of its source `s` is to `out`.
+/// Appends to `out` the range of its source that `s` is.
 fn put_range(s: &Slice, out: &mut Vec<u8>) {
     out.put_u64(s.octet);
     out.put_u64(s.char);
@@ -397,8 +402,8 @@ fn unheld(what: &str) -> SqlError {
     SqlError::new(Code::Api, format!("[DESIGN] a spilled row names {what} large object its spill does not hold (RULES.md D38, D79)"))
 }
 
-/// `l`, a reference to the `n`th value of `named`, as that value; any
-/// other as it is.
+/// `l` resolved. A reference to the `n`th value of `named` is made that
+/// value, and any other is kept as it is.
 fn resolved(l: &Lob, named: &[Vec<Part>]) -> Result<Lob> {
     let [Part::Reference(n)] = l.parts() else { return Ok(l.clone()) };
     let parts = usize::try_from(*n)
@@ -430,7 +435,7 @@ fn attached(v: &Value, depth: usize, named: &[Vec<Part>]) -> Result<Value> {
     Ok(v.clone())
 }
 
-// Unit tests: values named by a spill's records, read back as written
+// Unit tests. Values named by a spill's records are read back as written
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

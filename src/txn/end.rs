@@ -1,7 +1,8 @@
-//! The ends of transactions [X3.135-1986 §8.2, §8.9]: commit, two-phase
-//! across the participants at one timestamp, or at the snapshot for a
-//! transaction that wrote nothing; and rollback (RULES.md D25, D29). The
-//! garbage collection of versions that follows either is `collect.rs`'s.
+//! The ends of transactions [X3.135-1986 §8.2, §8.9] (RULES.md D25, D29).
+//! Commit is two-phase across the participants at one timestamp, or at the
+//! snapshot for a transaction that wrote nothing. Rollback undoes every
+//! change. The garbage collection of versions that follows either is in
+//! `collect.rs`.
 
 use std::collections::BTreeSet;
 use std::mem;
@@ -15,44 +16,44 @@ use crate::memory::Undoing;
 use crate::sync::lock_builtin;
 
 impl State {
-    /// [X3.135-1986 §8.2 GR1, GR3] terminate the transaction and commit its
-    /// changes: two-phase across the participants, at one commit timestamp.
-    /// Between the phases its commit record is written; its locks are
-    /// released, and then the record is synced, the moment it commits
-    /// (RULES.md D25, D441). It returns once its commit is durable, so its
-    /// session's next snapshot counts it. If a participant refuses, or the
-    /// commit record cannot be written, the whole transaction is rolled back
-    /// instead.
+    /// [X3.135-1986 §8.2 GR1, GR3] Terminates the transaction and commits
+    /// its changes, two-phase across the participants at one commit
+    /// timestamp. Its commit record is written between the phases. Then its
+    /// locks are released and the record is synced, which is the moment it
+    /// commits (RULES.md D25, D441). It returns once its commit is durable,
+    /// so its session's next snapshot counts it. If a participant refuses,
+    /// or the commit record cannot be written, the whole transaction is
+    /// rolled back instead.
     ///
     /// # Errors
     ///
-    /// As for rollback, and SQLCODE -922 if the commit record was written
-    /// but it, or one before it, could not be synced: the transaction is in
-    /// doubt, never durable, so no snapshot counts it, for the caller to
-    /// keep until the database is dropped; recovery commits it if the log
+    /// As for rollback. SQLCODE -922 if the commit record was written but
+    /// it, or one before it, could not be synced. The transaction is then in
+    /// doubt and never durable, so no snapshot counts it. The caller keeps
+    /// that until the database is dropped. Recovery commits it if the log
     /// holds its commit record (RULES.md D25).
     pub(crate) fn commit(&self, tx: &Txn) -> Result<()> {
         self.commit_publishing(tx, &mut |_| Ok(()))
     }
 
     /// `commit`, running `publish` with the commit timestamp once the
-    /// transaction has committed and
-    /// before any snapshot counts it, still under the gate: so its
-    /// definitions are published with its rows (`db/ddl.rs`). It is not run
-    /// if the transaction rolls back instead.
+    /// transaction has committed. It runs before any snapshot counts the
+    /// commit and still under the gate, so the transaction's definitions are
+    /// published with its rows (`db/ddl.rs`). It is not run if the
+    /// transaction rolls back instead.
     ///
     /// # Errors
     ///
-    /// As for `commit`; and the error of `publish`, the transaction having
+    /// As for `commit`. The error of `publish`, with the transaction
     /// committed.
     pub(crate) fn commit_publishing(&self, tx: &Txn, publish: &mut dyn FnMut(Timestamp) -> Result<()>) -> Result<()> {
         // A load under way is ended before it commits (RULES.md D532).
         self.end_load(tx)?;
         let (joined, wrote) = {
             let mut st = tx.state()?;
-            // [DESIGN] RULES.md D922: its participants are taken, not
+            // [DESIGN] RULES.md D922. Its participants are taken, not
             // copied. One that wrote is given them back for its rollback
-            // if the commit fails; one that read alone is done with them.
+            // if the commit fails. One that only read is done with them.
             (mem::take(&mut st.joined), st.wrote)
         };
         if !wrote {
@@ -61,11 +62,12 @@ impl State {
         // The commit record and the versions stamped are one change to a
         // checkpoint.
         let gate = self.tx.gate.enter();
-        // Under the gate: an index published shut is either seen here, or
-        // published after this commit, which it then counts.
+        // This is under the gate. So an index published shut is either seen
+        // here, or published after this commit, which it then counts.
         let validated = tx.check_committable().and_then(|()| self.validate_participants(tx, &joined)).and_then(|mut committing| {
             let now = self.clock.now();
-            let lsn = tx.append_commit(committing.at, now)?;
+            // Its record's wall time never goes back (`Clock::commit_wall`).
+            let lsn = tx.append_commit(committing.at, self.tx.clock.commit_wall(now))?;
             if lsn.is_some() {
                 committing.syncs();
             }
@@ -83,15 +85,16 @@ impl State {
                 tx.stamp_written(now);
                 let at = committing.at;
                 let published = publish(at);
-                // The commit has reached every engine: it has ended, and is
+                // The commit has reached every engine. It has ended, and is
                 // durable once its record is synced.
                 drop(committing);
-                // [DESIGN] RULES.md D441: its locks go before the sync, so
+                // [DESIGN] RULES.md D441. Its locks go before the sync, so
                 // the next writer of its rows goes on at once.
                 tx.release();
-                // [DESIGN] RULES.md D440: written in place once its locks
-                // are released, and before the gate lets a checkpoint
-                // capture the pages, whose record syncs this one's.
+                // [DESIGN] RULES.md D440. The versions are stamped in place
+                // once its locks are released. That is before the gate lets
+                // a checkpoint capture the pages, whose record syncs this
+                // one's.
                 for participant in &joined {
                     participant.storage.settle(tx.id);
                 }
@@ -104,37 +107,37 @@ impl State {
                 drop(gate);
                 tx.state()?.joined = joined;
                 self.rollback(tx)?;
-                // The transaction was rolled back: a conflict is a
+                // The transaction was rolled back, so a conflict is a
                 // serialization failure [ISO/IEC 9075:1992 §22.1].
                 tx.replied(Err(if e.code == Code::Conflict { e.with_state(SqlState::SERIALIZATION_FAILURE) } else { e }))
             }
         }
     }
 
-    /// \[DESIGN\] The commit of `tx`, which changed nothing, so it read one
-    /// committed state, its snapshot, and is serializable there: no engine
-    /// need check its reads, and it takes no commit timestamp (RULES.md
-    /// D29). It collects nothing and notes no table for maintenance. A
-    /// read that makes some wanted is told of by the table's engine
-    /// (`spill/asks.rs`, RULES.md D1212).
+    /// \[DESIGN\] The commit of `tx`, which changed nothing. It read one
+    /// committed state, its snapshot, and is serializable there. So no
+    /// engine need check its reads, and it takes no commit timestamp
+    /// (RULES.md D29). It collects nothing and notes no table for
+    /// maintenance. A read that makes maintenance wanted is told of by the
+    /// table's engine (`spill/asks.rs`, RULES.md D1212).
     fn commit_read(tx: &Txn, joined: &[Joined]) -> Result<()> {
         for participant in joined {
             participant.storage.commit(tx.id, tx.snapshot());
         }
         tx.release();
-        // [DESIGN] RULES.md D441: what it read past its snapshot is durable
+        // [DESIGN] RULES.md D441. What it read past its snapshot is durable
         // before it says it committed.
         tx.replied(Ok(()))
     }
 
     /// \[DESIGN\] Syncs the commit record of `tx`, committed at `at`, at
-    /// `lsn` if it has one to sync, and returns once every commit up to `at`
-    /// is durable: not before every commit before it is, so its session's
-    /// next snapshot counts it (RULES.md D29, D441).
+    /// `lsn` if it has one to sync. It returns once every commit up to `at`
+    /// is durable, so its session's next snapshot counts it (RULES.md D29,
+    /// D441).
     ///
     /// # Errors
     ///
-    /// SQLCODE -922 if its sync, or one before, failed: it is in doubt.
+    /// SQLCODE -922 if its sync, or one before, failed, so it is in doubt.
     fn durable(&self, tx: &Txn, lsn: Option<crate::log::Lsn>, at: Timestamp) -> Result<()> {
         if let Some(lsn) = lsn {
             // Marked durable by its group's sync (`txn/group.rs`).
@@ -143,15 +146,15 @@ impl State {
         self.tx.wait_durable(at)
     }
 
-    /// Phase 1: takes the commit timestamp, and asks every participant in
+    /// Phase 1. Takes the commit timestamp, and asks every participant in
     /// `joined` to validate at it. Nothing has committed if this fails.
     fn validate_participants(&self, tx: &Txn, joined: &[Joined]) -> Result<Committing<'_>> {
         let committing = self.tx.commit_timestamp();
         let at = committing.at;
         for Joined { table, storage } in joined {
             if let Err(e) = storage.validate(tx.id, at) {
-                // [DESIGN] RULES.md D441: the refusal rests on commits
-                // before it, told once they are durable.
+                // [DESIGN] RULES.md D441. The refusal rests on commits
+                // before it, and is told once they are durable.
                 if e.code == Code::Conflict {
                     tx.depend(at.saturating_sub(1));
                 }
@@ -170,7 +173,7 @@ impl State {
         Ok(committing)
     }
 
-    /// [X3.135-1986 §8.9 GR1, GR3] cancel every change and terminate the transaction.
+    /// [X3.135-1986 §8.9 GR1, GR3] Cancels every change and terminates the transaction.
     ///
     /// # Errors
     ///
@@ -186,31 +189,31 @@ impl State {
         let damage = self.report_damage(&failures, "the transaction's rollback");
         tx.release();
         self.collect_ended(tx, &joined);
-        // [DESIGN] RULES.md D850: a completion told only as the
-        // transaction ends, rolled back, waits as it would have.
+        // [DESIGN] RULES.md D850. A completion told only as the
+        // transaction ends waits as it would have, though it rolled back.
         tx.replied(damage)
     }
 }
 
 impl Txn {
-    /// What a rollback does under the gate, by the transaction alone, so
-    /// one dropped without its end is rolled back as one a session rolls
-    /// back (`release.rs`, RULES.md D1259): its changes undone, each
-    /// engine it joined told, the records it holds dropped and its abort
-    /// record written (`log_abort`). The changes that could not be undone,
-    /// and the participants. Its locks are still held.
+    /// What a rollback does under the gate, by the transaction alone. So one
+    /// dropped without its end is rolled back as one a session rolls back
+    /// (`release.rs`, RULES.md D1259). Its changes are undone, each engine
+    /// it joined is told, the records it holds are dropped, and its abort
+    /// record is written (`log_abort`). It returns the changes that could
+    /// not be undone, and the participants. Its locks are still held.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if its state's lock is poisoned: nothing is undone.
+    /// SQLCODE -910 if its state's lock is poisoned. Nothing is undone then.
     pub(super) fn undo_whole(&self) -> Result<(Vec<UndoFailure>, Vec<Joined>)> {
         let _gate = self.origin.shared.gate.enter();
         let (undo, joined) = {
             let mut st = self.state()?;
             (st.undo.take_from(0), mem::take(&mut st.joined))
         };
-        // A run of entries that cannot be read back fails the tables it
-        // may have changed, the rest undone all the same.
+        // A run of entries that cannot be read back fails the tables it may
+        // have changed. The rest are undone all the same.
         let mut failures = match undo {
             Ok(undo) => undo.apply(self.id),
             Err(error) => vec![UndoFailure { table: None, error, rows: true }],
@@ -230,7 +233,7 @@ impl Transactions {
     /// database's maintenance thread (`db/maintenance.rs`).
     pub(crate) fn note_maintenance(&self, table: &QualifiedName) {
         let mut noted = lock_builtin(&self.maintenance);
-        // Asked first: a table noted already is not copied again.
+        // Asked first, so a table noted already is not copied again.
         if !noted.contains(table) {
             noted.insert(table.clone());
         }

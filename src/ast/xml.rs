@@ -1,10 +1,10 @@
 //! Abstract syntax of the SQL/XML operators [ISO/IEC 9075-14:2006 draft
-//! §6], each a `ValueExpression::Xml`: XMLCAST [§6.6], XMLCOMMENT
+//! §6], each a `ValueExpression::Xml`. They are XMLCAST [§6.6], XMLCOMMENT
 //! [§6.11], XMLCONCAT [§6.12], XMLDOCUMENT [§6.13], XMLELEMENT [§6.14],
 //! XMLFOREST [§6.15], XMLPARSE [§6.16], XMLPI [§6.17], XMLSERIALIZE [§6.8]
-//! and XMLTEXT [§6.19]; and \[EXTENSION\] XMLMAP, the mappings of a table, a
-//! schema or the catalog to XML [§9.11, §9.14, §9.17] (RULES.md D106); and \[EXTENSION\] the
-//! definition of a registered XML Schema [§4.2.6].
+//! and XMLTEXT [§6.19]. \[EXTENSION\] XMLMAP, the mappings of a table, a
+//! schema or the catalog to XML [§9.11, §9.14, §9.17] (RULES.md D106), and
+//! the definition of a registered XML Schema [§4.2.6].
 
 mod query;
 mod valid;
@@ -24,9 +24,9 @@ use crate::xml::{Syntax, Whitespace};
 /// [ISO/IEC 9075-14:2006 draft §6.5, §6.18] `<XML passing mechanism>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Passing {
-    /// BY REF: the value's nodes themselves.
+    /// BY REF, the value's nodes themselves.
     ByRef,
-    /// BY VALUE: a copy of them [§10.18].
+    /// BY VALUE, a copy of them [§10.18].
     ByValue,
 }
 
@@ -60,12 +60,12 @@ pub enum NamespaceItem {
 
 /// [§11.3] `<XML lexically scoped options>` ::= `<XML lexically scoped
 /// option>` \[ , `<XML lexically scoped option>` \], at most one of each
-/// kind \[SR1\]: the namespaces and the binary encoding of its scope.
+/// kind \[SR1\]. They give the namespaces and the binary encoding of its scope.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LexicallyScopedOptions {
     /// The `<XML namespace declaration>`'s items, if written.
     pub namespaces: Option<Vec<NamespaceItem>>,
-    /// The `<XML binary encoding>`, if written: XMLBINARY \[USING\]
+    /// The `<XML binary encoding>`, if written. It is XMLBINARY \[USING\]
     /// BASE64 or HEX.
     pub binary: Option<BinaryEncoding>,
 }
@@ -73,7 +73,7 @@ pub struct LexicallyScopedOptions {
 impl SqlStatement {
     /// The `<XML lexically scoped options>` of WITH after its first word,
     /// if it is a DELETE, INSERT, MERGE or UPDATE that writes them
-    /// [§14.3 to §14.7]: their scope is the statement \[SR1, SR2\].
+    /// [§14.3 to §14.7]. Their scope is the statement \[SR1, SR2\].
     #[must_use]
     pub fn xml_options(&self) -> Option<&LexicallyScopedOptions> {
         if let SqlStatement::DeleteSearched { xml, .. }
@@ -107,7 +107,7 @@ pub enum ContentOption {
     NilOnNoContent,
 }
 
-/// [§6.14] An `<XML attribute>`, or [§6.15] a `<forest element>`: a value
+/// [§6.14] An `<XML attribute>`, or [§6.15] a `<forest element>`. It is a value
 /// and, if written, the name AS gives it.
 #[derive(Debug, Clone)]
 pub struct Named {
@@ -153,28 +153,28 @@ pub struct ForestConstructor {
     pub returning: Option<Returning>,
 }
 
-/// \[EXTENSION\] `<XML map source>`: what XMLMAP maps (RULES.md D106).
+/// \[EXTENSION\] `<XML map source>`. It is what XMLMAP maps (RULES.md D106).
 #[derive(Debug, Clone)]
 pub enum MapSource {
-    /// TABLE `<table name>`: the query of its rows, `SELECT * FROM` it
+    /// TABLE `<table name>`. It is the query of its rows, `SELECT * FROM` it
     /// (`rows_of`), so the table is named as a `<table reference>` names
     /// it, and found among those a query reads.
     Table(Box<Subquery>),
-    /// SCHEMA `<schema name>`: its `<unqualified schema name>`, and where
+    /// SCHEMA `<schema name>`. It is its `<unqualified schema name>`, and where
     /// it is written.
     Schema(String, usize),
     /// CATALOG.
     Catalog,
 }
 
-/// \[EXTENSION\] `<XML map results>`: what XMLMAP gives [§9.11 SR1].
+/// \[EXTENSION\] `<XML map results>`. It is what XMLMAP gives [§9.11 SR1].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MapResults {
-    /// DATA: the data alone.
+    /// DATA, the data alone.
     Data,
-    /// METADATA: the XML Schema document alone.
+    /// METADATA, the XML Schema document alone.
     Metadata,
-    /// DATA AND METADATA: both.
+    /// DATA AND METADATA, both.
     DataAndMetadata,
 }
 
@@ -197,7 +197,7 @@ pub struct XmlMapping {
     pub encoding: Option<BinaryEncoding>,
 }
 
-/// The query of the rows of the table `table`, written at `at`: `SELECT *
+/// The query of the rows of the table `table`, written at `at`. It is `SELECT *
 /// FROM` it.
 #[must_use]
 pub fn rows_of(table: TableName, at: usize) -> Subquery {
@@ -216,7 +216,7 @@ pub enum XmlOperator {
     Cast {
         /// The `<value expression>`, or none for NULL.
         operand: Option<ValueExpression>,
-        /// The `<XML cast target>`: a `<data type>`, or a `<domain name>`.
+        /// The `<XML cast target>`. It is a `<data type>`, or a `<domain name>`.
         target: TypeName,
         /// The `<XML passing mechanism>`, if written.
         passing: Option<Passing>,
@@ -392,7 +392,7 @@ pub struct XmlSchemaDefinition {
 /// XQUERY MODULE `<XQuery module name>` \[ LOCATION `<XQuery module
 /// location>` \] AS `<XQuery module text>`, where `<XQuery module name>`
 /// ::= `<schema qualified name>` and `<XQuery module location>` and
-/// `<XQuery module text>` are `<character string literal>`s: registering
+/// `<XQuery module text>` are `<character string literal>`s. It registers
 /// an XQuery library module, which \[XQuery\] leaves to the
 /// implementation [XQuery §5.2.5].
 #[derive(Debug, Clone)]

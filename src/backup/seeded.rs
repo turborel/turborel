@@ -1,5 +1,5 @@
 //! \[EXTENSION\] The log a restored database is opened with (RULES.md
-//! D164): a seed's records, then a file log of its own, whose first
+//! D164). It is a seed's records, then a file log of its own whose first
 //! segment is numbered past them (`seed.rs`).
 
 use std::path::PathBuf;
@@ -12,10 +12,14 @@ use crate::disk::io::Durability;
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::log::{FileLog, FileLogOptions, Log, LogCapabilities, Lsn, OFFSET_BITS, Records};
-use crate::sync::lock_builtin;
+use crate::sync::lock;
 
-/// \[EXTENSION\] A seed's records, then a log of the database's own: see
-/// the module's documentation.
+/// \[EXTENSION\] The name of the log storage a restore opens a database
+/// with, its seed's records then its own log.
+pub const SEEDED_LOGS: &str = "restored";
+
+/// \[EXTENSION\] A seed's records, then a log of the database's own, as
+/// the module's documentation says.
 pub struct SeededLog {
     seed: Mutex<Option<Arc<Seed>>>,
     log: Arc<dyn Log>,
@@ -64,18 +68,23 @@ impl Log for SeededLog {
         self.log.write_buffered()
     }
     fn read_from(&self, from: Lsn) -> Records<'_> {
-        let seed = lock_builtin(&self.seed).clone();
-        match seed.filter(|_| from < self.start) {
+        if from >= self.start {
+            return self.log.read_from(from);
+        }
+        let seed = match lock(&self.seed) {
+            Ok(held) => held.clone(),
+            Err(e) => return Box::new(std::iter::once(Err(e))),
+        };
+        match seed {
             Some(seed) => Box::new(SeedRecords::new(seed, from).chain(self.log.read_from(Lsn(0)))),
-            None if from < self.start => self.log.read_from(Lsn(0)),
-            None => self.log.read_from(from),
+            None => self.log.read_from(Lsn(0)),
         }
     }
     fn truncate_before(&self, before: Lsn) -> Result<()> {
         if before < self.start {
             return Ok(());
         }
-        lock_builtin(&self.seed).take();
+        lock(&self.seed)?.take();
         self.log.truncate_before(before)
     }
     fn end(&self) -> Lsn {
@@ -87,9 +96,9 @@ impl Log for SeededLog {
     }
 }
 
-/// \[EXTENSION\] The kind of log a restore opens its database with: the
-/// first time, a seeded log over a new file log in `log/` whose first
-/// segment is `first`; after, as the built-in file logs are opened.
+/// \[EXTENSION\] The kind of log a restore opens its database with. The
+/// first time it is a seeded log over a new file log in `log/` whose first
+/// segment is `first`. After that it opens as the built-in file logs do.
 pub struct SeededLogs {
     seed: Mutex<Option<Arc<Seed>>>,
     first: u64,
@@ -112,11 +121,11 @@ fn log_dir(place: &StorePlace<'_>) -> PathBuf {
 
 impl LogStorage for SeededLogs {
     fn name(&self) -> &'static str {
-        "restored"
+        SEEDED_LOGS
     }
 
     fn open(&self, place: &StorePlace<'_>) -> Result<Option<OpenedLog>> {
-        let Some(seed) = lock_builtin(&self.seed).take() else { return self.files.open(place) };
+        let Some(seed) = lock(&self.seed)?.take() else { return self.files.open(place) };
         let options = FileLogOptions { pipeline: place.formats.pipeline.clone(), ..self.files.options.clone() };
         let log = FileLog::create_at(Arc::clone(place.fs), &log_dir(place), (Arc::clone(&place.formats.hash), options), self.first)?;
         let start = log.end();

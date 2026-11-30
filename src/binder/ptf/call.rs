@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §9.18 SR5e, SR10d, SR12e to SR12n] An invocation
-//! of a polymorphic table function, bound: its subject routine, its
-//! arguments, its pre-compilation and compilation argument lists, its
-//! private variables' initial values and its component procedures; and
-//! the invocation compiled (`db/ptf/compile.rs`).
+//! of a polymorphic table function, bound. It finds its subject routine,
+//! its arguments, its pre-compilation and compilation argument lists, its
+//! private variables' initial values and its component procedures. Then it
+//! compiles the invocation (`db/ptf/compile.rs`).
 
 use std::collections::BTreeSet;
 
@@ -24,8 +24,8 @@ use crate::params::{ParameterType, Params};
 use crate::storage::Row;
 use crate::value::{DataType, Value, assign};
 
-/// An invocation, bound: the call a plan runs, its table arguments, and
-/// the expressions of its pre-compilation argument list's values.
+/// An invocation, bound. It holds the call a plan runs, its table
+/// arguments, and the expressions of its pre-compilation argument list's values.
 pub(super) struct Bound {
     /// The function invoked.
     pub(super) desc: SqlRoutineDesc,
@@ -42,7 +42,7 @@ fn broken(rule_of: &str, msg: &str) -> SqlError {
     rule(format!("[ISO/IEC 9075-2:2023 §9.18 {rule_of}] {msg}"))
 }
 
-/// [§9.18 SR5d, SR5h i] The arguments of `inv` in the order of the
+/// [§9.18 SR10c i] The arguments of `inv` in the order of the
 /// parameters of `desc`, if they fit them by name.
 fn ordered<'a>(desc: &SqlRoutineDesc, inv: &'a PtfInvocation) -> Option<Vec<&'a PtfArgument>> {
     let parameters: Vec<&str> = desc.parameters.iter().map(|p| p.name.as_str()).collect();
@@ -50,10 +50,10 @@ fn ordered<'a>(desc: &SqlRoutineDesc, inv: &'a PtfInvocation) -> Option<Vec<&'a 
 }
 
 /// [§9.18 SR10d ii, iii] Whether `arguments` are of the kinds the
-/// parameters of `desc` take: a table argument of each generic table
-/// parameter's, a descriptor argument or NULL of each descriptor
-/// parameter's, a value or NULL of each other's; of named arguments,
-/// each at its parameter's place [SR5d].
+/// parameters of `desc` take. A generic table parameter takes a table
+/// argument, a descriptor parameter a descriptor argument or NULL, and each
+/// other a value or NULL. Named arguments are each at their parameter's
+/// place [SR10c i].
 fn fits(desc: &SqlRoutineDesc, inv: &PtfInvocation) -> bool {
     let Some(arguments) = ordered(desc, inv) else { return false };
     desc.parameters.len() == arguments.len()
@@ -68,10 +68,10 @@ fn fits(desc: &SqlRoutineDesc, inv: &PtfInvocation) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §7.6 SR7a, §9.18 SR5e, SR6, SR10] The subject
-/// routine of `inv`: of the polymorphic table functions of its name in
-/// the first schema of the SQL-path that has one its arguments fit, the
-/// one alone, which the statement's authorization identifier holds
-/// EXECUTE on; of a definition bound again, one of its subject routines.
+/// routine of `inv`. Of the polymorphic table functions of its name in
+/// the first schema of the SQL-path that has one its arguments fit, it is
+/// the one alone, which the statement's authorization identifier holds
+/// EXECUTE on. Of a definition bound again, it is one of its subject routines.
 fn subject(cx: Context<'_>, inv: &PtfInvocation) -> Result<SqlRoutineDesc> {
     all_or_none(&inv.names)?;
     let path: Vec<String> = match &inv.schema {
@@ -114,7 +114,7 @@ fn subject(cx: Context<'_>, inv: &PtfInvocation) -> Result<SqlRoutineDesc> {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR12g iii] (IA062) Whether `e` is evaluated
-/// as the invocation is compiled: of no column, outer reference, dynamic
+/// as the invocation is compiled. It is if it is of no column, outer reference, dynamic
 /// parameter, SQL parameter or variable, subquery, invocation of an
 /// SQL-invoked function nor draw of a sequence generator, so it reads no
 /// SQL-data.
@@ -137,8 +137,8 @@ fn compile_time(e: &Expr) -> bool {
     own && children
 }
 
-/// `compile_time`, of the condition `c`: of no subquery, its expressions
-/// all evaluated as the invocation is compiled.
+/// `compile_time`, of the condition `c`. It has no subquery, and its
+/// expressions are all evaluated as the invocation is compiled.
 fn compile_time_cond(c: &Cond) -> bool {
     let own = match c {
         Cond::Exists(_) | Cond::Quantified(..) | Cond::Unique(..) | Cond::Match { .. } => false,
@@ -160,14 +160,14 @@ fn compile_time_cond(c: &Cond) -> bool {
 }
 
 /// What a pre-compilation argument and a compilation argument are of a
-/// parameter: the expression of its value as the statement runs, and its
-/// value as the invocation is compiled.
+/// parameter. They are the expression of its value as the statement runs,
+/// and its value as the invocation is compiled.
 type Argued = (Expr, Value);
 
 /// [§9.18 SR12e to SR12h] The argument `argument`, of a data parameter of
-/// type `declared` of `desc`, bound in `b`: its value as the statement
-/// runs and, if it is evaluated as the invocation is compiled, then, else
-/// null.
+/// type `declared` of `desc`, bound in `b`. It gives its value as the
+/// statement runs and, if it is evaluated as the invocation is compiled,
+/// then, else null.
 fn data_argument(b: Bounds<'_>, (desc, name, declared): (&SqlRoutineDesc, &str, &DataType), argument: &PtfArgument) -> Result<Argued> {
     let PtfArgument::Value(value) = argument else { return Ok((Expr::Const(Value::Null), Value::Null)) };
     let binder = Binder::new(b.cx, b.outer, (Vec::new(), Vec::new(), Vec::new()), BTreeSet::new());
@@ -189,8 +189,8 @@ fn data_argument(b: Bounds<'_>, (desc, name, declared): (&SqlRoutineDesc, &str, 
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR12, §9.24] The invocation `inv`, bound in
-/// `b`, nested `depth` deep: its subject routine, which what it is bound
-/// for may invoke; its arguments; and the invocation compiled.
+/// `b`, nested `depth` deep. It gives its subject routine, which what it is
+/// bound for may invoke, its arguments, and the invocation compiled.
 ///
 /// # Errors
 ///
@@ -244,8 +244,8 @@ pub(super) fn bound(b: Bounds<'_>, inv: &PtfInvocation, depth: usize) -> Result<
 
 /// [ISO/IEC 9075-2:2023 §9.24] The invocation of `desc` compiled in `cx`,
 /// of its table arguments, descriptor arguments and compilation argument
-/// list: its private variables' initial values found, its component
-/// procedures bound, its describe component procedure run.
+/// list. Its private variables' initial values are found, its component
+/// procedures bound, and its describe component procedure run.
 fn called(
     cx: Context<'_>,
     desc: &SqlRoutineDesc,
@@ -284,7 +284,7 @@ fn called(
 }
 
 /// [ISO/IEC 9075-2:2023 §9.24 GR2a] The initial values of the private
-/// variables of `desc`: each one's default, evaluated as the owner of its
+/// variables of `desc`. Each is its default, evaluated as the owner of its
 /// schema binds it where `subqueries` runs a query's subqueries, else
 /// null.
 fn private_values(cx: Context<'_>, desc: &SqlRoutineDesc, subqueries: &dyn Subqueries) -> Result<Vec<Value>> {

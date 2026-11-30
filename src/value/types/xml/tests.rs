@@ -1,4 +1,4 @@
-//! Tests of the XML types' kind and of XML values.
+//! Unit tests of the XML types' kind and of XML values.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ const TYPES: [XmlType; 5] = [
 ];
 
 /// What a type of XMLSCHEMA of registered XML Schema A.`name` indicates,
-/// of `namespace` and `element` if given.
+/// with `namespace` and `element` if given.
 fn named(name: &str, namespace: Option<&str>, element: Option<&str>) -> Typing {
     Typing::Schema(Arc::new(XmlSchemaNamed {
         schema: "A".into(),
@@ -28,7 +28,7 @@ fn named(name: &str, namespace: Option<&str>, element: Option<&str>) -> Typing {
     }))
 }
 
-/// Types of XMLSCHEMA: of A.S, of its namespace urn:s, of its element e,
+/// Types of XMLSCHEMA, of A.S, of its namespace urn:s, of its element e,
 /// of no namespace, and of A.T.
 fn schema_types() -> Vec<XmlType> {
     vec![
@@ -57,9 +57,9 @@ fn lone_attribute() -> Value {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.2, §6.1] [DESIGN] RULES.md
-/// D106: each XML type is written with its modifiers, its parameters read
-/// back as written, others corrupt; it is comparable with XML types
-/// alone, described as XML, of no width and no key.
+/// D106. Each XML type is written with its modifiers, and its parameters
+/// read back as written, others being corrupt. It is comparable with XML
+/// types alone, described as XML, of no width and no key.
 #[test]
 fn the_types_6_1() {
     let written: Vec<String> = TYPES.iter().map(|t| XML.written(&DataType::Xml(t.clone()))).collect();
@@ -81,8 +81,9 @@ fn the_types_6_1() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.4, §10.2 SR1b] which XML
-/// types a value of each is assignable to: an UNTYPED one, of an UNTYPED
-/// type alone; one of XMLSCHEMA, of no other; any other, of any.
+/// types a value of each is assignable to. An UNTYPED one is assignable to
+/// an UNTYPED type alone. One of XMLSCHEMA is assignable to no other, and
+/// any other type's to any.
 #[test]
 fn assignability_4_2_4() {
     let untyped = [XmlType::Document(Typing::Untyped), XmlType::Content(Typing::Untyped)];
@@ -100,8 +101,8 @@ fn assignability_4_2_4() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.2 SR1b ii, §4.2.4, §4.2.6] a
 /// type of XMLSCHEMA takes a value of one of the same registered XML
 /// Schema, identified by its name, of the namespace it indicates if any
-/// [SR1b ii 2], and of its element if any [SR1b ii 1]: so DOCUMENT or
-/// CONTENT alike; no other.
+/// [SR1b ii 2], and of its element if any [SR1b ii 1]. So it takes
+/// DOCUMENT or CONTENT alike, and no other.
 #[test]
 fn assignability_of_xmlschema_types_10_2() {
     let [whole, namespace, element, no_namespace, other] = schema_types().try_into().unwrap();
@@ -116,9 +117,9 @@ fn assignability_of_xmlschema_types_10_2() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.1 GR1, §11.6, §21.1
 /// Description 1a] a type of XMLSCHEMA is written as an `<XML valid
-/// according to clause>` indicates its registered XML Schema by ID, its
-/// namespace and element as an element clause does, NO NAMESPACE of the
-/// zero-length one; its descriptor holds them.
+/// according to clause>` indicates its registered XML Schema, by ID, and
+/// its namespace and element as an element clause does, with NO NAMESPACE
+/// for the zero-length one. Its descriptor holds them.
 #[test]
 fn xmlschema_types_written_and_described_6_1() {
     let written: Vec<String> = schema_types().into_iter().map(|t| t.written()).collect();
@@ -142,10 +143,11 @@ fn xmlschema_types_written_and_described_6_1() {
     assert!(XML.descriptor(&DataType::Xml(XmlType::Sequence)).xml_schema.is_none());
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D106: a
+/// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D106. A
 /// site of a type of XMLSCHEMA takes a value each of whose elements a
-/// validation typed, or one a table holds stored, and the null value; a
-/// value untyped, as one sent as text, is SQLSTATE 2201R.
+/// validation typed, and the null value. A value untyped is SQLSTATE
+/// 2201R, whether sent as text or held stored. It is a regression test,
+/// as a stored value once counted as typed whatever it held.
 #[test]
 fn a_site_of_xmlschema_takes_what_validation_made() {
     let t = DataType::Xml(XmlType::Content(named("S", None, None)));
@@ -155,15 +157,15 @@ fn a_site_of_xmlschema_takes_what_validation_made() {
     let stored = XmlValue::stored(Lob::of_octets(&crate::xml::encode(&Sequence::document(
         parse("<a/>", Syntax::Content, Whitespace::Preserve).unwrap(),
     ))));
-    assert!(XML.assign(Value::Xml(stored), &t, "test").is_ok());
+    assert_eq!(XML.assign(Value::Xml(stored), &t, "test").unwrap_err().sqlstate(), SqlState::VALIDATION_FAILURE);
     assert!(XML.assign(Value::Null, &t, "test").unwrap().is_null());
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.5 GR1a, §10.2 GR1a, §4.2.4]
-/// assignment and CAST to an XML type: a DOCUMENT type takes a document
-/// alone, else 2200L; a CONTENT type one document node alone, else 2200U;
-/// SEQUENCE any; the null value is null; no other value; XML values do
-/// not compare and are in no bucket or key.
+/// assignment and CAST to an XML type. A DOCUMENT type takes a document
+/// alone, else 2200L. A CONTENT type takes one document node alone, else
+/// 2200U. SEQUENCE takes any. The null value is null, and no other value
+/// is taken. XML values do not compare and are in no bucket or key.
 #[test]
 fn assignment_and_cast_10_2() {
     let document = DataType::Xml(XmlType::Document(Typing::Any));
@@ -184,9 +186,9 @@ fn assignment_and_cast_10_2() {
     assert_eq!(XML.decode_key(&mut &[][..], &document).unwrap_err().sqlcode(), -910_i32);
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D106: a
+/// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.3] [DESIGN] RULES.md D106. A
 /// value's bytes and record are its stored form as a binary large
-/// object's, read back as the same value; a record of another value is
+/// object's, read back as the same value. A record of another value is
 /// refused, and bytes that are none read as none.
 #[test]
 fn stored_forms_read_back() {
@@ -209,10 +211,10 @@ fn stored_forms_read_back() {
     assert!(XmlValue::stored(Lob::of_octets(&[7])).sequence().is_err());
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §10.15] [EXTENSION] RULES.md D106:
-/// a value is shown, and is a literal, as its serialization as CONTENT,
-/// in XML 1.0, else XML 1.1 after a declaration; one with none says so,
-/// and its text is 2200W.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.15] [EXTENSION] RULES.md D106.
+/// A value is shown, and is a literal, as its serialization as CONTENT, in
+/// XML 1.0, else XML 1.1 after a declaration. One with none says so, and
+/// its text is 2200W.
 #[test]
 fn values_as_text_10_15() {
     assert_eq!(XML.text(&content("<a/>it's")), "<a/>it's");
@@ -235,15 +237,15 @@ fn values_as_text_10_15() {
     assert_eq!(content("<a/>").to_string(), "<a/>");
 }
 
-/// Verifies: [DESIGN] RULES.md D18, D106: a value whose stored form is
+/// Verifies: [DESIGN] RULES.md D18, D106. A value whose stored form is
 /// longer than `MAX_STORED` octets is refused as it is stored, SQLCODE
-/// -900; its forms say what they hold, a table's large object or not.
+/// -900. Its forms say what they hold, a table's large object or not.
 #[test]
 fn forms_and_bounds() {
     let held = XmlValue::of(Sequence::default());
     assert!(held.stored_lob().is_none() && held.held_bytes() == 0);
     let text = XmlValue::serialized("<a/>");
-    assert_eq!((text.octets(), text.held_bytes()), (b"<a/>".to_vec(), 4));
+    assert_eq!((text.octets(), text.held_bytes()), (crate::xml::encode(&text.sequence().unwrap()), 4));
     let mut stored = XmlValue::stored(Lob::of_octets(&crate::xml::encode(&Sequence::default())));
     assert!(stored.stored_lob().is_some() && stored.stored_lob_mut().is_some());
     assert_eq!(stored.octets(), crate::xml::encode(&Sequence::default()));

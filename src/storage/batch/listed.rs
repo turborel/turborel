@@ -1,23 +1,21 @@
 //! \[DESIGN\] (RULES.md D1295) The constants of an IN list of exact
 //! numbers, folded once to the scale of a vector of integers
-//! (`storage::Ints`), so each of its rows is looked for among them as an
-//! integer, no value made of it: what a filter over batches judges
-//! (`exec/batch/judge/ints.rs`) and what a column store's scan judges
-//! before it decodes the other columns (`engine/columns/judged.rs`), so
-//! both judge alike. A constant folds as an equality does
-//! (`rescaled_bound`): one of fewer fractional digits is scaled up, one
-//! of more is divided if the scale divides it, and one the scale cannot
-//! hold, or past 64 bits, equals no row and is left out. The units kept
-//! are in order and each once. Where the greatest lies fewer than 64
-//! above the least they are the bits of one word, a bit a unit from the
-//! least on, and a row's unit is found by its bit; else it is found among
-//! them by halving.
+//! (`storage::Ints`). Each of its rows is then looked for among them as an
+//! integer, no value made of it. A filter over batches judges it so
+//! (`exec/batch/judge/ints.rs`), and so does a column store's scan before
+//! it decodes the other columns (`engine/columns/judged.rs`).
+//!
+//! A constant folds as an equality does (`rescaled_bound`). A constant the
+//! scale cannot hold, or one past 64 bits, equals no row and is left out.
+//! The units kept are in order and each once. Where they span fewer than 64
+//! units, they are the bits of one word, and a row's unit is found by its
+//! bit. Else it is found among them by halving.
 
 use super::bound::{Bound, rescaled_bound};
 use crate::value::{CompOp, Value};
 
-/// \[DESIGN\] The span of units one word of bits holds, a bit each: the
-/// bits of a `u64`.
+/// \[DESIGN\] The span of units one word of bits holds, a bit each. It is
+/// the bits of a `u64`.
 const WORD: u64 = 64;
 
 /// \[DESIGN\] (RULES.md D1295) An IN list of exact constants, or NOT IN
@@ -36,8 +34,8 @@ pub struct Listed {
 }
 
 impl Listed {
-    /// The list of `values` for integers of `scale`, NOT IN if `not`:
-    /// none if a constant not null is not an exact number or is too
+    /// The list of `values` for integers of `scale`, NOT IN if `not`.
+    /// None if a constant not null is not an exact number or is too
     /// large to scale (`rescaled_bound`).
     pub fn of(scale: u32, values: &[Value], not: bool) -> Option<Listed> {
         let mut units = Vec::with_capacity(values.len());
@@ -58,8 +56,9 @@ impl Listed {
     }
 
     /// [X3.135-1986 §5.13 GR2, §5.18] Whether the predicate is true of
-    /// the unit `u`, not null: IN, if it equals a constant; NOT IN, if it
-    /// equals none and no constant is null, as it is unknown with one.
+    /// the unit `u`, not null. IN is true if it equals a constant. NOT IN
+    /// is true if it equals none and no constant is null, because it is
+    /// unknown with one.
     pub fn holds(&self, u: i64) -> bool {
         let found = match self.bits {
             Some((least, word)) => bit_of(u, least).is_some_and(|bit| word & bit != 0),
@@ -69,14 +68,14 @@ impl Listed {
     }
 }
 
-/// The bit of unit `u` in a word counted from `least`: none if it lies
+/// The bit of unit `u` in a word counted from `least`. None if it lies
 /// below `least`, or a word's bits or more above it.
 fn bit_of(u: i64, least: i64) -> Option<u64> {
     let place = u.checked_sub(least).and_then(|p| u32::try_from(p).ok())?;
     1_u64.checked_shl(place)
 }
 
-// Unit tests: a list folded to a scale finds what comparing each value
+// Unit tests that a list folded to a scale finds what comparing each value
 // with each constant finds (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

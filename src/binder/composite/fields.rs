@@ -1,5 +1,5 @@
 //! The fields of a row spread into a select list [ISO/IEC 9075-2:2023
-//! §7.16 SR10, SR11]: an `<all fields reference>` and the `q`.* whose
+//! §7.16 SR10, SR11]. It covers an `<all fields reference>` and the `q`.* whose
 //! basis is a column of a row type.
 
 use super::super::{Binder, Scope, rule};
@@ -10,7 +10,7 @@ use crate::value::types::Field;
 
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §7.16 SR11] `<all fields reference>` `value`.*
-    /// \[AS ( `names` )\]: VEP.F1 AS N1, ..., one item for each field of its
+    /// \[AS ( `names` )\]. It is VEP.F1 AS N1, ..., one item for each field of its
     /// row type, as many names as fields \[SR11a\], each else named as its
     /// field (UV087).
     pub(in crate::binder) fn all_fields(&self, value: &ValueExpression, names: Option<&[String]>, at: usize) -> Result<Vec<SelectItem>> {
@@ -37,7 +37,7 @@ impl Binder<'_> {
 
     /// [ISO/IEC 9075-2:2023 §7.16 SR10] `q`.* of two identifiers whose
     /// basis is the second, a column of a row type of the table the first
-    /// names \[SR10f iv\]: its `<all fields reference>` \[SR10g ii 1\]; none
+    /// names \[SR10f iv\]. It gives its `<all fields reference>` \[SR10g ii 1\], or none
     /// if it is not, `table` saying whether a table is the basis \[SR10f
     /// vi\], as exactly one is \[SR10f vii\].
     pub(in crate::binder) fn row_asterisk(&self, q: &TableName, table: bool) -> Result<Option<Vec<SelectItem>>> {

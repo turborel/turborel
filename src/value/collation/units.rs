@@ -1,13 +1,14 @@
 //! \[EXTENSION\] A string split into collation units, as XQuery's substring
-//! matching asks [XQueryFO §7.5] (RULES.md D60, D106): each unit a
-//! character the collation's steps begin at, a starter its normalized form
-//! begins with, and what follows it up to the next such character, so a
-//! contraction, or a character and its marks, is one unit; weighed at each
-//! level as the collation weighs the whole string, each element's weights
-//! the unit's that holds it, so the units' weights, joined, are the
-//! string's.
+//! matching asks [XQueryFO §7.5] (RULES.md D60, D106).
+//!
+//! A unit begins at a character the collation's steps begin at, whose
+//! normalized form begins with a starter. It runs up to the next such
+//! character, so a contraction, or a character and its marks, is one unit.
+//! Units are weighed at each level as the collation weighs the whole
+//! string, and each element's weights go to the unit that holds it. So the
+//! units' weights, joined, are the string's.
 
-/// A collation unit [XQueryFO §7.5]: where it begins, and its weights.
+/// A collation unit [XQueryFO §7.5], where it begins and its weights.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
     /// The place among the string's characters of the first it holds.
@@ -18,15 +19,16 @@ pub struct Unit {
 }
 
 /// The elements a collation's steps make of the normalized characters
-/// `chars`, and where each unit begins: the place of its first element,
-/// and of its first character in the string. `begins` gives, for each of
-/// `chars`, the string's character it begins if it begins one with a
-/// starter; a unit begins at each such character a step begins at, and
-/// the first unit at the string's start. A step makes the elements of the
-/// characters at `at` and returns where the next begins; it may take
-/// marks out of `chars` after that (S2.1.1 of \[UTS #10\]), each of which
-/// begins no character, so as many entries of none are taken out of
-/// `begins` there.
+/// `chars`, and where each unit begins. A unit's start is the place of its
+/// first element and of its first character in the string.
+///
+/// For each of `chars`, `begins` gives the string's character it begins,
+/// if it begins one with a starter. A unit begins at each such character a
+/// step begins at, and the first unit at the string's start. A step makes
+/// the elements of the characters at `at` and returns where the next
+/// begins. It may take marks out of `chars` after that (S2.1.1 of \[UTS
+/// #10\]). A mark begins no character, so as many entries of none are
+/// taken out of `begins` there.
 pub(super) fn split<E>(
     mut chars: Vec<char>,
     mut begins: Vec<Option<usize>>,

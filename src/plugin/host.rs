@@ -1,8 +1,11 @@
 //! \[DESIGN\] What a database gives its extensions, shared by every state
-//! of it (RULES.md D170-D173): the limits its settings say, the memory
-//! budget frames are reserved from, the keys it trusts, and the
-//! cryptography a package's digests and signature are checked by, which
-//! the host registers, as the core makes no cryptography of its own (D26).
+//! of it (RULES.md D170-D173). It holds the limits its settings say, the
+//! memory budget frames are reserved from, the keys it trusts, and the
+//! cryptography a package's digests and signature are checked by. The
+//! host registers that cryptography, as the core makes none of its own
+//! (RULES.md D26). It also holds the host plug-ins started, the node's
+//! stop, the evictor the data file's pool takes, and what answers the
+//! statistics a plug-in asks.
 //!
 //! A plug-in installed from a package is checked as each process starts,
 //! so a file changed after it was installed stops it from running
@@ -10,10 +13,11 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, RwLock};
 
 use crate::error::Result;
 use crate::memory::MemoryBudget;
+use crate::sync::{read, read_builtin, write_builtin};
 
 use super::errors::unavailable;
 use super::hosted::{HostPlugin, Stop};
@@ -24,9 +28,9 @@ use super::payload::statistics::Asked;
 /// What checks a plug-in's directory as a process of it starts.
 pub type Check = Arc<dyn Fn(&Path) -> Result<Option<String>> + Send + Sync>;
 
-/// What answers the statistics a plug-in asks (RULES.md D279): the
-/// database's newest, with the table and column they are of, for the
-/// privileges of a call that runs SQL to be checked.
+/// What answers the statistics a plug-in asks (RULES.md D279). It gives
+/// the database's newest, with the table and column they are of, so the
+/// privileges of a call that runs SQL can be checked.
 pub type Statistician = Arc<dyn Fn(&Asked) -> Result<Answered> + Send + Sync>;
 
 /// The statistics a plug-in asked for, written, and what they are of.
@@ -42,8 +46,8 @@ pub struct Answered {
 
 /// What a database gives its extensions.
 pub struct Host {
-    /// Which database it is of, apart from every other in the process:
-    /// its extensions' types are its own (RULES.md D223).
+    /// Which database it is of, apart from every other in the process,
+    /// as its extensions' types are its own (RULES.md D223).
     owner: u64,
     /// The limits of PLUGINS.*.
     pub limits: Arc<Limits>,
@@ -54,8 +58,8 @@ pub struct Host {
     /// The node's stop, which a host plug-in's failure trips (RULES.md D229).
     pub stop: Arc<Stop>,
     hosted: RwLock<Vec<Arc<HostPlugin>>>,
-    /// What the data file's pool made next evicts by: CLOCK, or a host
-    /// plug-in's BUFFER EVICTION's evictor (RULES.md D283).
+    /// What the data file's pool made next evicts by. It is CLOCK, or a
+    /// host plug-in's BUFFER EVICTION evictor (RULES.md D283).
     pub eviction: crate::disk::buffer::EvictionSlot,
     statistician: RwLock<Option<Statistician>>,
 }
@@ -93,60 +97,61 @@ impl Host {
     /// Registers what answers the statistics plug-ins ask, as the database
     /// opens.
     pub fn set_statistician(&self, statistician: Statistician) {
-        *self.statistician.write().unwrap_or_else(PoisonError::into_inner) = Some(statistician);
+        *write_builtin(&self.statistician) = Some(statistician);
     }
 
     /// The statistics a plug-in asks, as a pool answers them.
     pub fn statistics(self: &Arc<Self>) -> Statistician {
         let host = Arc::clone(self);
         Arc::new(move |asked: &Asked| {
-            let held = host.statistician.read().unwrap_or_else(PoisonError::into_inner).clone();
+            let held = read(&host.statistician)?.clone();
             held.ok_or_else(|| unavailable("the database gives no statistics yet"))?(asked)
         })
     }
 
     /// Keeps the host plug-in `plugin`, started (RULES.md D229).
     pub fn add_hosted(&self, plugin: Arc<HostPlugin>) {
-        self.hosted.write().unwrap_or_else(PoisonError::into_inner).push(plugin);
+        write_builtin(&self.hosted).push(plugin);
     }
 
     /// The host plug-ins started, in the order they were.
     pub fn hosted(&self) -> Vec<Arc<HostPlugin>> {
-        self.hosted.read().unwrap_or_else(PoisonError::into_inner).clone()
+        read_builtin(&self.hosted).clone()
     }
 
     /// Registers the cryptography packages are checked by.
     pub fn set_crypto(&self, crypto: Arc<dyn PackageCrypto>) {
-        *self.crypto.write().unwrap_or_else(PoisonError::into_inner) = Some(crypto);
+        *write_builtin(&self.crypto) = Some(crypto);
     }
 
     /// The cryptography registered.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T05 if none is.
+    /// SQLSTATE 38T05 if none is. SQLCODE -910 if a thread panicked while
+    /// it registered one.
     pub fn crypto(&self) -> Result<Arc<dyn PackageCrypto>> {
-        let held = self.crypto.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let held = read(&self.crypto)?.clone();
         held.ok_or_else(|| unavailable("no package cryptography is registered, which the host gives (Database::set_package_crypto)"))
     }
 
     /// Takes the settings' values now.
     pub fn tell(&self, told: &Told, trust: Trust) {
         self.limits.tell(told);
-        *self.trust.write().unwrap_or_else(PoisonError::into_inner) = trust;
+        *write_builtin(&self.trust) = trust;
     }
 
     /// The keys trusted, and whether a signature is required.
     pub fn trust(&self) -> Trust {
-        self.trust.read().unwrap_or_else(PoisonError::into_inner).clone()
+        read_builtin(&self.trust).clone()
     }
 
-    /// Checks the plug-in in `dir`, installed from a package or not: its
-    /// signer, if a trusted key signed it.
+    /// Checks the plug-in in `dir`, installed from a package or not, and
+    /// gives its signer, if a trusted key signed it.
     ///
     /// # Errors
     ///
-    /// As `verify_installed`; SQLSTATE 38T05 if it was installed from a
+    /// As `verify_installed`, or SQLSTATE 38T05 if it was installed from a
     /// package and no cryptography is registered to check it.
     pub fn verify(&self, dir: &Path) -> Result<Option<String>> {
         let trust = self.trust();

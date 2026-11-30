@@ -1,28 +1,31 @@
 //! \[DESIGN\] Claiming a frame for a page not in the pool (RULES.md D30,
-//! D38): an empty one, or one the eviction policy proposes, checked again
-//! under the shards of both pages, still unpinned, latched exclusively
-//! without waiting, and seen unpinned once more under that latch, as a
-//! hold that finds the frame by its hint pins it under the latch alone
-//! (`hits.rs`, RULES.md D854).
+//! D38). The frame is an empty one, or one the eviction policy proposes.
+//! A proposed frame is checked again under the shards of both pages to be
+//! still unpinned. It is latched exclusively without waiting and seen
+//! unpinned once more under that latch, because a hold that finds the
+//! frame by its hint pins it under the latch alone (`hits.rs`, RULES.md
+//! D854).
 //!
-//! A frame proposed may be held: pinned, or latched by a read that hit by
-//! its hint (`hits.rs`), which takes the latch and no pin. A pinned frame
-//! is held for as long as its holder likes; a latched one only for as long
-//! as one read of the page takes, so it is busy for a moment. So is an
-//! unpinned frame the eviction policy declines to propose: CLOCK spares a
-//! frame used since its hand last passed, and frames read over and over,
-//! or a hand moved on by other claims meanwhile, can see it sweep the pool
-//! twice and propose none. A claim tries each frame once; if none could be
-//! taken and some were only busy, it sleeps a while and tries again, and
-//! is refused (SQLCODE -918) when all are pinned, or the busy ones stay
-//! busy past its wait: the latch may be the claiming thread's own. The
-//! wait is bounded by rounds in which the pool did nothing else, no read
-//! hitting, missing or evicting, so a thread that is starved of the CPU
-//! while it holds a latch, on a busy server, does not get a claim refused
-//! while other reads go on; and by a longer while in all, so a latch the
+//! A frame proposed may be held. It may be pinned, or latched by a read
+//! that hit by its hint (`hits.rs`), which takes the latch and no pin. A
+//! pinned frame is held for as long as its holder likes. A latched one is
+//! held only for as long as one read of the page takes, so it is busy for
+//! a moment. So is an unpinned frame the eviction policy declines to
+//! propose. CLOCK spares a frame used since its hand last passed. Frames
+//! read over and over, or a hand moved on by other claims meanwhile, can
+//! see it sweep the pool twice and propose none.
+//!
+//! A claim tries each frame once. If none could be taken and some were only
+//! busy, it sleeps a while and tries again. It is refused (SQLCODE -918)
+//! when all are pinned, or when the busy ones stay busy past its wait,
+//! because the latch may be the claiming thread's own. The wait is bounded
+//! two ways. One bound counts rounds in which the pool did nothing else,
+//! with no read hitting, missing or evicting. A thread starved of the CPU
+//! while it holds a latch then does not get a claim refused while other
+//! reads go on. The other bound is a longer while in all, so a latch the
 //! claiming thread holds is refused in the end however busy the pool. An
-//! undo (`Undoing`) is not refused then but waits for a frame, a bounded
-//! while too (`all_held`).
+//! undo (`Undoing`) is not refused then but waits for a frame, for a
+//! bounded while too (`all_held`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
@@ -36,31 +39,31 @@ use crate::hash::xxhash::{Xxh3Map, Xxh3Set};
 use crate::sync::lock_builtin;
 
 /// \[DESIGN\] The first sleep of a thread waiting for frames latched by
-/// reads that hit by their hint; each round sleeps twice the last, up to
-/// `LATCH_WAIT_MOST`. Short, as such a latch is held for one read.
+/// reads that hit by their hint. Each round sleeps twice the last, up to
+/// `LATCH_WAIT_MOST`. It is short, as such a latch is held for one read.
 const LATCH_WAIT_FIRST: Duration = Duration::from_micros(10);
 /// \[DESIGN\] The longest sleep of a round.
 const LATCH_WAIT_MOST: Duration = Duration::from_millis(1);
 /// \[DESIGN\] Rounds a claim waits for busy frames while the pool does
-/// nothing else before it is refused: some 20 ms, far more than a read of
-/// a page takes.
+/// nothing else before it is refused. The sleeps of this many rounds add up
+/// to some 20 ms, far more than a read of a page takes.
 const CLAIM_ROUNDS: u32 = 26;
 /// \[DESIGN\] The longest a claim waits for busy frames, however busy
 /// the pool is meanwhile.
 const CLAIM_MOST: Duration = Duration::from_millis(500);
 /// \[DESIGN\] Rounds `free_when_released` waits for a page latched by a
-/// read that hit by its hint: some 200 ms in all. Longer than a claim's,
-/// as giving up fails the change that frees the page.
+/// read that hit by its hint, some 200 ms in all. That is longer than a
+/// claim's wait, as giving up fails the change that frees the page.
 pub(super) const FREE_ROUNDS: u32 = 200;
-/// \[DESIGN\] Rounds `free_when_released` waits for a page pinned: some
+/// \[DESIGN\] Rounds `free_when_released` waits for a page pinned, some
 /// 1 s in all, as a reader holding its pin may wait for a frame for
-/// another page meanwhile (up to `CLAIM_MOST`). Bounded, as the
-/// pin may be the caller's own, a programming error that would otherwise
-/// wait for ever.
+/// another page meanwhile (up to `CLAIM_MOST`). The wait is bounded because
+/// the pin may be the caller's own, a programming error that would
+/// otherwise wait for ever.
 pub(super) const FREE_PIN_ROUNDS: u32 = 1000;
 
 /// Sleeps round `round` of waiting for frames held, if fewer than
-/// `rounds` were slept, and counts it; whether it slept.
+/// `rounds` were slept, and counts it. It says whether it slept.
 pub(super) fn latch_wait(round: &mut u32, rounds: u32) -> bool {
     if *round >= rounds {
         return false;
@@ -71,9 +74,9 @@ pub(super) fn latch_wait(round: &mut u32, rounds: u32) -> bool {
     true
 }
 
-/// A claim's wait for frames busy for a moment: its rounds slept, the
-/// rounds in which the pool did nothing else, the pool's work last seen
-/// (`BufferPool::work`), and when it began.
+/// A claim's wait for frames busy for a moment. It keeps its rounds slept,
+/// the rounds in which the pool did nothing else, the pool's work last
+/// seen (`BufferPool::work`), and when it began.
 #[derive(Default)]
 struct Busy {
     round: u32,
@@ -84,8 +87,9 @@ struct Busy {
 
 impl Busy {
     /// Sleeps a round, the pool having done `work`, unless the wait is
-    /// over: `CLAIM_ROUNDS` rounds in which the pool did nothing else, or
-    /// `CLAIM_MOST` in all; whether it slept.
+    /// over, and says whether it slept. The wait is over after
+    /// `CLAIM_ROUNDS` rounds in which the pool did nothing else, or after
+    /// `CLAIM_MOST` in all.
     fn wait(&mut self, work: u64) -> bool {
         let since = *self.since.get_or_insert_with(Instant::now);
         if self.seen.replace(work).is_some_and(|seen| seen != work) {
@@ -101,9 +105,9 @@ impl Busy {
 
 /// The frames a claim found held in this round of proposals, so the
 /// eviction policy is not asked for them again, and whether any was only
-/// latched. A set of those frames alone, empty until a frame is found
-/// held: a claim that finds one held costs what it tried, never a mark
-/// for each frame of the pool, which may hold millions.
+/// latched. It is a set of those frames alone, empty until a frame is found
+/// held. A claim that finds one held costs what it tried, never a mark for
+/// each frame of the pool, which may hold millions.
 #[derive(Default)]
 struct Tried {
     frames: Xxh3Set<usize>,
@@ -116,7 +120,7 @@ impl Tried {
         !self.frames.is_empty() && self.frames.contains(&index)
     }
 
-    /// Notes frame `index` tried: only latched if `latched`.
+    /// Notes frame `index` tried, and only latched if `latched`.
     fn note(&mut self, index: usize, latched: bool) {
         self.frames.insert(index);
         self.latched |= latched;
@@ -133,12 +137,12 @@ enum Attempt {
     Held,
     /// Unpinned, but latched by a read that hit by its hint.
     Latched,
-    /// No frame was empty: one is to be evicted.
+    /// No frame was empty, so one is to be evicted.
     NoneEmpty,
 }
 
 impl BufferPool {
-    /// Claims a frame for `key`: an empty one, or one the eviction policy
+    /// Claims a frame for `key`, an empty one or one the eviction policy
     /// proposes. `None` if another thread mapped `key` meanwhile.
     pub(super) fn claim(&self, key: Key) -> Result<Option<Claim>> {
         let (mut tried, mut busy, mut waited) = (Tried::default(), Busy::default(), None);
@@ -181,15 +185,15 @@ impl BufferPool {
         claim
     }
 
-    /// The work the pool has done: reads that hit, missed, or evicted. A
+    /// The work the pool has done, as reads that hit, missed, or evicted. A
     /// claim waiting for busy frames waits on while it grows.
     fn work(&self) -> u64 {
         let get = |c: &AtomicU64| c.load(Ordering::Relaxed);
         self.hints.hits().wrapping_add(get(&self.counters.misses)).wrapping_add(get(&self.counters.evictions))
     }
 
-    /// An empty frame claimed for `key`, under its shard: `Taken`, `Mapped`
-    /// if `key` is mapped already, or `NoneEmpty`.
+    /// An empty frame claimed for `key`, under its shard. The result is
+    /// `Taken`, `Mapped` if `key` is mapped already, or `NoneEmpty`.
     fn claim_empty(&self, key: Key) -> Result<Attempt> {
         let mut map = self.map(key)?;
         if map.contains_key(&key) {
@@ -213,8 +217,8 @@ impl BufferPool {
             return Ok(Attempt::Mapped);
         }
         // Still the page it held, and unpinned, now that both shards are
-        // locked: pins rise only under the shard of the page held, or
-        // under the frame's latch, where they are looked at again
+        // locked. Pins rise only under the shard of the page held, or under
+        // the frame's latch, where they are looked at again
         // (`Frame::taken`).
         if frame.key() != Some(old) || frame.pins.load(Ordering::Acquire) > 0 {
             return Ok(Attempt::Held);

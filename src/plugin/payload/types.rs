@@ -1,6 +1,7 @@
-//! \[DESIGN\] The payloads of a type's calls (RULES.md D223): values made
-//! of their text forms (INPUT) or binary forms (RECEIVE), each answered
-//! by its three forms, which the database keeps and works with alone.
+//! \[DESIGN\] The payloads of a type's calls (RULES.md D223). INPUT makes
+//! values of their text forms, and RECEIVE of their binary forms. Each
+//! value is answered by its three forms, which the database keeps and
+//! works with alone.
 //!
 //! ```text
 //! INPUT    count u32 | str...     -> count u32 | made...
@@ -8,17 +9,18 @@
 //! made:    key bytes | binary bytes | text str
 //! ```
 //!
-//! `key` orders and groups values, compared as unsigned bytes: values of
+//! `key` orders and groups values, compared as unsigned bytes. Values of
 //! equal keys are one value. `binary` is the value's binary form, which
-//! CAST to a binary string gives and RECEIVE reads; `text` its canonical
-//! text form, which CAST to a character string gives and INPUT reads.
+//! CAST to a binary string gives and RECEIVE reads. `text` is its
+//! canonical text form, which CAST to a character string gives and INPUT
+//! reads.
 
 use crate::bytes::{Put, Reader};
 use crate::error::Result;
 
 use super::count;
 
-/// A value of a plug-in's type: its three forms.
+/// A value of a plug-in's type, in its three forms.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Made {
     /// The bytes it is ordered and grouped by.
@@ -29,8 +31,8 @@ pub struct Made {
     pub text: String,
 }
 
-/// `made`, written: a value's bytes as the database keeps them, and as an
-/// answer carries each.
+/// `made`, written. These are a value's bytes as the database keeps them,
+/// and as an answer carries each.
 pub fn put_made(out: &mut Vec<u8>, made: &Made) {
     out.put_bytes(&made.key);
     out.put_bytes(&made.binary);
@@ -68,7 +70,7 @@ pub fn put_binaries(out: &mut Vec<u8>, binaries: &[&[u8]]) {
 ///
 /// `Reader`'s.
 pub fn texts(r: &mut Reader<'_>) -> Result<Vec<String>> {
-    (0..r.u32()?).map(|_| r.str()).collect()
+    super::strings(r)
 }
 
 /// What `put_binaries` wrote.
@@ -77,10 +79,10 @@ pub fn texts(r: &mut Reader<'_>) -> Result<Vec<String>> {
 ///
 /// `Reader`'s.
 pub fn binaries(r: &mut Reader<'_>) -> Result<Vec<Vec<u8>>> {
-    (0..r.u32()?).map(|_| r.bytes().map(<[u8]>::to_vec)).collect()
+    super::hosted::parts(r)
 }
 
-/// An answer: a value made of each asked.
+/// An answer, a value made of each asked.
 pub fn put_answered(out: &mut Vec<u8>, all: &[Made]) {
     out.put_u32(count(all.len()));
     for m in all {

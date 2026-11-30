@@ -169,6 +169,27 @@ fn an_expression_that_can_raise_is_refused() {
     s.run("CREATE INDEX X ON T ((A + B + 1), (-A))").unwrap();
 }
 
+/// Verifies: [EXTENSION] RULES.md D92. A subquery under a simple CASE's
+/// WHEN, the second part of an IN predicate, makes the expression no key
+/// part. It is refused as containing a `<query expression>` (SQLCODE -103),
+/// as one under a searched CASE's WHEN is. It is a regression test
+/// (R-TEST-7), since the pass over a CASE's subqueries skipped those of a
+/// simple CASE.
+#[test]
+fn a_subquery_under_a_simple_case_is_refused() {
+    let db = Database::new();
+    let s = table(&db);
+    for sql in [
+        "CREATE INDEX X ON T ((CASE A WHEN IN (SELECT ID FROM P) THEN 1 ELSE 0 END))",
+        "CREATE INDEX X ON T ((CASE WHEN A IN (SELECT ID FROM P) THEN 1 ELSE 0 END))",
+    ] {
+        let e = s.run(sql).unwrap_err();
+        assert_eq!(e.code, Code::SyntaxRule, "{sql}");
+        assert!(e.msg.contains("no <query expression>"), "{sql}: {}", e.msg);
+        s.rollback().unwrap();
+    }
+}
+
 /// Verifies: [EXTENSION] RULES.md D92, D31. A column an index's
 /// expression reads is not renamed (SQLCODE -103); dropped, it takes the
 /// index with it; another column dropped moves the expression's input,

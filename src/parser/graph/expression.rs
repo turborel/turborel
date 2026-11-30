@@ -1,10 +1,9 @@
 //! \[EXTENSION\] [P1 §4.7] The predicates and functions of graph
-//! elements and paths: SAME, ALL_DIFFERENT, PROPERTY_EXISTS, EXISTS IN
-//! PATH and the functions of one variable, PREV and FIRST among them,
-//! inside a GRAPH_TABLE only; and IS \[NOT\]
-//! SOURCE OF, DESTINATION OF, LABELED and DIRECTED, and `x` : `<label
-//! expression>`, after any row value, which the binder refuses outside a
-//! GRAPH_TABLE.
+//! elements and paths. SAME, ALL_DIFFERENT, PROPERTY_EXISTS, EXISTS IN
+//! PATH and the functions of one variable, PREV and FIRST among them, are
+//! read inside a GRAPH_TABLE only. IS \[NOT\] SOURCE OF, DESTINATION OF,
+//! LABELED and DIRECTED, and `x` : `<label expression>`, are read after any
+//! row value, which the binder refuses outside a GRAPH_TABLE.
 
 use super::super::Parser;
 use crate::ast::{
@@ -107,8 +106,8 @@ impl Parser {
         if first { self.graph_function(GraphFunctionName::First) } else { self.first_or_last_primary() }
     }
 
-    /// Whether PREV or FIRST here is of an element variable: a name then
-    /// ")", or PREV or FIRST again, which GRF-0041 refuses.
+    /// Whether PREV or FIRST here is of an element variable. It is if a name then
+    /// ")" follows, or PREV or FIRST again, which GRF-0041 refuses.
     fn at_iteration_reference(&self) -> bool {
         let named = matches!(self.peek_at(2), Tok::Identifier(_)) && *self.peek_at(3) == Tok::Delimiter(delim::RIGHT_PAREN);
         named || self.nested_iteration(2)
@@ -121,7 +120,7 @@ impl Parser {
         word && *self.peek_at(n.saturating_add(1)) == Tok::Delimiter(delim::LEFT_PAREN)
     }
 
-    /// The graph function `name`, its name next: `<name>` ( `<variable>`
+    /// The graph function `name`, its name next. It is `<name>` ( `<variable>`
     /// ), and of PREV and FIRST \[. `<property name>`\].
     ///
     /// # Errors
@@ -156,7 +155,7 @@ impl Parser {
         Ok(Predicate::Graph(Box::new(GraphPredicate::InPath { path, pattern })))
     }
 
-    /// Whether a graph predicate's second part is next: IS \[NOT\] SOURCE
+    /// Whether a graph predicate's second part is next. It is IS \[NOT\] SOURCE
     /// OF, DESTINATION OF, LABELED or DIRECTED, or ":".
     pub(in crate::parser) fn at_graph_is_predicate(&self) -> bool {
         if self.is_delim(delim::COLON) {
@@ -168,8 +167,8 @@ impl Parser {
         self.is_kw(kw::IS) && ((of && (word(SOURCE) || word(DESTINATION))) || word(LABELED) || word(DIRECTED))
     }
 
-    /// The graph predicate whose first part is `value`, at its second:
-    /// IS \[NOT\] SOURCE OF `<edge>`, DESTINATION OF `<edge>`, LABELED
+    /// The graph predicate whose first part is `value`, at its second.
+    /// It is IS \[NOT\] SOURCE OF `<edge>`, DESTINATION OF `<edge>`, LABELED
     /// `<label expression>` or DIRECTED, or : `<label expression>`.
     ///
     /// # Errors
@@ -196,7 +195,7 @@ impl Parser {
         Ok(Predicate::Graph(Box::new(predicate)))
     }
 
-    /// The graph variable `value` names: one unqualified column
+    /// The graph variable `value` names. It is one unqualified column
     /// reference.
     fn graph_operand(&self, value: &RowValue) -> Result<GraphVariable> {
         if let [ValueExpression::Column(ColumnSpecification { qualifier: None, column, catalog: None, at })] = value.as_slice() {

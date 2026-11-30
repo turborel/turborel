@@ -6,8 +6,8 @@ use super::*;
 use crate::error::{Code, SqlError};
 use crate::storage::{Ints, Mask};
 
-/// A source whose value of a place is ten times it, the places it was
-/// asked to decode noted; it fails if asked for place 99.
+/// A source whose value of a place is ten times it. It notes the places it
+/// was asked to decode, and fails if asked for place 99.
 #[derive(Default)]
 struct Tens {
     asked: Mutex<Vec<Vec<u32>>>,
@@ -30,11 +30,11 @@ fn shown(column: &Column) -> Vec<String> {
     column.values().iter().map(ToString::to_string).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D361, late columns: decoded of the rows
-/// kept alone, the others null, each place once; gathered by a join as
-/// places, a row taken twice and one paired with none, decoded of them;
-/// read before it is resolved, decoded whole; a failure of its source
-/// raised as it is resolved.
+/// Verifies: [DESIGN] RULES.md D361, late columns. A late column is decoded
+/// of the rows kept alone, the others null, each place once. Gathered by a
+/// join as places, with a row taken twice and one paired with none, it is
+/// decoded of them. Read before it is resolved, it is decoded whole. A
+/// failure of its source is raised as it is resolved.
 #[test]
 fn late_columns_are_decoded_of_the_rows_kept() {
     let tens = Arc::new(Tens::default());
@@ -60,13 +60,13 @@ fn late_columns_are_decoded_of_the_rows_kept() {
     assert!(damaged.resolved(Some(&[0]), &crate::kernels::Portable).is_ok(), "the damaged place not read");
 }
 
-/// Verifies: [DESIGN] RULES.md D1162: of a column no join gathered, the
+/// Verifies: [DESIGN] RULES.md D1162. Of a column no join gathered, the
 /// rows kept, ascending and each once, are decoded of their places and
-/// each given its own, as the rows of any order are: the first and last
-/// rows, rows past its end left out, and the same rows given out of order,
-/// which take the general path. MC/DC of the rows taken in order: no
-/// picks and rows ascending (taken) against a join's picks, and rows
-/// given twice or out of order.
+/// each given its own, as the rows of any order are. The cases are the
+/// first and last rows, rows past its end left out, and the same rows
+/// given out of order, which take the general path. MC/DC of the rows taken
+/// in order pairs no picks and rows ascending (taken) against a join's
+/// picks, and against rows given twice or out of order.
 #[test]
 fn rows_kept_in_order_are_decoded_of_their_places_alone() {
     let tens = Arc::new(Tens::default());
@@ -83,13 +83,13 @@ fn rows_kept_in_order_are_decoded_of_their_places_alone() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1267, a late column that holds its
-/// lengths: the lengths are given as held, a null's null; gathered by a
-/// join they follow its picks, a row taken twice, one paired with none
-/// and one whose value is null; `Batch::resolve` leaves the column late
-/// and asks its source for nothing, while one not measured beside it is
-/// decoded; a reader of its values still reads what the scan would have
-/// given, decoded whole; and lengths not one a place are not held. MC/DC
-/// of what resolve decodes: measured (left) against not (decoded).
+/// lengths. The lengths are given as held, with a null's null. Gathered by
+/// a join, they follow its picks, with a row taken twice, one paired with
+/// none and one whose value is null. `Batch::resolve` leaves the column
+/// late and asks its source for nothing, while one not measured beside it
+/// is decoded. A reader of its values still reads what the scan would have
+/// given, decoded whole. Lengths not one a place are not held. MC/DC of
+/// what resolve decodes pairs measured (left) against not (decoded).
 #[test]
 fn a_measured_late_column_gives_its_lengths_and_is_left_late() {
     let tens = Arc::new(Tens::default());

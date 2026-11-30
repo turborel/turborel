@@ -8,30 +8,31 @@ use crate::value::datetime::Now;
 
 /// [ISO/IEC 9075-2:2023 §4.35.5, §4.9.7] The creation timestamp and the
 /// last-altered timestamp a routine descriptor, or a method
-/// specification descriptor, includes: each the value of CURRENT_TIMESTAMP
-/// as the statement that made or last altered it ran [§11.60 GR5], its
-/// instant and the SQL-session's time zone displacement then (Feature
-/// T011). An SQL-server module's descriptor keeps them too [ISO/IEC
+/// specification descriptor, includes (Feature T011). Each is the value
+/// of CURRENT_TIMESTAMP as the statement that made or last altered it ran
+/// [§11.60 GR5]. It holds its instant and the SQL-session's time zone
+/// displacement then. An SQL-server module's descriptor keeps them too [ISO/IEC
 /// 9075-4:2006 draft §19.4 Description 7, 8].
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Stamps {
     /// The creation timestamp.
     pub created: Now,
-    /// The last-altered timestamp: the creation timestamp until a
+    /// The last-altered timestamp. It is the creation timestamp until a
     /// statement alters what it describes.
     pub last_altered: Now,
 }
 
 impl Stamps {
-    /// Of a descriptor made at `now`, never altered: both timestamps
+    /// Of a descriptor made at `now` and never altered. Both timestamps are
     /// `now` [§11.60 GR5].
     pub fn at(now: Now) -> Stamps {
         Stamps { created: now, last_altered: now }
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.35.5] An SQL parameter of a routine: its name,
-/// its declared type, its ordinal position, its mode and its default.
+/// [ISO/IEC 9075-2:2023 §4.35.5] An SQL parameter of a routine, with its
+/// name, its declared type, its mode and its default. Its ordinal position
+/// is its place in the routine's list.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SqlParameter {
     /// Its `<SQL parameter name>` \[GR3j iii\].
@@ -42,7 +43,7 @@ pub struct SqlParameter {
     /// SR16d] \[GR3j iv\].
     pub mode: ParameterMode,
     /// Of a polymorphic table function, whether it is a generic table
-    /// parameter or a descriptor parameter [§4.35.4]: its `data_type` is
+    /// parameter or a descriptor parameter [§4.35.4]. Its `data_type` is
     /// then that of the name of its table or descriptor in the function's
     /// component procedures, VARCHAR(128) [§9.26] (IL058).
     pub generic: Option<GenericParameter>,
@@ -59,14 +60,14 @@ pub const PTF_NAME_LENGTH: u32 = 128;
 /// procedure's status parameter, an SQLSTATE value.
 pub const PTF_STATUS_LENGTH: u32 = 5;
 
-/// [ISO/IEC 9075-2:2023 §9.26 SR2a vii] VARCHAR(L): the declared type of a
+/// [ISO/IEC 9075-2:2023 §9.26 SR2a vii] VARCHAR(L), the declared type of a
 /// PTF component procedure's parameter that names a PTF descriptor area or
 /// PTF cursor, and of a generic table or descriptor parameter.
 pub fn ptf_name_type() -> DataType {
     DataType::Varying { length: PTF_NAME_LENGTH, units: crate::value::CharUnits::Characters }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.26 SR2a x] CHARACTER(5): the declared type of a
+/// [ISO/IEC 9075-2:2023 §9.26 SR2a x] CHARACTER(5), the declared type of a
 /// PTF component procedure's status parameter.
 pub fn ptf_status_type() -> DataType {
     DataType::Character { length: PTF_STATUS_LENGTH, units: crate::value::CharUnits::Characters }
@@ -88,8 +89,8 @@ pub enum GenericParameter {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PtfDesc {
     /// Its proper result columns' names and types, of a `<table function
-    /// column list>`: none if they are found as it is invoked, by its PTF
-    /// describe component procedure, or of RETURNS ONLY PASS THROUGH.
+    /// column list>`. It is none if its PTF describe component procedure
+    /// finds them as it is invoked, or of RETURNS ONLY PASS THROUGH.
     pub columns: Option<Vec<(String, DataType)>>,
     /// Whether it returns only pass-through columns.
     pub only_pass_through: bool,
@@ -118,7 +119,7 @@ impl PtfDesc {
 /// [ISO/IEC 9075-2:2023 §4.35.5, §11.60 GR3] A routine descriptor, of an
 /// SQL-invoked routine whose language is SQL. Its routine authorization
 /// identifier is the owner of its schema, and its SQL-path the schema
-/// alone [GR3u, GR3v]: neither is kept, since both follow from `name`.
+/// alone [GR3u, GR3v]. Neither is kept, since both follow from `name`.
 /// Its SQL security characteristic is DEFINER \[SR23b\]; it has no
 /// parameter style, is not a null-call procedure [SR9f i] and has at most
 /// 0 dynamic result sets [SR9c, Feature T471 none].
@@ -141,14 +142,14 @@ pub struct SqlRoutineDesc {
     /// Of a function, whether it is a null-call function \[GR3o\].
     pub null_call: bool,
     /// \[DESIGN\] Its `<SQL-invoked routine>` as written, which holds the
-    /// routine body \[GR3e\]: read again to bind the body, as a trigger's
-    /// action is.
+    /// routine body \[GR3e\]. It is read again to bind the body, as a
+    /// trigger's action is.
     pub text: String,
     /// Its `<SQL routine body>` as written, which ROUTINES shows.
     pub body: String,
-    /// The schema of the names in `text` written without one: the
-    /// routine's own, in a `<schema definition>`; else the session's
-    /// default schema as it was defined.
+    /// The schema of the names in `text` written without one. In a
+    /// `<schema definition>` it is the routine's own, else the session's
+    /// default schema as the routine was defined.
     pub schema: String,
     /// The tables and views its body names.
     pub reads: Vec<QualifiedName>,
@@ -166,22 +167,22 @@ pub struct SqlRoutineDesc {
     /// EXECUTE privileges are; its owner holds DEBUG as the owner of a
     /// domain holds USAGE, by no grant (RULES.md D1000, D1001).
     pub debug: Vec<UsageDesc>,
-    /// \[DESIGN\] Its order of creation: one more than the greatest of the
-    /// routines there were as it was created, which no two share, as two
-    /// routines of one statement share their timestamps (`stamps`).
+    /// \[DESIGN\] Its order of creation, one more than the greatest of the
+    /// routines there were as it was created. No two routines share it,
+    /// though two of one statement share their timestamps (`stamps`).
     pub created: u64,
     /// Its creation and last-altered timestamps [§4.35.5, GR5].
     pub stamps: Stamps,
     /// [ISO/IEC 9075-4:2006 draft §9.24 GR1] The name of the SQL-server
-    /// module that includes it, in its schema, if one does: else it is a
+    /// module that includes it, in its schema, if one does. Else it is a
     /// schema-level routine.
     pub module: Option<String>,
     /// [ISO/IEC 9075-2:2023 §4.35.1] Of an SQL-invoked method, the type it
-    /// is a method of and its kind: its first parameter is then SELF,
+    /// is a method of and its kind. Its first parameter is then SELF,
     /// unless it is static [§11.60 SR6e].
     pub method: Option<(QualifiedName, crate::ast::MethodKind)>,
-    /// Of a polymorphic table function [§4.35.4], what its descriptor has
-    /// more.
+    /// Of a polymorphic table function [§4.35.4], what more its descriptor
+    /// has.
     pub ptf: Option<Box<PtfDesc>>,
     /// \[EXTENSION\] Of a distance function of VECTOR, what it declares
     /// more (vector_standard §8, RULES.md D93).
@@ -189,9 +190,9 @@ pub struct SqlRoutineDesc {
 }
 
 /// \[EXTENSION\] What CREATE VECTOR DISTANCE FUNCTION declares of a
-/// function beyond its routine (vector_standard §8, RULES.md D93): its
-/// PROPERTIES, its VALID FORMATS, and its body's expression over its two
-/// parameters, which a metric of it evaluates.
+/// function beyond its routine (vector_standard §8, RULES.md D93). These
+/// are its PROPERTIES, its VALID FORMATS, and its body's expression over
+/// its two parameters, which a metric of it evaluates.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DistanceDesc {
     /// SYMMETRIC.
@@ -225,17 +226,16 @@ impl SqlRoutineDesc {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.3, §11.60 GR1] Whether `who` holds
-    /// EXECUTE on it, and whether grantably: as granted an identifier it
-    /// enables or PUBLIC \[§4.42.4\], its owner by the grant of `_SYSTEM`
-    /// its definition made.
+    /// EXECUTE on it, and whether grantably. It holds what was granted to an
+    /// identifier it enables or to PUBLIC \[§4.42.4\]. Its owner holds it by
+    /// the grant of `_SYSTEM` its definition made.
     pub fn execute_of(&self, who: Who<'_>) -> (bool, bool) {
-        let granted = self.execute.iter().filter(|u| who.holds(u.grantee.as_deref()));
-        granted.fold((false, false), |(_, grantable), u| (true, grantable || u.grantable))
+        super::domains::granted(&self.execute, who)
     }
 
     /// \[EXTENSION\] Whether `who` holds DEBUG on it, and whether
-    /// grantably: `owner`, its owner, grantably, else as granted
-    /// (RULES.md D1000, D1001).
+    /// grantably (RULES.md D1000, D1001). Its owner `owner` holds it
+    /// grantably, and others as granted.
     pub fn debug_of(&self, who: Who<'_>, owner: &str) -> (bool, bool) {
         super::domains::usage_held(&self.debug, who, owner)
     }

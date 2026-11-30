@@ -1,27 +1,28 @@
 //! \[DESIGN\] A checkpoint's capture of the pool's dirty pages, copy on
 //! write (RULES.md D590).
 //!
-//! With writers held, a checkpoint marks each dirty page of its file it
-//! may capture later (`Pager::deferrable`) as owed, and clean: it copies,
-//! encodes and writes nothing then. The rest, few, are written back as
-//! before. Once writers go on, each page owed is taken as it was, once:
+//! With writers held, a checkpoint marks each dirty page of its file that
+//! it may capture later (`Pager::deferrable`) as owed, and clean. It copies,
+//! encodes and writes nothing then. The few others are written back by the
+//! flush. Once writers go on, each page owed is taken once, as it was, in
+//! one of these ways.
 //!
-//! * by a writer, which, latching it for writing, finds it owed, and
-//!   copies it first, under the latch it takes anyway;
-//! * by a claim evicting it, which captures it, the page kept mapped
-//!   meanwhile as a dirty one is while written back, so no read finds
-//!   the file without it; and by a free, which copies it;
-//! * by the checkpoint, which walks the pages owed and captures each one
-//!   still owed, under its read latch, and each copy.
+//! * A writer latching it for writing finds it owed and copies it first,
+//!   under the latch it takes anyway.
+//! * A claim evicting it captures it. The page is kept mapped meanwhile,
+//!   as a dirty one is while written back, so no read finds the file
+//!   without it. A free copies it.
+//! * The checkpoint walks the pages owed. It captures each one still owed,
+//!   under its read latch, and each copy.
 //!
 //! Each capture is written into the batch the checkpoint sealed
 //! (`Pager::captured`), beneath what the pool writes back since. Only a
-//! latch changes whether a page is owed: shared for the walk, exclusive
-//! for the others, so a page is taken once. An eviction counts itself in
-//! flight before it lets the frame's latch go, and the walk waits for
-//! those in flight before it ends, so every page owed is in the batch when
-//! the checkpoint commits it. Memory is bounded by the pages written while
-//! one checkpoint walks.
+//! latch changes whether a page is owed. The walk holds it shared and the
+//! others exclusively, so a page is taken once. An eviction counts itself
+//! in flight before it lets the frame's latch go. The walk waits for those
+//! in flight before it ends, so every page owed is in the batch when the
+//! checkpoint commits it. Memory is bounded by the pages written while one
+//! checkpoint walks.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -34,8 +35,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::xxhash::Xxh3Map;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] How long the walk sleeps while evictions capture pages owed:
-/// one capture's encoding and copy.
+/// \[DESIGN\] How long the walk sleeps while evictions capture pages owed,
+/// about one capture's encoding and copy.
 const IN_FLIGHT_WAIT: Duration = Duration::from_micros(20);
 
 /// What a pool keeps of the capture under way, if one is.
@@ -51,8 +52,8 @@ pub(in crate::disk::buffer) struct Owed {
     failure: Mutex<Option<SqlError>>,
 }
 
-/// \[DESIGN\] A checkpoint's capture under way (RULES.md D590): the pages
-/// it owes, each with the frame that held it when the capture began.
+/// \[DESIGN\] A checkpoint's capture under way (RULES.md D590). It keeps the
+/// pages it owes, each with the frame that held it when the capture began.
 #[derive(Default)]
 pub struct Capture {
     pages: Vec<(usize, Key)>,
@@ -67,24 +68,25 @@ impl Capture {
 
 impl BufferPool {
     /// \[DESIGN\] Begins a checkpoint's capture of pager file `file`, with
-    /// its writers held: each dirty page of it that may be captured later
-    /// marked owed and clean, the file made to hold the last
+    /// its writers held. Each dirty page of it that may be captured later is
+    /// marked owed and clean, and the file is made to hold the last
     /// (`Pager::cover`). The other dirty pages are left for `flush`.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if `file` is not a registered pager file; the file's,
-    /// if it cannot be made to hold the pages: none is owed then.
+    /// if it cannot be made to hold the pages, and none is owed then.
     pub fn capture(&self, file: FileId) -> Result<Capture> {
         let pager = self.pager(file)?;
         let Some(capturing) = pager.capturing().map(Arc::new) else { return Ok(Capture::default()) };
-        // Set before any page is owed: a reader's miss, which the shut
-        // does not hold, may evict a page owed as soon as it is marked.
-        *self.owed.plan.write().unwrap_or_else(PoisonError::into_inner) = Some((file, Arc::clone(&capturing)));
+        // Set before any page is owed. A reader's miss, which holding the
+        // writers does not stop, may evict a page owed as soon as it is
+        // marked.
+        *self.owed.plan.write().map_err(crate::sync::poisoned)? = Some((file, Arc::clone(&capturing)));
         let mut capture = Capture::default();
-        // The frames made dirty (`dirty.rs`), not every frame: a page owed
-        // leaves the list, as it is clean, and the walk takes it; one left
-        // dirty is listed again for the flush after.
+        // The frames made dirty (`dirty.rs`) are visited, not every frame.
+        // A page owed leaves the list, as it is clean, and the walk takes
+        // it. One left dirty is listed again for the flush after.
         let listed = self.dirtied_taken();
         for (at, &index) in listed.iter().enumerate() {
             let Ok(frame) = self.frame(index) else { continue };
@@ -93,16 +95,14 @@ impl BufferPool {
             let key = match self.pin_dirty(frame) {
                 Ok(Some(key)) => key,
                 Ok(None) => continue,
-                Err(e) => {
-                    self.made_dirty(frame);
-                    self.dirtied_put_back(listed.iter().skip(at.saturating_add(1)));
-                    self.abandon(capture);
-                    return Err(e);
-                }
+                Err(e) => return Err(self.given_up(frame, listed.iter().skip(at.saturating_add(1)), capture, e)),
             };
             let pin = Pin(frame);
             frame.settled();
-            let latch = frame.content.read().unwrap_or_else(PoisonError::into_inner);
+            let latch = match frame.content.read() {
+                Ok(latch) => latch,
+                Err(e) => return Err(self.given_up(frame, listed.iter().skip(at.saturating_add(1)), capture, crate::sync::poisoned(e))),
+            };
             if key.file == file && pager.deferrable(PageId(key.id), latch.len(), &capturing) {
                 frame.owed.store(true, Ordering::Release);
                 frame.dirty.store(false, Ordering::SeqCst);
@@ -120,16 +120,16 @@ impl BufferPool {
         Ok(capture)
     }
 
-    /// \[DESIGN\] Ends `capture`, writers going on: every page it owes
+    /// \[DESIGN\] Ends `capture`, writers going on. Every page it owes is
     /// captured, by the walk or by whoever took it, before it returns.
     ///
     /// # Errors
     ///
-    /// The first failure of a capture: the batch then lacks a page, and is
-    /// not to be committed. Every page is left dirty that would otherwise
-    /// be in it alone.
+    /// The first failure of a capture. The batch then lacks a page and is
+    /// not to be committed. Every page that would otherwise be in it alone
+    /// is left dirty.
     pub fn capture_rest(&self, capture: Capture) -> Result<()> {
-        let Some((file, capturing)) = self.owed.plan.read().unwrap_or_else(PoisonError::into_inner).clone() else { return Ok(()) };
+        let Some((file, capturing)) = self.owed.plan.read().map_err(crate::sync::poisoned)?.clone() else { return Ok(()) };
         let pager = self.pager(file)?;
         let mut first: Result<()> = Ok(());
         for (index, key) in capture.pages {
@@ -142,14 +142,24 @@ impl BufferPool {
         for key in left {
             first = first.and(self.copied(pager, key, &capturing));
         }
-        *self.owed.plan.write().unwrap_or_else(PoisonError::into_inner) = None;
+        *self.owed.plan.write().map_err(crate::sync::poisoned)? = None;
         let failed = lock_builtin(&self.owed.failure).take();
         first.and(failed.map_or(Ok(()), Err))
     }
 
-    /// \[DESIGN\] Gives `capture` up before its batch is sealed: each page
-    /// still owed is dirty again, the evictions capturing one ended, and the
-    /// copies are dropped.
+    /// Gives `capture` up after `e` as it begins. The page of `frame` is
+    /// dirty again, and the frames listed after it, `rest`, are listed
+    /// again. It returns `e`.
+    fn given_up<'a>(&self, frame: &Frame, rest: impl Iterator<Item = &'a usize>, capture: Capture, e: SqlError) -> SqlError {
+        self.made_dirty(frame);
+        self.dirtied_put_back(rest);
+        self.abandon(capture);
+        e
+    }
+
+    /// \[DESIGN\] Gives `capture` up before its batch is sealed. Each page
+    /// still owed is dirty again, the evictions capturing one have ended,
+    /// and the copies are dropped.
     pub fn abandon(&self, capture: Capture) {
         for (index, key) in capture.pages {
             let Some(frame) = self.frames.get(index) else { continue };
@@ -172,10 +182,10 @@ impl BufferPool {
     }
 
     /// Captures the page frame `index` held, `key`, if it is still owed,
-    /// under its read latch; a failure leaves it dirty.
+    /// under its read latch. A failure leaves it dirty.
     fn walked(&self, pager: &Pager, (index, key): (usize, Key), capturing: &Capturing) -> Result<()> {
         let frame = self.frame(index)?;
-        let latch = frame.content.read().unwrap_or_else(PoisonError::into_inner);
+        let latch = frame.content.read().map_err(crate::sync::poisoned)?;
         if frame.key() != Some(key) || !frame.owed.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -193,8 +203,8 @@ impl BufferPool {
         copy.map_or(Ok(()), |content| pager.captured(PageId(key.id), &content, capturing))
     }
 
-    /// `frame` latched for writing, dirty; copied first if a checkpoint's
-    /// capture owes it (`capture.rs`).
+    /// `frame` latched for writing and dirty. Its page is copied first if a
+    /// checkpoint's capture owes it.
     pub(in crate::disk::buffer) fn held_for_writing<'a>(&self, frame: &'a Frame) -> PageMut<'a> {
         let pin = Pin(frame);
         let content = frame.latched();
@@ -206,7 +216,7 @@ impl BufferPool {
     }
 
     /// Copies the page `frame` holds, owed, as it is, before it is changed
-    /// or freed: under its exclusive latch, held by the caller.
+    /// or freed. The caller holds its exclusive latch.
     pub(super) fn owed_copy(&self, frame: &Frame, content: &[u8]) {
         let owed = frame.owed.swap(false, Ordering::AcqRel);
         if let Some(key) = frame.key().filter(|_| owed) {
@@ -215,7 +225,8 @@ impl BufferPool {
     }
 
     /// Whether the page `frame` holds, latched exclusively by a claim, is
-    /// owed: then no longer, and counted in flight until `owed_now`.
+    /// owed. If so it is owed no longer, and is counted in flight until
+    /// `owed_now`.
     pub(super) fn owed_taken(&self, frame: &Frame) -> bool {
         let owed = frame.owed.swap(false, Ordering::AcqRel);
         if owed {
@@ -225,10 +236,10 @@ impl BufferPool {
     }
 
     /// Captures page `key`, owed, as `content`, its frame claimed by an
-    /// eviction (`owed_taken`); a failure noted for the walk, and the page
-    /// written back instead, so the pool loses nothing.
+    /// eviction (`owed_taken`). A failure is noted for the walk, and the
+    /// page is written back instead, so the pool loses nothing.
     pub(super) fn owed_now(&self, key: Key, content: &[u8]) -> Result<()> {
-        let plan = self.owed.plan.read().unwrap_or_else(PoisonError::into_inner).clone();
+        let plan = self.owed.plan.read().map_err(crate::sync::poisoned)?.clone();
         let captured = match plan {
             Some((_, capturing)) => self.pager(key.file).and_then(|pager| pager.captured(PageId(key.id), content, &capturing)),
             None => Err(SqlError::new(Code::Api, "[DESIGN] RULES.md D590: a page owed with no capture under way")),
@@ -245,7 +256,5 @@ impl BufferPool {
     }
 }
 
-// Unit tests: pages owed taken by writers, frees, evictions and the walk,
-// each as it was, after a crash too (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

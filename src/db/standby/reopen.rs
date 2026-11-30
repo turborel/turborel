@@ -21,12 +21,14 @@
 //! settings, sinks and the system tables registered since. Its state is
 //! made again as it was before it was first opened from its files, and its
 //! files are opened again into it. A session begun before is refused from
-//! then on (`database/service.rs`).
+//! then on (`database/service.rs`). Its first opening is kept, created in
+//! its directory or found there. So a try that failed part way, as a full
+//! disk fails one, giving its files up, is followed by one that begins
+//! from that same opening (RULES.md D57, D1429).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use super::super::files::DatabaseFiles;
 use super::super::files::{Mode, OpenOptions};
 use super::super::formats::FileFormats;
 use super::super::image::Image;
@@ -167,40 +169,56 @@ impl Database {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it was not opened from its files, or serves; as
+    /// SQLCODE -910 if it was never opened from its files, or serves; as
     /// `open_following`.
     pub(in crate::db) fn reopen_in_place(&self) -> Result<Lsn> {
-        let opening = self.opening()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files is opened again"))?;
-        let files = self.files()?.ok_or_else(|| api("[DESIGN] RULES.md D57: only a database opened from its files is opened again"))?;
-        let retired = self.end_service(&opening, &files, "it is opened again")?;
+        let opening = self.first_opening("is opened again")?;
+        self.end_service(&opening, "it is opened again")?;
         self.open_managed(&opening.fs, &opening.dir, &opening.options, Mode::Follow)?;
         let holds = self.follow_committed()?;
-        self.stay_retired(retired)?;
+        self.stay_retired()?;
         self.service_opened();
         Ok(holds)
+    }
+
+    /// \[DESIGN\] How it was first opened from its files, whether it was
+    /// created there or opened (RULES.md D57). It is kept from then on, and
+    /// the database is opened again from it in place, though a try that
+    /// failed part way, as a full disk fails one, gave its files up.
+    /// `deed` says what needs it, for the refusal.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it was never opened from its files.
+    pub(in crate::db) fn first_opening(&self, deed: &str) -> Result<Arc<Opening>> {
+        self.opening()?.ok_or_else(|| api(format!("[DESIGN] RULES.md D57: only a database opened from its files {deed}")))
     }
 
     /// Ends its service in place and begins another over `opening`'s state,
     /// the one it was first opened with. The new service starts with no
     /// transactions, and its sequences' counters are those the log replayed
     /// anew sets. The system tables registered since it was first opened (a
-    /// replica's REPLICAS) are the handle's, and are kept. Returns whether
-    /// it was retired. `deed` says what ends the service, for the refusal.
+    /// replica's REPLICAS) are the handle's, and are kept. Its files are
+    /// given up, unless a try to open it again that failed part way gave
+    /// them up already (RULES.md D57). `deed` says what ends the service,
+    /// for the refusal.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if it serves, or a checkpoint's or maintenance's turn
     /// cannot be taken.
-    pub(in crate::db) fn end_service(&self, opening: &Opening, files: &DatabaseFiles, deed: &str) -> Result<bool> {
+    pub(in crate::db) fn end_service(&self, opening: &Opening, deed: &str) -> Result<()> {
         let current = self.snapshot()?;
         if current.tx.held().is_none() {
             return Err(api(format!("[DESIGN] RULES.md D57: a database serving is deposed before {deed}")));
         }
-        let retired = current.tx.held() == Some(Held::Retired);
+        let files = self.files()?;
         // No checkpoint nor maintenance of the service ending meanwhile.
-        let _checkpoint = files.checkpointer.taking.take("a checkpoint")?;
+        let _checkpoint = files.as_ref().map(|files| files.checkpointer.taking.take("a checkpoint")).transpose()?;
         let _maintenance = self.background().maintenance_turn.take("maintenance")?;
-        lock(&files.held)?.take();
+        if let Some(files) = &files {
+            lock(&files.held)?.take();
+        }
         let fresh = State {
             generation: current.generation.saturating_add(1),
             tx: Arc::new(Transactions::default()),
@@ -209,15 +227,31 @@ impl Database {
             ..(*opening.state).clone()
         };
         drop(current);
-        self.restart_service(fresh)?;
-        Ok(retired)
+        self.restart_service(fresh)
+    }
+
+    /// \[DESIGN\] Closes it holding no files, as a try to open it again in
+    /// place that failed part way leaves it, a full disk failing it
+    /// (RULES.md D57). That try gave its files up, so it is marked closed
+    /// alone. Opened again from its directory, it recovers from its last
+    /// checkpoint.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if it was never opened from its files.
+    pub(in crate::db) fn close_given_up(&self) -> Result<()> {
+        self.first_opening("is closed")?;
+        self.mark_closed();
+        Ok(())
     }
 
     /// Retired before, the database is retired still. Its replica was
     /// removed from its group, and it serves nothing until the server is
-    /// stopped, opened again or not (RULES.md D57).
-    pub(in crate::db) fn stay_retired(&self, retired: bool) -> Result<()> {
-        if retired {
+    /// stopped, opened again or not (RULES.md D57). The handle keeps the
+    /// retirement (`mark_retired`), so neither a deposition nor a try to
+    /// open it again that failed part way loses it.
+    pub(in crate::db) fn stay_retired(&self) -> Result<()> {
+        if self.marked_retired() {
             self.snapshot()?.tx.hold(Some(Held::Retired));
         }
         Ok(())

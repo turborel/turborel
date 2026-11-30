@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A backup's and the archive's objects written and read
-//! (RULES.md D161): each a block file of format version 1 as a stream
-//! (`disk/block/stream.rs`), uploaded in pieces of `PIECE_BYTES` and read
-//! back in ranges. A block that fails its digest, or a decryption that
+//! (RULES.md D161). Each is a block file of format version 1 as a stream
+//! (`disk/block/stream.rs`). It is uploaded in pieces of `PIECE_BYTES` and
+//! read back in ranges. A block that fails its digest, or a decryption that
 //! fails to authenticate, makes the object damaged (SQLSTATE TBB01).
 
 use std::path::Path;
@@ -14,8 +14,8 @@ use crate::disk::encoding::{Encoding, Pipeline};
 use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 
-/// \[EXTENSION\] The formats objects are written in: the database's
-/// checksum and encodings, compression first if asked (RULES.md D161).
+/// \[EXTENSION\] The formats objects are written in (RULES.md D161). They
+/// are the database's checksum and encodings, compression first if asked.
 #[derive(Clone)]
 pub struct Writing {
     /// The hash function every digest is made with.
@@ -24,8 +24,8 @@ pub struct Writing {
     pub pipeline: Pipeline,
 }
 
-/// \[EXTENSION\] What objects may be read with: the database's registered
-/// hash functions and encodings, its keyring's keys bound in.
+/// \[EXTENSION\] What objects may be read with. These are the database's
+/// registered hash functions and encodings, its keyring's keys bound in.
 #[derive(Clone)]
 pub struct Reading {
     /// The hash functions an object may name.
@@ -34,8 +34,8 @@ pub struct Reading {
     pub encodings: Vec<Arc<dyn Encoding>>,
 }
 
-/// An object being written: its upload, unfinished until `finish`, and
-/// abandoned if dropped before.
+/// An object being written. Its upload is unfinished until `finish`, and
+/// abandoned if it is dropped before.
 pub(crate) struct ObjectOut<'t> {
     target: &'t dyn BackupTarget,
     upload: Option<u64>,
@@ -63,7 +63,7 @@ impl<'t> ObjectOut<'t> {
     ///
     /// # Errors
     ///
-    /// An encoding's; the target's.
+    /// An encoding's, or the target's.
     pub(crate) fn block(&mut self, payload: &[u8]) -> Result<()> {
         let block = self.writer.block(payload)?;
         self.bytes = self.bytes.saturating_add(u64::try_from(block.len()).unwrap_or(u64::MAX));
@@ -82,7 +82,7 @@ impl<'t> ObjectOut<'t> {
         Ok(())
     }
 
-    /// Finishes the object, durably: the bytes it holds.
+    /// Finishes the object, durably, and returns the bytes it holds.
     ///
     /// # Errors
     ///
@@ -124,9 +124,9 @@ impl ObjectIn {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 (SQLSTATE TBB01) if its header is damaged; -910 if it
-    /// is not there, or names a function, encoding or key not given; the
-    /// target's.
+    /// SQLCODE -916 (SQLSTATE TBB01) if its header is damaged. SQLCODE -910
+    /// if it is not there, or names a function, encoding or key not given.
+    /// Or the target's.
     pub(crate) fn open(target: &Arc<dyn BackupTarget>, name: &str, reading: &Reading) -> Result<ObjectIn> {
         let held = target.read(name, 0, PIECE_BYTES)?;
         let header = held.get(..STREAM_HEADER).ok_or_else(|| damaged(name, "it is shorter than a header"))?;
@@ -140,7 +140,7 @@ impl ObjectIn {
     /// # Errors
     ///
     /// SQLCODE -916 (SQLSTATE TBB01) if a block is damaged or the object
-    /// ends within one; the target's.
+    /// ends within one, or the target's.
     pub(crate) fn next(&mut self) -> Result<Option<Vec<u8>>> {
         loop {
             let rest = self.held.get(self.at..).unwrap_or_default();
@@ -164,8 +164,8 @@ impl ObjectIn {
     ///
     /// # Errors
     ///
-    /// As `open` and `next`; SQLCODE -916 (SQLSTATE TBB01) unless it holds
-    /// exactly one block.
+    /// As `open` and `next`, and SQLCODE -916 (SQLSTATE TBB01) unless it
+    /// holds exactly one block.
     pub(crate) fn only(target: &Arc<dyn BackupTarget>, name: &str, reading: &Reading) -> Result<Vec<u8>> {
         let mut object = ObjectIn::open(target, name, reading)?;
         let first = object.next()?.ok_or_else(|| damaged(name, "it holds no block"))?;
@@ -176,13 +176,13 @@ impl ObjectIn {
     }
 }
 
-/// `e`, met reading object `name`: damage, if it is the format's.
+/// `e`, met reading object `name`, as damage if it is the format's.
 fn marked(name: &str, e: SqlError) -> SqlError {
     if e.code == Code::Corrupt { damaged(name, &e.msg) } else { e }
 }
 
-/// Writes object `name` of one block, `payload`, to `target`: the bytes
-/// it holds.
+/// Writes object `name` of one block, `payload`, to `target`, and returns
+/// the bytes it holds.
 ///
 /// # Errors
 ///

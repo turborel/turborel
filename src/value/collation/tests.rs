@@ -1,5 +1,5 @@
-// Unit tests: the contract of `Collation`, for each built-in (RULES.md
-// R-SAFE-3, D60).
+// The unit tests hold each built-in to the contract of `Collation`
+// (RULES.md R-SAFE-3, D60).
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -33,7 +33,7 @@ fn strings(length: usize) -> Vec<String> {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D60: a PAD
 /// SPACE sort key orders exactly as `compare_strings` does, over every
 /// string of a small alphabet, spaces and characters below a space among
-/// them, so `UCS_BASIC` as a key is today's order.
+/// them, so `UCS_BASIC` as a key orders as a bare comparison does.
 #[test]
 fn a_pad_space_key_orders_as_comparison_does() {
     let c = named(UCS_BASIC, Pad::Space);
@@ -106,14 +106,15 @@ fn the_pad_characteristic_counts() {
 #[test]
 fn sort_keys_are_values() {
     let c = named(CASE_INSENSITIVE, Pad::None);
-    assert!(matches!(c.sort_key(&Value::Char("ab".into())).unwrap(), Value::Binary(b) if b.bytes() == b"ab"));
+    let Value::Binary(b) = c.sort_key(&Value::Char("ab".into())).unwrap() else { panic!("a sort key not bits") };
+    assert_eq!(b.bytes(), b"ab");
     assert!(matches!(c.sort_key(&Value::Null).unwrap(), Value::Null));
     assert!(matches!(c.sort_key(&Value::Approx(1.0)).unwrap(), Value::Approx(_)));
     let _: Arc<dyn Collation> = Arc::clone(&c.collation);
 }
 
 /// Verifies: [DESIGN] RULES.md D3, D60: the table is the one the generator
-/// makes from Unicode 13.0: every built-in reads it, the four and the 123
+/// makes from Unicode 13.0. Every built-in reads it, the four and the 123
 /// tailorings, and a change to its bytes changes this digest, which fixes
 /// what `Collation::version` says.
 #[test]

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Statements of the connections a server serves (RULES.md
-//! D42): one ends a connection, the other cancels what it runs, each
+//! D42). One ends a connection, the other cancels what it runs, each
 //! named by its ID in INFORMATION_SCHEMA.CONNECTIONS. ISO/IEC 9075:1992
 //! has none. In its notation:
 //!
@@ -20,13 +20,13 @@ use crate::ast::{ServedStatement, SqlStatement};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, kw};
 
-/// \[EXTENSION\] The word that begins a `<cancel connection statement>`: a
-/// `<regular identifier>` elsewhere, as no standard reserves it.
+/// \[EXTENSION\] The word that begins a `<cancel connection statement>`. It
+/// is a `<regular identifier>` elsewhere, as no standard reserves it.
 pub(crate) const CANCEL: &str = "CANCEL";
 
 impl Parser {
-    /// Whether a `<cancel connection statement>` begins here: CANCEL, then
-    /// CONNECTION.
+    /// Whether a `<cancel connection statement>` begins here. It does at
+    /// CANCEL, then CONNECTION.
     pub(super) fn at_cancel_connection(&self) -> bool {
         let Tok::Identifier(word) = self.peek() else { return false };
         word == CANCEL && self.next_is_kw(kw::CONNECTION)
@@ -42,8 +42,8 @@ impl Parser {
         Ok(SqlStatement::Served(if end { ServedStatement::End { id } } else { ServedStatement::Cancel { id } }))
     }
 
-    /// `<connection identifier>` ::= `<unsigned integer>`: its value, and
-    /// where it begins.
+    /// `<connection identifier>` ::= `<unsigned integer>`. It gives its
+    /// value, and where it begins.
     fn connection_identifier(&mut self) -> Result<(u64, usize)> {
         let at = self.here();
         let Tok::ExactNumeric(digits) = self.peek().clone() else {

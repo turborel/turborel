@@ -1,4 +1,4 @@
-//! Unit tests of runs of whole granules in side files: a page written
+//! Unit tests of runs of whole granules in side files. A page written
 //! whole takes one block, read back with one read and no check, and the
 //! side file's blocks are still checked where a crash leaves them
 //! (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
@@ -11,12 +11,12 @@ use crate::disk::encoding::Pipeline;
 const PAGE: usize = 2 * GRANULE;
 
 /// Where, in a side file of CRC-32 blocks, its first block's payload
-/// starts: past the file's header, the length and the checksum.
+/// starts. That is past the file's header, the length and the checksum.
 const FIRST_PAYLOAD: u64 = HEADER_LEN + 8;
 
 /// A file committed holding `kept`, then a page of 5s and one of 6s
 /// written whole from granule 2, sealed and its side file ended with a
-/// commit block, a crash then: the side file `1` committed.
+/// commit block, then a crash. Side file `1` is left committed.
 fn committed_runs(disk: &Arc<dyn FileSystem>, kept: &[u8]) {
     let shadows = ShadowFileSystem::new(Arc::clone(disk), hash());
     let file = shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap();
@@ -28,7 +28,7 @@ fn committed_runs(disk: &Arc<dyn FileSystem>, kept: &[u8]) {
     crash_after_commit_block(&shadows, PATH, file::closing_ops);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D471, runs: a page written whole
+/// Verifies: [DESIGN] RULES.md D30, D471, runs. A page written whole
 /// takes one block, written over in place as it is written again, each
 /// granule read from its place in it; a
 /// granule of it written in part takes a block of its own, read back with
@@ -63,7 +63,7 @@ fn a_page_written_whole_takes_one_block() {
     assert_eq!(content(&*disk), vec![30_u8; PAGE]);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D471, runs: a committed side file of
+/// Verifies: [DESIGN] RULES.md D30, D471, runs. A committed side file of
 /// runs recovers into the file, each granule where its run put it.
 #[test]
 fn runs_recover_into_the_file() {
@@ -77,10 +77,10 @@ fn runs_recover_into_the_file() {
     assert_eq!(content(&*disk), expected);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D471, runs: a byte of a run's head
+/// Verifies: [DESIGN] RULES.md D30, D471, runs. A byte of a run's head
 /// (its first granule's number) or of its body changed in a committed
-/// side file is found as it is opened, its block failing its checksum:
-/// refused with SQLCODE -916, the file as its last commit left it.
+/// side file is found as it is opened, its block failing its checksum. It
+/// is refused with SQLCODE -916, the file as its last commit left it.
 #[test]
 fn a_run_changed_on_disk_is_refused() {
     for at in [FIRST_PAYLOAD + 3, FIRST_PAYLOAD + 9 + 1_000] {
@@ -97,10 +97,10 @@ fn a_run_changed_on_disk_is_refused() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D471, runs: a side file cut in the
+/// Verifies: [DESIGN] RULES.md D30, D471, runs. A side file cut in the
 /// middle of a granule of a run, as a crash leaves an append, has no
-/// commit block: the file opens as its last commit left it, the side file
-/// thrown away.
+/// commit block. The file opens as its last commit left it, and the side
+/// file is thrown away.
 #[test]
 fn a_side_file_cut_mid_granule_loses_the_uncommitted() {
     let disk = disk();
@@ -116,7 +116,7 @@ fn a_side_file_cut_mid_granule_loses_the_uncommitted() {
 }
 
 /// Verifies: [DESIGN] RULES.md D471, blocks read and written over by
-/// their reader: a read past the appended blocks and a block written over
+/// their reader. A read past the appended blocks and a block written over
 /// with a payload of another length are refused with SQLCODE -910.
 #[test]
 fn blocks_read_unchecked_stay_within_the_file() {
@@ -134,9 +134,9 @@ fn blocks_read_unchecked_stay_within_the_file() {
 }
 
 /// Verifies: [DESIGN] RULES.md D472, pages written over with no lock
-/// held: two writers write their pages again and again while two readers
-/// read every page, and each page read is whole, of one write; a commit
-/// after takes each page's newest; each page still takes one block.
+/// held. Two writers write their pages again and again while two readers
+/// read every page, and each page read is whole, of one write. A commit
+/// after takes each page's newest. Each page still takes one block.
 #[test]
 fn pages_written_over_with_no_lock_read_whole() {
     let disk = disk();
@@ -168,7 +168,7 @@ fn pages_written_over_with_no_lock_read_whole() {
     assert_eq!(content(&*disk), [vec![199_u8; 2 * PAGE], vec![1_u8; 2 * PAGE]].concat());
 }
 
-/// Verifies: [DESIGN] RULES.md D472, granules in flight: a run marked in
+/// Verifies: [DESIGN] RULES.md D472, granules in flight. A run marked in
 /// flight refuses a second marking of any of its granules; a reader of
 /// one of them waits until it lands, one of another granule does not.
 #[test]

@@ -1,6 +1,6 @@
 //! \[EXTENSION\] [GS §10.1] A query specification with MATCH in its WHERE
-//! clause, bound as the query of a GRAPH_TABLE it is: the MATCH's GPML,
-//! in the graph of the FROM clause's tables (`graph_match/graph.rs`),
+//! clause, bound as the query of a GRAPH_TABLE it is. That is the MATCH's
+//! GPML, in the graph of the FROM clause's tables (`graph_match/graph.rs`),
 //! each variable of a table labeled by it. The graph is found here, of
 //! the catalog, not named by the parser (RULES.md D146).
 //!
@@ -41,7 +41,7 @@ enum Bound {
     /// A table of the FROM clause, exposed by the name, read with each
     /// match by its key.
     Table(QualifiedName),
-    /// A FOR PATH table: a group of the match.
+    /// A FOR PATH table, a group of the match.
     Path(QualifiedName),
     /// The last node of a SHORTEST_PATH pattern.
     End,
@@ -174,8 +174,8 @@ fn equal(a: ValueExpression, b: ValueExpression) -> SearchCondition {
     SearchCondition::Predicate(Box::new(Predicate::Comparison(vec![a], CompOp::Eq, vec![b])), 0)
 }
 
-/// [ISO/IEC 9075:1992 §7.9 SR4] SELECT * of `from`: each table's columns,
-/// as `<qualifier>`.* names them, so the GRAPH_TABLE's are not among them.
+/// [ISO/IEC 9075:1992 §7.9 SR4] SELECT * of `from`. It is each table's
+/// columns, as `<qualifier>`.* names them, so the GRAPH_TABLE's are not among them.
 ///
 /// # Errors
 ///
@@ -203,7 +203,7 @@ fn star(from: &[TableReference]) -> Result<Vec<SelectSublist>> {
             | TableReference::Hybrid(_) => {
                 return Err(SqlError::new(
                     Code::Unsupported,
-                    "[GS §10.1] SELECT * of a MATCH over this FROM clause is not supported; name the columns",
+                    "[EXTENSION] SELECT * of a MATCH over this FROM clause is not supported; name the columns",
                 ));
             }
         };
@@ -331,7 +331,8 @@ impl Scope<'_> {
 
 impl Scope<'_> {
     /// The key of each table variable of `vars` in `graph`, each column a
-    /// column of the match added to `columns`: each with that column.
+    /// column of the match added to `columns`. Each key is given with that
+    /// column.
     fn keys(&self, vars: &graph::Vars, graph: &QualifiedName, columns: &mut Vec<GraphColumn>, at: usize) -> Result<Pins> {
         let mut pins = Vec::new();
         for (name, (bound, edge)) in vars {
@@ -348,7 +349,7 @@ impl Scope<'_> {
     }
 }
 
-/// [GS §10.1] The postfilter of `ends`: SAME of each pair of end nodes.
+/// [GS §10.1] The postfilter of `ends`, SAME of each pair of end nodes.
 fn ends(ends: &[(String, String)], at: usize) -> Option<SearchCondition> {
     let variable = |name: &String| GraphVariable { name: name.clone(), at, anonymous: false };
     ends.iter()

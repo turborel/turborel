@@ -11,7 +11,7 @@ pub enum TriggerEvent {
     Insert,
     /// DELETE.
     Delete,
-    /// UPDATE, with its trigger column list: empty if none was written
+    /// UPDATE, with its trigger column list, empty if none was written
     /// [§11.49 GR5h].
     Update(Vec<String>),
 }
@@ -47,35 +47,35 @@ pub struct TriggerDesc {
     /// Its transition variable and table names \[GR5f\].
     pub names: TransitionNames,
     /// \[DESIGN\] Its `<trigger definition>` as written, which holds the
-    /// triggered action \[GR5g\]: read again to bind the action, as a view's
-    /// query is.
+    /// triggered action \[GR5g\]. It is read again to bind the action, as a
+    /// view's query is.
     pub text: String,
     /// The schema of the names in `text` written without one [ISO/IEC
-    /// 9075:1992 §5.4 SR8]: the trigger's own, in a `<schema definition>`;
-    /// else the session's default schema as it was defined.
+    /// 9075:1992 §5.4 SR8]. In a `<schema definition>` it is the trigger's
+    /// own, else the session's default schema as the trigger was defined.
     pub schema: String,
     /// The tables and views its triggered action names, its subject table
-    /// only if the action names it: what the action references [§11.31
-    /// SR7g, §11.33 SR4g].
+    /// only if the action names it. These are what the action references
+    /// [ISO/IEC 9075-2:2023 §11.31 SR7g, §11.33 SR4g].
     pub reads: Vec<QualifiedName>,
     /// The columns its triggered action sees of each base table it reads,
-    /// and of its subject table, as they were when it was defined [§11.21
+    /// and of its subject table, as they were when it was defined [§11.11
     /// GR2, Note 561].
     pub horizon: Horizon,
-    /// The triggered action column set \[GR5i\]: every column its triggered
+    /// The triggered action column set \[GR5i\], every column its triggered
     /// action names, by its table and its name.
     pub columns: Vec<(QualifiedName, String)>,
     /// The sequence generators its triggered action draws from, which
     /// DROP SEQUENCE with RESTRICT may not drop [§11.74 SR3b], each once.
     pub sequences: Vec<QualifiedName>,
     /// \[DESIGN\] Its order of creation, which orders triggers as their
-    /// timestamps of creation \[GR5j\] do: one more than the greatest of the
-    /// triggers there were as it was created, so no two triggers of a
-    /// catalog share one, and those of one timestamp, as of one statement,
+    /// timestamps of creation \[GR5j\] do. It is one more than the greatest
+    /// of the triggers there were as it was created, so no two triggers of
+    /// a catalog share one. Those of one timestamp, as of one statement,
     /// execute in the order they were created (IS003). Triggers execute
     /// oldest first (Feature T218).
     pub created: u64,
-    /// Its timestamp of creation \[GR5j\]: the value of CURRENT_TIMESTAMP
+    /// Its timestamp of creation \[GR5j\], the value of CURRENT_TIMESTAMP
     /// as its definition ran (Feature T011).
     pub created_at: crate::value::datetime::Now,
 }

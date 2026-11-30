@@ -1,5 +1,5 @@
 //! \[DESIGN\] Kernels on a processor of no vector set these kernels know
-//! (RULES.md D570): every kernel its portable body, the one level had.
+//! (RULES.md D570). Every kernel is its portable body, the one level had.
 
 use turborel::hash::xxhash::{ACC_NB, Scalar, Stripe, Stripes as _, keyed};
 use turborel::kernels::portable::skip::Stops;
@@ -8,7 +8,7 @@ use turborel::value::CompOp;
 
 use crate::Level;
 
-/// The instructions a `Simd` runs on: the portable bodies alone.
+/// The instructions a `Simd` runs on, the portable bodies alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Isa {
     /// The portable bodies.
@@ -18,7 +18,7 @@ pub(crate) enum Isa {
 /// The portable set.
 pub(crate) const PORTABLE: Isa = Isa::Portable;
 
-/// The instructions of `level`: the portable ones alone are had.
+/// The instructions of `level`. The portable ones alone are had.
 pub(crate) fn isa(level: Level) -> Option<Isa> {
     match level {
         Level::Portable => Some(Isa::Portable),
@@ -66,12 +66,12 @@ pub(crate) fn gather_i64(_isa: Isa, values: &[i64], sel: &[u32], out: &mut Vec<i
     portable::gather::gather_i64(values, sel, out);
 }
 
-/// `Kernels::hash_i64`: the portable body.
+/// `Kernels::hash_i64`, the portable body.
 pub(crate) fn hash_i64(_isa: Isa, values: &[i64], seed: u64, sel: Option<&[u32]>, out: &mut Vec<u64>) {
     portable::hash::hash_i64(values, seed, sel, out);
 }
 
-/// `Kernels::combine_i64`: the portable body.
+/// `Kernels::combine_i64`, the portable body.
 pub(crate) fn combine_i64(_isa: Isa, hashes: &mut [u64], next: &[u64], seed: u64) {
     portable::hash::combine_i64(hashes, next, seed);
 }
@@ -137,22 +137,22 @@ pub(crate) fn find_bytes(_isa: Isa, haystack: &[u8], needle: &[u8]) -> Option<us
     portable::find::find_bytes(haystack, needle)
 }
 
-/// `Kernels::skip_codes`: by the portable body (RULES.md D1359).
+/// `Kernels::skip_codes`, by the portable body (RULES.md D1359).
 pub(crate) fn skip_codes(_isa: Isa, codes: &[u8], len: usize, stops: &Stops) -> (usize, bool) {
     portable::skip::skip_codes(codes, len, stops)
 }
 
-/// `Kernels::skip_block`: none, as the skip is the portable body.
+/// `Kernels::skip_block`, none, as the skip is the portable body.
 pub(crate) fn skip_block(_isa: Isa) -> usize {
     0
 }
 
-/// `Kernels::utf8`: by the portable body (RULES.md D1175).
+/// `Kernels::utf8`, by the portable body (RULES.md D1175).
 pub(crate) fn utf8(_isa: Isa, bytes: &[u8]) -> Option<&str> {
     std::str::from_utf8(bytes).ok()
 }
 
-/// `Kernels::text`: by the portable body (RULES.md D1252).
+/// `Kernels::text`, by the portable body (RULES.md D1252).
 pub(crate) fn text(_isa: Isa, octets: Vec<u8>) -> Option<String> {
     String::from_utf8(octets).ok()
 }

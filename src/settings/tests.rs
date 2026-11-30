@@ -1,4 +1,4 @@
-//! Unit tests of the settings registry: its kinds and scopes, and the
+//! Unit tests of the settings registry, its kinds and scopes, and the
 //! built-in keys (RULES.md D36, R-TEST-1).
 
 use super::builtin::{LOG_DURABILITY, text};
@@ -109,7 +109,7 @@ const BUILTIN: [(Key, &str); 98] = [
     (DEBUGGER_PAUSE_TIMEOUT_MS, "DEBUGGER.PAUSE_TIMEOUT_MS"),
 ];
 
-/// Verifies: [DESIGN] RULES.md D36: each built-in key is its setting's
+/// Verifies: [DESIGN] RULES.md D36. Each built-in key is its setting's
 /// place, and each default is of its kind.
 #[test]
 fn builtin_keys_are_their_settings() {
@@ -122,9 +122,9 @@ fn builtin_keys_are_their_settings() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D42: a text setting takes text up
-/// to its length, its ends trimmed, an empty one too; not longer text,
-/// nor a number.
+/// Verifies: [DESIGN] RULES.md D36, D42. A text setting takes text up to
+/// its length, its ends trimmed, an empty one too. It takes no longer text
+/// and no number.
 #[test]
 fn text_is_taken_up_to_its_length() {
     let shown = |r: Result<Value>| r.ok().map(|v| v.to_literal());
@@ -135,11 +135,11 @@ fn text_is_taken_up_to_its_length() {
     assert!(accepted("X", &path, &whole(1)).is_err(), "not text");
 }
 
-/// Verifies: [EXTENSION] RULES.md D41 [ISO/IEC 9075:1992 §5.2 SR10,
-/// SR13, SR14]: a list of columns takes names by commas, a regular one
-/// upper case, a delimited one as written, its doubled quotes one, each
-/// written back delimited only if it must be; none, empty; not more
-/// than its most, nor a name empty, nor a quote not closed.
+/// Verifies: [EXTENSION] RULES.md D41 [ISO/IEC 9075:1992 §5.2 SR10, SR13,
+/// SR14]. A list of columns takes names by commas. A regular one is upper
+/// case, and a delimited one as written with its doubled quotes made one.
+/// Each is written back delimited only if it must be, and none is empty.
+/// It takes no more than its most, no empty name, no quote not closed.
 #[test]
 fn columns_are_taken_as_identifiers() {
     let shown = |r: Result<Value>| r.ok().map(|v| v.to_literal());
@@ -153,10 +153,10 @@ fn columns_are_taken_as_identifiers() {
     assert!(accepted("X", &two, &whole(1)).is_err(), "not text");
 }
 
-/// Verifies: [DESIGN] RULES.md D36: a value is taken only of its
-/// setting's kind and range: a whole number as one, a number of either
-/// kind, a word in any case; a value set before its setting is declared
-/// is its value once it is; a session sets only a setting of its own.
+/// Verifies: [DESIGN] RULES.md D36. A value is taken only of its setting's
+/// kind and range, a whole number as one, a number of either kind, a word
+/// in any case. A value set before its setting is declared is its value
+/// once it is. A session sets only a setting of its own.
 #[test]
 fn values_are_taken_of_their_kind() {
     let range = Kind::Integer { min: 1, max: 10 };

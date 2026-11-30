@@ -1,19 +1,19 @@
-//! [ISO/IEC 9075-2:2023 §4.8, §6.1] JSON, the JSON type (Feature T801):
-//! its values are `Value::Json`, SQL/JSON items in their stored form
+//! [ISO/IEC 9075-2:2023 §4.8, §6.1] JSON, the JSON type (Feature T801). Its
+//! values are `Value::Json`, SQL/JSON items in their stored form
 //! (`json/binary.rs`, RULES.md D89).
 //!
-//! [§4.8.2] Every SQL/JSON value is assignable to a site of type JSON and
-//! any two are comparable, by their comparison keys (`binary/key.rs`), so
-//! values of the type are equal, grouped, ordered and kept in a key
+//! [§4.8.2] Every SQL/JSON value is assignable to a site of type JSON, and
+//! any two are comparable by their comparison keys (`json/binary/key.rs`).
+//! So values of the type are equal, grouped, ordered and kept in a key
 //! (Features T879 to T882). [§6.13 SR, Table 6] CAST takes JSON to JSON
 //! alone \[GR22\]. \[EXTENSION\] CAST takes a character string to JSON,
-//! parsing its JSON text as JSON ( ) does [§6.40], and JSON to a character
-//! string, serializing it as JSON_SERIALIZE does [§6.37]; and a character
-//! string is stored in a site of type JSON as CAST makes it, so JSON text
-//! is the input form of the type.
+//! parsing its JSON text as JSON ( ) does [§6.40]. It takes JSON to a
+//! character string, serializing it as JSON_SERIALIZE does [§6.37]. A
+//! character string is stored in a site of type JSON as CAST makes it, so
+//! JSON text is the input form of the type.
 //!
-//! In a record, the log and the catalog, a value is its stored form; on
-//! the wire, its JSON text (`protocol/src/fields.rs`). Its key is its
+//! In a record, the log and the catalog, a value is its stored form. On the
+//! wire it is its JSON text (`protocol/src/fields.rs`). Its key is its
 //! comparison key, which reads back as an equivalent value, not the same
 //! one, so no index-only scan gives it (`engine::key::restores`).
 
@@ -30,8 +30,8 @@ use crate::value::json::Json;
 use crate::value::lob::LobKind;
 use crate::value::{Bucket, DataType, Value, unassignable};
 
-/// [ISO/IEC 9075-2:2023 §6.1] `<JSON type>` ::= JSON, its name. No key
-/// word of SQL-92, so a column of SQL-92 named JSON keeps its name.
+/// [ISO/IEC 9075-2:2023 §6.1] `<JSON type>` ::= JSON, its name. It was no
+/// key word of SQL-92, so a column of SQL-92 named JSON keeps its name.
 pub const JSON_NAME: &str = "JSON";
 
 /// The kind of JSON.
@@ -57,11 +57,11 @@ fn mismatch(v: &Value, t: &DataType) -> SqlError {
 
 /// \[EXTENSION\] The value of JSON of `v`, a value of JSON or a character
 /// string's JSON text, parsed WITHOUT UNIQUE KEYS as JSON ( ) parses it
-/// [§6.40 SR4]; none of any other value.
+/// [§6.40 SR4]. None of any other value.
 ///
 /// # Errors
 ///
-/// SQLSTATE 22032 if the text is no JSON text [§9.42 GR3a iii 1]; SQLCODE
+/// SQLSTATE 22032 if the text is no JSON text [§9.42 GR3a iii 1]. SQLCODE
 /// -900 if it is a character large object longer than a chunk, or beyond
 /// turborel's limits.
 fn of_text(v: &Value) -> Result<Option<Json>> {
@@ -99,7 +99,8 @@ impl SqlType for JsonKind {
         JSON_NAME.to_owned()
     }
 
-    /// [§4.8.2] Any two SQL/JSON values are comparable; of no other type.
+    /// [§4.8.2] Any two SQL/JSON values are comparable, and with no other
+    /// type.
     fn comparable(&self, other: &DataType) -> bool {
         matches!(other, DataType::Json)
     }
@@ -114,7 +115,7 @@ impl SqlType for JsonKind {
         json(v)?.key().ok().map(|key| Bucket::Binary(key.into()))
     }
 
-    /// [§4.8.2] A value of JSON, to any site of the type; \[EXTENSION\] a
+    /// [§4.8.2] A value of JSON, to any site of the type. \[EXTENSION\] A
     /// character string, its JSON text parsed.
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         match of_text(&v)? {
@@ -123,7 +124,7 @@ impl SqlType for JsonKind {
         }
     }
 
-    /// [§6.13 GR22] JSON to JSON, itself; \[EXTENSION\] a character
+    /// [§6.13 GR22] JSON to JSON, itself. \[EXTENSION\] A character
     /// string's JSON text, parsed.
     fn cast(&self, v: Value, t: &DataType) -> Result<Value> {
         if v.is_null() {
@@ -156,7 +157,9 @@ impl SqlType for JsonKind {
         Descriptor::of(JSON_NAME)
     }
 
-    /// Its stored form, after its length.
+    /// Its stored form, after its length. A stored form holds at most
+    /// `json::MAX_DOCUMENT_OCTETS`, 256 MiB, and `codec::sized` checks it
+    /// before its record is encoded, so its length is not cut.
     fn put_value(&self, v: &Value, out: &mut Vec<u8>) {
         out.put_bytes(json(v).map(Json::bytes).unwrap_or_default());
     }
@@ -198,12 +201,13 @@ impl SqlType for JsonKind {
         Json::of_item(&item).map(Value::Json)
     }
 
-    /// Itself: every SQL/JSON value is one of the column's.
+    /// Itself, since every SQL/JSON value is one of the column's.
     fn anchor(&self, v: &Value, _: &DataType) -> Option<(Value, bool)> {
         json(v).map(|_| (v.clone(), true))
     }
 }
 
-// Unit tests: the kind's text, comparison, CAST and assignment, and keys.
+// Unit tests of the kind's text, comparison, CAST and assignment, and keys
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

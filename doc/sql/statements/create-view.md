@@ -111,13 +111,14 @@ INSERT INTO PAYROLL VALUES ('X', 1);
 ```
 OK
 OK
- DEPT |                TOTAL
-------+----------------------
- ENG  |             15300.00
- OPS  |              5400.00
-(2 rows)
+ DEPT |                                    TOTAL
+------+------------------------------------------
+ ENG  |                                 15300.00
+ OPS  |                                  5400.00
+ NULL |                                     NULL
+(3 rows, with a warning: SQLSTATE 01003)
 OK
-turborel: SQLCODE -103 (SQLSTATE 42000): ANN.PAYROLL is a read-only table [X3.135-1986 §8.7 SR2, §4.4] (at character 12)
+turborel: SQLCODE -103 (SQLSTATE 42000): ANN.PAYROLL is a read-only table [X3.135-1986 §8.7 SR2; X3.135-1986 §4.4] (at character 12)
 ```
 
 A column added to STAFF later is not one of ENGINEERS':

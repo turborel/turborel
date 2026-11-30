@@ -1,6 +1,6 @@
-//! \[EXTENSION\] Kind 37, an optimizer rule (RULES.md D275 to D277): a
-//! rewrite of the plan form `turborel::plugin::plan` says, each pass the
-//! planner makes of a statement one call.
+//! \[EXTENSION\] Kind 37, an optimizer rule (RULES.md D275 to D277). It
+//! rewrites a plan in the form `turborel::plugin::plan` gives. Each pass
+//! the planner makes of a statement is one call.
 //!
 //! A rule is given the whole plan, each node with its operator, its
 //! columns and their types, and the planner's estimates of its rows and

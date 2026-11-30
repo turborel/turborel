@@ -12,7 +12,7 @@ use super::super::{Mutation, Package};
 
 /// Mechanisms of the sessions' and statements' views whose removal must
 /// fail their tests.
-pub const MONITORING: [Mutation; 18] = [
+pub const MONITORING: [Mutation; 19] = [
     Mutation {
         name: "monitoring-wait-not-shown",
         package: Package::Server,
@@ -148,8 +148,8 @@ pub const MONITORING: [Mutation; 18] = [
         package: Package::Core,
         breaks: "a value is shown as its literal, not its text, so a string is quoted and a date keeps its key word",
         file: "src/system/column_stats.rs",
-        original: "    cut(&value.to_string())\n",
-        replacement: "    cut(&value.to_literal())\n",
+        original: "    cut_at(&value.to_string(), TEXT_LENGTH)\n",
+        replacement: "    cut_at(&value.to_literal(), TEXT_LENGTH)\n",
         integration: &["column_statistics::each_columns_statistics_are_shown_after_analyze"],
         unit: &[],
     },
@@ -192,5 +192,15 @@ pub const MONITORING: [Mutation; 18] = [
         replacement: "let keys = whole(None);",
         integration: &["column_statistics::an_indexs_distinct_keys_are_shown"],
         unit: &[],
+    },
+    Mutation {
+        name: "monitoring-row-count-not-null",
+        package: Package::Core,
+        breaks: "TABLE_STATISTICS's ROW_COUNT is NOT NULL, though a count past what a column of counts holds is shown as NULL",
+        file: "src/system/sizes.rs",
+        original: "        columns.push(counted(\"ROW_COUNT\", false));",
+        replacement: "        columns.push(counted(\"ROW_COUNT\", true));",
+        integration: &[],
+        unit: &["system::sizes::tests::counts_past_a_bigint_have_nullable_columns"],
     },
 ];

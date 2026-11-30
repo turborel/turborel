@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §7.17] What follows a `<query expression body>`:
-//! its `<order by clause>`, `<result offset clause>` and `<fetch first
+//! [ISO/IEC 9075-2:2023 §7.17] What follows a `<query expression body>`.
+//! That is its `<order by clause>`, `<result offset clause>` and `<fetch first
 //! clause>`. OFFSET, PERCENT, ROW and TIES, which SQL-92 does not reserve,
 //! are these words only here. \[EXTENSION\] APPROX and EXACT, a target
 //! accuracy and vector hints are vector_standard's
@@ -25,7 +25,8 @@ const SIGNED_UNIT: usize = 3;
 
 impl Parser {
     /// `body`, then its \[`<order by clause>`\] \[`<result offset
-    /// clause>`\] \[`<fetch first clause>`\]: as it is if none is written.
+    /// clause>`\] \[`<fetch first clause>`\]. It is as it is if none is
+    /// written.
     pub(in crate::parser) fn ordered(&mut self, body: QueryExpression) -> Result<QueryExpression> {
         let order_by = self.order_by_clause()?;
         let offset = self.result_offset_clause()?;
@@ -36,8 +37,8 @@ impl Parser {
         Ok(QueryExpression::Ordered(Box::new(OrderedQuery { body, order_by, offset, fetch })))
     }
 
-    /// `<order by clause>` ::= ORDER BY `<sort specification list>`: its
-    /// sort specifications, none if it is not written.
+    /// `<order by clause>` ::= ORDER BY `<sort specification list>`. It
+    /// gives its sort specifications, none if it is not written.
     fn order_by_clause(&mut self) -> Result<Vec<SortSpecification>> {
         let mut order_by = Vec::new();
         if self.accept_kw(kw::ORDER) {
@@ -50,8 +51,8 @@ impl Parser {
         Ok(order_by)
     }
 
-    /// Whether a `<result offset clause>` begins here: OFFSET, a value,
-    /// signed or not, then ROW or ROWS. Otherwise OFFSET is a name, a
+    /// Whether a `<result offset clause>` begins here. It does at OFFSET, a
+    /// value, signed or not, then ROW or ROWS. Otherwise OFFSET is a name, a
     /// correlation name for one.
     pub(in crate::parser) fn at_result_offset(&self) -> bool {
         if !self.is_word(OFFSET) {
@@ -109,7 +110,7 @@ impl Parser {
     }
 
     /// An `<offset row count>`, `<fetch first row count>` or the value of a
-    /// `<fetch first percentage>`: a `<simple value specification>`, or
+    /// `<fetch first percentage>`. It is a `<simple value specification>`, or
     /// \[EXTENSION\] a `<dynamic parameter specification>`, as NTILE's
     /// count is.
     fn row_count(&mut self) -> Result<RowCount> {
@@ -126,6 +127,6 @@ impl Parser {
     }
 }
 
-// Unit tests: each clause and each form of its count (RULES.md R-TEST-1).
+// Unit tests of each clause and each form of its count (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

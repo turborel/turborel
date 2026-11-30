@@ -1,17 +1,18 @@
 //! Binding what validates an XML value against a registered XML Schema
-//! [ISO/IEC 9075-14:2006 draft §6.20, §8.5]: XMLVALIDATE, IS VALID, and
-//! CAST BY VALUE to a type of XMLSCHEMA, which is XMLVALIDATE [§6.5 GR1b
+//! [ISO/IEC 9075-14:2006 draft §6.20, §8.5]. That is XMLVALIDATE, IS VALID,
+//! and CAST BY VALUE to a type of XMLSCHEMA, which is XMLVALIDATE [§6.5 GR1b
 //! i 1]. Each is a call of its function (`functions/xml/validate.rs`),
 //! holding the schemas it validates by, as the statement is bound.
 //!
 //! \[DESIGN\] Implementation-defined [§6.20 GR6a iii 2 A II 2, GR6b i 2,
-//! §8.5 GR7a iii 3 A II 2, GR7b i 2], RULES.md D106: a validation of no
-//! `<XML valid according to clause>` validates an element by the
-//! registered XML Schema of its namespace, the zero-length one of an
-//! element in none, that the current user may use, of the least name,
-//! schema then identifier, the permanently registered ones last; chosen
-//! as the statement is bound, so again of the same registered XML
-//! Schemas and the same value it is the same.
+//! §8.5 GR7a iii 3 A II 2, GR7b i 2] (RULES.md D106). A validation of no
+//! `<XML valid according to clause>` validates an element by a registered
+//! XML Schema of the element's namespace, the zero-length namespace of an
+//! element in none. Of those the current user may use, it is the one of
+//! the least name, schema then identifier, the permanently registered ones
+//! last. It is chosen as the statement is bound, so a validation of the
+//! same value against the same registered XML Schemas gives the same
+//! result.
 
 use std::sync::Arc;
 
@@ -30,8 +31,8 @@ use crate::value::xml::{Typing, XmlType};
 use crate::xml::schema::permanent::components;
 
 impl Binder<'_> {
-    /// [§6.20] XMLVALIDATE ( `dcs` `operand` `according` ): of an XML value
-    /// [§6.9 SR1], of the declared type SR3 gives.
+    /// [§6.20] XMLVALIDATE ( `dcs` `operand` `according` ). It is of an XML
+    /// value [§6.9 SR1], of the declared type SR3 gives.
     pub(super) fn xml_validate(
         &self,
         dcs: Dcs,
@@ -49,8 +50,8 @@ impl Binder<'_> {
         Ok((Expr::Call(ScalarRef(Arc::new(f)), vec![e]), declared))
     }
 
-    /// [§8.5] `value` IS \[NOT\] VALID `dcs` `according`: of one `<XML
-    /// value expression>` \[SR1\]; IS NOT the negation of IS \[SR3\].
+    /// [§8.5] `value` IS \[NOT\] VALID `dcs` `according`. It is of one `<XML
+    /// value expression>` \[SR1\]. IS NOT is the negation of IS \[SR3\].
     pub(in crate::binder) fn xml_valid_predicate(
         &self,
         value: &RowValue,
@@ -70,8 +71,8 @@ impl Binder<'_> {
     }
 
     /// [§6.5 GR1b i 1] CAST BY VALUE of `cast`, an XML value cast BY REF to
-    /// `target`, a type of XMLSCHEMA: XMLVALIDATE ( DCS VE ACCORDING TO S
-    /// ), DCS DOCUMENT of a DOCUMENT type, else CONTENT \[A\], S what its
+    /// `target`, a type of XMLSCHEMA. It is XMLVALIDATE ( DCS VE ACCORDING TO
+    /// S ), DCS DOCUMENT of a DOCUMENT type, else CONTENT \[A\], S what its
     /// descriptor indicates \[B\].
     pub(in crate::binder) fn validated_cast(&self, cast: Expr, target: &DataType) -> Result<Expr> {
         let (DataType::Xml(xml), Some(named)) = (target, xml_named(target)) else {
@@ -92,10 +93,10 @@ impl Binder<'_> {
     }
 
     /// [§6.20 SR2, GR6] [§8.5 SR4, GR7] How each element finds its
-    /// registered XML Schema: the one `according` indicates, as the binder's
-    /// cell may use it [§11.6 AR1]; else, data-driven, of each namespace the
-    /// one chosen (this module's choice); and what a type's descriptor
-    /// includes of the one indicated, if one is.
+    /// registered XML Schema. It is the one `according` indicates, as the
+    /// binder's cell may use it [§11.6 AR1]. Else, data-driven, it is of each
+    /// namespace the one chosen (this module's choice). Also what a type's
+    /// descriptor includes of the one indicated, if one is.
     fn valid_by(&self, according: Option<&XmlValidAccording>) -> Result<(ValidBy, Option<XmlSchemaNamed>)> {
         let Some(according) = according else { return Ok((ValidBy::Namespaces(self.candidates()?), None)) };
         // [ISO/IEC 9075-14:2006 draft §4.2.6] Of a definition bound again,
@@ -149,11 +150,11 @@ fn xml_named(t: &DataType) -> Option<&XmlSchemaNamed> {
     if let DataType::Xml(x) = t { x.schema() } else { None }
 }
 
-/// [§6.20 SR3] The declared type of XMLVALIDATE of a value of `xvt`: of a
-/// DOCUMENT type, XML(DOCUMENT(XMLSCHEMA)) of `named`, what an `<XML valid
-/// according to clause>` indicates, else XML(DOCUMENT(ANY)) \[SR3a\]; of a
-/// CONTENT type, so of CONTENT \[SR3b\]; of XML(SEQUENCE), XML(SEQUENCE)
-/// \[SR3c\].
+/// [§6.20 SR3] The declared type of XMLVALIDATE of a value of `xvt`. Of a
+/// DOCUMENT type, it is XML(DOCUMENT(XMLSCHEMA)) of `named`, what an `<XML
+/// valid according to clause>` indicates, else XML(DOCUMENT(ANY)) \[SR3a\].
+/// Of a CONTENT type, it is so of CONTENT \[SR3b\]. Of XML(SEQUENCE), it is
+/// XML(SEQUENCE) \[SR3c\].
 fn validated_type(xvt: &XmlType, named: Option<XmlSchemaNamed>) -> XmlType {
     let typing = named.map_or(Typing::Any, |n| Typing::Schema(Arc::new(n)));
     match xvt {

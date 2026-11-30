@@ -1,9 +1,10 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §14.1, §14.2, §16.1, §16.2] The SET
-//! statements of transactions and sessions: SET TRANSACTION, SET
-//! CONSTRAINTS (`parser/constraints.rs`), SET CATALOG, SET SCHEMA, and SET of a
-//! setting (RULES.md D36), whose name is an `<identifier>`, as no standard
-//! SET statement's is; and SET DATABASE, of the database's value of a
-//! setting, by its owner (D43). In the standard's notation:
+//! statements of transactions and sessions. They are SET TRANSACTION, SET
+//! CONSTRAINTS (`parser/constraints.rs`), SET CATALOG, SET SCHEMA, and SET
+//! of a setting (RULES.md D36), whose name is an `<identifier>`, as no
+//! standard SET statement's is. There is also SET DATABASE, of the
+//! database's value of a setting, by its owner (D43). In the standard's
+//! notation:
 //!
 //! ```text
 //! <set setting statement> ::=
@@ -15,9 +16,9 @@
 //!
 //! `<equals operator>` is [§5.1]'s, `<value specification>` [§6.2]'s.
 //! DATABASE is neither a `<reserved word>` nor a `<non-reserved word>`
-//! [§5.2], so an `<identifier>` to the lexer: SET DATABASE is the second
-//! form when a `<setting name>` follows it, and otherwise the first, of a
-//! setting named DATABASE.
+//! [§5.2], so it is an `<identifier>` to the lexer. SET DATABASE is the
+//! second form when a `<setting name>` follows it, and otherwise the
+//! first, of a setting named DATABASE.
 
 use super::Parser;
 use crate::ast::{AccessMode, IsolationLevel, SqlStatement, TransactionModes, ValueSpecification};
@@ -28,7 +29,7 @@ use crate::lexer::{Tok, delim, kw};
 const DATABASE: &str = "DATABASE";
 
 impl Parser {
-    /// A statement that begins with SET: SET of a setting, SET DATABASE,
+    /// A statement that begins with SET. It is SET of a setting, SET DATABASE,
     /// SET TRANSACTION, SET CONNECTION, SET SESSION AUTHORIZATION, SET ROLE, SET
     /// DESCRIPTOR, SET NAMES, SET TIME ZONE, SET CATALOG, SET SCHEMA, SET
     /// COLLATION, SET NO COLLATION, or SET CONSTRAINTS.
@@ -36,7 +37,8 @@ impl Parser {
         if let Some(statement) = self.set_role_or_transform_group()? {
             return Ok(statement);
         }
-        let database = *self.peek_at(1) == Tok::Identifier(DATABASE.to_owned()) && self.at_setting_name(2);
+        let named = if let Tok::Identifier(s) = self.peek_at(1) { s == DATABASE } else { false };
+        let database = named && self.at_setting_name(2);
         if database {
             self.advance();
             self.advance();
@@ -96,9 +98,10 @@ impl Parser {
         Ok(None)
     }
 
-    /// Whether the token `i` on begins a setting's name: an identifier, or
-    /// a key word a period follows, as of DIAGNOSTICS.SLOW_STATEMENT_MS, so
-    /// no statement SET of a key word, as SET CATALOG, is taken for one.
+    /// Whether the token `i` on begins a setting's name. It does at an
+    /// identifier, or at a key word a period follows, as of
+    /// DIAGNOSTICS.SLOW_STATEMENT_MS. So no statement SET of a key word, as
+    /// SET CATALOG, is taken for one.
     fn at_setting_name(&self, i: usize) -> bool {
         if let Tok::Identifier(_) = self.peek_at(i) {
             return true;
@@ -107,8 +110,9 @@ impl Parser {
     }
 
     /// \[EXTENSION\] `<setting name>` {`<equals operator>` | TO}
-    /// {`<value specification>` | DEFAULT}, after SET or SET DATABASE: the
-    /// name, its parts joined by periods, and the value, none for DEFAULT.
+    /// {`<value specification>` | DEFAULT}, after SET or SET DATABASE. It
+    /// gives the name, its parts joined by periods, and the value, none for
+    /// DEFAULT.
     fn setting_and_value(&mut self) -> Result<(String, Option<ValueSpecification>)> {
         let mut parts = vec![self.option_word()?];
         while self.accept_delim(delim::PERIOD) {
@@ -176,7 +180,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §19.10] \[FOR `<character set specification
-    /// list>`\]: taken if it names SQL_TEXT alone, the one there is.
+    /// list>`\]. It is taken if it names SQL_TEXT alone, the one there is.
     fn collation_character_sets(&mut self) -> Result<()> {
         if !self.accept_kw(kw::FOR) {
             return Ok(());

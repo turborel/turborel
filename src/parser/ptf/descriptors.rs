@@ -1,15 +1,17 @@
 //! [ISO/IEC 9075-2:2023 §5.4, §20.6, §20.28] The names of a PTF data area
-//! (Feature B209): a `<PTF descriptor name>` or `<PTF cursor name>` ::= PTF
-//! `<simple value specification>`; and the statements a polymorphic table
+//! (Feature B209). A `<PTF descriptor name>` or `<PTF cursor name>` ::= PTF
+//! `<simple value specification>`. Also here are the statements a polymorphic table
 //! function's component procedures write them in that no other has, the
 //! `<copy descriptor statement>` and the `<pipe row statement>`.
 //!
 //! PTF, COPY and PIPE are no key words of SQL-92, so each stays an
-//! identifier, read as a word here: PTF only before what begins a
-//! `<simple value specification>`, so a descriptor or cursor named PTF is
-//! read as it was.
+//! identifier, read as a word here. PTF is read so only before what
+//! begins a `<simple value specification>`, so a descriptor or cursor
+//! named PTF is still an ordinary name.
 
-use crate::ast::{CopiedItem, CopyOptions, DynamicName, DynamicStatement, ExtendedName, Scope, SqlStatement, UsingClause};
+use crate::ast::{
+    CopiedItem, CopyOptions, DynamicName, DynamicStatement, ExtendedName, Scope, SqlStatement, UsingClause, ValueSpecification,
+};
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::{Tok, delim, kw};
 use crate::parser::Parser;
@@ -27,9 +29,6 @@ const ROW: &str = "ROW";
 const NAME: &str = "NAME";
 /// Of `<copy descriptor options>`.
 const DATA: &str = "DATA";
-/// The most tokens a `<fetch orientation>` and FROM take before the
-/// cursor's name: ABSOLUTE, a value and FROM.
-const ORIENTATION_TOKENS: usize = 3;
 
 /// Whether `name` is a `<PTF descriptor name>` or `<PTF cursor name>`.
 fn of_ptf(name: &ExtendedName) -> bool {
@@ -37,8 +36,8 @@ fn of_ptf(name: &ExtendedName) -> bool {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.60 SR23f] (IA078) Whether the SQL dynamic
-/// statement `d` is one an SQL routine body may hold: one of a PTF data
-/// area, as only a PTF component procedure's runs.
+/// statement `d` is one an SQL routine body may hold, which is one of a
+/// PTF data area.
 fn of_ptf_data_area(d: &DynamicStatement) -> bool {
     match d {
         DynamicStatement::GetDescriptor { name, .. } | DynamicStatement::SetDescriptor { name, .. } => of_ptf(name),
@@ -65,18 +64,24 @@ fn of_ptf_data_area(d: &DynamicStatement) -> bool {
 }
 
 impl Parser {
-    /// Whether a `<PTF descriptor name>` or `<PTF cursor name>` is next:
-    /// PTF, then what begins a `<simple value specification>`.
+    /// Whether a `<PTF descriptor name>` or `<PTF cursor name>` is next. It
+    /// is if PTF is, then what begins a `<simple value specification>`.
     pub(in crate::parser) fn at_ptf_name(&self) -> bool {
         self.is_word(PTF)
             && matches!(self.peek_at(1), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Introducer(_) | Tok::Delimiter(delim::COLON))
     }
 
-    /// [§5.4] The `<PTF descriptor name>` or `<PTF cursor name>` next.
+    /// [§5.4] The `<PTF descriptor name>` or `<PTF cursor name>` next. Its
+    /// value is no `<literal>` \[SR24\].
     fn ptf_name(&mut self) -> Result<ExtendedName> {
         let at = self.here();
         self.advance();
-        Ok(ExtendedName { scope: Scope::Ptf, value: self.simple_value()?, at })
+        let value = self.simple_value()?;
+        if let ValueSpecification::Literal(_) = value {
+            let msg = "[ISO/IEC 9075-2:2023 §5.4 SR24] a <PTF descriptor name> or <PTF cursor name> is not a <literal>";
+            return Err(SqlError::at(Code::SyntaxRule, at, msg));
+        }
+        Ok(ExtendedName { scope: Scope::Ptf, value, at })
     }
 
     /// [§5.4] `<descriptor name>` ::= `<conventional descriptor name>` |
@@ -89,9 +94,9 @@ impl Parser {
         if self.at_ptf_name() { self.ptf_name() } else { self.extended_name() }
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.60 SR23f] That `statement`, at `at`, of
-    /// an SQL routine body, is no SQL dynamic statement but one of a PTF
-    /// data area (IA078).
+    /// [ISO/IEC 9075-2:2023 §11.60 SR23f] Checks that `statement`, at
+    /// `at`, of an SQL routine body, is no SQL dynamic statement, or is
+    /// one of a PTF data area (IA078).
     ///
     /// # Errors
     ///
@@ -109,16 +114,28 @@ impl Parser {
     }
 
     /// Whether a `<dynamic fetch statement>` of a `<PTF cursor name>` is
-    /// next: FETCH, then within a `<fetch orientation>` and FROM, PTF and
-    /// what begins its name.
+    /// next. It is if FETCH is, then PTF and what begins its name, either at
+    /// once or after the FROM that ends a `<fetch orientation>`. The value of
+    /// an orientation may take any number of tokens, as -1 or a host
+    /// parameter does, so FROM is sought up to INTO or the statement's end.
     pub(in crate::parser) fn at_ptf_fetch(&self) -> bool {
         if !self.is_kw(kw::FETCH) {
             return false;
         }
-        (1..=ORIENTATION_TOKENS.saturating_add(1)).any(|n| {
-            matches!(self.peek_at(n), Tok::Identifier(w) if w == PTF)
-                && matches!(self.peek_at(n.saturating_add(1)), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Delimiter(delim::COLON))
-        })
+        let mut n = 1_usize;
+        while !self.ends_fetch_orientation(n) {
+            n = n.saturating_add(1);
+        }
+        let name = if *self.peek_at(n) == Tok::KeyWord(kw::FROM) { n.saturating_add(1) } else { 1 };
+        matches!(self.peek_at(name), Tok::Identifier(w) if w == PTF)
+            && matches!(self.peek_at(name.saturating_add(1)), Tok::Identifier(_) | Tok::CharacterString(_) | Tok::Delimiter(delim::COLON))
+    }
+
+    /// Whether the token `n` ahead ends the `<fetch orientation>` of a
+    /// FETCH, if it has one. FROM ends it, and INTO or the statement's end
+    /// shows there is none.
+    fn ends_fetch_orientation(&self, n: usize) -> bool {
+        matches!(self.peek_at(n), Tok::KeyWord(kw::FROM) | Tok::KeyWord(kw::INTO) | Tok::Delimiter(delim::SEMICOLON) | Tok::End)
     }
 
     /// Whether a `<copy descriptor statement>` begins here.

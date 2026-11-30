@@ -2,14 +2,15 @@
 //! vectors (RULES.md D354, D571), one compiled for each element format
 //! and term so the compiler vectorizes it (vector_standard §6.6).
 //! Sixteen lanes, each with its own accumulator, run over fixed-size
-//! chunks; the lanes are then summed in order and a scalar tail added.
-//! No `unsafe` and no intrinsics (RULES.md R-SAFE-1), and the loops are
-//! written so bounds checks fold away. FLOAT32 and FLOAT16 accumulate in
-//! `f32`, INT8 in `i32` lanes (R3.10). The order of every sum is fixed, so
-//! a distance is the same on every run and at every instruction set. A
-//! body of another set sums each lane alone over the same chunks, then
-//! ends as these do (`finish_f32`, `finish_packed`, `finish_cosine`,
-//! `finish_i8`).
+//! chunks. The lanes are then summed in order and a scalar tail added.
+//! There is no `unsafe` and no intrinsic (RULES.md R-SAFE-1), and the
+//! loops are written so bounds checks fold away. FLOAT32 and FLOAT16
+//! accumulate in `f32` (R3.10). INT8 accumulates in `i32` lanes, which are
+//! exact for every term, where R3.10 names them for dot products alone.
+//! The order of every sum is fixed, so a distance is the same on every run
+//! and at every instruction set. A body of another set sums each lane
+//! alone over the same chunks, then ends as these do (`finish_f32`,
+//! `finish_packed`, `finish_cosine`, `finish_i8`).
 
 use crate::kernels::{DistanceTerm, Packed};
 use crate::vector::half;
@@ -138,7 +139,7 @@ fn total(acc: Lanes) -> f32 {
 // FLOAT32 and FLOAT16 packed in bytes
 // ---------------------------------------------------------------------------
 
-/// `Kernels::distance_packed`: the sum over each pair of elements of
+/// As `Kernels::distance_packed`, the sum over each pair of elements of
 /// `format` of `term`.
 pub fn distance_packed(a: &[u8], b: &[u8], (format, term): (Packed, DistanceTerm)) -> f32 {
     match format {
@@ -192,7 +193,7 @@ pub fn finish_packed(acc: Lanes, rest: (&[u8], &[u8]), (format, term): (Packed, 
 // f32 slices
 // ---------------------------------------------------------------------------
 
-/// `Kernels::distance_f32`: the sum over each pair of `f32`s of `term`.
+/// As `Kernels::distance_f32`, the sum over each pair of `f32`s of `term`.
 pub fn distance_f32(a: &[f32], b: &[f32], term: DistanceTerm) -> f32 {
     match term {
         DistanceTerm::Dot => fold_f32(a, b, product),
@@ -226,7 +227,7 @@ pub fn finish_f32(acc: Lanes, rest: (&[f32], &[f32]), term: DistanceTerm) -> f32
     f32_tail(acc, rest, term_of(term))
 }
 
-/// `Kernels::cosine_f32`: `a·a`, `b·b` and `a·b` of `f32`s in one pass,
+/// As `Kernels::cosine_f32`, `a·a`, `b·b` and `a·b` of `f32`s in one pass,
 /// each summed in the order `distance_f32` sums a dot product, so each is
 /// bit for bit that call's. COSINE needs all three, and one pass reads
 /// each element once where three passes read it three times.
@@ -254,9 +255,10 @@ pub fn finish_cosine((aa, bb, ab): (Lanes, Lanes, Lanes), (ra, rb): (&[f32], &[f
 // INT8
 // ---------------------------------------------------------------------------
 
-/// `Kernels::distance_i8`: the sum over each pair of INT8 elements of
-/// `term`, in `i32` lanes. Each lane sums at most 4,096 terms of at most
-/// 65,025, well inside an `i32`, and the lanes are summed in an `i64`.
+/// As `Kernels::distance_i8`, the sum over each pair of INT8 elements of
+/// `term`, in `i32` lanes. Each lane sums at most 4,096 terms, as
+/// `vector::MAX_DIMS` is below 65,536, and each term is at most 65,025.
+/// That is well inside an `i32`, and the lanes are summed in an `i64`.
 pub fn distance_i8(a: &[u8], b: &[u8], term: DistanceTerm) -> i64 {
     match term {
         DistanceTerm::Dot => fold_i8(a, b, i8_product),

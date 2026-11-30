@@ -1,10 +1,10 @@
-//! \[EXTENSION\] Semantic versions and their ranges (RULES.md
-//! D171).
+//! \[EXTENSION\] Semantic versions and their ranges (RULES.md D171).
 //!
-//! A version is `MAJOR.MINOR.PATCH`, a prerelease after `-` and build
-//! metadata after `+`, which is passed over. A range is alternatives
-//! joined by `||`, each comparators joined by spaces or commas, all of
-//! which a version meets:
+//! A version is `MAJOR.MINOR.PATCH`, with a prerelease after `-` and build
+//! metadata after `+`. Build metadata is passed over. A range is
+//! alternatives joined by `||`. Each alternative is comparators joined by
+//! spaces or commas. A version is in the range if it meets every
+//! comparator of one alternative. The comparators are these.
 //!
 //! * `=1.2.3` or `1.2.3`, exactly; `>`, `>=`, `<`, `<=` before a version.
 //! * `^1.2.3`, the same major version (of 0, the same minor; of 0.0, the
@@ -12,9 +12,9 @@
 //! * `1.x`, `1.2.x`, `1`, `1.2`, `*` or `x`, any of the versions written.
 //! * `1.2.3 - 2.0.0`, from the first to the second, both included.
 //!
-//! A prerelease meets a range only if one of the comparators of the
-//! alternative names a prerelease of its `MAJOR.MINOR.PATCH`, so a
-//! prerelease is taken only when asked for.
+//! A prerelease meets an alternative only if one of its comparators names
+//! a prerelease of the same `MAJOR.MINOR.PATCH`. So a prerelease is taken
+//! only when asked for.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -56,7 +56,7 @@ pub struct Version {
     pub minor: u64,
     /// PATCH.
     pub patch: u64,
-    /// The prerelease's identifiers: none of a release.
+    /// The prerelease's identifiers, none for a release.
     pub pre: Vec<Identifier>,
 }
 
@@ -101,7 +101,7 @@ fn invalid(text: &str, why: &str) -> SqlError {
     SqlError::new(Code::Data, format!("[EXTENSION] {text} is not a semantic version or range: {why}"))
 }
 
-/// A number of a version: digits, with no leading zero.
+/// A number of a version. It is digits with no leading zero.
 fn number(text: &str, part: &str) -> Result<u64> {
     let digits = !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
     if !digits || (part.len() > 1 && part.starts_with('0')) {
@@ -195,7 +195,8 @@ impl Comparator {
     }
 }
 
-/// A range of versions: alternatives, each comparators all met.
+/// A range of versions. A version is in it if it meets every comparator
+/// of one alternative.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Range {
     /// Its text.
@@ -211,7 +212,7 @@ impl fmt::Display for Range {
 }
 
 impl Range {
-    /// Any version but a prerelease: `*`.
+    /// The range `*`, any version but a prerelease.
     pub fn any() -> Range {
         Range { text: "*".to_owned(), alternatives: vec![Vec::new()] }
     }
@@ -267,7 +268,8 @@ fn alternative(text: &str, written: &str) -> Result<Vec<Comparator>> {
     Ok(all)
 }
 
-/// A version written in part: missing or wildcard parts none.
+/// A version written in part. A part missing or written as a wildcard is
+/// none.
 #[derive(Debug, Clone)]
 struct Partial {
     major: Option<u64>,
@@ -336,13 +338,13 @@ impl Partial {
     /// Below every version it writes.
     fn below(&self) -> Vec<Comparator> {
         if self.major.is_none() {
-            // Below any version: none is.
+            // No version is below a wildcard alone.
             return vec![Comparator { op: Op::Less, version: Version::new(0, 0, 0) }];
         }
         vec![Comparator { op: Op::Less, version: self.floor() }]
     }
 
-    /// Every version it writes: `1.2` from 1.2.0 to before 1.3.0.
+    /// Every version it writes. So `1.2` is from 1.2.0 to before 1.3.0.
     fn exact(&self) -> Vec<Comparator> {
         if self.patch.is_some() {
             return vec![Comparator { op: Op::Equal, version: self.floor() }];
@@ -363,7 +365,7 @@ impl Partial {
         }
     }
 
-    /// `^`: the same leftmost part that is not zero.
+    /// `^`, the same leftmost part that is not zero.
     fn caret(&self) -> Vec<Comparator> {
         let mut all = self.lower(Op::AtLeast);
         let ceiling = match (self.major, self.minor, self.patch) {
@@ -376,7 +378,8 @@ impl Partial {
         all
     }
 
-    /// `~`: the same minor version, or major if no minor is written.
+    /// `~`, the same minor version, or the same major if no minor is
+    /// written.
     fn tilde(&self) -> Vec<Comparator> {
         let mut all = self.lower(Op::AtLeast);
         let ceiling = match (self.major, self.minor) {
