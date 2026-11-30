@@ -1,10 +1,10 @@
 //! \[DESIGN\] XXH3 of 17 to 240 bytes (`xxhash.h`'s
-//! `XXH3_len_17to128_64b` to `XXH3_len_129to240_128b`; the
-//! specification's "medium inputs"): chunks of 16 bytes, each mixed with
-//! 16 of the secret by one multiplication. The input and the secret are
+//! `XXH3_len_17to128_64b` to `XXH3_len_129to240_128b`, the
+//! specification's "medium inputs"). The input is read in chunks of 16
+//! bytes, each mixed with 16 of the secret by one multiplication. The input and the secret are
 //! read as arrays of chunks, so the compiler sees no bound to check.
 //!
-//! Ported from xxHash, whose notice it keeps, as its license asks:
+//! Ported from xxHash, whose notice it keeps, as its license asks.
 //!
 //! ```text
 //! xxHash - Extremely Fast Hash algorithm
@@ -49,17 +49,17 @@ const MIX: usize = 16;
 const PAIR: usize = 2 * MIX;
 /// A chunk.
 type Chunk = [u8; MIX];
-/// `XXH3_MIDSIZE_STARTOFFSET`: where the secret of 129 to 240 bytes'
-/// chunks past the eighth start.
+/// `XXH3_MIDSIZE_STARTOFFSET`, where the secret of 129 to 240 bytes'
+/// chunks past the eighth starts.
 const MIDSIZE_STARTOFFSET: usize = 3;
-/// `XXH3_MIDSIZE_LASTOFFSET`: how far before `SECRET_SIZE_MIN` the key of
+/// `XXH3_MIDSIZE_LASTOFFSET`, how far before `SECRET_SIZE_MIN` the key of
 /// the last 16 bytes of 129 to 240 starts.
 const MIDSIZE_LASTOFFSET: usize = 17;
 /// The chunks 129 to 240 bytes mix before their first avalanche.
 const MID_FIRST: usize = 8;
 /// The pairs of chunks XXH3-128 of 129 to 240 bytes mixes before it.
 const MID_FIRST_PAIRS: usize = 4;
-/// No chunk: the fallback of a read the lengths rule out.
+/// No chunk. It is the fallback of a read the lengths rule out.
 const NONE: Chunk = [0; MIX];
 
 /// The two little-endian words of a chunk.
@@ -70,7 +70,7 @@ fn words(chunk: &Chunk) -> (u64, u64) {
     (low, high)
 }
 
-/// `XXH3_mix16B`: `chunk` mixed with `key` and `seed`.
+/// `XXH3_mix16B`, `chunk` mixed with `key` and `seed`.
 #[inline]
 fn mix(chunk: &Chunk, key: &Chunk, seed: u64) -> u64 {
     let ((low, high), (key_low, key_high)) = (words(chunk), words(key));
@@ -98,14 +98,14 @@ fn ends(input: &[u8], n: usize) -> (&Chunk, &Chunk) {
     (chunk_at(input, from), back)
 }
 
-/// The pairs 17 to 128 bytes mix, less one: one more for each 32 bytes
-/// past the first 32.
+/// The pairs 17 to 128 bytes mix, less one. There is one more for each 32
+/// bytes past the first 32.
 #[inline]
 fn rounds_17to128(len: usize) -> usize {
     (len.wrapping_sub(1) >> 5_u32).min(3)
 }
 
-/// `XXH3_len_17to128_64b`: pairs of 16 bytes from either end.
+/// `XXH3_len_17to128_64b`, of pairs of 16 bytes from either end.
 #[inline]
 pub(super) fn hash64_17to128(input: &[u8], secret: &Head, seed: u64) -> u64 {
     let len = input.len();
@@ -120,8 +120,8 @@ pub(super) fn hash64_17to128(input: &[u8], secret: &Head, seed: u64) -> u64 {
     avalanche(acc)
 }
 
-/// `XXH3_len_129to240_64b`: the first eight chunks, an avalanche, the
-/// rest, and the last 16 bytes.
+/// `XXH3_len_129to240_64b`. It mixes the first eight chunks, then an
+/// avalanche, the rest, and the last 16 bytes.
 #[inline(never)]
 pub(super) fn hash64_129to240(input: &[u8], secret: &Head, seed: u64) -> u64 {
     let len = input.len();
@@ -139,8 +139,8 @@ pub(super) fn hash64_129to240(input: &[u8], secret: &Head, seed: u64) -> u64 {
     avalanche(avalanche(acc).wrapping_add(acc_end))
 }
 
-/// `XXH128_mix32B`: `first` and `second` into the accumulators `acc`,
-/// by the 32 bytes `key`.
+/// `XXH128_mix32B`, `first` and `second` mixed into the accumulators
+/// `acc` by the 32 bytes `key`.
 #[inline]
 fn mix_pair(acc: (u64, u64), (first, second): (&Chunk, &Chunk), key: &[u8; PAIR], seed: u64) -> (u64, u64) {
     let (key_first, key_second) = (key.first_chunk::<MIX>().unwrap_or(&NONE), key.last_chunk::<MIX>().unwrap_or(&NONE));
@@ -182,8 +182,9 @@ pub(super) fn hash128_17to128(input: &[u8], secret: &Head, seed: u64) -> u128 {
     finish128(acc, len, seed)
 }
 
-/// `XXH3_len_129to240_128b`: the first four pairs, an avalanche of each
-/// accumulator, the rest, and the last 32 bytes, their halves swapped.
+/// `XXH3_len_129to240_128b`. It mixes the first four pairs, then an
+/// avalanche of each accumulator, the rest, and the last 32 bytes, their
+/// halves swapped.
 #[inline(never)]
 pub(super) fn hash128_129to240(input: &[u8], secret: &Head, seed: u64) -> u128 {
     let len = input.len();

@@ -25,8 +25,8 @@ fn boolean_literals_are_read_6_13() {
 /// to a string is 'TRUE' or 'FALSE', padded only if fixed, and 22018 if
 /// the string is shorter than the word.
 ///
-/// Decision `length >= word's`: (4, TRUE) true and (3, TRUE) false, the
-/// boundary pair; (5, FALSE) and (4, FALSE) likewise.
+/// Decision `length >= word's`. (4, TRUE) is true and (3, TRUE) false, the
+/// boundary pair, and (5, FALSE) and (4, FALSE) likewise.
 #[test]
 fn truth_values_are_cast_to_text_6_13() {
     assert_eq!(as_text(true, &DataType::character(4)).unwrap().to_string(), "TRUE");

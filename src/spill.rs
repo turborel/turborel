@@ -1,16 +1,18 @@
 //! \[DESIGN\] Where operators past their work area (MEMORY.WORK_BYTES) put
-//! their rows (RULES.md D38), an extension point (`Spill`): each makes, in
-//! an area of its own reserved of the database's memory budget, what it needs:
+//! their rows (RULES.md D38). It is an extension point (`Spill`). Each
+//! operator makes an area of its own, reserved of the database's memory
+//! budget, and makes in it what it needs.
 //!
-//! * a **table** (`SpillTable`): byte keys to byte values, a key's values
-//!   in the order added, as a hash join's right operand or the rows of a
-//!   set operation's second operand;
-//! * a **run** (`SpillRun`): byte records read back in the order written,
-//!   as a sort's sorted runs, or the rows a pass of grouping leaves to the
-//!   next.
+//! * A table (`SpillTable`) maps byte keys to byte values, a key's values
+//!   in the order added. A hash join keeps its right operand in one, and a
+//!   set operation the rows of its second operand.
+//! * A run (`SpillRun`) holds byte records read back in the order written.
+//!   A sort keeps its sorted runs in them, and a pass of grouping the rows
+//!   it leaves to the next.
 //!
-//! Made of runs: a list that spills (`spill/list.rs`), and byte records
-//! sorted (`spill/sort.rs`); of a table, a map that spills (`spill/map.rs`).
+//! A list that spills (`spill/list.rs`) and the sort of byte records
+//! (`spill/sort.rs`) are made of runs. A map that spills (`spill/map.rs`)
+//! is made of a table.
 //!
 //! The built-in provider (`spill/paged.rs`) keeps an area in a temporary
 //! pager file of its own, through a buffer pool of the area's size, so
@@ -19,8 +21,8 @@
 //! others, partitioned or parallel (`Database::set_spill`).
 //!
 //! Rows and keys are written in self-describing byte forms
-//! (`value/codec.rs`, and here): keys so that two keys are the same bytes
-//! exactly when the operator would find them equal. A row's large objects
+//! (`value/codec.rs`, and here). Two keys are the same bytes exactly when
+//! the operator would find them equal. A row's large objects
 //! and XML values kept apart are named by what keeps them, which its spill
 //! holds (`spill/named.rs`).
 
@@ -62,8 +64,8 @@ use crate::value::Value;
 use crate::value::codec::{put_row, row};
 use crate::value::types::TypeRegistry;
 
-/// \[DESIGN\] The default MEMORY.WORK_BYTES: the most an operator is
-/// granted to hold in memory before it spills, 256 MiB (`spill/grant.rs`).
+/// \[DESIGN\] The default MEMORY.WORK_BYTES, 256 MiB. It is the most an
+/// operator is granted to hold in memory before it spills (`spill/grant.rs`).
 pub const DEFAULT_WORK_MEMORY: usize = 256 << 20;
 
 /// \[DESIGN\] What an operator holds before it spills where the budget
@@ -71,8 +73,8 @@ pub const DEFAULT_WORK_MEMORY: usize = 256 << 20;
 /// at most (`settings::held_bytes`), 4 MiB.
 pub const WORK_FLOOR: usize = 4 << 20;
 
-/// \[DESIGN\] The default SPILL.BATCH_BYTES: the bytes of records a run gathers
-/// before it writes them, 16 KiB.
+/// \[DESIGN\] The default SPILL.BATCH_BYTES, 16 KiB. It is the bytes of
+/// records a run gathers before it writes them.
 pub const DEFAULT_SPILL_BATCH: usize = 16 << 10;
 
 /// \[DESIGN\] What a spill area is asked to be. More may be added, so it
@@ -99,9 +101,9 @@ pub type Records = Box<dyn Iterator<Item = Result<Vec<u8>>> + Send>;
 /// Records read back from a run a batch at a time.
 pub type Batches = Box<dyn Iterator<Item = Result<Batch>> + Send>;
 
-/// Records of a run read back together (`SpillRun::into_batches`): their
-/// bytes in one buffer, and where each lies in it, so a reader takes each
-/// where it lies rather than as a copy of its own.
+/// Records of a run read back together (`SpillRun::into_batches`). Their
+/// bytes are in one buffer with where each lies in it, so a reader takes
+/// each where it lies rather than as a copy of its own.
 #[derive(Debug, Default)]
 pub struct Batch {
     bytes: Vec<u8>,
@@ -137,25 +139,26 @@ impl Batch {
     }
 }
 
-/// \[DESIGN\] A maker of spill areas: an extension point (RULES.md D38).
-///
-/// Contract (RULES.md R-SAFE-3):
-/// * `area` reserves `area.bytes` of `memory` for the area while it lives,
-///   refusing with SQLCODE -918 if the budget cannot grant them, and holds
-///   no more memory than that, whatever its tables and runs hold: what does
-///   not fit goes to storage, in files of `temp` if it keeps files,
-///   written through the encodings `TempFiles::pipeline` gives as each
-///   part is written, of an area made before a change too (RULES.md D48).
+/// \[DESIGN\] A maker of spill areas. It is an extension point (RULES.md
+/// D38), and its contract follows (RULES.md R-SAFE-3).
+/// * `area` reserves `area.bytes` of `memory` for the area while it lives.
+///   It refuses with SQLCODE -918 if the budget cannot grant them.
+/// * An area holds no more memory than that, whatever its tables and runs
+///   hold. What does not fit goes to storage, in files of `temp` if it
+///   keeps files.
+/// * Each part of a file is written through the encodings
+///   `TempFiles::pipeline` gives as it is written. This holds of an area
+///   made before a change too (RULES.md D48).
 /// * Everything an area made is gone once the area and its tables and runs
 ///   are dropped.
-/// * Methods may be called from several threads at once; an area, a table
+/// * Methods may be called from several threads at once. An area, a table
 ///   and a run are each used by one thread at a time.
 /// * No method calls back into the `Database` (RULES.md R-ERR-4).
 pub trait Spill: Send + Sync {
     /// Its name, for messages and its settings.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -184,8 +187,8 @@ pub trait SpillArea: Send {
     fn run(&self) -> Result<Box<dyn SpillRun>>;
 }
 
-/// A table of a spill area: byte keys to byte values, a key's values in
-/// the order added, of any length.
+/// A table of a spill area. It maps byte keys to byte values of any length,
+/// a key's values in the order added.
 pub trait SpillTable: Send {
     /// Adds `value` under `key`, after any there.
     ///
@@ -200,9 +203,10 @@ pub trait SpillTable: Send {
     /// Its storage's errors.
     fn get(&self, key: &[u8]) -> Result<Vec<Vec<u8>>>;
     /// The values under `key`, in the order added, read as they are taken,
-    /// so a key of more values than memory holds is read whole: as a hash
-    /// join probes a key that most of its right rows have. Nothing is added
-    /// or removed while they are read. Default: those `get` gives.
+    /// so a key of more values than memory holds is read whole. A hash join
+    /// needs this when it probes a key that most of its right rows have.
+    /// Nothing is added or removed while they are read. By default these
+    /// are the values `get` gives.
     ///
     /// # Errors
     ///
@@ -210,7 +214,7 @@ pub trait SpillTable: Send {
     fn values(&self, key: &[u8]) -> Result<Records> {
         Ok(Box::new(self.get(key)?.into_iter().map(Ok)))
     }
-    /// Removes the first `value` under `key`; whether there was one.
+    /// Removes the first `value` under `key`, and says whether there was one.
     ///
     /// # Errors
     ///
@@ -218,7 +222,7 @@ pub trait SpillTable: Send {
     fn remove(&mut self, key: &[u8], value: &[u8]) -> Result<bool>;
 }
 
-/// A run of a spill area: records read back in the order written.
+/// A run of a spill area. Its records are read back in the order written.
 pub trait SpillRun: Send {
     /// Adds `record` at the end.
     ///
@@ -226,16 +230,16 @@ pub trait SpillRun: Send {
     ///
     /// Its storage's errors.
     fn push(&mut self, record: &[u8]) -> Result<()>;
-    /// Its records, in order, from the first: no more are pushed after.
-    /// It may be read so again.
+    /// Its records, in order, from the first. No more are pushed after,
+    /// and it may be read so again.
     ///
     /// # Errors
     ///
     /// Its storage's errors.
     fn records(&mut self) -> Result<Records>;
-    /// Its records, in order, read once: what holds each may be freed as it
-    /// is read, so a merge of many passes holds no more than it has still
-    /// to read. Default: `records`.
+    /// Its records, in order, read once. What holds each may be freed as it
+    /// is read, so a merge of many passes holds no more than it has still to
+    /// read. By default this is `records`.
     ///
     /// # Errors
     ///
@@ -244,9 +248,9 @@ pub trait SpillRun: Send {
         self.records()
     }
     /// Its records, in order, read once as `into_records` reads them, but a
-    /// batch at a time, each record read where it lies in its batch: as a
-    /// sort's merge reads them, sparing a copy of each. Default: each record
-    /// of `into_records` a batch of its own.
+    /// batch at a time. Each record is read where it lies in its batch, so a
+    /// sort's merge is spared a copy of each. By default each record of
+    /// `into_records` is a batch of its own.
     ///
     /// # Errors
     ///
@@ -257,10 +261,10 @@ pub trait SpillRun: Send {
 }
 
 /// \[DESIGN\] Where a database's operators, and its plug-ins (`Host`), get
-/// their spill areas: its spill provider, the directory of their files,
-/// and its memory budget. Shared by every snapshot of the database, and
-/// changed in place when a plug-in replaces the provider or the database is
-/// opened from its directory.
+/// their spill areas. It holds the spill provider, the directory of their
+/// files and the memory budget. Every snapshot of the database shares it.
+/// It changes in place when a plug-in replaces the provider or the
+/// database is opened from its directory.
 pub struct WorkAreas {
     memory: Arc<MemoryBudget>,
     place: RwLock<(Arc<dyn Spill>, Arc<TempFiles>)>,
@@ -303,7 +307,8 @@ impl WorkAreas {
     pub fn area(&self, area: Area) -> Result<Box<dyn SpillArea>> {
         let (spill, temp) = self.place.read().unwrap_or_else(PoisonError::into_inner).clone();
         let made = spill.area(&self.memory, &temp, area)?;
-        // [EXTENSION] of an operator EXPLAIN ANALYZE counts, noted (RULES.md D620).
+        // [EXTENSION] An area of an operator EXPLAIN ANALYZE counts is noted
+        // (RULES.md D620).
         Ok(match crate::noted::noting() {
             Some(notes) => noted::noted(made, notes),
             None => made,
@@ -321,7 +326,7 @@ impl WorkAreas {
     }
 
     /// Keeps the files of areas made from now on in `temp`, once the files
-    /// left there are removed (`TempFiles::clear`): their encodings the
+    /// left there are removed (`TempFiles::clear`). Their encodings are the
     /// ones before, shared, so a change reaches files made before too.
     ///
     /// # Errors
@@ -335,9 +340,9 @@ impl WorkAreas {
         Ok(())
     }
 
-    /// Where scratch files are made: a plug-in's own, removed when it is
-    /// done with them, and cleared with the spill areas' as the database
-    /// opens and closes if it is not (RULES.md D56).
+    /// Where scratch files are made. A plug-in removes its own when it is
+    /// done with them. Any it leaves are cleared with the spill areas' as
+    /// the database opens and closes (RULES.md D56).
     pub fn scratch(&self) -> Arc<TempFiles> {
         Arc::clone(&self.place.read().unwrap_or_else(PoisonError::into_inner).1)
     }
@@ -354,7 +359,7 @@ impl WorkAreas {
     }
 
     /// Writes the pages of areas' files through `pipeline` from now on
-    /// (`TempFiles::pipeline`): of areas made before too (RULES.md D48).
+    /// (`TempFiles::pipeline`), of areas made before too (RULES.md D48).
     pub(crate) fn set_encodings(&self, pipeline: Pipeline) {
         self.hidden.store(pipeline.confidential(), Ordering::Relaxed);
         let temp = Arc::clone(&self.place.read().unwrap_or_else(PoisonError::into_inner).1);
@@ -375,9 +380,9 @@ impl fmt::Debug for WorkAreas {
     }
 }
 
-/// \[DESIGN\] Where a database's spill areas keep their files: a directory
-/// of a file system, each file named apart from every other, in this
-/// process and others. A database kept in a directory has `tmp/` in it; one
+/// \[DESIGN\] Where a database's spill areas keep their files. It is a
+/// directory of a file system, and each file is named apart from every
+/// other, in this process and others. A database kept in a directory has `tmp/` in it; one
 /// in memory has a file system in memory, never the system's temporary
 /// directory.
 pub struct TempFiles {
@@ -401,13 +406,13 @@ impl TempFiles {
     }
 
     /// \[DESIGN\] The encodings its files are written through, as a spill
-    /// provider makes them (RULES.md D48): those SPILL.ENCODINGS names, as
-    /// a compression; then an encryption with the process's ephemeral key
-    /// while the database encrypts anything, so what spills of an
-    /// encrypted table, or of encrypted files, never reaches the disk in
-    /// the clear.
+    /// provider makes them (RULES.md D48). They are those SPILL.ENCODINGS
+    /// names, as a compression. While the database encrypts anything, an
+    /// encryption with the process's ephemeral key follows, so what spills
+    /// of an encrypted table, or of encrypted files, never reaches the disk
+    /// in the clear.
     ///
-    /// It changes while files are written: a provider writes each page, or
+    /// It changes while files are written. A provider writes each page, or
     /// block, of a file it made before through the one it holds then, as
     /// the built-in one does (`Pager::create_scratch`), so nothing reaches
     /// the disk in the clear once anything is encrypted.
@@ -431,8 +436,8 @@ impl TempFiles {
     }
 
     /// Removes the files of spill areas left in its directory by a process
-    /// that stopped before it could: the files of a database's own
-    /// directory, which one process opens at a time.
+    /// that stopped before it could. These are the files of a database's
+    /// own directory, which one process opens at a time.
     ///
     /// # Errors
     ///
@@ -462,24 +467,24 @@ impl TempFiles {
 }
 
 /// The bytes `row` holds in memory, near enough to bound an operator's
-/// work area by: its values, and what each holds apart from itself.
+/// work area by. They are its values and what each holds apart from itself.
 pub fn row_bytes(row: &Row) -> usize {
     let values = row.len().saturating_mul(size_of::<Value>());
     let held = row.iter().fold(0usize, |sum, v| sum.saturating_add(heap_bytes(v)));
     values.saturating_add(held).saturating_add(size_of::<Row>())
 }
 
-/// The bytes `v` holds apart from itself: a string's characters, a bit
-/// string's bytes, a plug-in's value's bytes, a collection's or a row's parts
-/// (counted by every value that shares them, so never too few). The
-/// others hold all they have in themselves.
+/// The bytes `v` holds apart from itself. These are a string's characters,
+/// a bit string's bytes, a plug-in's value's bytes, and a collection's or a
+/// row's parts. Parts are counted by every value that shares them, so never
+/// too few. The others hold all they have in themselves.
 pub fn heap_bytes(v: &Value) -> usize {
     match v {
         Value::Char(s) => s.len(),
         Value::Binary(b) => b.bytes().len(),
         Value::Extension(e) => e.bytes.len(),
         Value::Xml(x) => x.held_bytes(),
-        // Its parts, and the octets of those held inline: never its
+        // Its parts, and the octets of those held inline. Never its
         // length, which a source keeps (RULES.md D79).
         Value::Lob(l) => l.held_bytes(),
         Value::Array(parts) | Value::Multiset(parts) | Value::Row(parts) => {
@@ -505,11 +510,12 @@ pub fn heap_bytes(v: &Value) -> usize {
 }
 
 /// The bytes a record holds for each value of a row, room made for them
-/// at once: most values' records are a tag and 20 bytes or fewer
+/// at once. Most values' records are a tag and 20 bytes or fewer
 /// (`codec::put_value`), so a record is seldom grown as it is written.
 const VALUE_RECORD_BYTES: usize = 24;
 
-/// The bytes of a row's record before its values: their count, a `u32`.
+/// The bytes of a row's record before its values. They hold their count,
+/// a `u32`.
 const ROW_HEAD_BYTES: usize = 4;
 
 /// The room to make for a record of `more` bytes, then a row of `values`
@@ -535,7 +541,7 @@ pub fn record_row(record: &[u8], types: &TypeRegistry) -> Result<Row> {
     row(&mut Reader::new(record, "spilled row").with_types(types))
 }
 
-// Unit tests: a value's normalized key, made in place, is the one made of
+// Unit tests. A value's normalized key, made in place, is the one made of
 // its normalized value (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

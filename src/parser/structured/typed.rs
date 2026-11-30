@@ -1,4 +1,4 @@
-//! Reference types and the tables of structured types: [ISO/IEC
+//! Reference types and the tables of structured types. They are [ISO/IEC
 //! 9075-2:2023 §6.1] the `<reference type>`, [§11.3] the `<typed table
 //! clause>` of a `<table definition>` and its `<typed table element>`s,
 //! and [§11.32] the `<referenceable view specification>` of a `<view
@@ -21,12 +21,12 @@ const SYSTEM: &str = "SYSTEM";
 /// DERIVED, a `<reference generation>`.
 const DERIVED: &str = "DERIVED";
 
-/// The `<typed table clause>` of a `<table definition>` read: the clause,
-/// and its elements.
+/// The `<typed table clause>` of a `<table definition>` read. It holds the
+/// clause and its elements.
 pub(in crate::parser) type TypedContents = (Box<TypedTable>, Vec<TableElement>);
 
 impl Parser {
-    /// Whether a `<reference type>` begins here: REF before (.
+    /// Whether a `<reference type>` begins here. It does at REF before (.
     pub(in crate::parser) fn at_reference_type(&self) -> bool {
         self.is_word(REF) && matches!(self.peek_at(1), Tok::Delimiter(delim::LEFT_PAREN))
     }
@@ -143,8 +143,8 @@ impl Parser {
     /// `<view element>` ::= `<self-referencing column specification>` |
     /// `<view column option>`, `<view column option>` ::= `<column name>`
     /// WITH OPTIONS `<scope clause>`. A self-referencing column of no
-    /// generation written is USER GENERATED, of the two it may be
-    /// [SR23h iv].
+    /// generation written is USER GENERATED, one of the two that SR23h iv
+    /// allows.
     fn view_element(&mut self) -> Result<TableElement> {
         if self.is_word(REF) && self.next_is_kw(kw::IS) {
             return self.self_referencing(RefGeneration::User);
@@ -161,8 +161,8 @@ impl Parser {
     }
 }
 
-/// The self-referencing column specifications of `elements`: where each
-/// is, and its generation.
+/// The self-referencing column specifications of `elements`. It gives
+/// where each is, and its generation.
 fn self_references(elements: &[TableElement]) -> Vec<(usize, RefGeneration)> {
     elements
         .iter()
@@ -178,10 +178,10 @@ fn self_references(elements: &[TableElement]) -> Vec<(usize, RefGeneration)> {
 }
 
 /// [ISO/IEC 9075-2:2023 §11.3 SR11b, SR11c ii, SR11d v, SR11g ii] Of a
-/// typed table written at `at`, its `elements`: a self-referencing column
-/// specification exactly once unless a subtable, and then none; none of a
-/// temporary table; no PRIMARY KEY of a subtable; no two column options of
-/// one column.
+/// typed table written at `at`, its `elements`. They hold a
+/// self-referencing column specification exactly once unless a subtable,
+/// and then none. They hold none of a temporary table, no PRIMARY KEY of a
+/// subtable, and no two column options of one column.
 fn check_typed_table(elements: &[TableElement], (subtable, temporary): (bool, bool), at: usize) -> Result<()> {
     let references = self_references(elements);
     if let (true, Some((written, _))) = (subtable, references.first()) {
@@ -219,9 +219,9 @@ fn check_typed_table(elements: &[TableElement], (subtable, temporary): (bool, bo
 }
 
 /// [ISO/IEC 9075-2:2023 §11.32 SR23e, SR23h i to iii] Of a referenceable
-/// view written at `at`, its `elements`: a self-referencing column
-/// specification unless a subview, and then none; at most one; never
-/// SYSTEM GENERATED.
+/// view written at `at`, its `elements`. They hold a self-referencing
+/// column specification unless a subview, and then none. They hold at most
+/// one, and never SYSTEM GENERATED.
 fn check_view(elements: &[TableElement], subview: bool, at: usize) -> Result<()> {
     let references = self_references(elements);
     if let (true, Some((written, _))) = (subview, references.first()) {

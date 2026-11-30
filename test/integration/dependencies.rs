@@ -280,3 +280,46 @@ fn dependent_values_of_groups_spilled_are_their_rows_6_7() {
     }
     assert!(spilled.taken() > 0, "the groupings spilled");
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.26.5, §4.26.8, §6.7 SR8] a transition
+/// table, and a data change delta table, have the known functional
+/// dependencies of their subject table, so a column its key determines is
+/// named in a grouping by the key, though a derived column list renames
+/// the columns. Regression: both had nothing known, and were refused.
+#[test]
+fn transition_and_delta_tables_keep_their_subjects_dependencies_4_26_5() {
+    let (_db, a) = company();
+    a.run("CREATE TABLE HIRED (ID INTEGER, NAME VARCHAR(20), N INTEGER)").unwrap();
+    a.run(
+        "CREATE TRIGGER HIRING AFTER INSERT ON STAFF REFERENCING NEW TABLE AS ADDED FOR EACH STATEMENT \
+         INSERT INTO HIRED SELECT ID, NAME, COUNT(*) FROM ADDED GROUP BY ID",
+    )
+    .unwrap();
+    a.run("INSERT INTO STAFF (ID, NAME, CODE) VALUES (5, 'Alan', 'T005'), (6, 'Kurt', 'K006')").unwrap();
+    assert_eq!(rows(&a, "SELECT * FROM HIRED ORDER BY ID"), expected(&["5,Alan,1", "6,Kurt,1"]));
+    let delta = "SELECT ID, NAME FROM FINAL TABLE (UPDATE STAFF SET SALARY = 1 WHERE ID = 5) GROUP BY ID";
+    assert_eq!(rows(&a, delta), expected(&["5,Alan"]));
+    let renamed = "SELECT I, NAME FROM FINAL TABLE (UPDATE STAFF SET SALARY = 2 WHERE ID = 6) AS F (I, NAME, D, S, C, K, B) GROUP BY I";
+    assert_eq!(rows(&a, renamed), expected(&["6,Kurt"]));
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.26.8, §6.7 SR8] of row pattern
+/// recognition of ALL ROWS PER MATCH, the input's known functional
+/// dependencies hold, so a column its key determines is named in a
+/// grouping by the key; of ONE ROW PER MATCH, nothing is known.
+/// Regression: of ALL ROWS PER MATCH nothing was known, and it was refused.
+#[test]
+fn all_rows_per_match_keeps_its_inputs_dependencies_4_26_8() {
+    let (_db, a) = crate::common::prices();
+    let pattern = "PATTERN (STRT DOWN+ UP+) DEFINE DOWN AS PRICE < PREV(PRICE), UP AS PRICE > PREV(PRICE)) AS R";
+    let all = format!(
+        "SELECT TICKER, D, PRICE FROM T MATCH_RECOGNIZE (PARTITION BY TICKER ORDER BY D MEASURES COUNT(*) AS N \
+         ALL ROWS PER MATCH AFTER MATCH SKIP PAST LAST ROW {pattern} WHERE D = 2 GROUP BY TICKER, D ORDER BY TICKER"
+    );
+    assert_eq!(rows(&a, &all), expected(&["A,2,9", "B,2,4"]));
+    let one = format!(
+        "SELECT TICKER, N, F FROM T MATCH_RECOGNIZE (PARTITION BY TICKER ORDER BY D MEASURES COUNT(*) AS N, FIRST(D) AS F \
+         ONE ROW PER MATCH AFTER MATCH SKIP PAST LAST ROW {pattern} GROUP BY TICKER, N"
+    );
+    assert_eq!(code(&a, &one), Code::SyntaxRule);
+}

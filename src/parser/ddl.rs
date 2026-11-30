@@ -1,10 +1,10 @@
-//! \[EXTENSION\] SQL-schema statements of ISO/IEC 9075:1992 run as SQL
-//! statements, in a transaction: `<alter table statement>` [§11.10],
+//! SQL-schema statements of ISO/IEC 9075:1992, run in a transaction.
+//! They are `<alter table statement>` [§11.10],
 //! `<drop schema statement>` [§11.2], `<drop table statement>` [§11.18],
 //! `<drop view statement>` [§11.20], `<drop domain statement>` [§11.27]
 //! and `<drop assertion statement>` [§11.35]; ISO/IEC 9075-2:2023's
 //! `<trigger definition>` [§11.49] and `<drop trigger statement>` [§11.50]
-//! (`parser/triggers.rs`); and the index statements and
+//! (`parser/triggers.rs`); and \[EXTENSION\] the index statements and
 //! table storage clauses of this implementation (RULES.md D41, D48), in
 //! the standard's notation:
 //!
@@ -16,9 +16,9 @@
 //! ```
 //!
 //! An `<alter table storage>` is an `<alter table action>`. RESEAL is a
-//! `<non-reserved word>`, an identifier elsewhere: the table's storage made
-//! anew as it is, its rows sealed again through the encodings it names
-//! now.
+//! `<non-reserved word>`, an identifier elsewhere. It makes the table's
+//! storage anew as it is, and seals its rows again through the encodings
+//! the table names.
 
 mod hybrid_index;
 mod vector_index;
@@ -53,9 +53,11 @@ const DEFINED: [&str; 7] = [kw::TABLE, kw::VIEW, kw::GLOBAL, kw::LOCAL, kw::DOMA
 pub const REVERT_COLLATION: &str = "REVERT_COLLATION";
 
 impl Parser {
-    /// What a DROP of a collation, a sequence generator, a routine or a
-    /// type names, its `<drop behavior>` next, if one follows DROP here:
-    /// COLLATION, then its name; [ISO/IEC 9075-2:2023 §11.74] SEQUENCE,
+    /// What a DROP of a collation, an XML Schema, an XQuery module, a
+    /// sequence generator, a routine, a type, a cast, an ordering, a
+    /// transform or a module names, if one follows DROP here. Its `<drop
+    /// behavior>` comes next. Among the forms
+    /// are COLLATION, then its name; [ISO/IEC 9075-2:2023 §11.74] SEQUENCE,
     /// then a `<sequence generator name>`; [§11.62] a `<specific routine
     /// designator>`; [§11.59] TYPE, then a `<schema-resolved user-defined
     /// type name>`; \[EXTENSION\] `<drop XML Schema statement>` ::= DROP
@@ -103,14 +105,14 @@ impl Parser {
         Ok(None)
     }
 
-    /// An SQL-schema statement: CREATE TABLE, VIEW, DOMAIN, ASSERTION,
-    /// COLLATION, SEQUENCE or TRIGGER, CREATE GLOBAL or LOCAL TEMPORARY TABLE, or
-    /// ALTER DOMAIN or SEQUENCE (`parser/schema.rs`); ALTER TABLE; DROP
-    /// SCHEMA, TABLE, VIEW, DOMAIN, ASSERTION, COLLATION, SEQUENCE or TRIGGER; CREATE
-    /// or DROP of a character set or translation,
-    /// read then refused (`parser/charsets.rs`); or, of this implementation,
-    /// CREATE, DROP or ALTER INDEX, CREATE, ALTER or DROP USER, and ALTER
-    /// DATABASE (`parser/users.rs`).
+    /// An SQL-schema statement. Definitions, roles, graphs, and ALTER of a
+    /// domain, sequence, type or the like go to `schema_statement`
+    /// (`parser/schema.rs`). Read here are ALTER TABLE; DROP of a schema,
+    /// table, view, domain, assertion, trigger, graph, or an object
+    /// `dropped_object` names; CREATE or DROP of a character set or
+    /// translation, read then refused (`parser/charsets.rs`); and, of this
+    /// implementation, CREATE, DROP or ALTER INDEX, CREATE, ALTER or DROP
+    /// USER, and ALTER DATABASE (`parser/users.rs`).
     pub(super) fn schema_manipulation(&mut self) -> Result<SqlStatement> {
         if self.at_role_definition() || (self.next_is_graph() && !self.is_kw(kw::DROP)) {
             return self.schema_statement();
@@ -226,7 +228,7 @@ impl Parser {
     /// [§11.27] `<drop domain statement>` ::= DROP DOMAIN `<domain name>`
     /// `<drop behavior>`.
     fn drop_statement(&mut self) -> Result<SqlStatement> {
-        // [§11.35] DROP ASSERTION <constraint name>: no <drop behavior>.
+        // [§11.35] DROP ASSERTION <constraint name> has no <drop behavior>.
         if self.accept_kw(kw::ASSERTION) {
             return Ok(SqlStatement::Drop { object: DropObject::Assertion(self.table_name()?), behavior: DropBehavior::Restrict });
         }
@@ -257,8 +259,8 @@ impl Parser {
         Ok(SqlStatement::AlterTable { table, action, text: self.text_from(start) })
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.27] ADD <table period definition>, ADD
-    /// written: the period, and the columns it adds, of SYSTEM_TIME.
+    /// [ISO/IEC 9075-2:2023 §11.27] ADD `<table period definition>`, after
+    /// ADD. It gives the period, and the columns it adds, of SYSTEM_TIME.
     ///
     /// # Errors
     ///
@@ -275,7 +277,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.29, §11.30] ADD SYSTEM VERSIONING, or DROP
-    /// SYSTEM VERSIONING <drop behavior>, if the text is at one.
+    /// SYSTEM VERSIONING `<drop behavior>`, if the text is at one.
     ///
     /// # Errors
     ///
@@ -292,25 +294,25 @@ impl Parser {
         Ok(Some(if add { AlterAction::AddVersioning(at) } else { AlterAction::DropVersioning { at, behavior: self.drop_behavior()? } }))
     }
 
-    /// [ISO/IEC 9075:1992 §11.10] `<alter table action>`, alone: as the log
+    /// [ISO/IEC 9075:1992 §11.10] `<alter table action>` alone, as the log
     /// keeps it (`Change::AlterTable`).
     ///
     /// # Errors
     ///
     /// The text is not an `<alter table action>` of those implemented.
     pub fn alter_table_action(&mut self) -> Result<AlterAction> {
-        // [EXTENSION] SET <table options> | USING <engine name> [WITH
-        // <table options>] | RESEAL: no engine and no option.
+        // [EXTENSION] <alter table storage>. RESEAL names no engine and no
+        // option.
         if self.accept_word(RESEAL) {
             return Ok(AlterAction::Storage(TableStorage::default()));
         }
-        // Of the log alone: no statement writes it (`AlterAction`).
+        // Read only from the log, which writes it. No statement does (`AlterAction`).
         if matches!(self.catalogs, super::Catalogs::Kept) && self.accept_word(REVERT_COLLATION) {
             let at = self.table_name()?;
             let auth = at.auth.ok_or_else(|| self.syntax("a collation reverted names its schema"))?;
             return Ok(AlterAction::RevertCollation(QualifiedName { auth, ident: at.ident }));
         }
-        // Of the log alone too: as TRUNCATE TABLE writes it.
+        // Read only from the log too, as TRUNCATE TABLE writes it there.
         if matches!(self.catalogs, super::Catalogs::Kept) && self.accept_word(super::TRUNCATE) {
             let restart = self.accept_word(super::generated::RESTART);
             if restart {
@@ -327,7 +329,8 @@ impl Parser {
             let options = if self.accept_kw(kw::WITH) { self.table_options()? } else { Vec::new() };
             return Ok(AlterAction::Storage(TableStorage { engine, options }));
         }
-        // [EXTENSION] or ATTACH or DETACH PARTITION (RULES.md D153).
+        // ADD or DROP SYSTEM VERSIONING, or [EXTENSION] ATTACH or DETACH
+        // PARTITION (RULES.md D153).
         if let Some(action) = self.versioning_action()?.map_or_else(|| self.partition_action(), |a| Ok(Some(a)))? {
             return Ok(action);
         }
@@ -370,7 +373,8 @@ impl Parser {
         }
         if self.accept_kw(kw::TO) {
             let to = self.table_name()?;
-            // Of the log alone: the generation the table's storage was given.
+            // Read only from the log, which writes the generation the
+            // table's storage was given.
             let logged = matches!(self.catalogs, super::Catalogs::Kept) && self.accept_word(GENERATION);
             let generation = if logged { Some(self.unsigned_integer()?) } else { None };
             return Ok(Some(AlterAction::RenameTable { to, generation }));
@@ -430,8 +434,8 @@ impl Parser {
         Ok(options)
     }
 
-    /// A part of an `<option name>`: an `<identifier>`, or a `<key word>`,
-    /// as options are named by their plug-ins, not by SQL.
+    /// A part of an `<option name>`. It is an `<identifier>`, or a `<key
+    /// word>`, as options are named by their plug-ins, not by SQL.
     pub(super) fn option_word(&mut self) -> Result<String> {
         if let Tok::KeyWord(k) = self.peek() {
             let word = (*k).to_owned();
@@ -441,7 +445,7 @@ impl Parser {
         self.identifier()
     }
 
-    /// The value of a `<table option>`: a `<literal>`, or an
+    /// The value of a `<table option>`. It is a `<literal>`, or an
     /// `<identifier>` or `<key word>` as a word.
     fn option_value(&mut self) -> Result<OptionValue> {
         let word = match self.peek().clone() {

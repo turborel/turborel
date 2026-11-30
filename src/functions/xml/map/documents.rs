@@ -1,35 +1,36 @@
 //! The XML text of a mapping's two documents [ISO/IEC 9075-14:2006 draft
-//! §9.11, §9.14, §9.17]: XS, the XML Schema document, of the types of the
-//! mapped columns [§9.7] and of the tables [§9.9], schemas [§9.12] and
-//! catalog [§9.15]; and XD, the data, of the tables' rows [§9.10] in the
-//! elements of their schemas [§9.13] and catalog [§9.16].
+//! §9.11, §9.14, §9.17]. XS is the XML Schema document. It holds the types
+//! of the mapped columns [§9.7] and of the tables [§9.9], schemas [§9.12]
+//! and catalog [§9.15]. XD is the data. It holds the tables' rows [§9.10]
+//! in the elements of their schemas [§9.13] and catalog [§9.16].
 //!
-//! Readings of the draft, each so a document is what its rules mean it
-//! to be, an XML Schema document valid of the data:
+//! Four readings of the draft follow. Each makes a document what its rules
+//! mean it to be, an XML Schema document valid of the data.
 //!
 //! * XD's root [§9.11 GR12c, §9.14 GR13c, §9.17 GR13c] is the element
-//!   XDROWS, XDSCHEMA or XDCATALOG already is, with `xmlns:xsi` declared,
-//!   not another of its name around it, which no element the schema
-//!   declares would hold; and \[§9.11 GR12c ii\] of a target namespace its
+//!   XDROWS, XDSCHEMA or XDCATALOG already is, with `xmlns:xsi` declared.
+//!   It is not another of its name around it, which no element the schema
+//!   declares would hold. \[§9.11 GR12c ii\] A target namespace is its
 //!   default namespace, as §9.10 GR7b writes it, not `xmlns:xs`.
-//! * XSLA \[§9.11 GR11a\] is the zero-length string: XSR is no resource a
-//!   URI identifies, the value holding it beside the data.
-//! * Of a target namespace, the schema document declares it its default
-//!   namespace too, so the names of the types it defines that it writes
-//!   unprefixed resolve to them [Schema1 §3.15.3, QName resolution
-//!   (Schema Document)]. Of an interval type it declares and imports
-//!   `xdt`'s namespace, as it would `sqlxml`'s [§9.11 GR10c, GR10d].
+//! * XSLA \[§9.11 GR11a\] is the zero-length string. XSR is no resource a
+//!   URI identifies, as the value holds it beside the data.
+//! * The schema document declares a target namespace its default namespace
+//!   too. So the names of the types it defines that it writes unprefixed
+//!   resolve to them [Schema1 §3.15.3, QName resolution (Schema
+//!   Document)]. Of an interval type it declares and imports `xdt`'s
+//!   namespace, as it would `sqlxml`'s [§9.11 GR10c, GR10d].
 //! * The schema documents of a schema and of the catalog define each
-//!   table's row type and table type [§9.9], and the catalog's each
-//!   schema's type [§9.12], which their types name [§9.12 GR5f, §9.15
-//!   GR5e]; not the elements §9.9 GR10b declares, of tables of one name in
-//!   two schemas.
+//!   table's row type and table type [§9.9]. The catalog's defines each
+//!   schema's type [§9.12]. Their types name these [§9.12 GR5f, §9.15
+//!   GR5e]. They do not hold the elements §9.9 GR10b declares, as tables of
+//!   one name may be in two schemas.
 //!
-//! \[§9.11 GR10c\] implementation-defined: SLOC is the zero-length string;
-//! no type uses `sqlxml` (`map/types.rs`), so XSDIMP and XSDECL are too.
-//! \[§9.9 GR5f i 7, GR9, §9.12 GR8, §9.15 GR7\] no annotation is written.
+//! \[§9.11 GR10c\] SLOC is implementation-defined, and is the zero-length
+//! string. No type uses `sqlxml` (`map/types.rs`), so XSDIMP and XSDECL
+//! are zero-length too. \[§9.9 GR5f i 7, GR9, §9.12 GR8, §9.15 GR7\] No
+//! annotation is written.
 
-use super::types::{Declared, XDT_NAMESPACE, XDT_PREFIX, definitions};
+use super::types::{XDT_NAMESPACE, XDT_PREFIX, definitions};
 use super::{Column, Source, Table, XmlMap};
 use crate::error::Result;
 use crate::xml::{Escape, Version, XS_NAMESPACE, is_ncname, name_of, name_of_parts};
@@ -79,8 +80,8 @@ impl Text {
     }
 }
 
-/// `value` as an attribute's value between double quotes: `&`, `<` and
-/// `"` written as references [XML §2.3 \[10\]].
+/// `value` as an attribute's value between double quotes. `&`, `<` and `"`
+/// are written as references [XML §2.3 \[10\]].
 pub(super) fn attribute(value: &str) -> String {
     value.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
 }
@@ -91,13 +92,12 @@ pub(super) fn xml_name(identifier: &str) -> String {
 }
 
 impl XmlMap {
-    /// [§9.11 GR10e, §9.14 GR11e, §9.17 GR11e] XS: the XML Schema
-    /// document, XSCT the types of the columns [§9.7], then XST.
+    /// [§9.11 GR10e, §9.14 GR11e, §9.17 GR11e] XS, the XML Schema document.
+    /// It holds XSCT, the types of the columns [§9.7], then XST.
     pub(super) fn schema_document(&self) -> Result<Text> {
         let mut text = Text::default();
         let columns: Vec<&Column> = self.tables().into_iter().flat_map(|t| &t.columns).collect();
-        let declared: Vec<Declared> = columns.iter().map(|c| c.declared.clone()).collect();
-        let (xsct, xdt) = definitions(&declared, &self.catalog, (self.choices.encoding, self.choices.nulls))?;
+        let (xsct, xdt) = definitions(columns.iter().map(|c| &c.declared), &self.catalog, (self.choices.encoding, self.choices.nulls))?;
         text.v11 = columns.iter().any(|c| !is_ncname(Version::V10, &c.type_name));
         text.push(&format!(r#"<xs:schema xmlns:xs="{XS_NAMESPACE}""#));
         if xdt {
@@ -155,9 +155,9 @@ impl XmlMap {
         name_of_parts(&[TABLE_TYPE, &self.catalog, &t.schema, &t.name])
     }
 
-    /// [§9.9 GR10] `t`'s row type, of an element of each XML visible
-    /// column \[GR5g\], and, mapped as an element, its table type of a
-    /// sequence of rows.
+    /// [§9.9 GR10] `t`'s row type, of an element of each XML visible column
+    /// \[GR5g\]. Mapped as an element, it adds its table type of a sequence
+    /// of rows.
     fn table_types(&self, text: &mut Text, t: &Table) {
         text.push(r#"<xs:complexType name=""#);
         text.name(&self.row_type(t));
@@ -175,9 +175,10 @@ impl XmlMap {
         }
     }
 
-    /// [§9.9 GR5g] XMLCEi, the element of column `c`: named as it is
-    /// \[GR5c\], of its type's \[GR5d\], left out \[GR5e ii 1\] or nilled
-    /// \[GR5e ii 2\] of a null value unless known not nullable \[GR5e i\].
+    /// [§9.9 GR5g] XMLCEi, the element of column `c`. It is named as the
+    /// column is \[GR5c\], of its type's name \[GR5d\]. Of a null value it is
+    /// left out \[GR5e ii 1\] or nilled \[GR5e ii 2\], unless the column is
+    /// known not nullable \[GR5e i\].
     fn column_element(&self, text: &mut Text, c: &Column) {
         let nulls = match (c.nullable, self.choices.nulls) {
             (false, _) => "",
@@ -187,9 +188,9 @@ impl XmlMap {
         text.element(&xml_name(&c.name), &c.type_name, nulls);
     }
 
-    /// [§9.12] A schema's type, of the element of each XML visible table
-    /// \[GR5f\], all of them, or, mapped as forests, a sequence of each's
-    /// rows \[GR9\]; after each table's types [§9.9].
+    /// [§9.12] A schema's type, after each table's types [§9.9]. It holds
+    /// all of the elements of its XML visible tables \[GR5f\]. Mapped as
+    /// forests, it holds a sequence of each table's rows \[GR9\].
     fn schema_types(&self, text: &mut Text, schema: &str, tables: &[Table]) {
         for t in tables {
             self.table_types(text, t);

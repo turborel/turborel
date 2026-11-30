@@ -14,12 +14,12 @@ use crate::value::datetime::{Field, Moment};
 use crate::value::interval::Qualifier;
 use crate::value::{ArithOp, CompOp};
 
-/// [ISO/IEC 9075:1992 §6.8] A `<datetime value function>`: CURRENT_DATE,
-/// CURRENT_TIME or CURRENT_TIMESTAMP, or [ISO/IEC 9075-2:2023 §6.43]
-/// LOCALTIME or LOCALTIMESTAMP, of a precision if written.
+/// [ISO/IEC 9075:1992 §6.8] A `<datetime value function>`. It is
+/// CURRENT_DATE, CURRENT_TIME or CURRENT_TIMESTAMP, or [ISO/IEC 9075-2:2023
+/// §6.43] LOCALTIME or LOCALTIMESTAMP, of a precision if written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DatetimeFunction {
-    /// Which: of a date, a time or a timestamp.
+    /// Which it is, of a date, a time or a timestamp.
     pub moment: Moment,
     /// The `<time precision>` or `<timestamp precision>`, if written.
     pub precision: Option<u32>,
@@ -56,12 +56,12 @@ pub enum SearchCondition {
     And(Box<SearchCondition>, Box<SearchCondition>),
     /// NOT.
     Not(Box<SearchCondition>),
-    /// IS \[NOT\] TRUE, FALSE or UNKNOWN: the truth value, and whether NOT
+    /// IS \[NOT\] TRUE, FALSE or UNKNOWN. It holds the truth value, and whether NOT
     /// was written.
     Is(Box<SearchCondition>, TruthValue, bool),
     /// A `<predicate>`, and where it begins.
     Predicate(Box<Predicate>, usize),
-    /// [ISO/IEC 9075-2:2023 §6.46] A `<boolean predicand>`: a value
+    /// [ISO/IEC 9075-2:2023 §6.46] A `<boolean predicand>`. It is a value
     /// expression of type BOOLEAN \[SR3\], and where it begins.
     Predicand(Box<ValueExpression>, usize),
 }
@@ -78,18 +78,18 @@ pub enum TruthValue {
 }
 
 /// [X3.135-1986 §5.24; ISO/IEC 9075:1992 §7.11] `<subquery>` ::= (`<query
-/// expression>`): of one column, or of a row's degree.
+/// expression>`). It is of one column, or of a row's degree.
 #[derive(Debug, Clone)]
 pub struct Subquery {
     /// The query.
     pub query: QueryExpression,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
 
-/// [ISO/IEC 9075:1992 §7.1] `<row value constructor>`: one `<row value
-/// constructor element>`, or a list of them in parentheses; a `<row
+/// [ISO/IEC 9075:1992 §7.1] `<row value constructor>`. It is one `<row
+/// value constructor element>`, or a list of them in parentheses. A `<row
 /// subquery>` [§7.11] is one element, a `<scalar subquery>`, of the
 /// subquery's degree.
 pub type RowValue = Vec<ValueExpression>;
@@ -102,8 +102,8 @@ pub enum Predicate {
     /// [§8.11] `<overlaps predicate>` ::= `<row value constructor>`
     /// OVERLAPS `<row value constructor>`
     Overlaps(RowValue, RowValue),
-    /// [ISO/IEC 9075-2:2023 §8.20] `<period predicate>`: its operator, and
-    /// its `<period predicand 1>` and second operand.
+    /// [ISO/IEC 9075-2:2023 §8.20] `<period predicate>`. It holds its
+    /// operator, and its `<period predicand 1>` and second operand.
     Period(super::PeriodOperator, super::PeriodOperand, super::PeriodOperand),
     /// [§8.3] `<between predicate>` ::= `<row value constructor>` \[NOT\]
     /// BETWEEN `<row value constructor>` AND `<row value constructor>`
@@ -256,7 +256,7 @@ pub enum Predicate {
     /// [ISO/IEC 9075-2:2023 §8.17] `<submultiset predicate>` ::= `<row value
     /// predicand>` \[NOT\] SUBMULTISET \[OF\] `<multiset value expression>`
     Submultiset {
-        /// The multiset tested, CVE: a row of one value \[SR1\].
+        /// The multiset tested, CVE, a row of one value \[SR1\].
         value: RowValue,
         /// The multiset, MVE.
         multiset: Box<ValueExpression>,
@@ -266,7 +266,7 @@ pub enum Predicate {
     /// [ISO/IEC 9075-2:2023 §8.18] `<set predicate>` ::= `<row value
     /// predicand>` IS \[NOT\] A SET
     Set {
-        /// The multiset tested, CVE: a row of one value \[SR1\].
+        /// The multiset tested, CVE, a row of one value \[SR1\].
         value: RowValue,
         /// IS NOT A SET was written \[SR3\].
         not: bool,
@@ -280,7 +280,7 @@ pub enum Predicate {
     /// [ISO/IEC 9075-2:2023 §8.19] `<type predicate>` ::= `<row value
     /// predicand>` IS \[NOT\] OF ( `<type list>` )
     Type {
-        /// The value tested: a row of one value \[SR1\].
+        /// The value tested. It is a row of one value \[SR1\].
         value: RowValue,
         /// The types.
         types: super::TypeList,
@@ -291,7 +291,7 @@ pub enum Predicate {
     /// ::= `<row value predicand>` IS \[NOT\] CONTENT, and `<XML document
     /// predicate>` ::= `<row value predicand>` IS \[NOT\] DOCUMENT.
     Xml {
-        /// The XML value tested, XVE: a row of one value \[SR1\].
+        /// The XML value tested, XVE, a row of one value \[SR1\].
         value: RowValue,
         /// DOCUMENT or CONTENT.
         syntax: crate::xml::Syntax,
@@ -302,7 +302,7 @@ pub enum Predicate {
     /// value predicand>` IS \[NOT\] VALID `<document or content or
     /// sequence>` \[`<XML valid according to clause>`\].
     XmlValid {
-        /// The XML value tested, XVE: a row of one value \[SR1\].
+        /// The XML value tested, XVE, a row of one value \[SR1\].
         value: RowValue,
         /// DOCUMENT, CONTENT or SEQUENCE, DCS \[SR2\].
         dcs: super::Dcs,
@@ -326,7 +326,7 @@ pub enum Predicate {
 /// And the primaries and operators of ISO/IEC 9075:1992 and the \[EXTENSION\] below.
 #[derive(Debug, Clone)]
 pub enum ValueExpression {
-    /// A dyadic operator: +, -, * or /.
+    /// A dyadic operator, +, -, * or /.
     Dyadic(Box<ValueExpression>, ArithOp, Box<ValueExpression>),
     /// A `<factor>` with a sign.
     Monadic(Sign, Box<ValueExpression>),
@@ -339,8 +339,8 @@ pub enum ValueExpression {
     /// A `<value expression>` in parentheses.
     Nested(Box<ValueExpression>),
     /// [ISO/IEC 9075-2:2023 §6.29, §6.46] A `<boolean value expression>`
-    /// as a value: a search condition's truth value, Unknown the null value
-    /// [§4.6.1].
+    /// as a value. It is a search condition's truth value, with Unknown the
+    /// null value [§4.6.1].
     Boolean(Box<SearchCondition>),
     /// [ISO/IEC 9075-2:2023 §10.7] A value of the collation its `<collate
     /// clause>` names.
@@ -363,7 +363,7 @@ pub enum ValueExpression {
     Cast {
         /// The `<value expression>`, or none for NULL.
         operand: Option<Box<ValueExpression>>,
-        /// The `<cast target>`: a `<data type>`, or a `<domain name>`.
+        /// The `<cast target>`. It is a `<data type>`, or a `<domain name>`.
         target: TypeName,
         /// The `<cast template>`'s string, if written [Feature T839].
         format: Option<String>,
@@ -380,8 +380,8 @@ pub enum ValueExpression {
     /// it begins.
     Xml(Box<super::XmlOperator>, usize),
     /// [ISO/IEC 9075:1992 §6.6, §6.7, §6.13] A string function, or
-    /// concatenation, read with its own syntax: the function registered
-    /// under `name`, called with its operands in order.
+    /// concatenation, read with its own syntax. It is the function
+    /// registered under `name`, called with its operands in order.
     Function {
         /// The key word it is registered under.
         name: &'static str,
@@ -421,7 +421,7 @@ pub enum ValueExpression {
         at: usize,
     },
     /// [ISO/IEC 9075:1992 §6.14] A `<datetime primary>` with its `<time
-    /// zone>`: AT LOCAL, none, or AT TIME ZONE an interval.
+    /// zone>`. That is AT LOCAL, none, or AT TIME ZONE an interval.
     AtZone {
         /// The datetime.
         source: Box<ValueExpression>,
@@ -445,7 +445,7 @@ pub enum ValueExpression {
     Composite(Box<Composite>, usize),
     /// [ISO/IEC 9075-2:2023 §10.4] `<routine invocation>` ::= \[`<schema
     /// name>` .\] `<identifier>` ( \[`<value expression>` \[{, `<value
-    /// expression>`}...\]\] ): of a routine, or \[EXTENSION\] of a
+    /// expression>`}...\]\] ). It is of a routine, or \[EXTENSION\] of a
     /// function registered, taken only when a session enables it.
     Call {
         /// The `<schema name>`, if written.
@@ -484,8 +484,8 @@ pub enum CaseExpression {
     NullIf(ValueExpression, ValueExpression),
     /// COALESCE (V1, V2, ...) \[SR2, SR3\].
     Coalesce(Vec<ValueExpression>),
-    /// `<simple case>`: CASE `<case operand>` WHEN `<when operand list>`
-    /// THEN `<result>` ... \[ELSE `<result>`\] END.
+    /// `<simple case>`. It is CASE `<case operand>` WHEN `<when operand
+    /// list>` THEN `<result>` ... \[ELSE `<result>`\] END.
     Simple {
         /// The `<case operand>`, a `<row value predicand>` [ISO/IEC
         /// 9075-2:2023 §6.12, Feature F262].
@@ -496,8 +496,8 @@ pub enum CaseExpression {
         /// The `<result>` of the `<else clause>`.
         otherwise: Option<ValueExpression>,
     },
-    /// `<searched case>`: CASE WHEN `<search condition>` THEN `<result>`
-    /// ... \[ELSE `<result>`\] END.
+    /// `<searched case>`. It is CASE WHEN `<search condition>` THEN
+    /// `<result>` ... \[ELSE `<result>`\] END.
     Searched {
         /// Each `<search condition>` and its `<result>`.
         whens: Vec<(SearchCondition, Option<ValueExpression>)>,
@@ -540,7 +540,7 @@ pub struct ColumnSpecification {
     /// column name that column's fields [ISO/IEC 9075-2:2023 §6.6 SR9b iv
     /// 2], as the binder decides \[SR9c\].
     pub catalog: Option<String>,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }

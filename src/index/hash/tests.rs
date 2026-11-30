@@ -29,9 +29,10 @@ fn found(index: &Arc<dyn Index>, probe: &Probe) -> Vec<RowId> {
 /// Verifies: [X3.135-1986 §5.11 GR2, GR3]; [DESIGN] `index/hash.rs`: on a
 /// DECIMAL(6,2) column, a value of another scale but equal (10.5), and one
 /// of a finer scale (10.555), and an approximate one, find exactly the rows
-/// SQL finds equal; on a CHAR(3) column, a string with trailing spaces
-/// finds its key, a longer one none; a comparison with NULL finds none.
-/// Estimates are exact for one key, and count every entry for all.
+/// SQL finds equal. On a CHAR(3) column, a string with trailing spaces
+/// finds its key, a longer one none. A comparison with NULL finds none.
+/// Estimates are exact for one key, an approximate number equal to one
+/// included, and count every entry for all.
 #[test]
 fn probes_find_what_sql_finds_equal() {
     let method = HashMethod::in_memory();
@@ -48,7 +49,7 @@ fn probes_find_what_sql_finds_equal() {
     assert_eq!(money.estimate(&eq(exact(10_555, 3))), Some(0));
     assert_eq!(money.estimate(&eq(Value::Null)), Some(0));
     assert_eq!(money.estimate(&Probe::All), Some(4));
-    assert_eq!(money.estimate(&eq(Value::Approx(20.0))), None, "every entry checked: not cheap");
+    assert_eq!(money.estimate(&eq(Value::Approx(20.0))), Some(1), "20E0 has an exact anchor");
     let code = Arc::<dyn Index>::from(method.create(&[CODE]).unwrap());
     code.insert(Key(vec![Value::Char("AB".into())]), 7).unwrap();
     assert_eq!(found(&code, &eq(Value::Char("AB ".into()))), vec![7]);

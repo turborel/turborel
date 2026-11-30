@@ -101,7 +101,7 @@ impl Session {
         for (desc, instance) in instances {
             instance.rows.resize_pages(place.bytes);
             let indexes: Vec<IndexDesc> = st.catalog.indexes(&desc.name).into_iter().cloned().collect();
-            for (name, entries) in instance.rows.entries(&indexes) {
+            for (name, entries) in instance.rows.entries(&indexes, &st.methods) {
                 let entries: Arc<dyn Index> = entries;
                 copy.indexes.insert(name, entries);
             }
@@ -224,7 +224,7 @@ impl Instance {
         let mut copy = State::clone(st);
         let entries = if written {
             let indexes: Vec<IndexDesc> = st.catalog.indexes(name).into_iter().cloned().collect();
-            self.rows.entries(&indexes)
+            self.rows.entries(&indexes, &st.methods)
         } else {
             Vec::new()
         };

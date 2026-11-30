@@ -1,7 +1,7 @@
-//! The files' keys retired (RULES.md D48): STORAGE.ENCODINGS and
-//! STORAGE.CHECKSUM_KEY changed to another key, the files written again
-//! by the sweep (`Database::rekey`), and the database then opened without
-//! the old key (R-TEST-1).
+//! The files' keys retired (RULES.md D48, R-TEST-1). STORAGE.ENCODINGS and
+//! STORAGE.CHECKSUM_KEY are changed to another key. The sweep
+//! (`Database::rekey`) writes the files again, and the database is then
+//! opened without the old key.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -29,7 +29,7 @@ fn open(dir: &Path, keys: &Arc<Held>, key: &str) -> turborel::error::Result<Data
     Ok(db)
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: a database encrypted by the key K
+/// Verifies: [EXTENSION] RULES.md D48. A database encrypted by the key K
 /// and checksummed by HMAC-SHA-256 keyed by K, its STORAGE.ENCODINGS and
 /// STORAGE.CHECKSUM_KEY changed to L, is refused without K (SQLCODE -910)
 /// until the sweep writes its files again; swept and closed, it is opened

@@ -1,6 +1,6 @@
 //! Unit tests of the Formats of the SQL/JSON query operators [ISO/IEC
 //! 9075-2:2023 §6.28, §6.35, §8.23, §10.14] and of the `<JSON predicate>`
-//! and constructors [§6.34, §8.22]: the clauses read, the implicit ones
+//! and constructors [§6.34, §8.22]. They cover the clauses read, the implicit ones
 //! left unwritten, and the text refused.
 
 use super::*;
@@ -29,8 +29,8 @@ fn refused(text: &str) -> i32 {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28; §10.14] JSON_VALUE reads its
 /// common syntax, PASSING's arguments in order, RETURNING, and each pair
-/// of behaviors: ON EMPTY alone, ON ERROR alone, both, a DEFAULT of any
-/// value expression; none written is none.
+/// of behaviors, ON EMPTY alone, ON ERROR alone, both, and a DEFAULT of any
+/// value expression. None written is none.
 #[test]
 fn json_value_reads_each_clause_6_28() {
     let read = operator("JSON_VALUE(J, 'lax $.a ? (@ > $x)' PASSING 1 AS X, J FORMAT JSON AS \"y\" RETURNING INTEGER NULL ON EMPTY)");
@@ -52,8 +52,8 @@ fn json_value_reads_each_clause_6_28() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.28; §10.14 SR2a] what JSON_VALUE
-/// refuses: behaviors in the wrong order, a behavior of no ON, a path that
-/// is no literal, and AS a path name, which only JSON_TABLE has.
+/// refuses. It refuses behaviors in the wrong order, a behavior of no ON, a
+/// path that is no literal, and AS a path name, which only JSON_TABLE has.
 #[test]
 fn json_value_refuses_6_28() {
     for text in [
@@ -67,10 +67,10 @@ fn json_value_refuses_6_28() {
     assert_eq!(refused("JSON_VALUE(J, 'lax $' AS P)"), -103_i32);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR7, SR8] JSON_QUERY's wrapper:
+/// Verifies: [ISO/IEC 9075-2:2023 §6.35 SR7, SR8] JSON_QUERY's wrapper.
 /// WITH alone is UNCONDITIONAL, ARRAY optional; a quotes behavior with
 /// WITHOUT is read, with WITH CONDITIONAL or WITH UNCONDITIONAL refused
-/// -103 (MC/DC of the refusal: quotes written, and a wrapper that wraps);
+/// -103 (MC/DC of the refusal, over quotes written and a wrapper that wraps);
 /// EMPTY ARRAY and EMPTY OBJECT read.
 #[test]
 fn json_query_wrapper_and_quotes_6_35() {

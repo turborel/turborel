@@ -161,13 +161,13 @@ impl State {
         collations.iter().flatten().try_for_each(|c| crate::value::collation::character_wise(c, &what))?;
         let collations = if collations.iter().any(Option::is_some) { collations } else { Vec::new() };
         let nulls = ix.unique && table.nulls_not_distinct(&ix.columns);
-        // A hybrid index's parts each hold their own column's value, so it
-        // is given keys with a null too (`index/vector/hybrid/index.rs`).
-        let nulls = nulls || (ix.method == crate::index::vector::hybrid::HYBRID_METHOD && ix.columns.len() == 2);
-        // A B-tree index not a constraint's holds them as well, so a probe
-        // of its first columns finds the rows of a null in the others
-        // (RULES.md D403).
-        let nulls = nulls || (!ix.unique && ix.method == crate::index::BTREE_METHOD);
+        // An index not a constraint's of a method that holds keys with a
+        // null is given them too (`IndexMethod::holds_nulls`): a B-tree's,
+        // so a probe of its first columns finds the rows of a null in the
+        // others (RULES.md D403), and a hybrid one's, whose parts each hold
+        // their own column's value (`index/vector/hybrid/index.rs`).
+        let holds = self.methods.get(&ix.method).is_some_and(|m| m.holds_nulls(ix.columns.len()));
+        let nulls = nulls || (!ix.unique && holds);
         Ok(IndexDesc { collations, nulls, ..ix })
     }
 

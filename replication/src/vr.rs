@@ -46,8 +46,7 @@
 //!
 //! Normal operation is in `vr/normal.rs`, the view change in
 //! `vr/view_change.rs`, state transfer in `vr/transfer.rs`, recovery in
-//! `vr/recovery.rs`, reconfiguration in `vr/reconfigure.rs`, the frames
-//! in `vr/frame.rs`.
+//! `vr/recovery.rs`, reconfiguration in `vr/reconfigure.rs`, the frames in `vr/frame.rs`.
 
 mod frame;
 mod lease;
@@ -567,11 +566,12 @@ impl Consensus for Vr {
     fn name(&self) -> &'static str {
         NAME
     }
-
     fn describe(&self) -> String {
         self.described()
     }
-
+    fn changing_view(&self) -> bool {
+        self.status == Status::ViewChange
+    }
     fn step(&mut self, input: Input, out: &mut Vec<Output>) {
         match input {
             Input::Append(record) => self.append(record, out),

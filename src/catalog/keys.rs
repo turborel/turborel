@@ -1,10 +1,10 @@
-//! \[EXTENSION\] An index's key, of a table's row (RULES.md D60). An index on a
-//! collated column keys that column by its sort key, so a key is not the
-//! row's values: every path from a row or values to a key is here, so none
-//! can disagree with the index. So is whether the index holds a key with a
-//! null [ISO/IEC 9075-2:2023 §11.7]. A key part that is an expression is
-//! its value of the row (`catalog/key_expressions.rs`, RULES.md
-//! D92).
+//! \[EXTENSION\] An index's key, of a table's row (RULES.md D60). An index
+//! on a collated column keys that column by its sort key, so a key is not
+//! the row's values. Every path from a row or values to a key is here, so
+//! none can disagree with the index. So is whether the index holds a key
+//! with a null [ISO/IEC 9075-2:2023 §11.7]. A key part that is an
+//! expression is its value of the row (`catalog/key_expressions.rs`,
+//! RULES.md D92).
 
 use super::key_expressions::{part_values, reads_of};
 use super::{IndexDesc, KeyExpression, TableDesc};
@@ -14,8 +14,8 @@ use crate::storage::{Row, project};
 use crate::value::collation::{CollationRef, SORT_KEY};
 use crate::value::{DataType, Value};
 
-/// What a read needs of an index to make the key of a row: cheap to hold
-/// for each probe, as the whole `IndexDesc` is not.
+/// What a read needs of an index to make the key of a row. It is cheap to
+/// hold for each probe, as the whole `IndexDesc` is not.
 #[derive(Debug, Clone)]
 pub struct KeyShape {
     /// The positions, in the table, of the key's columns.
@@ -58,9 +58,12 @@ fn keyed(values: Row, collations: &[Option<CollationRef>]) -> Key {
     }
     // No index keys by a plug-in's collation, whose call may fail and may
     // not be made under the locks keys are made under (RULES.md D221,
-    // R-ERR-4): one is refused as the index is defined, so this fails not.
-    let key =
-        |(v, c): (Value, &Option<CollationRef>)| c.as_ref().map_or_else(|| v.clone(), |c| c.sort_key(&v).unwrap_or_else(|_| v.clone()));
+    // R-ERR-4). Such an index is refused as it is defined, so this cannot
+    // fail.
+    let key = |(v, c): (Value, &Option<CollationRef>)| match c {
+        None => v,
+        Some(c) => c.sort_key(&v).unwrap_or(v),
+    };
     Key(values.into_iter().zip(collations).map(key).collect())
 }
 
@@ -98,8 +101,8 @@ impl IndexDesc {
         Ok(self.key_values(values))
     }
 
-    /// Whether it holds an entry of `key`: of no null, or of any if it
-    /// holds nulls (`IndexDesc::nulls`). Every path that adds or removes
+    /// Whether it holds an entry of `key`. It holds a key of no null, and
+    /// any key if it holds nulls (`IndexDesc::nulls`). Every path that adds or removes
     /// an entry asks it, so none can disagree with another.
     pub fn holds(&self, key: &Key) -> bool {
         self.nulls || !key.0.iter().any(Value::is_null)
@@ -116,9 +119,9 @@ impl IndexDesc {
         keyed(values, &self.collations)
     }
 
-    /// The types of the key, of `table`: those of its columns, or its
-    /// expressions' declared types, but of BINARY VARYING where a column is
-    /// by a sort key.
+    /// The types of the key, of `table`. They are those of its columns or
+    /// its expressions' declared types, but BINARY VARYING where a column
+    /// is keyed by a sort key.
     pub fn key_types(&self, table: &TableDesc) -> Option<Vec<DataType>> {
         let part_type = |(at, &c): (usize, &usize)| match self.expressions.iter().find(|e| e.part == at) {
             Some(e) => e.bound.as_ref().map(|b| b.data_type().clone()),
@@ -144,10 +147,10 @@ mod tests {
     use crate::catalog::QualifiedName;
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.7] an index holds a
-    /// key with a null only if it holds nulls, a key of none always. MC/DC
-    /// of `nulls || no null`: a key of none held by an index of no nulls
-    /// (no null true); one with a null not held by it (both false), held
-    /// by an index of nulls (nulls true).
+    /// key with a null only if it holds nulls, and a key of none always.
+    /// It gives MC/DC of `nulls || no null`. A key of none is held by an
+    /// index of no nulls (no null true). One with a null is not held by it
+    /// (both false), and is held by an index of nulls (nulls true).
     #[test]
     fn an_index_holds_a_key_with_a_null_only_if_it_holds_nulls() {
         let index = |nulls: bool| IndexDesc {

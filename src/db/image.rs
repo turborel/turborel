@@ -6,8 +6,9 @@
 //! It holds each table's and index's locator, and the log position the
 //! checkpoint holds every change before (`through`). It holds the
 //! position of the first record of the oldest transaction open then
-//! (`start`), from which recovery reads the log. And it holds the highest
-//! transaction id or timestamp given.
+//! (`start`), from which recovery reads the log. It holds the highest
+//! transaction id or timestamp given, and the wall time of the last commit
+//! (RULES.md D164).
 //!
 //! `clean` says the database was closed there, so nothing has changed
 //! since. If the log ends there, it is reopened with nothing replayed
@@ -16,7 +17,7 @@
 //!
 //! ```text
 //! image:  format u8 (IMAGE_FORMAT), clean u8 (0 or 1), through u64,
-//!         start u64, highest u64, snapshot (`db/snapshot.rs`),
+//!         start u64, highest u64, wall i64, snapshot (`db/snapshot.rs`),
 //!         tables u32, each auth (str), ident (str), generation u32,
 //!           locator (bytes),
 //!         indexes u32, each name (str), its table's generation u32,
@@ -27,21 +28,11 @@
 //! and bytes after their length.
 
 use super::snapshot::Snapshot;
-use crate::bytes::{Put, Reader};
+use crate::bytes::{Put, Reader, count_of, fits};
 use crate::catalog::QualifiedName;
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
 use crate::log::Lsn;
 use crate::value::types::TypeRegistry;
-
-/// The count `n` of the list `what`, as a count is written, in 32 bits.
-///
-/// # Errors
-///
-/// SQLCODE -910 past `u32::MAX`, which a count cannot hold, so no list is
-/// written with a count short of its entries.
-pub(super) fn written_count(n: usize, what: &str) -> Result<u32> {
-    u32::try_from(n).map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] {what} has {n} entries, more than a count holds")))
-}
 
 /// The format of an image.
 pub const IMAGE_FORMAT: u8 = 1;
@@ -63,6 +54,8 @@ pub(super) struct Image {
     pub(super) start: Lsn,
     /// The highest transaction id or timestamp it had given.
     pub(super) highest: u64,
+    /// The wall time of its last commit, in microseconds from 1970.
+    pub(super) wall: i64,
     /// Its definitions, as they were (`db/snapshot.rs`).
     pub(super) snapshot: Snapshot,
     /// Each table's locator.
@@ -77,15 +70,18 @@ impl Image {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if it lists more tables or indexes than a count holds.
+    /// SQLCODE -900 if it lists more tables or indexes, or its snapshot
+    /// more of anything, than a stored count holds (`sized`).
     pub(super) fn encode(&self) -> Result<Vec<u8>> {
+        self.sized()?;
         let mut out = vec![IMAGE_FORMAT];
         out.put_u8(u8::from(self.clean));
         out.put_u64(self.through.0);
         out.put_u64(self.start.0);
         out.put_u64(self.highest);
-        self.snapshot.put(&mut out)?;
-        out.put_u32(written_count(self.tables.len(), "an image's list of tables")?);
+        out.put_u64(self.wall.cast_unsigned());
+        self.snapshot.put(&mut out);
+        out.put_u32(count_of(self.tables.len()));
         let mut tables: Vec<_> = self.tables.iter().collect();
         tables.sort_by(|a, b| (&a.0.auth, &a.0.ident).cmp(&(&b.0.auth, &b.0.ident)));
         for (name, generation, locator) in tables {
@@ -94,7 +90,7 @@ impl Image {
             out.put_u32(*generation);
             out.put_bytes(locator);
         }
-        out.put_u32(written_count(self.indexes.len(), "an image's list of indexes")?);
+        out.put_u32(count_of(self.indexes.len()));
         let mut indexes: Vec<_> = self.indexes.iter().collect();
         indexes.sort_by(|a, b| a.0.cmp(&b.0));
         for (name, generation, locator) in indexes {
@@ -103,6 +99,19 @@ impl Image {
             out.put_bytes(locator);
         }
         Ok(out)
+    }
+
+    /// Checks its sizes once before it is encoded, so its encoder cuts no
+    /// count (RULES.md D30): its lists of tables and indexes, and its
+    /// snapshot's (`Snapshot::sized`).
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900 if a list is past what a stored count holds.
+    fn sized(&self) -> Result<()> {
+        fits(self.tables.len(), "an image's list of tables")?;
+        fits(self.indexes.len(), "an image's list of indexes")?;
+        self.snapshot.sized()
     }
 
     /// Whether `last`, the image recorded last, is this one but for the
@@ -139,14 +148,14 @@ impl Image {
             1 => true,
             _ => return Err(r.corrupt("its clean flag is neither 0 nor 1")),
         };
-        let (through, start, highest) = (Lsn(r.u64()?), Lsn(r.u64()?), r.u64()?);
+        let (through, start, highest, wall) = (Lsn(r.u64()?), Lsn(r.u64()?), r.u64()?, r.u64()?.cast_signed());
         let snapshot = Snapshot::get(&mut r)?;
         let tables = (0..r.u32()?)
             .map(|_| Ok((QualifiedName { auth: r.str()?, ident: r.str()? }, r.u32()?, r.bytes()?.to_vec())))
             .collect::<Result<_>>()?;
         let indexes = (0..r.u32()?).map(|_| Ok((r.str()?, r.u32()?, r.bytes()?.to_vec()))).collect::<Result<_>>()?;
         r.finish()?;
-        Ok(Image { clean, through, start, highest, snapshot, tables, indexes })
+        Ok(Image { clean, through, start, highest, wall, snapshot, tables, indexes })
     }
 }
 
@@ -155,6 +164,7 @@ impl Image {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::Code;
 
     fn image(clean: bool) -> Image {
         Image {
@@ -162,6 +172,7 @@ mod tests {
             through: Lsn(77),
             start: Lsn(40),
             highest: 9,
+            wall: -3,
             snapshot: Snapshot::default(),
             tables: vec![(QualifiedName { auth: "A".into(), ident: "T".into() }, 2, vec![1, 2, 3])],
             indexes: vec![("I".into(), 2, vec![4]), ("J".into(), 0, Vec::new())],
@@ -169,24 +180,27 @@ mod tests {
     }
 
     /// Verifies: [DESIGN] RULES.md D25, an image. Its flag, positions,
-    /// highest id, definitions and locators read back as written.
+    /// highest id, last commit's wall time, definitions and locators read
+    /// back as written.
     #[test]
     fn an_image_reads_back_as_written() {
         let read = Image::decode(&image(true).encode().unwrap(), &TypeRegistry::default()).unwrap();
-        assert_eq!((read.clean, read.through, read.start, read.highest), (true, Lsn(77), Lsn(40), 9));
+        assert_eq!((read.clean, read.through, read.start, read.highest, read.wall), (true, Lsn(77), Lsn(40), 9, -3));
         assert_eq!(format!("{:?}", read.snapshot), format!("{:?}", image(true).snapshot));
         assert_eq!((read.tables, read.indexes), (image(true).tables, image(true).indexes));
     }
 
-    /// Verifies: [DESIGN] RULES.md D25. A regression test. A count past
-    /// `u32::MAX` is refused with SQLCODE -910. It was cut to `u32::MAX`
-    /// before, so an image or an export could be written with a count short
-    /// of its entries.
+    /// Verifies: [DESIGN] RULES.md D25, D30. A regression test. A count
+    /// past `u32::MAX` is refused with SQLCODE -900, a limit, before an
+    /// image is encoded. It was cut to `u32::MAX` before, so an image or an
+    /// export could be written with a count short of its entries, and then
+    /// refused with -910, as if the API were misused.
     #[test]
     fn a_count_past_32_bits_is_refused() {
         let past = usize::try_from(u64::from(u32::MAX).checked_add(1).unwrap()).unwrap();
-        assert_eq!(written_count(past, "a list").err().map(|e| e.code), Some(Code::Api));
-        assert_eq!(written_count(3, "a list").unwrap(), 3);
+        assert_eq!(fits(past, "a list").err().map(|e| e.code), Some(Code::Unsupported));
+        assert_eq!(fits(usize::try_from(u32::MAX).unwrap(), "a list").map_err(|e| e.code), Ok(()));
+        assert_eq!(count_of(3), 3);
     }
 
     /// Verifies: [DESIGN] RULES.md D25. An image of an unknown format, a

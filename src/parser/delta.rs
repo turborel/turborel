@@ -66,16 +66,21 @@ impl Parser {
     }
 
     /// The `<data change statement>` from here to the token at `end`, read
-    /// as a statement of its own: INSERT, UPDATE, DELETE or MERGE.
+    /// as a statement of its own. It is INSERT, UPDATE, DELETE or MERGE.
     fn change_until(&mut self, end: usize) -> Result<SqlStatement> {
-        let inner: Vec<Token> = self.toks.get(self.pos..end).unwrap_or_default().iter().cloned().chain([self.end.clone()]).collect();
+        // The tokens before the statement stay, so each token keeps its place
+        // and a `?` is numbered by all those before it in the text.
+        let inner: Vec<Token> = self.toks.get(..end).unwrap_or_default().iter().cloned().chain([self.end.clone()]).collect();
         let outer = std::mem::replace(&mut self.toks, inner);
-        let pos = std::mem::replace(&mut self.pos, 0);
-        // What was read is kept by the place of its token, and these tokens'
-        // places are their own.
+        let (pos, questions) = (self.pos, self.questions);
+        // What was read is kept by the place of its token, and the token
+        // after the statement here is its end. A statement that rewrites its
+        // tokens moves the places after the rewrite, so the count of `?`s
+        // is taken back too.
         let values = std::mem::take(&mut self.read_values);
         let read = self.data_change();
         self.read_values = values;
+        self.questions = questions;
         self.toks = outer;
         self.pos = if read.is_ok() { end } else { pos };
         read

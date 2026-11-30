@@ -1,10 +1,13 @@
 //! [ISO/IEC 9075:1992 §21.3.23 to §21.3.25] The Definition Schema's
-//! tables of character sets, collations and translations: CHARACTER_SETS,
-//! of the one character set, SQL_TEXT [§10.4 SR3]; COLLATIONS, of the
-//! built-in collations and those CREATE COLLATION makes; TRANSLATIONS, of
-//! none, as there are no translations; and, of ISO/IEC 9075-11:2006 draft
-//! §6.17, COLLATION_CHARACTER_SET_APPLICABILITY, of each collation and the
-//! character set it is applicable to, SQL_TEXT, the one there is.
+//! tables of character sets, collations and translations.
+//!
+//! * CHARACTER_SETS has the one character set, SQL_TEXT [§10.4 SR3].
+//! * COLLATIONS has the built-in collations and those CREATE COLLATION
+//!   makes.
+//! * TRANSLATIONS has no rows, as there are no translations.
+//! * COLLATION_CHARACTER_SET_APPLICABILITY, of ISO/IEC 9075-11:2006 draft
+//!   §6.17, has each collation and the character set it is applicable to.
+//!   That is SQL_TEXT, the one there is.
 
 use std::sync::Arc;
 
@@ -14,10 +17,12 @@ use crate::storage::Row;
 use crate::system::{Rows, Seen, SystemTable};
 use crate::value::collation::{Pad, default_pad};
 
-/// [ISO/IEC 9075:1992 §21.3.23 Description 5b, 5c] Its form-of-use and
-/// number of characters, implementation-defined: a character string is
-/// Unicode, every scalar value of which is a character.
+/// [ISO/IEC 9075:1992 §21.3.23 Description 5b] The form-of-use of SQL_TEXT,
+/// implementation-defined. A character string is Unicode, kept as UTF-8.
 const FORM_OF_USE: &str = "UTF-8";
+/// [ISO/IEC 9075:1992 §21.3.23 Description 5c] The number of characters
+/// of SQL_TEXT, implementation-defined. Every Unicode scalar value is a
+/// character.
 const NUMBER_OF_CHARACTERS: usize = 1_112_064;
 
 /// The tables.
@@ -40,8 +45,8 @@ fn character_sets_columns() -> Vec<ColumnDesc> {
         .done()
 }
 
-/// [§21.3.23 Description 5] SQL_TEXT, its default collation SQL_TEXT, of
-/// the character repertoire SQL_TEXT [ISO/IEC 9075-2:2023 §4.3.7, Table 1;
+/// [§21.3.23 Description 5] SQL_TEXT, with its default collation SQL_TEXT,
+/// of the character repertoire SQL_TEXT [ISO/IEC 9075-2:2023 §4.3.7, Table 1;
 /// ISO/IEC 9075-11:2006 draft §6.11 Description 2].
 fn character_sets(seen: &Seen<'_>) -> Vec<Row> {
     let (catalog, sql_text) = (catalog_name(seen), information(SQL_TEXT));
@@ -53,8 +58,8 @@ fn collations_columns() -> Vec<ColumnDesc> {
     Columns::of().ids("COLLATION", true).ids("CHARACTER_SET", true).data("PAD_ATTRIBUTE", false).done()
 }
 
-/// Each collation: the built-in ones, of INFORMATION_SCHEMA, then those
-/// definitions made, each its name and its pad attribute.
+/// Each collation, with its name and its pad attribute. The built-in ones,
+/// of INFORMATION_SCHEMA, come first, then those definitions made.
 fn every(seen: &Seen<'_>) -> Vec<(QualifiedName, Pad)> {
     let built = seen.state.collations.keys().map(|name| (information(name), default_pad(name)));
     built.chain(seen.state.catalog.collations().into_iter().map(|c| (c.name.clone(), c.pad))).collect()
@@ -89,10 +94,10 @@ fn translations_columns() -> Vec<ColumnDesc> {
 }
 
 /// [ISO/IEC 9075-2:2023 §10.5 SR2, §11.43 GR2] The usage privileges on
-/// the character set and collation: PUBLIC's of each, of the grantor
-/// "_SYSTEM", neither grantable. SQL-92 granted the character set's WITH
-/// GRANT OPTION [ISO/IEC 9075:1992 §10.4 SR2], and the newer text prevails
-/// (RULES.md D32, D1445).
+/// the character set and collation. Each is PUBLIC's, of the grantor
+/// "_SYSTEM", and neither is grantable. SQL-92 granted the character set's
+/// WITH GRANT OPTION [ISO/IEC 9075:1992 §10.4 SR2], and the newer text
+/// prevails (RULES.md D32, D1445).
 pub(in crate::system) fn usage() -> [(&'static str, bool); 2] {
     [("CHARACTER SET", false), ("COLLATION", false)]
 }

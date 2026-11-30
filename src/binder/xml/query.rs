@@ -1,7 +1,7 @@
 //! Binding the SQL/XML operators that evaluate XQuery [ISO/IEC
-//! 9075-14:2006 draft §6.18, §8.4, §7.1]: their arguments bound and
-//! passed [§6.18 SR5, GR1], their query analysed in the static context of
-//! §10.20 as the statement is bound, each a call of its function
+//! 9075-14:2006 draft §6.18, §8.4, §7.1]. Their arguments are bound and
+//! passed [§6.18 SR5, GR1]. Their query is analysed in the static context
+//! of §10.20 as the statement is bound. Each is a call of its function
 //! (`functions/xml/query.rs`).
 
 use std::sync::Arc;
@@ -29,12 +29,12 @@ use crate::xml::schema::permanent::components;
 use crate::xml::{AtomicType, Moment, Shape, Version, is_ncname};
 use crate::xquery::{Environment, Formal, FormalKind, Occurrence, Passed, Query, Typed};
 
-/// [§6.18 SR3] implementation-defined: the `<XML returning clause>` of an
-/// XMLQUERY that writes none, RETURNING CONTENT, as XMLDOCUMENT's.
+/// [§6.18 SR3] Implementation-defined. The `<XML returning clause>` of an
+/// XMLQUERY that writes none is RETURNING CONTENT, as XMLDOCUMENT's is.
 pub const IMPLICIT_QUERY_RETURNING: Returning = Returning::Content;
 
-/// The arguments of an XMLQUERY, XMLEXISTS or XMLTABLE, bound: the
-/// context item's value first, if passed, then each variable's; and the
+/// The arguments of an XMLQUERY, XMLEXISTS or XMLTABLE, bound. They are the
+/// context item's value first, if passed, then each variable's, and the
 /// variables' names.
 struct Bound {
     /// The values passed.
@@ -43,7 +43,7 @@ struct Bound {
     context: bool,
     /// The variables' names, in order.
     names: Vec<String>,
-    /// Whether the context item is a value of one node: of XML(DOCUMENT)
+    /// Whether the context item is a value of one node, of XML(DOCUMENT)
     /// or XML(CONTENT) [§4.2.2].
     one_node: bool,
     /// The formal types of the context item and the variables [§10.21].
@@ -51,8 +51,8 @@ struct Bound {
 }
 
 impl Binder<'_> {
-    /// [§6.18 SR5] The `<XML query argument>`s of `arguments`, if written:
-    /// at most one context item [SR5b i]; each variable's name an XML 1.1
+    /// [§6.18 SR5] The `<XML query argument>`s of `arguments`, if written.
+    /// They have at most one context item [SR5b i]; each variable's name an XML 1.1
     /// NCName, none twice [SR5a i, ii]; each value of a type XMLCAST casts
     /// to XML(SEQUENCE) [SR5a iv, SR5b iii], a passing mechanism of an XML
     /// value alone [SR5a v, SR5b iv], an XML value passed BY VALUE a copy
@@ -103,8 +103,8 @@ impl Binder<'_> {
         Ok(Bound { values: context.into_iter().chain(variables).collect(), context: has_context, names, one_node, passed })
     }
 
-    /// The query `text` analysed in the static context §10.20 makes \[SR2\]:
-    /// the namespaces declared in scope, the variables `names` passed, the
+    /// The query `text` analysed in the static context §10.20 makes \[SR2\].
+    /// It holds the namespaces declared in scope, the variables `names` passed, the
     /// database's functions and collations, the in-scope schema
     /// definitions, and the registered XML Schemas and XQuery modules its
     /// imports may import (`registered`); statically typed [§6.18 SR6] if
@@ -139,8 +139,8 @@ impl Binder<'_> {
             for name in validated.chain(imported) {
                 noted.indicated(name);
             }
-            // [EXTENSION] RULES.md D106: the modules it imports itself; a
-            // module keeps those it imports.
+            // [EXTENSION] RULES.md D106. These are the modules it imports
+            // itself. A module keeps those it imports.
             for (name, _) in found.modules.iter().filter(|(_, m)| query.modules().contains(&m.name)) {
                 noted.imported(name);
             }
@@ -150,11 +150,11 @@ impl Binder<'_> {
 
     /// The registered XML Schemas a query may validate by and import, and
     /// the registered XQuery modules it may import [§10.20 SR2e] [XQuery
-    /// §4.10, §4.11], implementation-defined (RULES.md D106): those the
-    /// current user may use (`binder/xml/registered.rs`). A definition
+    /// §4.10, §4.11]. They are implementation-defined (RULES.md D106), those
+    /// the current user may use (`binder/xml/registered.rs`). A definition
     /// notes the schemas its query validates by or imports, and the
     /// modules it imports, as it is created, so it depends on them
-    /// (`Invoked::indicated`, `Invoked::imported`), and, bound again, has
+    /// (`Invoked::indicated`, `Invoked::imported`). Bound again, it has
     /// those it noted alone, never one registered later [ISO/IEC
     /// 9075-14:2006 draft §4.2.6].
     fn registered(&self) -> Registered {
@@ -176,10 +176,10 @@ impl Binder<'_> {
         Ok(Evaluation { query, context: bound.context, one_node: bound.one_node, now: moment, timezone: now.zone })
     }
 
-    /// [§6.18] XMLQUERY: RETURNING CONTENT, implicit too, of no returning
-    /// mechanism \[SR4a\], XMLDOCUMENT of its value of RETURNING SEQUENCE BY
-    /// VALUE \[SR10a\]; RETURNING SEQUENCE of its mechanism, or its default
-    /// passing mechanism, which it then has [SR4b, SR4c], of XML(SEQUENCE)
+    /// [§6.18] XMLQUERY. RETURNING CONTENT, implicit too, of no returning
+    /// mechanism \[SR4a\], is XMLDOCUMENT of its value of RETURNING SEQUENCE
+    /// BY VALUE \[SR10a\]. RETURNING SEQUENCE of its mechanism, or its default
+    /// passing mechanism, which it then has [SR4b, SR4c], is of XML(SEQUENCE)
     /// \[SR10b\].
     pub(super) fn xml_query(&self, q: &XmlQuery, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let returning = q.returning.unwrap_or(IMPLICIT_QUERY_RETURNING);
@@ -209,7 +209,7 @@ impl Binder<'_> {
         })
     }
 
-    /// [§8.4] XMLEXISTS: whether the XMLQUERY of its expression and
+    /// [§8.4] XMLEXISTS. It says whether the XMLQUERY of its expression and
     /// arguments RETURNING SEQUENCE EMPTY ON EMPTY is not empty, Unknown of
     /// the null value \[GR2\].
     pub(super) fn xml_exists(&self, q: &XmlQuery, scope: Scope<'_>) -> Result<(Expr, DataType)> {
@@ -218,10 +218,10 @@ impl Binder<'_> {
         Ok((Expr::Call(ScalarRef(Arc::new(XmlExistsOf(evaluation))), bound.values), DataType::Boolean))
     }
 
-    /// [§7.1] XMLTABLE, the collection of its table primary: its
-    /// namespaces in scope within it \[SR4a\]; the rows of its row pattern,
+    /// [§7.1] XMLTABLE, the collection of its table primary. Its namespaces
+    /// are in scope within it \[SR4a\]. It gives the rows of its row pattern,
     /// RETURNING SEQUENCE BY REF EMPTY ON EMPTY, of its arguments, BY REF of
-    /// none \[SR4c\]; an array of rows of its columns \[SR4h\].
+    /// none \[SR4c\]. They are an array of rows of its columns \[SR4h\].
     pub(super) fn xml_table(&self, t: &XmlTable, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         self.in_namespaces(t.namespaces.as_deref(), || {
             let bound = self.xml_arguments(t.arguments.as_ref(), scope)?;
@@ -309,11 +309,12 @@ impl Binder<'_> {
 
 impl Binder<'_> {
     /// [§10.21] The formal type notation of a value of type `t` passed a
-    /// query: of an XML type, its kind and its secondary modifier, of an
-    /// XML(SEQUENCE) one `*`; of an SQL predefined type, the XML Schema
-    /// primitive type §9.5 maps it to, of an exact numeric type of scale 0
-    /// `xs:integer` [SR5h]; each `?` [SR3d], of none if `not_null` [SR3c];
-    /// of a type §9.5 maps to none, as XMLCAST refuses it, XML(SEQUENCE)'s.
+    /// query. Of an XML type, it is its kind and its secondary modifier, of
+    /// an XML(SEQUENCE) one `*`. Of an SQL predefined type, it is the XML
+    /// Schema primitive type §9.5 maps it to, of an exact numeric type of
+    /// scale 0 `xs:integer` [SR5h]. Each is `?` [SR3d], of none if
+    /// `not_null` [SR3c]. Of a type §9.5 maps to none, as XMLCAST refuses
+    /// it, it is XML(SEQUENCE)'s.
     fn formal(&self, t: &DataType, not_null: bool) -> Formal {
         let suffix = if not_null { Occurrence::One } else { Occurrence::Optional };
         let optional = |kind| Formal { kind, occurrence: suffix };
@@ -332,11 +333,11 @@ impl Binder<'_> {
     }
 
     /// [XQuery §5.2.3] Whether the XQuery expressions it binds are typed
-    /// statically (RULES.md D106): of a definition bound again, as it was
-    /// typed when it was made (`Horizon::static_typing`), of a triggered
-    /// action or a procedure's body its statements' horizon's; of the
-    /// definitions a statement makes, as XQUERY.STATIC_TYPING was for it
-    /// (`typing::making`); else as it is for the statement's session.
+    /// statically (RULES.md D106). A definition bound again is as it was
+    /// typed when it was made (`Horizon::static_typing`). A triggered action
+    /// or a procedure's body is as its statements' horizon is. The
+    /// definitions a statement makes are as XQUERY.STATIC_TYPING was for it
+    /// (`typing::making`). Else it is as it is for the statement's session.
     fn static_typing(&self) -> bool {
         let horizon = if self.params.horizoned() { self.params.horizon() } else { self.horizon };
         if horizon.subjects().is_some() {
@@ -345,10 +346,10 @@ impl Binder<'_> {
         super::typing::making().unwrap_or_else(|| self.db.settings.is_on_for(XQUERY_STATIC_TYPING, self.own))
     }
 
-    /// [§10.21 SR3c] Whether the value of `v` cannot be null: a column
-    /// reference that references a known not null column [X3.135-1986
-    /// §5.25 SR10]; or, by turborel's implementation-defined rule, a
-    /// literal but UNKNOWN.
+    /// [§10.21 SR3c] Whether the value of `v` cannot be null. That is a
+    /// column reference that references a known not null column
+    /// [X3.135-1986 §5.25 SR10]. Or, by turborel's implementation-defined
+    /// rule, it is a literal but UNKNOWN.
     fn known_not_null(&self, v: &ValueExpression, scope: Scope<'_>) -> Result<bool> {
         if let ValueExpression::Value(ValueSpecification::Literal(l)) = v {
             return Ok(!matches!(l, Literal::Boolean(None)));
@@ -356,9 +357,9 @@ impl Binder<'_> {
         Ok(super::super::query::named(self, v, scope)?.1)
     }
 
-    /// [§10.21 SR4] The secondary modifier `typing`: of XMLSCHEMA, the
-    /// registered XML Schema's schema, its namespace and element; ANY of
-    /// one whose schema is not read.
+    /// [§10.21 SR4] The secondary modifier `typing`. Of XMLSCHEMA, it is the
+    /// registered XML Schema's schema, its namespace and element. It is ANY
+    /// of one whose schema is not read.
     fn formal_typing(&self, typing: &Typing) -> Typed {
         match typing {
             Typing::Untyped => Typed::Untyped,
@@ -380,8 +381,8 @@ impl Binder<'_> {
     }
 }
 
-/// [§10.21 SR5h] The XML Schema primitive type `a` is derived from:
-/// itself of a primitive type or of the two durations XQuery adds.
+/// [§10.21 SR5h] The XML Schema primitive type `a` is derived from.
+/// It is itself of a primitive type or of the two durations XQuery adds.
 fn primitive(a: AtomicType) -> AtomicType {
     let mut at = a;
     while let Some(base) = at.base() {

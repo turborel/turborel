@@ -2,20 +2,24 @@
 //! D26, D30), from aws-lc-rs, selected for a database's files by
 //! STORAGE.CHECKSUM as it is created.
 //!
-//! - SHA-256 [FIPS 180-4]: a checksum no accident matches, nor any change a
-//!   forger makes without writing the checksum again; one who can rewrite
-//!   a file can rewrite its checksums too, as they are of nothing secret.
-//! - SHA-512 [FIPS 180-4]: the same, its digest of 512 bits, for whoever's
-//!   rules ask for it.
-//! - HMAC-SHA-256 [RFC 2104]: a checksum keyed by a key of a keyring, so a
-//!   forger without the key cannot match it. Its key is HKDF-SHA256
-//!   [RFC 5869] of the named key, info of its own, so a key named for an
-//!   encryption too gives each a key of its own. A file records only the
-//!   function's id, never the key: one opened with another key fails its
-//!   header's checksum, and is refused (SQLCODE -916).
+//! - SHA-256 [FIPS 180-4] gives a checksum no accident matches, nor any
+//!   change a forger makes without writing the checksum again. One who can
+//!   rewrite a file can rewrite its checksums too, as they are of nothing
+//!   secret.
+//! - SHA-512 [FIPS 180-4] is the same with a digest of 512 bits, for
+//!   whoever's rules ask for it.
+//! - HMAC-SHA-256 [RFC 2104] gives a checksum keyed by a key of a keyring,
+//!   so a forger without the key cannot match it. Its key is HKDF-SHA256
+//!   [RFC 5869] of the named key with info of its own, so a key named for
+//!   an encryption too gives each a key of its own. A file records the
+//!   function's id and the key's name, never the key. Each digest is
+//!   checked with the key it names (`HashFunction::keyed_by`), so a file
+//!   whose key the keyring holds other bytes for fails its checksums and is
+//!   refused (SQLCODE -916).
 //!
-//! Neither stops a forger from putting back a page or block the database
-//! once wrote at the same place: their checksums are its own.
+//! None of them stops a forger from putting back a page or block the
+//! database once wrote at the same place, as its checksums are the
+//! database's own.
 
 use std::sync::Arc;
 
@@ -28,24 +32,24 @@ use turborel::hash::{Digest, HashFunction, HashId};
 use crate::keyring::{KEY_BYTES, Keyring, valid_key_name};
 use crate::sealer::{Length, failed};
 
-/// \[EXTENSION\] SHA-256's id in file formats: never changed or reused
+/// \[EXTENSION\] SHA-256's id in file formats, never changed or reused
 /// (RULES.md D30).
 pub const SHA256_ID: HashId = HashId(11);
-/// Its name, as FIPS 180-4 writes it.
+/// SHA-256's name, as FIPS 180-4 writes it.
 pub const SHA256_NAME: &str = "SHA-256";
-/// \[EXTENSION\] HMAC-SHA-256's id in file formats: never changed or
+/// \[EXTENSION\] HMAC-SHA-256's id in file formats, never changed or
 /// reused (RULES.md D30).
 pub const HMAC_SHA256_ID: HashId = HashId(12);
-/// Its name.
+/// HMAC-SHA-256's name.
 pub const HMAC_SHA256_NAME: &str = "HMAC-SHA-256";
-/// \[EXTENSION\] SHA-512's id in file formats: never changed or reused
+/// \[EXTENSION\] SHA-512's id in file formats, never changed or reused
 /// (RULES.md D30).
 pub const SHA512_ID: HashId = HashId(13);
-/// Its name, as FIPS 180-4 writes it.
+/// SHA-512's name, as FIPS 180-4 writes it.
 pub const SHA512_NAME: &str = "SHA-512";
-/// Bytes of a digest of SHA-256 or HMAC-SHA-256: 256 bits.
+/// Bytes of a digest of SHA-256 or HMAC-SHA-256, 256 bits.
 const SHA256_BYTES: usize = 32;
-/// Bytes of a digest of SHA-512: 512 bits.
+/// Bytes of a digest of SHA-512, 512 bits.
 const SHA512_BYTES: usize = 64;
 /// What HKDF derives an HMAC key for.
 const INFO: &[u8] = b"turborel HMAC-SHA-256 checksum key";
@@ -86,8 +90,8 @@ impl HashFunction for Sha512 {
     }
 }
 
-/// The digest of `parts`, concatenated, by `algorithm`: never more than
-/// `MAX_DIGEST_BYTES`, which is SHA-512's.
+/// The digest of `parts`, concatenated, by `algorithm`. It is never more
+/// than `MAX_DIGEST_BYTES`, which is SHA-512's, so `Digest::new` takes it.
 fn digest_of(algorithm: &'static Algorithm, parts: &[&[u8]]) -> Digest {
     let mut context = digest::Context::new(algorithm);
     for part in parts {
@@ -100,8 +104,8 @@ fn digest_of(algorithm: &'static Algorithm, parts: &[&[u8]]) -> Digest {
 /// key of a keyring.
 pub struct HmacSha256 {
     key: hmac::Key,
-    /// The keyring its key came from, and the key's name: to key it by
-    /// another (`HashFunction::keyed_by`); none of one keyed by bytes.
+    /// The keyring its key came from, and the key's name, to key it by
+    /// another (`HashFunction::keyed_by`). It is none when keyed by bytes.
     keyring: Option<(Arc<dyn Keyring>, String)>,
 }
 
@@ -110,8 +114,8 @@ impl HmacSha256 {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `name` names no key the keyring has; the keyring's
-    /// errors; SQLCODE -915 if the key cannot be derived.
+    /// SQLCODE -910 if `name` names no key the keyring has. The keyring's
+    /// errors. SQLCODE -915 if the key cannot be derived.
     pub fn new(keyring: Arc<dyn Keyring>, name: &str) -> Result<HmacSha256> {
         let master = valid_key_name(name).then(|| keyring.key(name)).transpose()?.flatten().ok_or_else(|| {
             SqlError::new(

@@ -1,5 +1,5 @@
 //! \[EXTENSION\] FOR EACH SEGMENT (e1, e2) IN p WHERE `<condition>` [GS
-//! §11.1]: a postfilter of every two edges one after the other in path
+//! §11.1]. It is a postfilter of every two edges one after the other in path
 //! p, the edges bound to two element variables of its own, which the
 //! condition reads as it reads any other. And the order path patterns
 //! whose prefilters read one another's variables are searched in.
@@ -10,8 +10,8 @@ use crate::ast::GraphPattern;
 use crate::error::Result;
 use crate::logical::SegmentShape;
 
-/// The edge variables of the segment filters of `pattern`: name, an
-/// edge's, and where each is written.
+/// The edge variables of the segment filters of `pattern`, each with its name, that it is an
+/// edge's, and where it is written.
 pub(super) fn segment_variables(pattern: &GraphPattern) -> Vec<(String, bool, usize)> {
     pattern.segments.iter().flat_map(|s| [&s.first, &s.second]).map(|v| (v.name.clone(), true, v.at)).collect()
 }

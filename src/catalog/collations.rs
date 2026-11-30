@@ -17,7 +17,7 @@ pub struct CollationDesc {
     pub base: String,
     /// Its pad characteristic.
     pub pad: Pad,
-    /// USAGE on it [§11.43 GR2]: each grant.
+    /// Each grant of USAGE on it [§11.43 GR2].
     pub usage: Vec<UsageDesc>,
 }
 

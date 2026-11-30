@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §9.50] A datetime as a template formats it: each
-//! field its digits, each delimiter itself.
+//! [ISO/IEC 9075-2:2023 §9.50] A datetime as a template formats it. Each
+//! field writes its digits, and each delimiter writes itself.
 
 use super::template::{Field, Part, Template};
 use crate::value::datetime::{Datetime, Field as Of, MAX_TIME_PRECISION, MICROS_PER_SECOND, days_from_civil};
@@ -13,7 +13,7 @@ const YEAR_DIGITS: usize = 4;
 /// The most digits of a fraction a template writes [§9.52].
 const MOST_FRACTION_DIGITS: usize = 9;
 
-/// The last `width` digits of `n`, at least `width` of them.
+/// The last `width` digits of `n`, padded with zeros to `width`.
 fn digits(n: i64, width: usize) -> String {
     let all = format!("{:0width$}", n.unsigned_abs());
     all.chars().skip(all.chars().count().saturating_sub(width)).collect()
@@ -21,14 +21,14 @@ fn digits(n: i64, width: usize) -> String {
 
 impl Template {
     /// [§9.50 GR3-GR6] `d`, its fields as shown, as this template writes
-    /// it; the seconds truncated to its fractional precision (IA074).
+    /// it. The seconds are truncated to its fractional precision (IA074).
     pub(super) fn format(&self, d: &Datetime) -> String {
         self.parts().iter().map(|part| written(*part, d, self.precision())).collect()
     }
 }
 
 /// [§9.50 GR5] What `part` writes of `d`, its seconds to `precision`
-/// digits: a delimiter itself \[GR5a\].
+/// digits. A delimiter writes itself \[GR5a\].
 fn written(part: Part, d: &Datetime, precision: usize) -> String {
     match part {
         Part::Delimiter(c) => c.to_string(),
@@ -77,7 +77,8 @@ fn field_text(f: Field, d: &Datetime, precision: usize) -> String {
     }
 }
 
-/// [GR5f] The hour `h` on a 12-hour clock: 12 for 0, `h` less 12 past 12.
+/// [GR5f] The hour `h` on a 12-hour clock. It is 12 for 0, and `h` less 12
+/// past 12.
 fn twelve(h: i64) -> i64 {
     if h == 0 {
         HALF_DAY_HOURS
@@ -91,7 +92,10 @@ fn twelve(h: i64) -> i64 {
 /// [GR4, GR5k] The first `width` digits of the fraction of a second that
 /// `micros` microseconds are, the rest dropped; zeros past the sixth.
 fn fraction(micros: i64, width: usize) -> String {
-    let six = digits(micros, usize::try_from(MAX_TIME_PRECISION).unwrap_or(MOST_FRACTION_DIGITS));
+    // MAX_TIME_PRECISION is 6, which a usize of any target holds, so the
+    // conversion never fails. Were it ever to, the six digits would be
+    // none and each digit written a zero, never a wrong digit.
+    let six = digits(micros, usize::try_from(MAX_TIME_PRECISION).unwrap_or(0));
     format!("{six:0<MOST_FRACTION_DIGITS$}").chars().take(width).collect()
 }
 
@@ -113,7 +117,7 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.50 GR4, GR5] each field
-    /// written as its General Rule says: a year's last digits, a 12-hour
+    /// written as its General Rule says. That covers a year's last digits, a 12-hour
     /// hour and A.M. or P.M., the day of the year, the second of the day,
     /// the fraction truncated to the template's precision, and the time
     /// zone's sign negative if either of its fields is.

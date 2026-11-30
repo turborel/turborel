@@ -1,9 +1,9 @@
-//! \[DESIGN\] Overflow (RULES.md D30): the content of a page that does not
-//! fit in it. The page keeps as much as fits; the rest goes to overflow
+//! \[DESIGN\] Overflow (RULES.md D30), the content of a page that does not
+//! fit in it. The page keeps as much as fits. The rest goes to overflow
 //! pages, allocated in extents (runs of consecutive pages, from `free.rs`),
 //! each written and read with one I/O. The page lists the first
-//! `INLINE_EXTENTS` extents itself, so content allocated in a few runs needs
-//! no other page; directory pages, chained, list the rest.
+//! `INLINE_EXTENTS` extents itself, so content allocated in a few runs
+//! needs no other page. Directory pages, chained, list the rest.
 
 use super::super::encoding::EncodingId;
 use super::format::{self, DATA_HEADER, ENTRY, INLINE_EXTENTS, KIND_DIRECTORY, KIND_OVERFLOW, LIST_HEADER, NONE, OVERFLOW_HEADER};
@@ -27,12 +27,12 @@ impl Pager {
     }
 
     /// The body of a data page holding `content`, after writing what does
-    /// not fit to new overflow pages; and every page allocated for it, to
-    /// release if the data page cannot be written.
+    /// not fit to new overflow pages. It comes with every page allocated for
+    /// it, to release if the data page cannot be written.
     pub(super) fn store(&self, content: &[u8], ids: &[EncodingId]) -> Result<(Vec<u8>, Vec<Extent>)> {
         let length = u64::try_from(content.len()).unwrap_or(u64::MAX);
         if content.len() <= self.inline_with(0) {
-            return Ok((format::data_body(length, (&[], NONE), ids, content), Vec::new()));
+            return Ok((format::data_body(length, (&[], NONE), ids, content)?, Vec::new()));
         }
         let extents = self.allocate_overflow(content.len());
         let inline = self.inline_with(extents.len()).min(content.len());
@@ -44,18 +44,19 @@ impl Pager {
             .write_overflow(content.get(inline..).unwrap_or_default(), &extents)
             .and_then(|()| self.write_directories(&extents, &directories));
         if let Err(e) = written {
-            // Nothing refers to these pages yet; if they cannot be released
-            // they stay in use: lost space, not damage.
+            // Nothing refers to these pages yet. If they cannot be released
+            // they stay in use, as lost space, not damage.
             let _ = self.release(&allocated);
             return Err(e);
         }
         let first_directory = directories.first().map_or(NONE, |d| d.start.0);
         let listed = extents.get(..INLINE_EXTENTS.min(extents.len())).unwrap_or_default();
-        Ok((format::data_body(length, (listed, first_directory), ids, content.get(..inline).unwrap_or_default()), allocated))
+        Ok((format::data_body(length, (listed, first_directory), ids, content.get(..inline).unwrap_or_default())?, allocated))
     }
 
-    /// Allocates the overflow pages for `length` content bytes: more are
-    /// taken while listing the extents in the data page leaves too little.
+    /// Allocates the overflow pages for `length` content bytes. More are
+    /// taken while listing the extents in the data page leaves too little
+    /// room in it.
     fn allocate_overflow(&self, length: usize) -> Vec<Extent> {
         let capacity = self.overflow_capacity();
         let mut extents: Vec<Extent> = Vec::new();
@@ -93,7 +94,7 @@ impl Pager {
         for (n, (&id, chunk)) in pages.iter().zip(rest.chunks(self.directory_capacity())).enumerate() {
             let next = pages.get(n.saturating_add(1)).copied().unwrap_or(NONE);
             let mut sealed = Vec::with_capacity(self.page_size);
-            self.seal(id, &format::list_body(KIND_DIRECTORY, chunk, next), &mut sealed);
+            self.seal(id, &format::list_body(KIND_DIRECTORY, chunk, next)?, &mut sealed);
             self.write_run(id, &sealed)?;
             add(&self.counters.overflow_pages_written, 1);
         }
@@ -132,8 +133,9 @@ impl Pager {
         Ok(extents)
     }
 
-    /// Reads the content of a data page's `body` into `content`: what the
-    /// page holds, then its overflow pages, one read per extent.
+    /// Appends the content of a data page's `body` to `content`, which is
+    /// empty. It takes what the page holds, then its overflow pages, one
+    /// read per extent.
     pub(super) fn load(&self, body: &[u8], content: &mut Vec<u8>) -> Result<()> {
         let format::DataHeader { length, extents: listed, start, .. } =
             format::data_header(body).ok_or_else(|| self.damaged("a data page is malformed"))?;

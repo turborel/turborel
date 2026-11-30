@@ -1,8 +1,8 @@
-//! \[DESIGN\] Files a database does not open, but shows (RULES.md D56): a
-//! server's own, as its diagnostics log, its socket, and its TLS and key
-//! files. Each is noted for as long as its note lives, with whether it is
-//! open and its reads, writes and syncs as its holder tells them; they are
-//! not the database's to limit.
+//! \[DESIGN\] Files a database does not open, but shows (RULES.md D56).
+//! They are a server's own, such as its diagnostics log, its socket, and
+//! its TLS and key files. Each is noted for as long as its note lives,
+//! with whether it is open and its reads, writes and syncs as its holder
+//! tells them. They are not the database's to limit.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};

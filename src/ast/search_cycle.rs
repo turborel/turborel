@@ -1,5 +1,5 @@
 //! Abstract syntax of the `<search or cycle clause>` of a `<with list
-//! element>` [ISO/IEC 9075-2:2023 §7.18]: its `<search clause>`, its
+//! element>` [ISO/IEC 9075-2:2023 §7.18]. It is a `<search clause>`, a
 //! `<cycle clause>`, or both.
 
 use super::ValueExpression;
@@ -22,10 +22,10 @@ pub struct SearchClause {
 /// names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchOrder {
-    /// DEPTH FIRST: the sequence column is the path of rows of the
+    /// DEPTH FIRST. The sequence column is the path of rows of the
     /// columns BY names, from the anchor's row \[SR5c i\].
     Depth,
-    /// BREADTH FIRST: the sequence column is a row of the level, from 0,
+    /// BREADTH FIRST. The sequence column is a row of the level, from 0,
     /// and the columns BY names \[SR5c ii\].
     Breadth,
 }

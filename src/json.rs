@@ -58,7 +58,7 @@ pub use construct::{
 };
 pub use item::{Item, Member, Scalar};
 pub use parse_fn::{JSON_PARSE, JsonParse};
-pub(crate) use path::{Accessor, Comparison, Expr, Method, Predicate, Subscript};
+pub(crate) use path::{Accessor, Comparison, Expr, Method, Predicate};
 pub use path::{Path, parse_path};
 pub use predicate::{JsonType, is_json, is_not_json};
 pub use query::{

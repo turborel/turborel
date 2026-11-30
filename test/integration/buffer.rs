@@ -18,6 +18,10 @@ use turborel::error::{Code, Result};
 use crate::common::{Scratch, crc32c};
 use crate::faults::{FaultyFs, Op, Rule};
 
+/// Pages of 4 KiB before page 0, the header's fields and its two meta
+/// slots in a sector each.
+const HEADER_PAGES: u64 = 3;
+
 pub(crate) fn pager(fs: &dyn FileSystem, path: &Path) -> Arc<Pager> {
     Arc::new(Pager::create(fs, path, crc32c(), Pipeline::none(), 4096).unwrap())
 }
@@ -259,68 +263,72 @@ fn a_claim_waits_for_a_frame_latched_for_a_moment() {
     holder.join().unwrap();
 }
 
-/// Threads each reading its own page over and over, by its hint, one
-/// fewer than the pool's frames. Then the pages one more thread reads in
-/// turn, none of them in the pool, and the rounds of each.
-const HOT_READERS: u8 = 4;
+/// The pages one thread holds each round, every frame of the pool, and the
+/// pages another thread reads in turn, none of them in the pool. Then the
+/// rounds.
+const HOT_PAGES: u8 = 4;
 const COLD_PAGES: u8 = 8;
-const HOT_ROUNDS: usize = 2000;
-const COLD_ROUNDS: usize = 300;
-/// How long a hot reader holds its page, and then lets it go, each round,
-/// so it is latched half the time.
-const HOT_HOLD: Duration = Duration::from_micros(50);
-/// How long the threads are given before the test takes them to be stuck.
-const STUCK_LIMIT: Duration = Duration::from_secs(120);
+const ROUNDS_HELD: usize = 64;
 
-/// One page read by its hint, held for `HOT_HOLD`, then let go as long.
-fn read_hot(pool: &BufferPool, file: FileId, id: PageId, content: u8) {
-    let page = pool.read(file, id.0).unwrap();
-    assert_eq!(&*page, &[content]);
-    thread::sleep(HOT_HOLD);
-    drop(page);
-    thread::sleep(HOT_HOLD);
+/// Holds the pages `hot`, a frame each, all the pool has, and then tells
+/// `held` how many claims had waited. Each is read again once all are in
+/// the pool, so by its hint, and its frame is latched, not pinned. They are
+/// let go once a claim is seen waiting for them, as `held_waits` grows. Till
+/// then the first is read again by its hint, so the pool's hits keep the
+/// claim waiting (`pool/claim.rs`), however long this thread takes to see
+/// it.
+fn hold_until_claimed(pool: &BufferPool, file: FileId, hot: &[PageId], held: &mpsc::Sender<u64>) {
+    let mut pages: Vec<_> = hot.iter().map(|id| pool.read(file, id.0).unwrap()).collect();
+    for (page, (id, n)) in pages.iter_mut().zip(hot.iter().zip(0_u8..)) {
+        *page = pool.read(file, id.0).unwrap();
+        assert_eq!(&**page, &[n]);
+    }
+    let waits = pool.counts().held_waits;
+    held.send(waits).unwrap();
+    let began = std::time::Instant::now();
+    while pool.counts().held_waits <= waits {
+        assert!(began.elapsed() < REFUSAL_LIMIT, "no claim waited for the frames held");
+        drop(pool.read(file, hot[0].0).unwrap());
+        thread::yield_now();
+    }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. Threads holding
-/// pages read by their hints, latched for a moment and unpinned, run while
-/// another reads pages not in the pool, claiming frames. With as many
-/// frames as threads, no read is refused (no SQLCODE -918) and none hangs.
-/// Every page reads as written.
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. One thread holds a
+/// page in every frame, those still in the pool read by their hints, so
+/// latched and unpinned, while another reads a page not in the pool. Its
+/// claim waits for the frames, rather than being refused (no SQLCODE
+/// -918), and takes one once they are let go. Each round runs so, in
+/// turn, and every page reads as written.
+///
+/// The rounds are handed from thread to thread, and the frames are let go
+/// only once the claim is seen waiting. So the claim waits in every round,
+/// whatever the scheduler does, where sleeps once left it to chance.
 #[test]
 fn claims_wait_for_frames_latched_by_hinted_reads() {
     let scratch = Scratch::new("buffer-hinted-busy");
-    let pool = Arc::new(pool(usize::from(HOT_READERS) + 1));
+    let pool = Arc::new(pool(usize::from(HOT_PAGES)));
     let file = pool.add_pager(pager(&OsFileSystem, &scratch.path("p")));
-    let cold: Vec<PageId> = (0..COLD_PAGES).map(|n| put(&pool, file, &[HOT_READERS + n])).collect();
-    let hot: Vec<PageId> = (0..HOT_READERS).map(|n| put(&pool, file, &[n])).collect();
-    let (sender, receiver) = mpsc::channel();
-    let mut threads: Vec<_> = (0..HOT_READERS)
-        .zip(hot)
-        .map(|(n, id)| {
-            let (pool, sender) = (Arc::clone(&pool), sender.clone());
-            thread::spawn(move || {
-                (0..HOT_ROUNDS).for_each(|_| read_hot(&pool, file, id, n));
-                sender.send(()).unwrap();
-            })
-        })
-        .collect();
-    threads.push({
+    let cold: Vec<PageId> = (0..COLD_PAGES).map(|n| put(&pool, file, &[HOT_PAGES + n])).collect();
+    let hot: Vec<PageId> = (0..HOT_PAGES).map(|n| put(&pool, file, &[n])).collect();
+    let ((held, holding), (read, reading)) = (mpsc::channel(), mpsc::channel());
+    let holder = {
         let pool = Arc::clone(&pool);
         thread::spawn(move || {
-            for round in 0..COLD_ROUNDS {
-                let n = round % cold.len();
-                assert_eq!(get(&pool, file, cold[n]).unwrap(), [HOT_READERS + u8::try_from(n).unwrap()]);
+            for _ in 0..ROUNDS_HELD {
+                hold_until_claimed(&pool, file, &hot, &held);
+                reading.recv_timeout(REFUSAL_LIMIT).unwrap();
             }
-            sender.send(()).unwrap();
         })
-    });
-    for _ in 0..threads.len() {
-        receiver.recv_timeout(STUCK_LIMIT).expect("every thread done, none refused or stuck");
+    };
+    for round in 0..ROUNDS_HELD {
+        let waits = holding.recv_timeout(REFUSAL_LIMIT).unwrap();
+        let n = round % cold.len();
+        assert_eq!(get(&pool, file, cold[n]).unwrap(), [HOT_PAGES + u8::try_from(n).unwrap()], "round {round}");
+        assert!(pool.counts().held_waits > waits, "round {round}: the claim waited");
+        read.send(()).unwrap();
     }
-    for t in threads {
-        t.join().unwrap();
-    }
-    assert!(pool.counts().evictions > 0, "the cold reader claimed frames");
+    holder.join().unwrap();
+    assert!(pool.counts().evictions >= u64::try_from(ROUNDS_HELD).unwrap(), "the cold reader claimed frames");
 }
 
 /// Verifies: [DESIGN] RULES.md D30, buffer pool. A block file's blocks are
@@ -365,7 +373,7 @@ fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     let b = put(&pool, file, b"b");
     pool.flush().unwrap();
     let a = put(&pool, file, b"a, not yet written");
-    faults.inject(Rule::fail(Op::Write).at_or_past(4096));
+    faults.inject(Rule::fail(Op::Write).at_or_past(HEADER_PAGES * 4096));
     assert!(pool.read(file, b.0).err().unwrap().msg.contains("injected"));
     assert_eq!(get(&pool, file, a).unwrap(), b"a, not yet written", "still in the pool");
     faults.clear();
@@ -375,7 +383,7 @@ fn failed_write_backs_and_loads_leave_the_pool_consistent() {
     assert_eq!(content, b"a, not yet written");
     // Corrupt page b on disk, and evict it.
     let mut bytes = std::fs::read(&path).unwrap();
-    let at = usize::try_from((b.0 + 1) * 4096 + 30).unwrap();
+    let at = usize::try_from((b.0 + HEADER_PAGES) * 4096 + 30).unwrap();
     bytes[at] ^= 0xFF;
     std::fs::write(&path, bytes).unwrap();
     assert_eq!(get(&pool, file, a).unwrap(), b"a, not yet written");
@@ -436,7 +444,7 @@ fn a_page_being_written_back_is_waited_for() {
     pool.write(file, p).unwrap().copy_from_slice(b"new");
     // Q and S held, so P's frame is the one a new page takes. Its write-back is held up.
     let (held_q, held_s) = (pool.read(file, q.0).unwrap(), pool.read(file, s.0).unwrap());
-    let offset = (p.0 + 1) * 4096;
+    let offset = (p.0 + HEADER_PAGES) * 4096;
     faults.inject(Rule::delay(Duration::from_millis(300)).at_or_past(offset).below(offset + 4096).times(1));
     let taker = {
         let pool = Arc::clone(&pool);
@@ -465,7 +473,7 @@ fn flush_waits_for_write_backs_under_way() {
     let p = put(&pool, file, b"old");
     pool.flush().unwrap();
     pool.write(file, p).unwrap().copy_from_slice(b"new");
-    let offset = (p.0 + 1) * 4096;
+    let offset = (p.0 + HEADER_PAGES) * 4096;
     faults.inject(Rule::delay(Duration::from_millis(300)).at_or_past(offset).below(offset + 4096).times(1));
     let taker = {
         let pool = Arc::clone(&pool);

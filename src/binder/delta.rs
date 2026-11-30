@@ -1,6 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §7.6 SR11, GR5] A `<data change delta table>` in
-//! a `<table reference>`: the rows its statement gave, run before the query
-//! is bound, of the subject table's columns (RULES.md D174).
+//! a `<table reference>`. Its statement runs before the query is bound,
+//! and the rows it gave are read with the subject table's columns
+//! (RULES.md D174).
 
 use super::from::{Bounds, FromItem};
 use super::qualify;
@@ -11,9 +12,8 @@ use crate::error::{Code, Result, SqlError};
 use crate::exec::TransitionRows;
 use crate::logical::LogicalPlan;
 
-/// The rows given `d`; or, of one its statement runs for, but not yet,
-/// none, of its subject table's columns, so that a statement prepared is
-/// described.
+/// The rows given `d`. If its statement has not run yet, no rows, of its
+/// subject table's columns, so that a prepared statement can be described.
 fn given(b: &Bounds<'_>, d: &DeltaTable) -> Result<Given> {
     if let Some(given) = d.rows.given() {
         return Ok(given);
@@ -31,8 +31,8 @@ fn given(b: &Bounds<'_>, d: &DeltaTable) -> Result<Given> {
 }
 
 /// The columns of the subject `name` of a delta table, as `given` holds
-/// them, or else as the catalog has them: a base table's, or of one not
-/// run yet, a view's.
+/// them, or else as the catalog has them. Those are a base table's, or,
+/// before the statement has run, a view's.
 ///
 /// # Errors
 ///
@@ -71,14 +71,15 @@ pub(super) fn delta_item(b: &Bounds<'_>, d: &DeltaTable, offset: usize) -> Resul
             c.name.clone_from(name);
         }
     }
-    // As a table of no constraints, since what a column is drawn from is
-    // no column of the subject table.
+    // It is a table of no constraints, since its columns are not columns
+    // of the subject table.
     for c in &mut columns {
         (c.default, c.generated, c.domain) = (None, None, None);
     }
     let ident = d.correlation.clone().unwrap_or_else(|| table.ident.clone());
     let name = QualifiedName { auth: String::new(), ident: ident.clone() };
     let names = columns.iter().map(|c| c.name.clone()).collect();
+    let subject = Some(table);
     let desc = TableDesc {
         periods: Vec::new(),
         typed: None,
@@ -96,7 +97,7 @@ pub(super) fn delta_item(b: &Bounds<'_>, d: &DeltaTable, offset: usize) -> Resul
         correlation: Some(ident),
         desc,
         offset,
-        source: Source::Derived(LogicalPlan::Transition { rows, names }),
+        source: Source::Derived(LogicalPlan::Transition { rows, names, subject }),
         nullable: false,
         common: Vec::new(),
         drawn: None,

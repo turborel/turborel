@@ -40,8 +40,8 @@ const RESCAN: &str = "RESCAN";
 const TARGET: &str = "TARGET";
 
 /// Whether the tokens `first` and `second` begin a `<backup statement>` or
-/// a `<rescan statement>`, not a query: BACKUP DATABASE, or RESCAN BACKUP,
-/// no `<joined table>`, which a key word would follow.
+/// a `<rescan statement>`, not a query. They do if they are BACKUP DATABASE,
+/// or RESCAN BACKUP, no `<joined table>`, which a key word would follow.
 pub(super) fn begins_backup_statement(first: Option<&Tok>, second: Option<&Tok>) -> bool {
     let (Some(Tok::Identifier(a)), Some(Tok::Identifier(b))) = (first, second) else { return false };
     (a == BACKUP && b == DATABASE) || (a == RESCAN && b == BACKUP)
@@ -50,7 +50,7 @@ pub(super) fn begins_backup_statement(first: Option<&Tok>, second: Option<&Tok>)
 impl Parser {
     /// Whether a statement of backups begins here.
     pub(super) fn at_backup_statement(&self) -> bool {
-        let restore = self.is_kw(kw::CREATE) && *self.peek_at(1) == Tok::Identifier(RESTORE.to_owned());
+        let restore = self.is_kw(kw::CREATE) && if let Tok::Identifier(s) = self.peek_at(1) { s == RESTORE } else { false };
         restore || begins_backup_statement(Some(self.peek()), Some(self.peek_at(1)))
     }
 
@@ -91,11 +91,11 @@ mod tests {
         Parser::new(sql).unwrap().at_backup_statement()
     }
 
-    /// Verifies: [EXTENSION] RULES.md D160, D164, D166, R-TEST-8: a
+    /// Verifies: [EXTENSION] RULES.md D160, D164, D166, R-TEST-8. A
     /// statement of backups begins BACKUP DATABASE, by its first word (pair
-    /// 1, 2) and its second (1, 3); RESCAN BACKUP, by its first (4, 5) and
-    /// its second (4, 6); or CREATE RESTORE, by CREATE (7, 8) and RESTORE
-    /// (7, 9).
+    /// 1, 2) and its second (1, 3). It begins RESCAN BACKUP, by its first
+    /// (4, 5) and its second (4, 6). Or it begins CREATE RESTORE, by CREATE
+    /// (7, 8) and RESTORE (7, 9).
     #[test]
     fn its_beginning_shows_mcdc() {
         assert!(at("BACKUP DATABASE TO 'a'"), "1");

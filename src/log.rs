@@ -1,16 +1,16 @@
-//! \[DESIGN\] The log (RULES.md D25): an ordered, durable record of what
-//! the database changed, the one commit point of every transaction. The
-//! database owns the protocol and the records' format; where the records
-//! go is an extension point, `Log`.
+//! \[DESIGN\] The log (RULES.md D25). It is an ordered, durable record of
+//! what the database changed, and the one commit point of every
+//! transaction. The database owns the protocol and the records' format.
+//! Where the records go is an extension point, `Log`.
 //!
-//! Built in: `MemoryLog`, which keeps records in memory and is not durable
-//! (the behaviour of a database whose engines keep no data between runs),
-//! and `FileLog` (`log/file.rs`), segments of block files in a directory.
+//! Two logs are built in. `MemoryLog` keeps records in memory and is not
+//! durable, as suits a database whose engines keep no data between runs.
+//! `FileLog` (`log/file.rs`) keeps segments of block files in a directory.
 //!
-//! To a `Log`, a record is bytes; what the database writes in them, row
-//! changes, schema changes, settings, users, checkpoints and the ends of
-//! transactions, is `record`; a record of a table with encodings is
-//! sealed through them (`sealed`).
+//! To a `Log`, a record is bytes. What the database writes in them is
+//! `record`. That covers row changes, schema changes, settings, users,
+//! checkpoints and the ends of transactions. A record of a table with
+//! encodings is sealed through them (`sealed`).
 
 mod file;
 pub mod marks;
@@ -31,14 +31,14 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The name of a log that gives none of its own (`Log::name`):
-/// the group of no built-in setting, so what it declares is never taken
+/// \[DESIGN\] The name of a log that gives none of its own (`Log::name`).
+/// No built-in setting is in its group, so what it declares is never taken
 /// for the database's own (RULES.md D36).
 pub const LOG_PLUGIN: &str = "log_plugin";
 
-/// \[DESIGN\] A log position: where a record is. Positions only increase in
-/// the order records are appended; the database orders commits, and engines
-/// their row versions, by them (RULES.md D25, D29).
+/// \[DESIGN\] A log position, which is where a record is. Positions only
+/// increase in the order records are appended. The database orders commits
+/// by them, and engines their row versions (RULES.md D25, D29).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct Lsn(pub u64);
 
@@ -52,12 +52,12 @@ pub struct LogCapabilities {
 /// The records of a log from a position, in order, each with its position.
 pub type Records<'a> = Box<dyn Iterator<Item = Result<(Lsn, Vec<u8>)>> + 'a>;
 
-/// \[DESIGN\] A log: an extension point (RULES.md D25, R-SAFE-3).
+/// \[DESIGN\] A log, an extension point (RULES.md D25, R-SAFE-3).
 ///
-/// Contract (checked for the built-in logs by `test/integration/log.rs`,
-/// the same tests for each):
+/// The contract follows. `test/integration/log.rs` checks it for the
+/// built-in logs, the same tests for each.
 /// * `append` returns a position higher than that of every record whose
-///   append returned before it began; records whose appends overlap in time
+///   append returned before it began. Records whose appends overlap in time
 ///   may take their positions in either order.
 /// * After `sync(p)` returns, the record at `p`, and every record whose
 ///   append returned before `sync` began, survive a crash, if the log is
@@ -72,63 +72,64 @@ pub type Records<'a> = Box<dyn Iterator<Item = Result<(Lsn, Vec<u8>)>> + 'a>;
 /// * Methods may be called from several threads at once (`Send + Sync`), and
 ///   never call back into the database (RULES.md R-ERR-4).
 pub trait Log: Send + Sync {
-    /// Its name, for its settings: by default `LOG_PLUGIN`, which no
+    /// Its name, for its settings. The default is `LOG_PLUGIN`, which no
     /// built-in setting is under (RULES.md D36).
     fn name(&self) -> &'static str {
         LOG_PLUGIN
     }
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any: declared as the
-    /// database is given it (`Database::set_log`). Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. They are declared as
+    /// the database is given it (`Database::set_log`). The default is none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
-    /// What the log promises now: a log whose durability changes while it
-    /// is open (`set_durability`) tells the one it keeps now, which the
-    /// Strict policy reads at each write (RULES.md D25).
+    /// What the log promises now. A log whose durability changes while it
+    /// is open (`set_durability`) tells the one it keeps now. The Strict
+    /// policy reads it at each write (RULES.md D25).
     fn capabilities(&self) -> LogCapabilities;
     /// Makes its syncs from now on as durable as `durability` says, as far
-    /// as it can: the database's LOG.DURABILITY, told as the database is
-    /// given the log and after each change of it (RULES.md D25, D36). What
-    /// it then promises, `capabilities` tells. Default: nothing changes, a
-    /// log that keeps one durability keeping it.
+    /// as it can. `durability` is the database's LOG.DURABILITY, told as the
+    /// database is given the log and after each change of it (RULES.md D25,
+    /// D36). `capabilities` then tells what it promises. The default changes
+    /// nothing, for a log that keeps one durability.
     fn set_durability(&self, _durability: Durability) {}
     /// \[DESIGN\] Writes what it keeps in files from now on checksummed with
     /// `hash` and encoded through `pipeline`, as STORAGE.CHECKSUM_KEY and
-    /// STORAGE.ENCODINGS say, told as the database is given the log and
-    /// after each change (RULES.md D48): a file log begins a segment so at
-    /// its next append. What it wrote before is read as it was. Default:
-    /// nothing changes, a log that keeps none.
+    /// STORAGE.ENCODINGS say. It is told as the database is given the log
+    /// and after each change (RULES.md D48). A file log begins a segment so
+    /// at its next append. What it wrote before is read as it was. The
+    /// default changes nothing, for a log that keeps no files.
     fn set_formats(&self, _hash: Arc<dyn HashFunction>, _pipeline: Pipeline) {}
     /// \[DESIGN\] How many of the files it keeps are in other formats
-    /// than `set_formats` last gave (RULES.md D48): a file log's segments
-    /// so, which go as checkpoints truncate them. Default: none, a log
-    /// that keeps none.
+    /// than `set_formats` last gave (RULES.md D48). For a file log these are
+    /// segments, which go as checkpoints truncate them. The default is none,
+    /// for a log that keeps no files.
     fn formats_behind(&self) -> u64 {
         0
     }
-    /// Appends `record`; its position.
+    /// Appends `record`, and returns its position.
     ///
     /// # Errors
     ///
     /// The log cannot store it (SQLCODE -915 for an I/O error).
     fn append(&self, record: &[u8]) -> Result<Lsn>;
     /// \[DESIGN\] Appends each of `records`, in order, as `append` does
-    /// one: their positions, in the same order, each higher than the one
-    /// before; a record whose append begins meanwhile may take a position
-    /// among them. A transaction's records go so at its commit (RULES.md
-    /// D25). Default: `append` of each.
+    /// one. It returns their positions, in the same order, each higher than
+    /// the one before. A record whose append begins meanwhile may take a
+    /// position among them. A transaction's records go so at its commit
+    /// (RULES.md D25). The default is `append` of each.
     ///
     /// # Errors
     ///
-    /// As `append`; the records before the one refused may be appended.
+    /// As `append`. The records before the one refused may be appended.
     fn append_all(&self, records: &[Vec<u8>]) -> Result<Vec<Lsn>> {
         records.iter().map(|record| self.append(record)).collect()
     }
     /// \[DESIGN\] (RULES.md D882) Appends the records laid end to end
     /// in `bytes`, each ending at its place in `ends`, in order, as
-    /// `append_all` appends them: a transaction's at its commit, which it
-    /// holds in one buffer. Default: `append_all` of a copy of each.
+    /// `append_all` appends them. A transaction's go so at its commit, from
+    /// the one buffer it holds them in. The default is `append_all` of a
+    /// copy of each.
     ///
     /// # Errors
     ///
@@ -137,9 +138,9 @@ pub trait Log: Send + Sync {
         self.append_all(&run_records(bytes, ends).map(<[u8]>::to_vec).collect::<Vec<_>>())
     }
     /// \[DESIGN\] (RULES.md D1146) Appends one record whose bytes are
-    /// `parts` end to end, as `append` appends one: a load's group, its
-    /// head and its extent, which a log on disk writes with no copy made.
-    /// Default: `append` of them joined.
+    /// `parts` end to end, as `append` appends one. A load's group goes so,
+    /// as its head and its extent, which a log on disk writes with no copy
+    /// made. The default is `append` of them joined.
     ///
     /// # Errors
     ///
@@ -151,17 +152,17 @@ pub trait Log: Send + Sync {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `through` is not a position of this log; SQLCODE -915
-    /// if the sync fails, when nothing more is promised: the database then
+    /// SQLCODE -910 if `through` is not a position of this log. SQLCODE -915
+    /// if the sync fails, when nothing more is promised. The database then
     /// takes no change until it is opened again (RULES.md D25). A sync
     /// tried again after one failed may succeed without what the failed
     /// one lost, so the file log fails every later sync too.
     fn sync(&self, through: Lsn) -> Result<()>;
-    /// \[DESIGN\] As `sync`, and the position before which every record
-    /// is now durable, past `through`: a group commit's sync may make
-    /// records appended after `through` durable too, which those waiting
-    /// on them can then count as such without a sync of their own.
-    /// Default: just past `through`.
+    /// \[DESIGN\] As `sync`, returning the position before which every
+    /// record is now durable, past `through`. A group commit's sync may make
+    /// records appended after `through` durable too. Those waiting on them
+    /// can then count them as such without a sync of their own. The default
+    /// is just past `through`.
     ///
     /// # Errors
     ///
@@ -171,15 +172,15 @@ pub trait Log: Send + Sync {
         Ok(Lsn(through.0.saturating_add(1)))
     }
     /// \[DESIGN\] Whether it holds records in memory before it writes
-    /// them (`write_buffered`, RULES.md D921). Default: no.
+    /// them (`write_buffered`, RULES.md D921). The default is false.
     fn buffers(&self) -> bool {
         false
     }
     /// \[DESIGN\] Writes the records it holds in memory, if it holds any
     /// before it writes them, as the file log holds a segment's (RULES.md
-    /// D921): they are then where a failure of the process leaves them,
-    /// though durable only once synced. Default: nothing, a log that holds
-    /// none.
+    /// D921). They are then where a failure of the process leaves them,
+    /// though durable only once synced. The default does nothing, for a log
+    /// that holds none.
     ///
     /// # Errors
     ///
@@ -189,8 +190,8 @@ pub trait Log: Send + Sync {
     }
     /// The records at or after `from`, in order.
     fn read_from(&self, from: Lsn) -> Records<'_>;
-    /// The record at `at`, if the log holds one there. Default: the first
-    /// record `read_from(at)` yields, if it is at `at`.
+    /// The record at `at`, if the log holds one there. The default is the
+    /// first record `read_from(at)` yields, if it is at `at`.
     ///
     /// # Errors
     ///
@@ -209,13 +210,13 @@ pub trait Log: Send + Sync {
     /// \[EXTENSION\] Appends `record`, the database's record of the group
     /// of replicas keeping it reconfigured to `members`, each its number
     /// and `host:port`, as the last record of the group's epoch (RULES.md
-    /// D57): the position it has, synced like any. Default: refused, the
-    /// database being kept by no group.
+    /// D57). It returns the position it has, synced like any. The default
+    /// refuses, for a database kept by no group.
     ///
     /// # Errors
     ///
     /// SQLCODE -910 if the log is no group's, or the group's replica serves
-    /// as no primary; as `append`.
+    /// as no primary. As `append`.
     fn reconfigure(&self, _record: &[u8], _members: &[(u32, String)]) -> Result<Lsn> {
         Err(SqlError::new(
             Code::Api,
@@ -227,25 +228,25 @@ pub trait Log: Send + Sync {
     /// \[EXTENSION\] Through where the group of replicas keeping it knows
     /// its records committed, all of them held (RULES.md D57, D1413). A
     /// database following the log, opened from its files, recovers through
-    /// it, not from its last checkpoint alone. Default: none known, a log
-    /// that no group keeps.
+    /// it, not from its last checkpoint alone. The default is none known,
+    /// for a log that no group keeps.
     fn committed(&self) -> Lsn {
         Lsn(0)
     }
     /// \[DESIGN\] The bytes of the records appended from position `from` to
-    /// position `to`, as the log's own layout tells them (RULES.md D1231):
-    /// none if `to` comes first. A log whose positions are its bytes
-    /// answers from the positions alone; one whose positions number its
-    /// records, from the marks it keeps as it appends (`marks.rs`). Asked
-    /// at each commit that wrote, by the checkpoint's count of the log's
-    /// bytes (CHECKPOINT.AFTER_BYTES, RULES.md D1137), so it takes no lock
+    /// position `to`, as the log's own layout tells them (RULES.md D1231).
+    /// None if `to` comes first. A log whose positions are its bytes answers
+    /// from the positions alone. One whose positions number its records
+    /// answers from the marks it keeps as it appends (`marks.rs`). The
+    /// checkpoint's count of the log's bytes asks it at each commit that
+    /// wrote (CHECKPOINT.AFTER_BYTES, RULES.md D1137). So it takes no lock
     /// the appends contend for where the layout spares it.
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64;
     /// \[DESIGN\] Whether the database writing to it may serve a
-    /// statement's reads now, asked as each statement begins: a log a
-    /// group of replicas keeps refuses them on a primary that has not
-    /// lately confirmed a quorum follows its view (RULES.md D1417). Asked
-    /// of every statement, it takes no lock. Default: every read served.
+    /// statement's reads now, asked as each statement begins. A log a group
+    /// of replicas keeps refuses them on a primary that has not lately
+    /// confirmed a quorum follows its view (RULES.md D1417). It is asked of
+    /// every statement, so it takes no lock. The default serves every read.
     ///
     /// # Errors
     ///
@@ -257,7 +258,7 @@ pub trait Log: Send + Sync {
 
 /// \[DESIGN\] (RULES.md D882) The records of a run laid end to end in
 /// `bytes`, each ending at its place in `ends`, in order
-/// (`Log::append_run`): an end past `bytes`, or before the one before it,
+/// (`Log::append_run`). An end past `bytes`, or before the one before it,
 /// gives an empty record.
 pub fn run_records<'r>(bytes: &'r [u8], ends: &'r [usize]) -> impl ExactSizeIterator<Item = &'r [u8]> + Clone {
     (0..ends.len()).map(move |at| {
@@ -266,14 +267,15 @@ pub fn run_records<'r>(bytes: &'r [u8], ends: &'r [usize]) -> impl ExactSizeIter
     })
 }
 
-/// \[DESIGN\] A log in memory: records survive only as long as the process,
+/// \[DESIGN\] A log in memory. Records survive only as long as the process,
 /// whatever LOG.DURABILITY says (`Log::set_durability`, not overridden).
-/// Positions are 1, 2, 3, ...; appends take turns under one short lock.
+/// Positions are 1, 2, 3, and so on. Appends take turns under one short lock.
 #[derive(Debug, Default)]
 pub struct MemoryLog {
     state: Mutex<MemoryState>,
 }
 
+/// What a `MemoryLog` holds under its lock.
 #[derive(Debug, Default)]
 struct MemoryState {
     /// The records kept, oldest first.
@@ -333,7 +335,7 @@ impl Log for MemoryLog {
     fn end(&self) -> Lsn {
         Lsn(lock_builtin(&self.state).last.saturating_add(1))
     }
-    /// Positions are consecutive: a position's place is its distance from
+    /// Positions are consecutive, so a position's place is its distance from
     /// the first kept.
     fn bytes_between(&self, from: Lsn, to: Lsn) -> u64 {
         let state = lock_builtin(&self.state);

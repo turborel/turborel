@@ -69,7 +69,9 @@ impl Core {
     /// holds. Its service, its fetch and its export served are cleared as
     /// in a driver new. Its database is asked to be deposed and opened
     /// again, which tells the consensus where it holds the log
-    /// (`Input::Opened`). A retirement and the reads' tick count are kept.
+    /// (`Input::Opened`). A retirement is kept. The ticks its reads count
+    /// are brought to those taken, as a failure part way through stepping
+    /// them took more than it stepped (`Gate::caught_up`).
     fn started_again(&mut self, consensus: Box<dyn Consensus>, journal: Box<dyn Journal>, recovered: Recovered) {
         self.consensus = consensus;
         self.journal = journal;
@@ -88,6 +90,7 @@ impl Core {
         self.fetching = None;
         self.source = None;
         self.failed = None;
+        self.gate.caught_up();
         self.gate_reads();
     }
 }

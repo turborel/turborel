@@ -1,10 +1,14 @@
+//! Unit tests of a character string's two forms, held in the value and
+//! shared, against the `String` a value held before (RULES.md R-TEST-1,
+//! D960).
+
 use std::collections::HashMap;
 use std::hash::{BuildHasher, RandomState};
 
 use super::*;
 use crate::value::{DataType, Value};
 
-/// Half the capacity: the characters of two octets that fill it.
+/// Half the capacity, so as many characters of two octets fill it.
 const HALF: usize = INLINE >> 1;
 
 /// A string of `n` octets, one to a character.
@@ -12,8 +16,9 @@ fn ascii(n: usize) -> String {
     "abcdefghij".chars().cycle().take(n).collect()
 }
 
-/// `text` in the shared form, whatever its length: the form a string that
-/// would fit in the value is never given, made here to compare the forms.
+/// `text` in the shared form, whatever its length. A string that would
+/// fit in the value is never given this form, but it is made here to
+/// compare the forms.
 fn shared(text: &str) -> CharString {
     CharString(Form::Shared(Arc::from(text)))
 }
@@ -44,7 +49,7 @@ fn a_string_is_held_inline_up_to_the_capacity() {
 }
 
 /// Verifies: [DESIGN] (RULES.md D960) the capacity counts octets, not
-/// characters: a string whose last character ends at the capacity is held
+/// characters. A string whose last character ends at the capacity is held
 /// in the value, one whose last character crosses it is not, and neither
 /// is cut within a character.
 #[test]
@@ -58,7 +63,7 @@ fn a_character_of_several_octets_at_the_capacity_is_whole() {
     let four = format!("{}😀", ascii(INLINE - 4));
     assert_eq!(CharString::from(four.as_str()).as_str(), four);
     assert!(CharString::from(four.as_str()).is_inline());
-    // A character NUL is text as any other: the zeros past a string held
+    // A character NUL is text as any other. The zeros past a string held
     // in the value are not taken for it.
     let nul = CharString::from("a\0");
     assert_eq!((nul.as_str(), nul.len()), ("a\0", 2));
@@ -249,10 +254,10 @@ fn corpus() -> Vec<String> {
 
 /// Verifies: [DESIGN] (RULES.md D960) against the `String` a character
 /// string was held in before, over strings of up to past twice the
-/// capacity in either form: the same text, octets, length, characters
-/// and trailing spaces left out; equal, ordered and hashed as the
-/// `String`s are; padded and joined to the same text; and octets read as
-/// UTF-8 or refused as the `String` reads them.
+/// capacity in either form. Each gives the same text, octets, length,
+/// characters and text without trailing spaces. They are equal, ordered
+/// and hashed as the `String`s are, padded and joined to the same text,
+/// and octets are read as UTF-8 or refused as the `String` reads them.
 #[test]
 fn every_operation_gives_what_a_string_gives() {
     let all = corpus();

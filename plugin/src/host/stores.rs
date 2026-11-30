@@ -1,7 +1,7 @@
 //! \[EXTENSION\] The host kinds that keep the database's data (RULES.md
-//! D248, D250): log storage, catalog storage and spill, each a trait
-//! whose methods are its operations. Each store is named by the
-//! database's directory, as the host was given it.
+//! D248, D250). They are log storage, catalog storage and spill, each a
+//! trait whose methods are its operations. Each log and catalog store is
+//! named by the database's directory, as the host was given it.
 
 use turborel::bytes::{Put, Reader};
 use turborel::plugin::manifest::HostKind;
@@ -24,8 +24,8 @@ pub trait LogStore: Send {
     ///
     /// The store's, which stops the node.
     fn exists(&mut self, dir: &str) -> Answer<bool>;
-    /// The log of `dir` opened: the position after its last record, none
-    /// if there is no log.
+    /// The log of `dir` opened. It answers the position after its last
+    /// record, or none if there is no log.
     ///
     /// # Errors
     ///
@@ -41,7 +41,7 @@ pub trait LogStore: Send {
     ///
     /// # Errors
     ///
-    /// As `exists`: nothing it held durable before is lost.
+    /// As `exists`. Nothing it held durable before is lost.
     fn append(&mut self, dir: &str, records: &[(u64, Vec<u8>)]) -> Answer<()>;
     /// At most `max` records from `from`, in order, and whether more follow.
     ///
@@ -57,9 +57,10 @@ pub trait LogStore: Send {
     fn truncate(&mut self, dir: &str, before: u64) -> Answer<()>;
 }
 
-/// Kind 24, catalog storage: the last image of the catalog recorded.
+/// Kind 24, catalog storage, which keeps the last image of the catalog
+/// recorded.
 pub trait CatalogKeeper: Send {
-    /// The store of `dir`, if one was made: its last image, if any.
+    /// The store of `dir`, if one was made, with its last image, if any.
     ///
     /// # Errors
     ///
@@ -71,8 +72,8 @@ pub trait CatalogKeeper: Send {
     ///
     /// As `open`.
     fn create(&mut self, dir: &str) -> Answer<()>;
-    /// `image` recorded as the last, durable before it answers;
-    /// `compact_after` records kept before it compacts, as it likes.
+    /// `image` recorded as the last, durable before it answers. It may keep
+    /// `compact_after` records before it compacts, as it likes.
     ///
     /// # Errors
     ///
@@ -80,16 +81,16 @@ pub trait CatalogKeeper: Send {
     fn record(&mut self, dir: &str, image: &[u8], compact_after: u64) -> Answer<()>;
 }
 
-/// Kind 25, spill: tables and runs, each named by the id it gives, kept
-/// in the one process an area keeps.
+/// Kind 25, spill, of tables and runs, each named by the id it gives,
+/// kept in the one process an area keeps.
 pub trait SpillStore: Send {
-    /// A new table: its id.
+    /// A new table, and its id.
     ///
     /// # Errors
     ///
     /// The store's, which stops the node.
     fn table(&mut self) -> Answer<u64>;
-    /// A new run: its id.
+    /// A new run, and its id.
     ///
     /// # Errors
     ///
@@ -120,7 +121,7 @@ pub trait SpillStore: Send {
     ///
     /// As `table`.
     fn get(&mut self, id: u64, key: &[u8]) -> Answer<Vec<Vec<u8>>>;
-    /// The first `value` under `key` removed: whether there was one.
+    /// The first `value` under `key` removed, and whether there was one.
     ///
     /// # Errors
     ///
@@ -209,9 +210,7 @@ impl<T: SpillStore> Spilled<T> {
                 out.put_u8(u8::from(more));
             }
             h::SPILL_INSERT => {
-                let flat = h::parts(r)?;
-                let pairs = flat.chunks(2).filter_map(|c| Some((c.first()?.clone(), c.get(1)?.clone()))).collect();
-                self.0.insert(id, pairs)?;
+                self.0.insert(id, pairs_of(h::parts(r)?)?)?;
             }
             h::SPILL_GET => {
                 let got = self.0.get(id, r.bytes()?)?;
@@ -262,3 +261,19 @@ impl Plugin {
         self.host(HostKind::Spill.code(), name, Spilled(store))
     }
 }
+
+/// The keys and values of a SPILL_INSERT, which holds them in turn.
+///
+/// # Errors
+///
+/// SQLSTATE 38000 if the last key has no value.
+fn pairs_of(flat: Vec<Vec<u8>>) -> Answer<Vec<(Vec<u8>, Vec<u8>)>> {
+    if !flat.len().is_multiple_of(2) {
+        return Err(PluginError::external("a spill insert holds a key without its value"));
+    }
+    let mut parts = flat.into_iter();
+    Ok(std::iter::from_fn(|| Some((parts.next()?, parts.next()?))).collect())
+}
+
+#[cfg(test)]
+mod tests;

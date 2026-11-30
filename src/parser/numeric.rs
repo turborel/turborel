@@ -1,4 +1,4 @@
-//! The syntax of Feature T621 [ISO/IEC 9075-2:2023 §6.31, §10.9]: the
+//! The syntax of Feature T621 [ISO/IEC 9075-2:2023 §6.31, §10.9]. It covers the
 //! numeric value functions LN, EXP, POWER, SQRT, FLOOR and CEIL or
 //! CEILING, and the set functions STDDEV_POP, STDDEV_SAMP, VAR_POP,
 //! VAR_SAMP and the `<binary set function>`s; of Features T441, T622,

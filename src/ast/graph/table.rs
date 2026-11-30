@@ -2,7 +2,7 @@
 //! §7.6] that matches a graph pattern in a property graph and gives a row
 //! of its COLUMNS per match, per node or per step of a path.
 
-use super::{GraphPattern, GraphVariable};
+use super::{GraphPattern, GraphVariable, ParenthesizedPath, PathExpression};
 use crate::ast::{SearchCondition, Subquery, SystemTimeKind, SystemTimeRead, TableName, ValueExpression};
 
 /// GRAPH_TABLE ( `<graph reference>` MATCH `<graph pattern>` \[`<rows
@@ -32,7 +32,7 @@ pub struct GraphTable {
 }
 
 /// \[EXTENSION\] [GS §20] OPTIONS ( `<graph option>` \[, ...\] ) after
-/// COLUMNS: each limit of its path search written, in place of its
+/// COLUMNS. It holds each limit of its path search written, in place of its
 /// setting's.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GraphLimits {
@@ -53,9 +53,9 @@ pub struct GraphLimits {
 pub enum GraphReference {
     /// A property graph's name, perhaps of a schema.
     Named(TableName),
-    /// \[EXTENSION\] LINE_GRAPH ( `<graph name>` , `<label>` ): the graph
-    /// whose nodes are the named graph's edges of the label, an edge from
-    /// each to each that follows it.
+    /// \[EXTENSION\] LINE_GRAPH ( `<graph name>` , `<label>` ). It is the
+    /// graph whose nodes are the named graph's edges of the label, with an
+    /// edge from each to each that follows it.
     LineGraph {
         /// The graph.
         graph: TableName,
@@ -81,12 +81,12 @@ impl GraphReference {
 pub enum GraphRows {
     /// ONE ROW PER MATCH, also when none is written.
     Match,
-    /// ONE ROW PER VERTEX ( `<variable>` ): a row per node of the path,
-    /// the variable bound to it.
+    /// ONE ROW PER VERTEX ( `<variable>` ). It gives a row per node of the
+    /// path, with the variable bound to it.
     Vertex(GraphVariable),
-    /// ONE ROW PER STEP ( `<variable>` , `<variable>` , `<variable>` ): a
-    /// row per edge of the path, bound to the second, its nodes before and
-    /// after to the first and third.
+    /// ONE ROW PER STEP ( `<variable>` , `<variable>` , `<variable>` ). It
+    /// gives a row per edge of the path. The edge is bound to the second,
+    /// and its nodes before and after to the first and third.
     Step(GraphVariable, GraphVariable, GraphVariable),
 }
 
@@ -114,7 +114,7 @@ pub enum GraphColumn {
         /// Where the value begins.
         at: usize,
     },
-    /// `<variable>`.*: every property of every label the element may
+    /// `<variable>`.*, every property of every label the element may
     /// have.
     All(GraphVariable),
 }
@@ -148,32 +148,60 @@ impl GraphTable {
 
 impl GraphPattern {
     /// Adds to `conditions` and `values` the search conditions and value
-    /// expressions written in it: its prefilters and postfilter, its
-    /// properties' values and its selectors' costs.
+    /// expressions written in it. These are its prefilters and postfilter,
+    /// its properties' values and its selectors' costs.
     pub fn operands<'a>(&'a self, conditions: &mut Vec<&'a SearchCondition>, values: &mut Vec<&'a ValueExpression>) {
         conditions.extend(&self.where_clause);
-        let mut todo: Vec<&super::PathExpression> = Vec::new();
+        let mut todo: Vec<&PathExpression> = Vec::new();
         for path in &self.paths {
             prefix_cost(path.prefix.as_ref(), values);
             todo.push(&path.expression);
         }
         prefix_cost(self.keep.as_ref(), values);
         conditions.extend(self.segments.iter().map(|s| &s.condition));
-        while let Some(expression) = todo.pop() {
-            for factor in expression.terms().iter().flat_map(|t| &t.factors) {
-                let element = match &factor.primary {
-                    super::PathPrimary::Node(e) => e,
-                    super::PathPrimary::Edge(e) => &e.filler,
-                    super::PathPrimary::Parenthesized(p) => {
-                        conditions.extend(&p.where_clause);
-                        prefix_cost(p.prefix.as_ref(), values);
-                        todo.push(&p.expression);
-                        continue;
-                    }
-                };
-                conditions.extend(&element.where_clause);
-                values.extend(element.properties.iter().map(|p| &p.value));
-            }
+        expression_operands(todo, conditions, values);
+    }
+}
+
+impl ParenthesizedPath {
+    /// Calls `f` with each subquery of its conditions and values, not
+    /// those nested in them. It is the pattern of an EXISTS IN PATH, whose
+    /// subqueries are those of the condition it is in.
+    pub fn for_each_subquery<'a>(&'a self, f: &mut dyn FnMut(&'a Subquery)) {
+        let (mut conditions, mut values) = (Vec::new(), Vec::new());
+        conditions.extend(&self.where_clause);
+        prefix_cost(self.prefix.as_ref(), &mut values);
+        expression_operands(vec![&self.expression], &mut conditions, &mut values);
+        for c in conditions {
+            c.for_each_subquery(f);
+        }
+        for v in values {
+            v.for_each_subquery(f);
+        }
+    }
+}
+
+/// Adds to `conditions` and `values` those of the path patterns `todo`,
+/// their parenthesized path patterns' among them.
+fn expression_operands<'a>(
+    mut todo: Vec<&'a PathExpression>,
+    conditions: &mut Vec<&'a SearchCondition>,
+    values: &mut Vec<&'a ValueExpression>,
+) {
+    while let Some(expression) = todo.pop() {
+        for factor in expression.terms().iter().flat_map(|t| &t.factors) {
+            let element = match &factor.primary {
+                super::PathPrimary::Node(e) => e,
+                super::PathPrimary::Edge(e) => &e.filler,
+                super::PathPrimary::Parenthesized(p) => {
+                    conditions.extend(&p.where_clause);
+                    prefix_cost(p.prefix.as_ref(), values);
+                    todo.push(&p.expression);
+                    continue;
+                }
+            };
+            conditions.extend(&element.where_clause);
+            values.extend(element.properties.iter().map(|p| &p.value));
         }
     }
 }

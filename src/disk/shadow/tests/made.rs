@@ -1,4 +1,4 @@
-//! Unit tests of shadow files made and removed: at commits, so after a
+//! Unit tests of shadow files made and removed at commits, so after a
 //! crash a directory is as the last commit left it (RULES.md R-TEST-1,
 //! R-TEST-2).
 
@@ -11,7 +11,7 @@ fn listed(fs: &dyn FileSystem) -> Vec<PathBuf> {
     fs.read_dir(Path::new("/d")).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D30, files made: one made is not on the
+/// Verifies: [DESIGN] RULES.md D30, files made. One made is not on the
 /// disk until a commit, so a crash before loses it, side files and all,
 /// and it may be made again; opened again while known, it is the same
 /// file; a handle dropped loses no write, the file forgotten once a commit
@@ -46,7 +46,7 @@ fn a_file_made_is_made_at_its_commit() {
     assert_eq!(content_of(&shadows, PATH), b"made", "opened again from the disk");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, files removed: one removed is gone as
+/// Verifies: [DESIGN] RULES.md D30, files removed. One removed is gone as
 /// written at once, refused to open and to remove again with SQLCODE
 /// -915, but on the disk until a commit, so a crash before brings it back
 /// as the last commit left it; after the commit it is gone. One never
@@ -81,10 +81,10 @@ fn a_file_removed_is_removed_at_the_commit() {
 }
 
 /// Verifies: [DESIGN] RULES.md D30, a file removed and made again before
-/// a commit is the file emptied: the commit leaves only what was written
-/// since. One made, sealed, then removed, is made by that batch's commit
-/// and removed by the next; a handle kept to a file removed leaves it
-/// known, with nothing to commit.
+/// a commit is the file emptied, so the commit leaves only what was
+/// written since. One made, sealed, then removed, is made by that batch's
+/// commit and removed by the next. A handle kept to a file removed leaves
+/// it known, with nothing to commit.
 #[test]
 fn a_file_removed_and_made_again_is_emptied() {
     let disk = disk();
@@ -116,8 +116,8 @@ fn a_file_removed_and_made_again_is_emptied() {
 }
 
 /// Verifies: [DESIGN] RULES.md D30, a crash after the commit block of a
-/// batch that made a file, or removed one, before the file was touched:
-/// recovering the directory makes it, as written, or removes it.
+/// batch that made a file, or removed one, before the file was touched.
+/// Recovering the directory makes it, as written, or removes it.
 #[test]
 fn a_crash_after_the_commit_block_makes_or_removes() {
     let disk = disk();
@@ -139,8 +139,8 @@ fn a_crash_after_the_commit_block_makes_or_removes() {
 }
 
 /// Verifies: [DESIGN] RULES.md D30, recovering a directory leaves a file
-/// known alone: its side file is the one written to, not one to recover;
-/// a file of a directory under it is recovered too.
+/// known alone, because its side file is the one written to, not one to
+/// recover. A file of a directory under it is recovered too.
 #[test]
 fn recovering_a_directory_leaves_files_known() {
     let disk = disk();

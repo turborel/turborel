@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR: where it may be, the
+//! [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR, where it may be, the
 //! sequence generator it names, and USAGE on it.
 //!
 //! It is directly in the select list of a `<query specification>` that is
@@ -20,8 +20,8 @@ use crate::logical::Expr;
 use crate::value::DataType;
 
 impl Binder<'_> {
-    /// [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR `name`: of the type of the
-    /// sequence generator it names \[SR3\].
+    /// [ISO/IEC 9075-2:2023 §6.14] NEXT VALUE FOR `name`. It is of the type
+    /// of the sequence generator it names \[SR3\].
     ///
     /// # Errors
     ///
@@ -46,15 +46,6 @@ impl Binder<'_> {
         }
         let t = seq.data_type.clone();
         Ok((Expr::NextValue(Arc::new(seq)), t))
-    }
-
-    /// `bind`, the first row it binds holding an aggregate's sort keys
-    /// after its first field (`Binder::sorting`).
-    pub(super) fn sorted<T>(&self, bind: impl FnOnce() -> T) -> T {
-        let before = self.sorting.replace(true);
-        let bound = bind();
-        self.sorting.set(before);
-        bound
     }
 
     /// `bind`, run with what it binds drawing values of sequence generators

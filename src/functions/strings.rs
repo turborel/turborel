@@ -9,14 +9,14 @@
 //! LOWER in `strings/fold.rs`, and the `<normalized predicate>` in
 //! `strings/normalized.rs`.
 //!
-//! A result is of the type its Syntax Rules give: CHARACTER VARYING of
-//! SUBSTRING [§6.7 SR2a], the string's type of UPPER and
-//! LOWER [§6.7 SR3a], which fold every character that has a case
-//! (`strings/fold.rs`), and of `||` fixed or varying as its operands are
-//! [§6.13 SR3a]. Of binary strings [ISO/IEC 9075-2:2023 §4.4], `||`,
+//! A result is of the type its Syntax Rules give. That is CHARACTER VARYING
+//! of SUBSTRING [§6.7 SR2a], the string's type of UPPER and LOWER [§6.7
+//! SR3a], which fold every character that has a case (`strings/fold.rs`),
+//! and of `||` fixed or varying as its operands are [§6.13 SR3a]. Of binary
+//! strings [ISO/IEC 9075-2:2023 §4.4], `||`,
 //! SUBSTRING, POSITION and OCTET_LENGTH take them too, as SQL:2023's rules
 //! say. Of large objects [ISO/IEC 9075-2:2023 §6.32, §6.33] each gives a
-//! large object of its family, never holding one whole (RULES.md D79):
+//! large object of its family, never holding one whole (RULES.md D79).
 //! `||` and SUBSTRING slice and join, and UPPER and LOWER write a chunk at
 //! a time (`functions/lobs/ops.rs`).
 
@@ -44,8 +44,8 @@ pub use normalized::{IsNormalized, NORMALIZED, normal_form};
 pub use overlay::{OVERLAY, PLACING};
 use shapes::{large, large_concatenation};
 
-/// The key word under which concatenation is registered: an operator, so no
-/// call by name reaches it.
+/// The key word under which concatenation is registered. It is an operator,
+/// so no call by name reaches it.
 pub const CONCATENATION: &str = "||";
 
 /// The names CHAR_LENGTH, POSITION, SUBSTRING and OVERLAY are registered
@@ -101,8 +101,8 @@ fn no_units(name: &str, units: Option<CharUnits>) -> Result<()> {
     }
 }
 
-/// The type of a length or position [§6.6 SR2, SR5]: exact numeric with
-/// implementation-defined precision, `BIGINT_PRECISION`, and scale 0.
+/// The type of a length or position [§6.6 SR2, SR5]. It is exact numeric
+/// with implementation-defined precision, `BIGINT_PRECISION`, and scale 0.
 const COUNTED: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
 /// The length of `t`, a character string type, its maximum length if it
@@ -268,10 +268,10 @@ fn lob_kind(v: &Value) -> Option<LobKind> {
     if let Value::Lob(l) = v { Some(l.kind()) } else { None }
 }
 
-/// [§6.13] `<concatenation>`: the characters of one string, then the
-/// other's \[GR2\]; null if either is \[GR2a\]. Of the sum of their
-/// lengths: varying if either is, else fixed \[SR3a\]; a large object if
-/// either is [ISO/IEC 9075-2:2023 §6.32 SR3b i, SR6a i].
+/// [§6.13] `<concatenation>`, the characters of one string, then the
+/// other's \[GR2\]. It is null if either is \[GR2a\]. It is of the sum of
+/// their lengths, varying if either is, else fixed \[SR3a\]. It is a large
+/// object if either is [ISO/IEC 9075-2:2023 §6.32 SR3b i, SR6a i].
 struct Concatenation;
 
 impl ScalarFunction for Concatenation {
@@ -287,7 +287,7 @@ impl ScalarFunction for Concatenation {
             return binary_concatenation(x.saturating_add(y), xv || yv);
         }
         let length = character(CONCATENATION, a)?.saturating_add(character(CONCATENATION, b)?);
-        // [ISO/IEC 9075-2:2023 §6.1 SR16] in octets if both are, else in
+        // [ISO/IEC 9075-2:2023 §6.1 SR16] In octets if both are, else in
         // characters, which a length in octets bounds.
         let units = if units_of(a) == units_of(b) { units_of(a) } else { CharUnits::Characters };
         // [SR3a i] varying, at most the longest varying string.
@@ -321,22 +321,24 @@ impl ScalarFunction for Concatenation {
         if matches!(a, Value::Binary(_)) || matches!(b, Value::Binary(_)) {
             return Ok(Value::Null);
         }
-        // Two strings held as values are joined as they are held: in the
-        // value, with no allocation, where both fit (RULES.md D960).
+        // Two strings held as values are joined as they are held, in the
+        // value with no allocation where both fit (RULES.md D960).
         if let (Value::Char(a), Value::Char(b)) = (a, b) {
             return Ok(Value::Char(a.joined(b)));
         }
-        Ok(match (text(a)?, text(b)?) {
-            (Some(a), Some(b)) => Value::Char(format!("{a}{b}").into()),
-            (None, _) | (_, None) => Value::Null,
-        })
+        // Not both character strings, so of two values `text` takes one is
+        // null and so is the result [GR2a]. Any other value is a fault of
+        // binding, which `text` refuses.
+        text(a)?;
+        text(b)?;
+        Ok(Value::Null)
     }
 }
 
 /// [ISO/IEC 9075-2:2023 §6.32 SR6a] The type of `<binary
-/// concatenation>`: of `length` octets, varying if an operand is, at most
-/// the longest varying binary string \[SR6a ii\]; else fixed, no longer than
-/// the longest fixed one \[SR6a iii\].
+/// concatenation>`, of `length` octets. It is varying if an operand is, at
+/// most the longest varying binary string \[SR6a ii\]. Else it is fixed, no
+/// longer than the longest fixed one \[SR6a iii\].
 fn binary_concatenation(length: u32, varying: bool) -> Result<DataType> {
     if varying {
         return Ok(DataType::VarBinary { length: length.min(MAX_BINARY_LENGTH) });
@@ -351,7 +353,7 @@ fn binary_concatenation(length: u32, varying: bool) -> Result<DataType> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.32 GR3b ii] `s`, joined, if no longer than the
-/// longest varying binary string; else its first octets, if those after
+/// longest varying binary string. Else its first octets, if those after
 /// are all X'00'. Joined fixed strings are never longer \[SR6a iii\].
 ///
 /// # Errors
@@ -370,25 +372,25 @@ fn within_most(s: Binary) -> Result<Value> {
 }
 
 /// [§17.6 GR5] The type of a `<dynamic parameter specification>` one of
-/// two operands, at `position`: BINARY VARYING beside a binary string,
-/// else CHARACTER VARYING; none beside another parameter.
+/// two operands, at `position`. It is BINARY VARYING beside a binary
+/// string, else CHARACTER VARYING. None beside another parameter.
 fn beside(position: usize, args: &[Option<DataType>]) -> Option<ParameterType> {
     let other = args.get(usize::from(position == 0))?.as_ref()?;
     Some(if other.is_binary() { ParameterType::Of(DataType::VarBinary { length: MAX_BINARY_LENGTH }) } else { ParameterType::Varying })
 }
 
 /// [§6.7] `<character substring function>`, and [ISO/IEC 9075-2:2023
-/// §6.33] `<binary substring function>`: SUBSTRING(C FROM S \[FOR L\]),
-/// called with C, S and, if written, L; [Feature T062] its positions in
-/// the units written after USING, characters if none.
+/// §6.33] `<binary substring function>`, SUBSTRING(C FROM S \[FOR L\]).
+/// It is called with C, S and, if written, L. [Feature T062] Its positions
+/// are in the units written after USING, characters if none.
 struct Substring {
     units: Option<CharUnits>,
 }
 
 /// [§6.7 GR1b-GR1e; ISO/IEC 9075-2:2023 §6.33 GR3, GR17] Where
 /// SUBSTRING's result starts and ends in a string of `length` characters
-/// or octets, from 0, end excluded, of S and L, `args` after the string;
-/// none if S or L is null.
+/// or octets, from 0, end excluded, of S and L, `args` after the string.
+/// None if S or L is null.
 ///
 /// # Errors
 ///
@@ -463,8 +465,8 @@ impl ScalarFunction for Substring {
         // [SR2a] varying, as long as the string at most.
         Ok(DataType::Varying { length: character(self.name(), source)?, units: CharUnits::Characters })
     }
-    /// [§17.6 GR5c] the start and the length NUMERIC(P, 0), P the greatest
-    /// precision; the string none \[GR4p\].
+    /// [§17.6 GR5c] The start and the length are NUMERIC(P, 0), P the
+    /// greatest precision. The string takes none \[GR4p\].
     fn parameter_type(&self, position: usize, _args: &[Option<DataType>]) -> Option<ParameterType> {
         (position > 0).then_some(ParameterType::Of(DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric }))
     }
@@ -496,16 +498,17 @@ impl ScalarFunction for Substring {
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR3a] The characters of `c` whose octets,
 /// as UTF-8, lie wholly within octets `from` to `to`, from 0, end
-/// excluded: a character cut by either end is not taken (UV074).
+/// excluded. A character cut by either end is not taken (UV074).
 fn octets_within(c: &str, from: usize, to: usize) -> String {
     c.char_indices().filter(|(at, ch)| *at >= from && at.saturating_add(ch.len_utf8()) <= to).map(|(_, ch)| ch).collect()
 }
 
 /// \[DESIGN\] (RULES.md D1132) Whether a call of the function `name` of
 /// `args` raises nothing, `types` giving the declared types of the
-/// columns it reads: SUBSTRING of a column of a character string type, in
-/// any units, of a constant start, and of no length or a constant one not
-/// negative, as only a substring of negative length raises [§6.7 GR1d].
+/// columns it reads. SUBSTRING raises nothing of a column of a character
+/// string type, in any units, of a constant start, and of no length or a
+/// constant one not negative, as only a substring of negative length
+/// raises [§6.7 GR1d].
 pub(crate) fn substring_raise_free(name: &str, args: &[crate::logical::Expr], types: crate::logical::Types<'_>) -> bool {
     use crate::logical::Expr;
     let names =

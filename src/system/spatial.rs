@@ -2,13 +2,14 @@
 //! Information Schema, ST_INFORMTN_SCHEMA, and the Definition Schema it
 //! reads, ST_DEFINITION_SCHEMA (RULES.md D121).
 //!
-//! Clause 20's base tables are "only a model" [§20.1], so each is a system
-//! table made from the definitions as a statement reads it, and, as the
-//! Definition Schema of ISO/IEC 9075 is, read only by the views of its
-//! Information Schema. Those views are the standard's definitions
-//! (`SPATIAL_VIEWS`), bound as INFORMATION_SCHEMA binds its own, SELECT on
-//! them PUBLIC's: ST_GEOMETRY_COLUMNS shows what INFORMATION_SCHEMA.COLUMNS
-//! shows its user, of the columns the base table lists.
+//! Clause 20's base tables are "only a model" [§20.1]. So each is a system
+//! table made from the definitions as a statement reads it. As with the
+//! Definition Schema of ISO/IEC 9075, only the views of its Information
+//! Schema read it. Those views are the standard's definitions
+//! (`SPATIAL_VIEWS`), bound as INFORMATION_SCHEMA binds its own, and SELECT
+//! on them is PUBLIC's. So ST_GEOMETRY_COLUMNS shows what
+//! INFORMATION_SCHEMA.COLUMNS shows its user, of the columns the base table
+//! lists.
 //!
 //! * ST_GEOMETRY_COLUMNS lists each column of a table or view whose
 //!   declared type is ST_Geometry or one of its subtypes [§20.2
@@ -96,9 +97,9 @@ fn geometry_columns_columns() -> Vec<ColumnDesc> {
 }
 
 /// Each column of a base table or view of a geometry type, with the name
-/// of the system it is registered with (`ST_REGISTERGEOMETRYCOLUMN`); of
-/// one not registered, of the system its type's SRID identifies, if one
-/// is supplied or defined.
+/// of the system it is registered with (`ST_REGISTERGEOMETRYCOLUMN`). A
+/// column not registered has the system its type's SRID identifies, if
+/// one is supplied or defined.
 fn geometry_columns(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let spatial = seen.state.catalog.spatial();
@@ -161,9 +162,9 @@ fn systems(seen: &Seen<'_>) -> Vec<Row> {
 // [§20.4] ST_UNITS_OF_MEASURE
 // ---------------------------------------------------------------------------
 
-/// The units of measure supplied: name, type and the factor converting
-/// to the base unit, METRE of LINEAR and RADIAN of ANGULAR [§20.4
-/// Description 3].
+/// The units of measure supplied. Each has a name, a type and the factor
+/// converting to the base unit, which is METRE of LINEAR and RADIAN of
+/// ANGULAR [§20.4 Description 3].
 pub const UNITS: [(&str, &str, f64, &str); 12] = [
     ("METRE", "LINEAR", 1.0_f64, "the metre, the base unit of length"),
     ("KILOMETRE", "LINEAR", 1000.0_f64, "a thousand metres"),
@@ -200,8 +201,9 @@ fn units(_seen: &Seen<'_>) -> Vec<Row> {
 /// [Annex A.1] The meta-variables of what is not supported.
 const UNSUPPORTED: [&str; 1] = ["ST_MaxLEMeasureArrayElements"];
 
-/// [Annex A.1] Each meta-variable of an integer value: its value, 0 of no
-/// limit, none of what is not supported [§20.5 Description 2].
+/// [Annex A.1] Each meta-variable of an integer value, with its value. The
+/// value is 0 for no limit, and none for what is not supported [§20.5
+/// Description 2].
 pub fn sizing_values() -> Vec<(&'static str, Option<i64>, &'static str)> {
     let bytes = i64::try_from(crate::geometry::MAX_BYTES).unwrap_or(0);
     let gml = i64::try_from(crate::geometry::MAX_GEOMETRY_AS_GML).unwrap_or(0);
@@ -278,10 +280,11 @@ fn sizings(_seen: &Seen<'_>) -> Vec<Row> {
     sizing_values().into_iter().map(|(name, value, about)| vec![text(name), value.map_or(Value::Null, int), text(about)]).collect()
 }
 
-/// The name of the Information Schema view `v`, in its schema:
-/// SF_INFORMTN_SCHEMA of one of Simple feature access's (`sfa::VIEWS`),
-/// ST_INFORMTN_SCHEMA of one of `SPATIAL_VIEWS`, else INFORMATION_SCHEMA.
-/// Both name a view GEOMETRY_COLUMNS, so a view is told by its query too.
+/// The name of the Information Schema view `v`, in its schema. A view of
+/// Simple feature access's (`sfa::VIEWS`) is in SF_INFORMTN_SCHEMA, one of
+/// `SPATIAL_VIEWS` in ST_INFORMTN_SCHEMA, and any other in
+/// INFORMATION_SCHEMA. Both lists name a view GEOMETRY_COLUMNS, so a view
+/// is told by its query too.
 pub(crate) fn name_of(v: &SystemView) -> crate::catalog::QualifiedName {
     let among = |list: &[SystemView]| list.iter().any(|s| s.name == v.name && s.query == v.query);
     let auth = if among(sfa::VIEWS) {
@@ -301,7 +304,7 @@ pub(crate) fn name_of(v: &SystemView) -> crate::catalog::QualifiedName {
 /// [§19.2 to §19.6] The views of ST_INFORMTN_SCHEMA. ST_GEOMETRY_COLUMNS
 /// reads the columns the base table lists, not those of the types of
 /// INFORMATION_SCHEMA.DIRECT_SUPERTYPES, as the geometry types are built in
-/// and have no row there; the subquery of SRS_ID is the standard's.
+/// and have no row there. The subquery of SRS_ID is the standard's.
 pub const SPATIAL_VIEWS: &[SystemView] = &[
     SystemView {
         name: "ST_GEOMETRY_COLUMNS",

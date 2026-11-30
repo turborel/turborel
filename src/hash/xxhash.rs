@@ -1,22 +1,24 @@
-//! \[DESIGN\] xxHash (RULES.md D30, D460): Yann Collet's non-cryptographic
-//! hash functions, ported from the reference C implementation
+//! \[DESIGN\] xxHash (RULES.md D30, D460), Yann Collet's non-cryptographic
+//! hash functions. They are ported from the reference C implementation
 //! (`xxhash.h`, version 0.8.3) and its specification
 //! (`doc/xxhash_spec.md`, version 0.2.0). Each function gives exactly the
-//! reference's value for every input, seed and secret, on any machine:
-//! XXH64 (`xxh64`, `Xxh64`), XXH3-64 and XXH3-128 (`xxh3_64*`,
-//! `xxh3_128*`, `Xxh3`), each seeded or of a secret, at once or streamed.
+//! reference's value for every input, seed and secret, on any machine. The
+//! functions are XXH64 (`xxh64`, `Xxh64`), XXH3-64 and XXH3-128
+//! (`xxh3_64*`, `xxh3_128*`, `Xxh3`), each seeded or of a secret, at once or
+//! streamed.
 //!
 //! XXH3 reads inputs of up to 240 bytes by a few multiplications of the
 //! input's words, and longer ones by stripes of 64 bytes, eight lanes
 //! wide, into eight accumulators. That loop is the one wider instructions
-//! speed up, so it sits behind `Stripes`: `Scalar` here, and a kernel
-//! crate's vector loops through the database's `Kernels` (RULES.md D354).
+//! speed up, so it sits behind `Stripes`. `Scalar` runs it here, and a
+//! kernel crate's vector loops run it through the database's `Kernels`
+//! (RULES.md D354).
 //!
 //! As hash functions for files, `Xxh3Hash` (`XXH3_64`) and `Xxh128Hash`
 //! (`XXH3_128`) give xxHash's canonical form, big-endian, the bytes
 //! `xxhsum` prints.
 //!
-//! The port keeps the reference's notice, as its license asks:
+//! The port keeps the reference's notice, as its license asks.
 //!
 //! ```text
 //! xxHash - Extremely Fast Hash algorithm
@@ -95,20 +97,20 @@ pub const PRIME_MX1: u64 = 0x1656_6791_9E37_79F9;
 /// `PRIME_MX2`, of `XXH3_rrmxmx` and the 128-bit 4 to 8 bytes.
 pub const PRIME_MX2: u64 = 0x9FB2_1C65_1E98_DF25;
 
-/// `XXH3_SECRET_SIZE_MIN`: the shortest secret XXH3 takes.
+/// `XXH3_SECRET_SIZE_MIN`, the shortest secret XXH3 takes.
 pub const SECRET_SIZE_MIN: usize = 136;
-/// `XXH_SECRET_DEFAULT_SIZE`: the bytes of the default secret.
+/// `XXH_SECRET_DEFAULT_SIZE`, the bytes of the default secret.
 pub const SECRET_DEFAULT_SIZE: usize = 192;
-/// `XXH3_MIDSIZE_MAX`: the longest input read without stripes.
+/// `XXH3_MIDSIZE_MAX`, the longest input read without stripes.
 const MIDSIZE_MAX: usize = 240;
-/// `XXH_STRIPE_LEN`: the bytes of a stripe.
+/// `XXH_STRIPE_LEN`, the bytes of a stripe.
 pub const STRIPE_LEN: usize = 64;
-/// `XXH_ACC_NB`: the accumulators of a long input, one a lane.
+/// `XXH_ACC_NB`, the accumulators of a long input, one a lane.
 pub const ACC_NB: usize = 8;
-/// `XXH_SECRET_CONSUME_RATE`: how far the secret moves for each stripe.
+/// `XXH_SECRET_CONSUME_RATE`, how far the secret moves for each stripe.
 pub const SECRET_CONSUME_RATE: usize = 8;
 
-/// `XXH3_kSecret`: the default secret, the specification's
+/// `XXH3_kSecret`, the default secret, which the specification calls
 /// `defaultSecret`.
 pub const DEFAULT_SECRET: [u8; SECRET_DEFAULT_SIZE] = [
     0xb8, 0xfe, 0x6c, 0x39, 0x23, 0xa4, 0x4b, 0xbe, 0x7c, 0x01, 0x81, 0x2c, 0xf7, 0x21, 0xad, 0x1c, //
@@ -125,15 +127,15 @@ pub const DEFAULT_SECRET: [u8; SECRET_DEFAULT_SIZE] = [
     0x45, 0xcb, 0x3a, 0x8f, 0x95, 0x16, 0x04, 0x28, 0xaf, 0xd7, 0xfb, 0xca, 0xbb, 0x4b, 0x40, 0x7e, //
 ];
 
-/// A secret XXH3 hashes by, at least `SECRET_SIZE_MIN` bytes: its whole
-/// length is read by long inputs, its first `SECRET_SIZE_MIN` by short
-/// ones.
+/// A secret XXH3 hashes by, of at least `SECRET_SIZE_MIN` bytes. Long
+/// inputs read its whole length, and short ones its first
+/// `SECRET_SIZE_MIN`.
 #[derive(Debug, Clone, Copy)]
 pub struct Secret<'a>(&'a [u8]);
 
 impl<'a> Secret<'a> {
-    /// The secret of `bytes`; `None` if they are fewer than
-    /// `SECRET_SIZE_MIN`, as the reference refuses them.
+    /// The secret of `bytes`, or `None` if they are fewer than
+    /// `SECRET_SIZE_MIN`, because the reference refuses them.
     pub fn new(bytes: &'a [u8]) -> Option<Secret<'a>> {
         (bytes.len() >= SECRET_SIZE_MIN).then_some(Secret(bytes))
     }
@@ -144,7 +146,7 @@ impl<'a> Secret<'a> {
     }
 }
 
-/// The little-endian word at `at` of `bytes`, 0 past their end: callers
+/// The little-endian word at `at` of `bytes`, 0 past their end. Callers
 /// read only within the input's length and the secret's
 /// `SECRET_SIZE_MIN`, so the 0 is never taken.
 #[inline]
@@ -158,7 +160,7 @@ fn le32(bytes: &[u8], at: usize) -> u32 {
     bytes.get(at..).and_then(<[u8]>::first_chunk::<4>).map_or(0, |b| u32::from_le_bytes(*b))
 }
 
-/// A length as the functions add it in: a `usize` always fits 64 bits.
+/// A length as the functions add it in. A `usize` always fits 64 bits.
 #[inline]
 fn len64(len: usize) -> u64 {
     u64::try_from(len).unwrap_or(u64::MAX)
@@ -170,13 +172,13 @@ fn halves(p: u128) -> (u64, u64) {
     (u64::try_from(p & u128::from(u64::MAX)).unwrap_or(0), u64::try_from(p >> 64_u32).unwrap_or(0))
 }
 
-/// `XXH_mult64to128`: the 128-bit product of `a` and `b`, as its halves.
+/// `XXH_mult64to128`, the 128-bit product of `a` and `b`, as its halves.
 #[inline]
 fn mul128(a: u64, b: u64) -> (u64, u64) {
     halves(u128::from(a).wrapping_mul(u128::from(b)))
 }
 
-/// `XXH3_mul128_fold64`: the halves of the 128-bit product xored.
+/// `XXH3_mul128_fold64`, the halves of the 128-bit product xored.
 #[inline]
 fn mul128_fold64(a: u64, b: u64) -> u64 {
     let (low, high) = mul128(a, b);
@@ -201,7 +203,7 @@ fn avalanche(mut h: u64) -> u64 {
     h ^ (h >> 32_u32)
 }
 
-/// `XXH3_rrmxmx`: the final mix of XXH3-64's 4 to 8 bytes.
+/// `XXH3_rrmxmx`, the final mix of XXH3-64's 4 to 8 bytes.
 #[inline]
 fn rrmxmx(mut h: u64, len: u64) -> u64 {
     h ^= h.rotate_left(49) ^ h.rotate_left(24);
@@ -218,18 +220,17 @@ fn joined(low: u64, high: u64) -> u128 {
     (u128::from(high) << 64_u32) | u128::from(low)
 }
 
-/// XXH3-64 of `input`, of seed 0 and the default secret:
-/// `XXH3_64bits`.
+/// XXH3-64 of `input`, of seed 0 and the default secret (`XXH3_64bits`).
 pub fn xxh3_64(input: &[u8]) -> u64 {
     xxh3_64_on(&Scalar, input, 0)
 }
 
-/// XXH3-64 of `input` and `seed`: `XXH3_64bits_withSeed`.
+/// XXH3-64 of `input` and `seed` (`XXH3_64bits_withSeed`).
 pub fn xxh3_64_with_seed(input: &[u8], seed: u64) -> u64 {
     xxh3_64_on(&Scalar, input, seed)
 }
 
-/// XXH3-64 of `input` by `secret`: `XXH3_64bits_withSecret`.
+/// XXH3-64 of `input` by `secret` (`XXH3_64bits_withSecret`).
 pub fn xxh3_64_with_secret(input: &[u8], secret: Secret<'_>) -> u64 {
     long::hash64(&Scalar, input, 0, secret.0)
 }
@@ -242,19 +243,19 @@ pub fn xxh3_64_on<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64) -> 
     long::hash64(stripes, input, seed, &derive_secret(seed))
 }
 
-/// XXH3-128 of `input`, of seed 0 and the default secret:
-/// `XXH3_128bits`, its high half in the high bits.
+/// XXH3-128 of `input`, of seed 0 and the default secret (`XXH3_128bits`),
+/// its high half in the high bits.
 pub fn xxh3_128(input: &[u8]) -> u128 {
     xxh3_128_on(&Scalar, input, 0)
 }
 
-/// XXH3-128 of `input` and `seed`: `XXH3_128bits_withSeed`.
+/// XXH3-128 of `input` and `seed` (`XXH3_128bits_withSeed`).
 pub fn xxh3_128_with_seed(input: &[u8], seed: u64) -> u128 {
     xxh3_128_on(&Scalar, input, seed)
 }
 
-/// XXH3-64 of `words`, each little-endian, by `seed`: a key of a few
-/// numbers hashed as their bytes, the same on every machine.
+/// XXH3-64 of `words`, each little-endian, by `seed`. A key of a few
+/// numbers is so hashed as their bytes, the same on every machine.
 pub fn xxh3_64_words(words: &[u64], seed: u64) -> u64 {
     use std::hash::Hasher as _;
     let mut hasher = Xxh3Hasher::with_seed(seed);
@@ -264,13 +265,13 @@ pub fn xxh3_64_words(words: &[u64], seed: u64) -> u64 {
     hasher.finish()
 }
 
-/// XXH3-128 of `input` and `seed`, as its low and high halves: two
-/// hashes of one input, as a Bloom filter's probes take them.
+/// XXH3-128 of `input` and `seed`, as its low and high halves. They are
+/// two hashes of one input, as a Bloom filter's probes take them.
 pub fn xxh3_128_halves(input: &[u8], seed: u64) -> (u64, u64) {
     halves(xxh3_128_with_seed(input, seed))
 }
 
-/// XXH3-128 of `input` by `secret`: `XXH3_128bits_withSecret`.
+/// XXH3-128 of `input` by `secret` (`XXH3_128bits_withSecret`).
 pub fn xxh3_128_with_secret(input: &[u8], secret: Secret<'_>) -> u128 {
     long::hash128(&Scalar, input, 0, secret.0)
 }
@@ -283,9 +284,9 @@ pub fn xxh3_128_on<S: Stripes + ?Sized>(stripes: &S, input: &[u8], seed: u64) ->
     long::hash128(stripes, input, seed, &derive_secret(seed))
 }
 
-/// \[DESIGN\] XXH3-64 of words by one seed: each word's value is
-/// `xxh3_64_with_seed` of its 8 bytes, little-endian, with what depends
-/// on the seed alone computed once. A table of groups hashes its integer
+/// \[DESIGN\] XXH3-64 of words by one seed. Each word's value is
+/// `xxh3_64_with_seed` of its 8 bytes, little-endian. What depends on the
+/// seed alone is computed once. A table of groups hashes its integer
 /// keys so (RULES.md D357, D460).
 #[derive(Debug, Clone, Copy)]
 pub struct Words {
@@ -304,40 +305,42 @@ impl Words {
         Words { bitflip: short::bitflip_4to8(&DEFAULT_SECRET, seed), pair_flips: short::bitflips_9to16(&DEFAULT_SECRET, seed) }
     }
 
-    /// The hash of `word`: of its little-endian bytes, whose first four
-    /// are its low half and last four its high, so the input the 4 to 8
+    /// The hash of `word`, of its little-endian bytes. Their first four are
+    /// its low half and their last four its high, so the input the 4 to 8
     /// bytes combine is the word turned by half.
     #[inline]
     pub fn hash(&self, word: u64) -> u64 {
         rrmxmx(word.rotate_left(32) ^ self.bitflip, WORD_LEN)
     }
 
-    /// The hash of the words `first` and `second`: of their 16 bytes,
-    /// little-endian, the first word first, as a key of two numbers (a
-    /// page of a file) is hashed.
+    /// The hash of the words `first` and `second`, of their 16 bytes,
+    /// little-endian, the first word first. A key of two numbers, such as a
+    /// page of a file, is so hashed.
     #[inline]
     pub fn pair(&self, first: u64, second: u64) -> u64 {
         short::hash64_9to16_words((first, second), self.pair_flips, 2 * WORD_LEN)
     }
 
-    /// The 4 to 8 bytes' `bitflip` of its seed, which `hash` takes a word
-    /// turned by half by, before `XXH3_rrmxmx`: for kernels that hash many
-    /// words at once as `hash` hashes one.
+    /// The 4 to 8 bytes' `bitflip` of its seed. `hash` xors it with a word
+    /// turned by half, before `XXH3_rrmxmx`. Kernels that hash many words at
+    /// once as `hash` hashes one take it.
     pub fn bitflip(&self) -> u64 {
         self.bitflip
     }
 
     /// The 9 to 16 bytes' `bitflip1` and `bitflip2` of its seed, which
-    /// `pair` takes its words by: for kernels that join many pairs at once.
+    /// `pair` takes its words by. Kernels that join many pairs at once take
+    /// them.
     pub fn pair_flips(&self) -> (u64, u64) {
         self.pair_flips
     }
 }
 
 /// \[DESIGN\] XXH3-64 of words and of bytes by one seed (RULES.md D357,
-/// D573), what depends on the seed alone made once: the flips of `Words`,
-/// and the secret of long inputs derived of it, so a long input is hashed
-/// with no secret derived again. Each hash is `xxh3_64_with_seed`'s.
+/// D573). What depends on the seed alone is made once. That is the flips
+/// of `Words` and the secret of long inputs derived of it, so a long input
+/// is hashed with no secret derived again. Each hash is
+/// `xxh3_64_with_seed`'s.
 #[derive(Debug, Clone)]
 pub struct Seeded {
     seed: u64,
@@ -379,8 +382,8 @@ impl Seeded {
     }
 }
 
-/// \[DESIGN\] XXH3-64, seed 0 and the default secret, as a
-/// `HashFunction`: 8 bytes, big-endian, xxHash's canonical form.
+/// \[DESIGN\] XXH3-64, seed 0 and the default secret, as a `HashFunction`.
+/// Its digest is 8 bytes, big-endian, xxHash's canonical form.
 pub struct Xxh3Hash;
 
 /// The name of `Xxh3Hash`, as STORAGE.CHECKSUM names it.
@@ -405,8 +408,8 @@ impl HashFunction for Xxh3Hash {
     }
 }
 
-/// \[DESIGN\] XXH3-128, seed 0 and the default secret, as a
-/// `HashFunction`: 16 bytes, big-endian, its high half first, xxHash's
+/// \[DESIGN\] XXH3-128, seed 0 and the default secret, as a `HashFunction`.
+/// Its digest is 16 bytes, big-endian, its high half first, xxHash's
 /// canonical form.
 pub struct Xxh128Hash;
 
@@ -429,8 +432,8 @@ impl HashFunction for Xxh128Hash {
     }
 }
 
-// Unit tests: the reference's published sanity vectors, streaming against
-// one-shot at every split, and the hash functions' contract (RULES.md
-// R-TEST-1, R-TEST-2).
+// Unit tests of the reference's published sanity vectors, streaming
+// against one-shot at every split, and the hash functions' contract
+// (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

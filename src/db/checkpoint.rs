@@ -187,7 +187,7 @@ impl Database {
 
     /// `close_files`' work, no background work's thread running.
     fn close_closing(&self) -> Result<()> {
-        let files = self.files()?.ok_or_else(|| api("[DESIGN] only a database opened from its files is closed"))?;
+        let Some(files) = self.files()? else { return self.close_given_up() };
         let _turn = files.checkpointer.taking.take("a checkpoint")?;
         let current = self.snapshot()?;
         if matches!(current.tx.held(), Some(crate::txn::Held::Following | crate::txn::Held::Deposed)) {
@@ -377,6 +377,7 @@ impl State {
             through,
             start,
             highest: self.tx.highest(),
+            wall: self.tx.last_wall(),
             snapshot: Snapshot::of(self)?,
             tables: Vec::new(),
             // Only the catalog's indexes, not one whose build failed (`Database::create_index`).
@@ -480,7 +481,9 @@ impl State {
             }
             lock.owed.each(&mut |index, key, row| {
                 let change = Change::Stale { through, index: index.to_owned(), row, key: key.0.clone() };
-                log.append(&Record { tx: NO_TRANSACTION, change }.encode()).map(|_| ())
+                let record = Record { tx: NO_TRANSACTION, change };
+                record.sized()?;
+                log.append(&record.encode()).map(|_| ())
             })?;
         }
         Ok(())
@@ -565,7 +568,9 @@ fn log_entries(
         }
         let Some(key) = ix.entry_of(values) else { continue };
         let change = Change::Stale { through, index: ix.name.clone(), row, key: key.0 };
-        log.append(&Record { tx: NO_TRANSACTION, change }.encode())?;
+        let record = Record { tx: NO_TRANSACTION, change };
+        record.sized()?;
+        log.append(&record.encode())?;
     }
     Ok(())
 }

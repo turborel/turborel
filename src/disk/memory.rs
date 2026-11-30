@@ -1,26 +1,27 @@
-//! \[DESIGN\] A file system in memory (RULES.md D30): files and directories
-//! kept for as long as the process runs, behind the same `FileSystem`
+//! \[DESIGN\] A file system in memory (RULES.md D30). Its files and
+//! directories last as long as the process. It keeps the same `FileSystem`
 //! contract as the operating system's, so every component on files runs on
-//! it unchanged. It is what a database with no directory keeps its tables
-//! in (`Database::new`): nothing survives the
-//! process, and syncing does nothing more.
+//! it unchanged. A database with no directory keeps its tables in it
+//! (`Database::new`). Nothing survives the process, and a sync does
+//! nothing.
 //!
-//! It behaves as `OsFileSystem` does where the contract says: a file is
-//! created only in a directory that exists, and only if absent; it is
-//! opened only if present; a file opened for reading only refuses writes;
-//! removing a file that is not there is an error; directories list their
-//! entries sorted. Every failure is SQLCODE -915.
+//! It behaves as `OsFileSystem` does where the contract speaks. A file is
+//! created only in a directory that exists, and only if absent. It is
+//! opened only if present. A file opened for reading only refuses writes.
+//! Removing a file that is not there is an error. Directories list their
+//! entries sorted. Every failure is SQLCODE -915, but a file whose lock a
+//! panicking thread poisoned, which is SQLCODE -910 (R-ERR-4).
 //!
 //! Given a memory budget (`within`, RULES.md D56), each file's bytes are
 //! reserved of it, and given back as it shrinks or goes. Room is held
-//! ahead (`DiskFile::reserve`) or as the size is set, refused past the
-//! budget's limit with SQLCODE -918; a write past the room held is never
-//! refused, what it holds counted even past the limit, so a page written
-//! back is not lost.
+//! ahead (`DiskFile::reserve`) or as the size is set, and refused past the
+//! budget's limit with SQLCODE -918. A write past the room held is never
+//! refused. What it holds is counted even past the limit, so a page
+//! written back is not lost.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
 
 use super::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode, locked};
 use crate::error::{Code, Result, SqlError};
@@ -34,16 +35,16 @@ enum Entry {
     File(Arc<RwLock<Content>>),
 }
 
-/// A file's bytes, and what they hold of the budget, if one is given: at
-/// least its size, more if room is held ahead.
+/// A file's bytes, and what they hold of the budget, if one is given. That
+/// is at least its size, and more if room is held ahead.
 struct Content {
     bytes: Vec<u8>,
     held: Option<Reservation>,
 }
 
 impl Content {
-    /// Makes it of `size` bytes, as `set_size` does: its reservation first,
-    /// refused past the limit, and no more than it now needs.
+    /// Makes it of `size` bytes, as `set_size` does. Its reservation is
+    /// set first, refused past the limit, to no more than it now needs.
     fn set_size(&mut self, size: usize) -> Result<()> {
         if let Some(held) = &mut self.held {
             held.resize(size)?;
@@ -52,8 +53,8 @@ impl Content {
         Ok(())
     }
 
-    /// Makes it at least `size` bytes, for a write: past the room held,
-    /// reserved even past the limit.
+    /// Makes it at least `size` bytes, for a write. Bytes past the room
+    /// held are reserved even past the limit.
     fn grow(&mut self, size: usize) {
         if let Some(held) = self.held.as_mut().filter(|held| held.bytes() < size) {
             held.resize_anyway(size);
@@ -98,7 +99,7 @@ fn failed(what: &str, path: &Path, why: &str) -> SqlError {
 }
 
 impl MemoryFileSystem {
-    /// An empty file system: only its root directory exists.
+    /// An empty file system, where only its root directory exists.
     pub fn new() -> MemoryFileSystem {
         MemoryFileSystem::default()
     }
@@ -109,7 +110,7 @@ impl MemoryFileSystem {
         MemoryFileSystem { budget: Some((budget, what.to_owned())), ..MemoryFileSystem::default() }
     }
 
-    /// The content of a new file at `path`: no bytes, and none reserved.
+    /// The content of a new file at `path`, with no bytes and none reserved.
     fn content(&self, path: &Path) -> Result<Arc<RwLock<Content>>> {
         let held = match &self.budget {
             Some((budget, what)) => Some(budget.reserve(0, &format!("{what} {}", path.display()))?),
@@ -127,6 +128,40 @@ fn is_root(path: &Path) -> bool {
 /// Whether `entries` hold directory `path`.
 fn is_directory(entries: &BTreeMap<PathBuf, Entry>, path: &Path) -> bool {
     is_root(path) || matches!(entries.get(path), Some(Entry::Directory))
+}
+
+/// Whether `from` may be renamed `to`, as the operating system allows. The
+/// root is never renamed, and `from` must exist and `to`'s directory too. A
+/// file replaces a file. A directory replaces only an empty directory, and
+/// never goes inside itself.
+fn check_rename(entries: &BTreeMap<PathBuf, Entry>, from: &Path, to: &Path) -> Result<()> {
+    if is_root(from) || is_root(to) {
+        return Err(failed("rename", from, "the root is not renamed"));
+    }
+    if !to.parent().is_some_and(|dir| is_directory(entries, dir)) {
+        return Err(failed("rename", from, "the directory it goes to does not exist"));
+    }
+    let holds = |dir: &Path| entries.keys().any(|p| p.parent() == Some(dir));
+    match (entries.get(from), entries.get(to)) {
+        (None, _) => Err(failed("rename", from, "it does not exist")),
+        (Some(Entry::File(_)), Some(Entry::Directory)) => Err(failed("rename", from, "a directory is in the way")),
+        (Some(Entry::Directory), Some(Entry::File(_))) => Err(failed("rename", from, "a file is in the way")),
+        (Some(Entry::Directory), Some(Entry::Directory)) => {
+            if holds(to) {
+                Err(failed("rename", from, "the directory in the way is not empty"))
+            } else {
+                Ok(())
+            }
+        }
+        (Some(Entry::Directory), None) => {
+            if to.starts_with(from) {
+                Err(failed("rename", from, "a directory cannot go inside itself"))
+            } else {
+                Ok(())
+            }
+        }
+        (Some(Entry::File(_)), Some(Entry::File(_)) | None) => Ok(()),
+    }
 }
 
 impl FileSystem for MemoryFileSystem {
@@ -189,6 +224,43 @@ impl FileSystem for MemoryFileSystem {
         Ok(entries.keys().filter(|p| p.parent() == Some(path)).cloned().collect())
     }
 
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        let mut entries = lock_builtin(&self.entries);
+        if from == to && entries.contains_key(from) {
+            return Ok(());
+        }
+        check_rename(&entries, from, to)?;
+        let moved: Vec<PathBuf> = entries.keys().filter(|p| p.starts_with(from)).cloned().collect();
+        if matches!(entries.get(to), Some(Entry::File(_))) {
+            entries.remove(to);
+        } else {
+            entries.retain(|p, _| !p.starts_with(to));
+        }
+        for old in moved {
+            let rest = old.strip_prefix(from).ok().filter(|rest| !rest.as_os_str().is_empty());
+            let new = rest.map_or_else(|| to.to_path_buf(), |tail| to.join(tail));
+            if let Some(entry) = entries.remove(&old) {
+                entries.insert(new, entry);
+            }
+        }
+        Ok(())
+    }
+
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        let mut entries = lock_builtin(&self.entries);
+        if is_root(path) {
+            return Err(failed("remove", path, "it is the root"));
+        }
+        match entries.get(path) {
+            Some(Entry::Directory) => {
+                entries.retain(|p, _| !p.starts_with(path));
+                Ok(())
+            }
+            Some(Entry::File(_)) => Err(failed("remove", path, "it is not a directory")),
+            None => Err(failed("remove", path, "it does not exist")),
+        }
+    }
+
     fn sync_dir(&self, path: &Path) -> Result<()> {
         let entries = lock_builtin(&self.entries);
         if is_directory(&entries, path) { Ok(()) } else { Err(failed("sync the directory", path, "it is not a directory")) }
@@ -223,7 +295,7 @@ impl DiskFile for MemoryFile {
             .ok()
             .and_then(|n| offset.checked_add(n))
             .ok_or_else(|| failed("read", &self.path, "the range is beyond 2^64 bytes"))?;
-        let content = self.content.read().unwrap_or_else(PoisonError::into_inner);
+        let content = self.content.read().map_err(crate::sync::poisoned)?;
         let from = index(offset, &self.path)?;
         let available = content.bytes.get(from..).unwrap_or_default();
         let read = available.len().min(buf.len());
@@ -239,7 +311,7 @@ impl DiskFile for MemoryFile {
         }
         let from = index(offset, &self.path)?;
         let end = from.checked_add(data.len()).ok_or_else(|| failed("write", &self.path, "the end is beyond memory"))?;
-        let mut content = self.content.write().unwrap_or_else(PoisonError::into_inner);
+        let mut content = self.content.write().map_err(crate::sync::poisoned)?;
         if content.bytes.len() < end {
             content.grow(end);
         }
@@ -250,7 +322,7 @@ impl DiskFile for MemoryFile {
     }
 
     fn size(&self) -> Result<u64> {
-        let content = self.content.read().unwrap_or_else(PoisonError::into_inner);
+        let content = self.content.read().map_err(crate::sync::poisoned)?;
         u64::try_from(content.bytes.len()).map_err(|_| failed("find the size of", &self.path, "it is beyond 2^64 bytes"))
     }
 
@@ -259,7 +331,7 @@ impl DiskFile for MemoryFile {
             return Err(failed("set the size of", &self.path, "it is open for reading only"));
         }
         let size = index(size, &self.path)?;
-        self.content.write().unwrap_or_else(PoisonError::into_inner).set_size(size)
+        self.content.write().map_err(crate::sync::poisoned)?.set_size(size)
     }
 
     /// Memory is as durable as the process, whatever is asked.
@@ -269,20 +341,20 @@ impl DiskFile for MemoryFile {
 
     fn reserve(&self, size: u64) -> Result<()> {
         let size = index(size, &self.path)?;
-        self.content.write().unwrap_or_else(PoisonError::into_inner).reserve(size)
+        self.content.write().map_err(crate::sync::poisoned)?.reserve(size)
     }
 }
 
-// Unit tests: what the memory file system refuses beyond the contract tests
-// it shares with the operating system's (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of what the memory file system refuses beyond the contract
+// tests it shares with the operating system's (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D30, `MemoryFileSystem`: a file is not
-    /// created in a directory that does not exist, a directory is neither
-    /// opened as a file nor removed as one, each with SQLCODE -915; the
-    /// root always exists; a file read-only refuses a new size.
+    /// Verifies: [DESIGN] RULES.md D30, `MemoryFileSystem`. A file is not
+    /// created in a directory that does not exist, and a directory is
+    /// neither opened as a file nor removed as one, each with SQLCODE -915.
+    /// The root always exists. A file read-only refuses a new size.
     #[test]
     fn directories_are_not_files() {
         let fs = MemoryFileSystem::new();
@@ -297,12 +369,12 @@ mod tests {
         assert_eq!(code(fs.open(Path::new("/d/f"), OpenMode::ReadOnly).unwrap().set_size(4)), Some(Code::Io));
     }
 
-    /// Verifies: [DESIGN] RULES.md D56: within a budget, a file's bytes are
-    /// reserved, held by what and its path: room held ahead, or a size set,
-    /// is refused past the limit with SQLCODE -918, the file left as it
-    /// was; a write within the room takes no more, one past it is counted
-    /// even past the limit; a smaller size, and the file removed and
-    /// closed, give them back.
+    /// Verifies: [DESIGN] RULES.md D56. Within a budget, a file's bytes are
+    /// reserved, held by what and its path. Room held ahead, or a size set,
+    /// is refused past the limit with SQLCODE -918, and the file is left as
+    /// it was. A write within the room takes no more, and one past it is
+    /// counted even past the limit. A smaller size gives bytes back, and so
+    /// does the file removed and closed.
     #[test]
     fn files_are_reserved_of_a_budget() {
         let budget = MemoryBudget::new(100);
@@ -326,6 +398,60 @@ mod tests {
         assert_eq!(budget.reserved(), 0);
     }
 
+    /// Verifies: [DESIGN] RULES.md D30, D162, `MemoryFileSystem::rename`
+    /// and `remove_tree`. A directory renamed takes all it holds, a file
+    /// replaces a file, and a tree removed leaves nothing below it. What
+    /// the operating system refuses is refused with SQLCODE -915. Nothing
+    /// reaches the disk.
+    ///
+    /// Regression test (R-TEST-7): both went to the operating system's
+    /// rename and removal, whatever the memory held.
+    #[test]
+    fn trees_are_renamed_and_removed_in_memory() {
+        let fs = MemoryFileSystem::new();
+        let code = |r: Result<()>| r.err().map(|e| e.code);
+        fs.create_dir_all(Path::new("/staged/sub")).unwrap();
+        fs.open(Path::new("/staged/sub/f"), OpenMode::CreateNew).unwrap().write_all_at(b"kept", 0).unwrap();
+        drop(fs.open(Path::new("/staged/g"), OpenMode::CreateNew).unwrap());
+        fs.rename(Path::new("/staged"), Path::new("/live")).unwrap();
+        assert!(!fs.exists(Path::new("/staged")).unwrap());
+        let mut read = vec![0_u8; 4];
+        fs.open(Path::new("/live/sub/f"), OpenMode::ReadOnly).unwrap().read_at(&mut read, 0).unwrap();
+        assert_eq!(read, b"kept");
+        fs.rename(Path::new("/live/g"), Path::new("/live/sub/f")).unwrap();
+        assert_eq!(fs.open(Path::new("/live/sub/f"), OpenMode::ReadOnly).unwrap().size().unwrap(), 0, "replaced");
+        assert_eq!(code(fs.rename(Path::new("/missing"), Path::new("/x"))), Some(Code::Io));
+        assert_eq!(code(fs.rename(Path::new("/live"), Path::new("/live/sub/inside"))), Some(Code::Io));
+        assert_eq!(code(fs.rename(Path::new("/live/sub/f"), Path::new("/live"))), Some(Code::Io));
+        assert_eq!(code(fs.remove_tree(Path::new("/live/sub/f"))), Some(Code::Io));
+        fs.remove_tree(Path::new("/live")).unwrap();
+        assert_eq!(fs.read_dir(Path::new("/")).unwrap(), Vec::<PathBuf>::new());
+        assert_eq!(code(fs.remove_tree(Path::new("/live"))), Some(Code::Io));
+    }
+
+    /// Verifies: [DESIGN] RULES.md D27, R-ERR-4. A file whose bytes a
+    /// panicking thread held refuses every read, write and change of size
+    /// with SQLCODE -910, never using bytes that may be half written.
+    ///
+    /// Regression test (R-TEST-7): the poisoned lock was taken as it was.
+    #[test]
+    fn a_poisoned_file_is_refused() {
+        let content = Arc::new(RwLock::new(Content { bytes: b"half".to_vec(), held: None }));
+        let held = Arc::clone(&content);
+        let panicked = std::thread::spawn(move || {
+            let _guard = held.write();
+            panic!("a thread panicked while it wrote");
+        });
+        assert!(panicked.join().is_err());
+        let file = MemoryFile { content, path: PathBuf::from("/f"), writable: true };
+        let code = |r: Result<()>| r.err().map(|e| e.code);
+        assert_eq!(code(file.read_at(&mut [0_u8; 4], 0).map(drop)), Some(Code::Api));
+        assert_eq!(code(file.write_all_at(b"x", 0)), Some(Code::Api));
+        assert_eq!(code(file.size().map(drop)), Some(Code::Api));
+        assert_eq!(code(file.set_size(0)), Some(Code::Api));
+        assert_eq!(code(file.reserve(8)), Some(Code::Api));
+    }
+
     /// A file system in memory noting the directories it syncs.
     #[derive(Default)]
     struct Noting {
@@ -343,6 +469,12 @@ mod tests {
         fn exists(&self, path: &Path) -> Result<bool> {
             self.inner.exists(path)
         }
+        fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+            self.inner.rename(from, to)
+        }
+        fn remove_tree(&self, path: &Path) -> Result<()> {
+            self.inner.remove_tree(path)
+        }
         fn create_dir_all(&self, path: &Path) -> Result<()> {
             self.inner.create_dir_all(path)
         }
@@ -358,9 +490,9 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D56, `FileSystem::create_dir_durably`:
-    /// each directory made is synced in its parent, and none that was there
-    /// before; made again, nothing is synced.
+    /// Verifies: [DESIGN] RULES.md D56, `FileSystem::create_dir_durably`.
+    /// Each directory made is synced in its parent, and none that was there
+    /// before. Made again, nothing is synced.
     #[test]
     fn directories_made_are_synced_in_their_parents() {
         let fs = Noting::default();

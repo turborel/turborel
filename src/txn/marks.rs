@@ -1,7 +1,8 @@
 //! [ISO/IEC 9075-2:2023 §4.41.5; ISO/IEC 9075-4:2006 draft §14.2 GR3b iii
-//! 2] Marks within a statement: where a statement of a routine's body or a
-//! triggered action begins, or an atomic compound statement, so that it
-//! alone can be undone while the statement that executes it goes on.
+//! 2] Marks within a statement. A mark is taken where a statement of a
+//! routine's body, a triggered action or an atomic compound statement
+//! begins. So it alone can be undone while the statement that executes it
+//! goes on.
 //!
 //! A statement's undo entries begin at its start (`Txn::begin_statement`).
 //! A mark begins a segment of them within it, takes a savepoint of each
@@ -11,8 +12,8 @@
 //! are (`Change::StatementUndone`). An engine that joins after the mark
 //! has a savepoint taken as it joins, which undoing goes back to.
 //!
-//! Marks nest: each is released or undone before the one it is within,
-//! as the statements they mark run one inside another.
+//! Marks nest. Each is released or undone before the one it is within, as
+//! the statements they mark run one inside another.
 
 use std::mem;
 
@@ -56,18 +57,18 @@ impl Txn {
         Ok(Mark { undo, savepoints, joined, depth, savepoints_from: within })
     }
 
-    /// Releases `mark`: what it marked completed, and stays as the
+    /// Releases `mark`. What it marked completed, and stays as the
     /// statement's.
     pub(crate) fn release_mark(&self, mark: Mark) {
         let depth = mark.depth;
-        // Spent: a mark released is undone to no more.
+        // A mark released is spent and is undone to no more.
         drop(mark);
         lock_builtin(&self.state).marks_from.truncate(depth);
     }
 
-    /// Marks the changes since `from`, the place in the log of the first
-    /// change after a mark, undone in the log, as `statement_undone` does a
-    /// statement's.
+    /// Marks the changes since `from` undone in the log, as
+    /// `statement_undone` does a statement's. `from` is the place in the
+    /// log of the first change after a mark.
     pub(super) fn mark_undone(&self, from: Option<LogPos>) {
         self.undone_from(from, "changes undone to a mark could not be logged as undone");
     }
@@ -75,12 +76,12 @@ impl Txn {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §4.41.5] Cancels every change `tx` made since
-    /// `mark`, failed with `failure`: what it marked is undone, and the
-    /// statement it is within goes on.
+    /// `mark`, which failed with `failure`. What it marked is undone, and
+    /// the statement it is within goes on.
     ///
     /// # Errors
     ///
-    /// SQLCODE -914 if a change could not be undone; the error names
+    /// SQLCODE -914 if a change could not be undone. The error names
     /// `failure`.
     pub(crate) fn undo_to(&self, tx: &Txn, mark: Mark, failure: &SqlError) -> Result<()> {
         // Never refused by the memory budget (RULES.md D38).
@@ -112,9 +113,9 @@ impl State {
 }
 
 impl super::TxState {
-    /// Notes `at`, the place of a change, as the first of the statement
-    /// and after each open mark and savepoint that has none yet: whether
-    /// one took it.
+    /// Notes `at`, the place of a change, as the first of the statement and
+    /// after each open mark and savepoint that has none yet. It returns
+    /// whether one took it.
     pub(super) fn logged_at(&mut self, at: LogPos) -> bool {
         let mut took = self.statement_from.is_none();
         self.statement_from.get_or_insert(at);

@@ -170,7 +170,7 @@ fn is_json_8_22() {
     assert_eq!(rows(&s, "SELECT J FROM OBJECTS"), expected(&[r#"{"x":1}"#]));
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §6.34 F, SR7c; §8.22 F; §10.11; §10.12
+/// Verifies: [ISO/IEC 9075-2:2023 §6.34 F, SR7c; §8.22 Format; §10.11; §10.12
 /// SR3, SR6 to SR8; §10.13 SR2; §9.14 SR3] The binder's refusals, as the
 /// statement is prepared. They are a name no character string, a value of a binary
 /// string without FORMAT JSON or of an array, a value FORMAT JSON of no
@@ -192,7 +192,7 @@ fn constructor_refusals_10_12() {
         ("VALUES JSON_OBJECT(RETURNING BLOB)", unsupported.clone()),
         ("VALUES JSON_ARRAY(SELECT ID, N FROM P)", broke(-103, "42000", "§6.34 SR7c")),
         ("VALUES JSON_ARRAY(SELECT ARRAY[ID] FROM P)", broke(-103, "42000", "§10.12 SR3")),
-        ("VALUES 1 IS JSON", broke(-103, "42000", "§8.22 F")),
+        ("VALUES 1 IS JSON", broke(-103, "42000", "§8.22 Format")),
         ("VALUES X'00' IS JSON", unsupported.clone()),
         ("VALUES '1' FORMAT JSON ENCODING UTF16 IS JSON", broke(-103, "42000", "§10.12 SR8")),
         ("SELECT JSON_OBJECTAGG(ID VALUE N) FROM P", broke(-103, "42000", "§6.34 F")),

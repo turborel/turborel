@@ -114,7 +114,7 @@ OK
 ----------------------------------
  ST_MultiPoint
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF08): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5 Table 4] a value of ST_Point is not cast to ST_LineString
+turborel: SQLCODE -301 (SQLSTATE 2FF08): a value of ST_Point is not cast to ST_LineString [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5 Table 4]
 OK
 ```
 
@@ -393,7 +393,7 @@ VALUES ST_TOPOINT(ST_GEOMFROMTEXT('LINESTRING (0 0, 1 1)'));
 --------------------------------------------------------------
  POINT EMPTY
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF16): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.55] not an empty set
+turborel: SQLCODE -301 (SQLSTATE 2FF16): not an empty set [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.55]
 ```
 
 ## Constructors and mutators
@@ -441,7 +441,7 @@ VALUES ST_CIRCLEFROMTXT('CIRCLE (1 0, 0 1, -1 0)').ST_POINTS(ARRAY[ST_POINT(0, 0
 --------------------------
                       3E3
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF78): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.4.3 Description 4b iii] points are collinear
+turborel: SQLCODE -301 (SQLSTATE 2FF78): points are collinear [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.4.3 Description 4b iii]
 ```
 
 ## Text and binary forms
@@ -497,7 +497,7 @@ VALUES ST_ASTEXT(ST_GEOMFROMTEXT('POLYGON ((0 0, 4 4, 4 0, 0 4, 0 0))'));
 ```
 
 ```
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.2] a curve of points that is not empty has at least two
+turborel: SQLCODE -301 (SQLSTATE 2FF02): a curve of points that is not empty has at least two [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.2]
 
 --------------------------------------------------------------
  POINT Z (1 2 3)
@@ -558,7 +558,7 @@ VALUES ST_POINTFROMTEXT('LINESTRING (0 0, 1 1)');
 ----------------------------------
  ST_Triangle
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF22): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.62] ST_POINTFROMTEXT reads a ST_LineString, no ST_Point
+turborel: SQLCODE -301 (SQLSTATE 2FF22): ST_POINTFROMTEXT reads a ST_LineString, no ST_Point [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.62]
 ```
 
 ## GML
@@ -764,7 +764,7 @@ VALUES ST_COMPOUNDSURFACE(ARRAY[ST_POLYFROMTEXT('POLYGON ((0 0, 1 0, 1 1, 0 0))'
 --------------
             2
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF85): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.7.3 Description 4b iii] non-contiguous surfaces
+turborel: SQLCODE -301 (SQLSTATE 2FF85): non-contiguous surfaces [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.7.3 Description 4b iii]
 ```
 
 ## TINs
@@ -812,7 +812,7 @@ VALUES ST_TINELEMENT().ST_ISEMPTY(), ST_TINELEMENT().ST_ELEMENTTAG('t').ST_ISEMP
 --------------
             4
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF74): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.2 Description 2a] a breakline element is of an ST_LineString with z
+turborel: SQLCODE -301 (SQLSTATE 2FF74): a breakline element is of an ST_LineString with z [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §17.1.2 Description 2a]
 
 --------------
             1
@@ -843,7 +843,7 @@ VALUES ST_LINEFROMTEXT('LINESTRING M (0 0 0, 10 0 10)').ST_LOCATEBETWEEN(2E0, 1E
 --------------------------------------------------------------
  MULTIPOINT M ((10 2 12))
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15] the end measure is less than the start measure
+turborel: SQLCODE -301 (SQLSTATE 2FF02): the end measure is less than the start measure [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.15]
 ```
 
 ## Relationships
@@ -912,7 +912,7 @@ VALUES ST_RELATE(ST_POINT(1, 1), ST_POINT(1, 1), 'TTX******');
  Pond                 |            0 |            0 |            0
  Gate                 |            0 |            1 |            1
 (3 rows)
-turborel: SQLCODE -301 (SQLSTATE 2FF04): [ISO/IEC 13249-3:2016 §5.1.45 Description 2c] invalid intersection matrix
+turborel: SQLCODE -301 (SQLSTATE 2FF04): invalid intersection matrix [ISO/IEC 13249-3:2016 §5.1.45 Description 2c]
 ```
 
 ## Set operations
@@ -1013,7 +1013,7 @@ VALUES ST_AREA(ST_POINT(1, 1));
 --------------
             0
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1] ST_AREA takes no ST_Point
+turborel: SQLCODE -301 (SQLSTATE 2FF02): ST_AREA takes no ST_Point [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1]
 ```
 
 ## Polygons from rings
@@ -1039,7 +1039,7 @@ VALUES ST_BDPOLYFROMTEXT('MULTILINESTRING ((0 0, 1 0, 1 1))');
 --------------------------
                       1E0
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF02): [ISO/IEC 13249-3:2016 §8.3.9 Description 4c] invalid argument
+turborel: SQLCODE -301 (SQLSTATE 2FF02): invalid argument [ISO/IEC 13249-3:2016 §8.3.9 Description 4c]
 ```
 
 ## Distance
@@ -1101,7 +1101,7 @@ VALUES ST_TRANSFORM(ST_POINT(5, 5), 4326);
 -------
  TRUE
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF15): [ISO/IEC 13249-3:2016 §5.1.6 Description 3c] the unspecified plane, SRID 0, has no transform to or from another system
+turborel: SQLCODE -301 (SQLSTATE 2FF15): the unspecified plane, SRID 0, has no transform to or from another system [ISO/IEC 13249-3:2016 §5.1.6 Description 3c]
 ```
 
 ## Systems, angles, directions and vectors
@@ -1213,8 +1213,8 @@ CALL ST_DEFINESRS('GRID', 900001, 'APP', 1, 'GRID[1]', 'a grid');
 --------------
          4326
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF08): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §18.1.8 Description 2b i] element is not an ST_Point type
-turborel: SQLCODE -301 (SQLSTATE 2FF22): [ISO/IEC 13249-3:2016 §14.1.9] GRID is not PROJCS, GEOGCS or GEOCCS
+turborel: SQLCODE -301 (SQLSTATE 2FF08): element is not an ST_Point type [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §18.1.8 Description 2b i]
+turborel: SQLCODE -301 (SQLSTATE 2FF22): GRID is not PROJCS, GEOGCS or GEOCCS [ISO/IEC 13249-3:2016 §14.1.9]
 ```
 
 ## Routines in space
@@ -1268,7 +1268,7 @@ VALUES ST_3DUNION(ST_GEOMFROMWKB(X'01EA03000002000000000000000000000000000000000
 --------------------------
                       1E0
 (1 row)
-turborel: SQLCODE -301 (SQLSTATE 2FF72): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.34 Description 3b] both geometries must be 3D
+turborel: SQLCODE -301 (SQLSTATE 2FF72): both geometries must be 3D [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.34 Description 3b]
 ```
 
 
@@ -1808,12 +1808,12 @@ OK
  AREA                                                         | FIELD GRID                                                   |       900001
 (1 row)
 OK
-turborel: SQLCODE -201 (SQLSTATE 23000): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11] column AREA of ANN.PLOTS holds values of FIELD GRID, SRID 900001, not of SRID 0
+turborel: SQLCODE -201 (SQLSTATE 23000): column AREA of ANN.PLOTS holds values of FIELD GRID, SRID 900001, not of SRID 0 [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11]
            ID |                SQUARE_KM
 --------------+--------------------------
             1 |                     1E-2
 (1 row)
-turborel: SQLCODE -201 (SQLSTATE 23000): [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20] ST_GEOMETRY_COLUMNS: SRS_SUPPORTED: column AREA of ANN.PLOTS is registered with FIELD GRID
+turborel: SQLCODE -201 (SQLSTATE 23000): ST_GEOMETRY_COLUMNS: SRS_SUPPORTED: column AREA of ANN.PLOTS is registered with FIELD GRID [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20]
 OK
 ```
 

@@ -1,16 +1,17 @@
 //! \[EXTENSION\] [ISO/IEC 9075:1992 §3.3.4.1, §4.19] The warnings a
-//! statement raises as it runs: completion conditions, after which
-//! "application of General Rules is not terminated", raised deep in the
-//! evaluation of an expression, of a CAST [§6.10] or a set function
-//! [§6.5 GR1b], and taken by the session as the statement completes.
+//! statement raises as it runs. They are completion conditions, after
+//! which "application of General Rules is not terminated". They are raised
+//! deep in the evaluation of an expression, of a CAST [§6.10] or a set
+//! function [§6.5 GR1b], and taken by the session as the statement
+//! completes.
 //!
 //! \[DESIGN\] A session holds one, beside what cancels its statements
 //! (`txn::Stop`), so an operator reaches it through its transaction, from
 //! whatever thread pulls its rows. As SQL-92 leaves it
 //! implementation-dependent whether more than one condition is made
 //! available [§3.3.4.1], it keeps the first raised, and notes whether
-//! another was left out, for MORE [§18.1 GR1b]. The warning kept raised
-//! again costs a load; none raised, nothing.
+//! another was left out, for MORE [§18.1 GR1b]. Raising the warning kept
+//! again costs one load, and raising none costs nothing.
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -18,10 +19,11 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use super::SqlState;
 use crate::sync::lock_builtin;
 
-/// The warnings raised since they were last taken: the first of them.
+/// The warnings raised since they were last taken, kept as the first of
+/// them.
 #[derive(Debug, Default)]
 pub struct Warnings {
-    /// The first's `packed` value, 0 if none: so a warning raised after it
+    /// The first's `packed` value, 0 if none, so a warning raised after it
     /// takes no lock.
     kept: AtomicU64,
     /// Whether a warning other than the first was raised.
@@ -36,8 +38,8 @@ fn packed(state: SqlState) -> u64 {
 
 impl Warnings {
     /// [ISO/IEC 9075:1992 §3.3.4.1] Raises the completion condition
-    /// `state`, a warning: kept unless one was raised before it, and left
-    /// out if that one is another.
+    /// `state`, a warning. It is kept unless one was raised before it, and
+    /// left out if that one is another.
     pub(crate) fn raise(&self, state: SqlState) {
         let code = packed(state);
         let kept = self.kept.load(Ordering::Acquire);
@@ -56,13 +58,13 @@ impl Warnings {
         self.kept.store(packed(first_raised), Ordering::Release);
     }
 
-    /// Whether one was raised since they were last taken: so the statement
-    /// completes with it, or one raised before it.
+    /// Whether one was raised since they were last taken, so the statement
+    /// completes with it, or with one raised before it.
     pub(crate) fn raised(&self) -> bool {
         self.kept.load(Ordering::Acquire) != 0
     }
 
-    /// The first warning raised since they were last taken, if any: none
+    /// The first warning raised since they were last taken, if any. None is
     /// raised from now on.
     pub(crate) fn take(&self) -> Option<SqlState> {
         let mut first = lock_builtin(&self.first);
@@ -76,7 +78,7 @@ impl Warnings {
     }
 }
 
-// Unit tests: the warnings kept (RULES.md R-TEST-1).
+// Unit tests of the warnings kept (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,8 +1,8 @@
 //! [ISO/IEC 9075-14:2006 draft §20.12 to §20.14] The views of registered
-//! XML Schemas: XML_SCHEMAS, XML_SCHEMA_NAMESPACES and
-//! XML_SCHEMA_ELEMENTS, each showing the registered XML Schemas the
-//! current user, PUBLIC or an enabled role holds USAGE on, over the
-//! Definition Schema's tables of them (`definition/xml_schemas.rs`). The
+//! XML Schemas, XML_SCHEMAS, XML_SCHEMA_NAMESPACES and
+//! XML_SCHEMA_ELEMENTS. Each shows the registered XML Schemas the current
+//! user, PUBLIC or an enabled role holds USAGE on, over the Definition
+//! Schema's tables of them (`definition/xml_schemas.rs`). The
 //! text is the draft's, its `XSN. XML_SCHEMA_NAMESPACE_IS_DETERMINISTIC`
 //! written without the space. Their short name views [§20.15] are
 //! `short_names/xml_schemas.rs`'s.

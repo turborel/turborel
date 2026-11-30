@@ -1,5 +1,5 @@
 //! [ISO/IEC 9075-2:2023 §6.36] The `<JSON simplified accessor>` ops SQL
-//! has no reading of: a wildcard member accessor `.*` [Feature T862], but
+//! has no reading of. They are a wildcard member accessor `.*` [Feature T862], but
 //! where it may end an `<all fields reference>` [§7.16], a
 //! member accessor of a `<JSON path string literal>` `.'key'` or `."key"`
 //! [T863], a wildcard array accessor `[*]`, and an array accessor of `to`
@@ -29,13 +29,14 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §7.16] Whether the `.*` next may end an `<all
-    /// fields reference>`, a `<select sublist>` SQL reads: a comma, AS,
-    /// FROM or the statement's end follows it. Such a `.*` is SQL's, not a
-    /// wildcard member accessor, which a chain that goes on after it, or
-    /// stands elsewhere, is read as.
+    /// fields reference>`, a `<select sublist>` SQL reads. It may when a
+    /// comma, AS, FROM, the INTO of a `<select statement: single row>` or
+    /// the statement's end follows it, and then it is SQL's. A `.*` that a
+    /// chain goes on after, or that stands elsewhere, is a wildcard member
+    /// accessor.
     fn all_fields_end(&self) -> bool {
         let after = self.peek_at(2);
-        let word = matches!(after, Tok::KeyWord(k) if *k == kw::AS || *k == kw::FROM);
+        let word = matches!(after, Tok::KeyWord(k) if [kw::AS, kw::FROM, kw::INTO].contains(k));
         word || matches!(after, Tok::End) || matches!(after, Tok::Delimiter(d) if *d == delim::COMMA)
     }
 

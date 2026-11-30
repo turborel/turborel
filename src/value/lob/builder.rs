@@ -1,9 +1,9 @@
-//! \[DESIGN\] Making a large object a piece at a time (RULES.md D79): what
-//! makes one from others, UPPER, TRANSLATE or a regular expression's
-//! replacement, gives its octets in order, and the builder keeps a chunk's
-//! worth in memory, writing each full chunk to a temporary large object of
-//! the database's (`TempLobs`); octets of other large objects it is given
-//! whole it takes as parts, copying none.
+//! \[DESIGN\] Making a large object a piece at a time (RULES.md D79). What
+//! makes one from others, as UPPER, TRANSLATE or a regular expression's
+//! replacement does, gives its octets in order. The builder keeps a
+//! chunk's worth in memory and writes each full chunk to a temporary large
+//! object of the database's (`TempLobs`). Other large objects it is given
+//! whole it takes as parts, copying none of their octets.
 
 use std::fmt;
 use std::sync::Arc;
@@ -12,8 +12,8 @@ use super::{CHUNK_OCTETS, INLINE_OCTETS, Lob, LobKind, LobSource, Part, Slice, c
 use crate::error::{Code, Result, SqlError};
 
 /// \[DESIGN\] Where a database keeps its temporary large objects (RULES.md
-/// D79): chunks in a scratch file, each object's freed when the last value
-/// holding it is dropped.
+/// D79). They are chunks in a scratch file, each object's freed when the
+/// last value holding it is dropped.
 pub trait TempLobs: Send + Sync + fmt::Debug {
     /// A writer of a new temporary large object.
     ///
@@ -70,13 +70,13 @@ impl<'s> LobBuilder<'s> {
     ///
     /// # Errors
     ///
-    /// As writing a chunk fails; SQLCODE -910 if there is no temporary
+    /// As writing a chunk fails; SQLCODE -900 if there is no temporary
     /// store to keep what is past a chunk in.
     pub fn push_str(&mut self, text: &str) -> Result<()> {
         self.push_bytes(text.as_bytes())
     }
 
-    /// Adds `bytes`: octets of a binary large object, or UTF-8 of a
+    /// Adds `bytes`, octets of a binary large object or UTF-8 of a
     /// character one, ending at a character's boundary.
     ///
     /// # Errors

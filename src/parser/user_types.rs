@@ -1,16 +1,17 @@
 //! [ISO/IEC 9075-2:2023 §11.51] `<user-defined type definition>`, read
-//! whole: its options in any order [Feature S028], those a distinct type
-//! refuses read so a Syntax Rule refuses them as it is processed. Its
-//! `<member list>` and `<method specification list>`, of a structured
-//! type, are read in `structured.rs`.
+//! whole. Its options are read in any order [Feature S028]. Those a
+//! distinct type refuses are read, so a Syntax Rule refuses them as it is
+//! processed. Its `<member list>` and `<method specification list>`, of a
+//! structured type, are read in `structured.rs`.
 
 use super::Parser;
 use crate::ast::{RefRepresentation, TypeDefinition, TypeName, TypeOption};
 use crate::error::Result;
 use crate::lexer::{Tok, delim, kw};
 
-/// [ISO/IEC 9075-2:2023 §11.51] The words of a `<user-defined type
-/// definition>`, no key words of SQL-92.
+// [ISO/IEC 9075-2:2023 §11.51] The words of a `<user-defined type
+// definition>`, no key words of SQL-92.
+/// TYPE, after CREATE or DROP.
 pub(super) const TYPE: &str = "TYPE";
 /// UNDER, of a `<subtype clause>`, a `<subtable clause>` and a `<subview clause>`.
 pub(super) const UNDER: &str = "UNDER";
@@ -98,8 +99,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51] The rest of a `<cast to ref>`, `<cast to
-    /// type>`, `<cast to distinct>` or `<cast to source>`, after CAST: (
-    /// SOURCE AS REF ), ( REF AS SOURCE ), ( SOURCE AS DISTINCT ) or (
+    /// type>`, `<cast to distinct>` or `<cast to source>`, after CAST. It
+    /// is ( SOURCE AS REF ), ( REF AS SOURCE ), ( SOURCE AS DISTINCT ) or (
     /// DISTINCT AS SOURCE ), then WITH `<identifier>`.
     fn cast_option(&mut self) -> Result<TypeOption> {
         self.expect_delim(delim::LEFT_PAREN)?;

@@ -1,12 +1,12 @@
-//! Unit tests of the payloads of replication's host kinds: each written
-//! and read back as it was, and a malformed one refused.
+//! Unit tests of the payloads of replication's host kinds. Each is written
+//! and read back as it was, and a malformed one is refused.
 
 use super::consensus::{Event, Input, Output, input, open, outputs, put_input, put_open, put_outputs};
 use super::*;
 use crate::error::Code;
 use crate::plugin::payload::reader;
 
-/// Verifies: [EXTENSION] RULES.md D270, D271, D272: a journal's held
+/// Verifies: [EXTENSION] RULES.md D270, D271, D272. A journal's held
 /// state, an export's manifest, frames arrived and SERVE's three outcomes
 /// read back as they were written.
 #[test]
@@ -36,8 +36,8 @@ fn replication_payloads_read_back_as_written() {
     assert_ne!(chunk_digest(b"a"), chunk_digest(b"b"));
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: every input, output and event of
-/// a consensus read back as written.
+/// Verifies: [EXTENSION] RULES.md D273. Every input, output and event of a
+/// consensus reads back as written.
 #[test]
 fn consensus_inputs_and_outputs_read_back() {
     let members = vec![(1, "a".to_owned())];
@@ -92,8 +92,8 @@ fn consensus_inputs_and_outputs_read_back() {
     assert_eq!(outputs(&mut reader(&out)).unwrap(), all);
 }
 
-/// Verifies: [EXTENSION] RULES.md D273: OPEN reads back as written, and
-/// an unknown tag of an input, output or outcome is refused as malformed.
+/// Verifies: [EXTENSION] RULES.md D273. OPEN reads back as written, and an
+/// unknown tag of an input, output or outcome is refused as malformed.
 #[test]
 fn consensus_open_reads_back_and_unknown_tags_are_refused() {
     let members = vec![(1, "a".to_owned())];

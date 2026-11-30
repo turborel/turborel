@@ -5,12 +5,9 @@
 //! strings by position, so a large object is read through two windows of
 //! its octets, the last two read.
 
+use super::WINDOW_OCTETS;
 use crate::error::Result;
 use crate::value::lob::{Lob, LobReader, broken};
-
-/// \[DESIGN\] The octets of a large object read into one window: a quarter
-/// of a chunk, so a window read touches one chunk or two.
-const WINDOW_OCTETS: u64 = 65_536;
 
 /// The octets of a string, read by position.
 pub(crate) enum Octets<'a> {
@@ -20,8 +17,8 @@ pub(crate) enum Octets<'a> {
     Large(Windows<'a>),
 }
 
-/// The windows read of a large object: the last read, and the one before,
-/// so a search reading two places in turn reads neither again.
+/// The windows read of a large object. They are the last one read and the
+/// one before, so a search reading two places in turn reads neither again.
 pub(crate) struct Windows<'a> {
     reader: LobReader<'a>,
     length: u64,
@@ -29,7 +26,7 @@ pub(crate) struct Windows<'a> {
     older: Option<(u64, Vec<u8>)>,
 }
 
-/// The octet at `i` of `window`, a start and its octets, if it holds it.
+/// The octet at `i` of `window`, a start and its octets, if it holds one.
 fn hit(window: Option<&(u64, Vec<u8>)>, i: u64) -> Option<u8> {
     let (start, bytes) = window?;
     bytes.get(usize::try_from(i.checked_sub(*start)?).ok()?).copied()
@@ -53,7 +50,7 @@ impl<'a> Octets<'a> {
     ///
     /// # Errors
     ///
-    /// As reading a chunk fails; SQLCODE -910 past the end.
+    /// As reading a chunk fails. SQLCODE -910 past the end.
     pub(crate) fn at(&mut self, i: u64) -> Result<u8> {
         match self {
             Octets::Held(bytes) => {
@@ -84,9 +81,10 @@ impl Windows<'_> {
     }
 }
 
-/// How a needle is searched for: its critical factorization, at `crit`,
-/// and the period by which a search shifts past a mismatch left of it;
-/// `long` if the needle is not periodic, so no memory of a match is kept.
+/// How a needle is searched for. `crit` is where its critical
+/// factorization falls, and `period` is how far a search shifts past a
+/// mismatch left of it. `long` is set if the needle is not periodic, so no
+/// memory of a match is kept.
 struct Plan {
     crit: u64,
     period: u64,
@@ -94,7 +92,8 @@ struct Plan {
 }
 
 /// The maximal suffix of `needle` by the order of its octets, or by the
-/// reverse order if `greater`: where it begins, and its period.
+/// reverse order if `greater`. The result is where it begins, and its
+/// period.
 fn maximal_suffix(needle: &mut Octets<'_>, greater: bool) -> Result<(u64, u64)> {
     let m = needle.len();
     let (mut left, mut right, mut offset, mut period) = (0_u64, 1_u64, 0_u64, 1_u64);
@@ -110,7 +109,7 @@ fn maximal_suffix(needle: &mut Octets<'_>, greater: bool) -> Result<(u64, u64)> 
                 offset = offset.saturating_add(1);
             }
         } else if (a < b) != greater {
-            // A suffix past `right` is smaller: the period is all of it.
+            // A suffix past `right` is smaller, so the period is all of it.
             right = right.saturating_add(offset).saturating_add(1);
             offset = 0;
             period = right.saturating_sub(left);
@@ -146,7 +145,7 @@ impl Plan {
         Ok(Plan { crit, period: crit.max(m.saturating_sub(crit)).saturating_add(1), long: true })
     }
 
-    /// Where `needle`, of `m` octets, first occurs in `hay`.
+    /// Where `needle` first occurs in `hay`.
     fn search(&self, needle: &mut Octets<'_>, hay: &mut Octets<'_>) -> Result<Option<u64>> {
         let (m, n) = (needle.len(), hay.len());
         let (mut pos, mut memory) = (0_u64, 0_u64);
@@ -187,8 +186,8 @@ impl Plan {
     }
 }
 
-/// Where `needle` first occurs in `hay`: the octets of `hay` before it;
-/// none if it does not. An empty needle occurs at 0.
+/// Where `needle` first occurs in `hay`, as the octets of `hay` before it.
+/// None if it does not occur. An empty needle occurs at 0.
 ///
 /// # Errors
 ///

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §11.53 to §11.58] The `<alter type statement>`,
-//! and [§11.60] the `<SQL-invoked method>`: CREATE of a `<method
-//! specification designator>` and its `<routine body>`, read as an SQL
-//! routine's is (`routines.rs`).
+//! and [§11.60] the `<schema function>` that defines a method, CREATE of a
+//! `<method specification designator>` and its `<routine body>`, read as
+//! an SQL routine's is (`routines.rs`).
 
 use super::{Defined, SELF, broken};
 use crate::ast::{
@@ -26,8 +26,9 @@ fn is(tok: &Tok, word: &str) -> bool {
 }
 
 impl Parser {
-    /// Whether an `<SQL-invoked method>` begins here: CREATE, then
-    /// \[INSTANCE | STATIC | CONSTRUCTOR\] METHOD or SPECIFIC METHOD.
+    /// Whether the `<schema function>` of a method begins here. It does at
+    /// CREATE, then \[INSTANCE | STATIC | CONSTRUCTOR\] METHOD or SPECIFIC
+    /// METHOD.
     pub(in crate::parser) fn next_is_method(&self) -> bool {
         let kind = [INSTANCE, STATIC, CONSTRUCTOR, SPECIFIC].iter().any(|w| is(self.peek_at(1), w));
         let method = if kind { self.peek_at(2) } else { self.peek_at(1) };
@@ -72,8 +73,9 @@ impl Parser {
         Ok(MethodDesignator { kind, name, parameters: self.data_type_list()? })
     }
 
-    /// [ISO/IEC 9075-2:2023 §11.60] `<SQL-invoked method>` ::= CREATE
-    /// `<method specification designator>` `<routine body>`, the body an
+    /// [ISO/IEC 9075-2:2023 §11.60] `<schema function>` ::= CREATE
+    /// `<SQL-invoked function>` in the form `<method specification
+    /// designator>` `<routine body>`, the body an
     /// SQL routine's [SR23a], read as a function's whose parameters are
     /// SELF, but of a static method, and those declared.
     pub(in crate::parser) fn method_definition(&mut self) -> Result<MethodDefinition> {
@@ -126,7 +128,7 @@ impl Parser {
         Ok(MethodSignature::Signature { kind, name, parameters, returns, self_as_result, udt })
     }
 
-    /// SELF AS RESULT, read if next: whether it was.
+    /// SELF AS RESULT, read if next, and whether it was.
     fn self_as_result(&mut self) -> Result<bool> {
         if !(self.is_word(SELF) && self.next_is_kw(kw::AS)) {
             return Ok(false);

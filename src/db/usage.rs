@@ -15,7 +15,9 @@ use super::revoke::Abandoned;
 use super::{Completion, State, rule};
 use crate::ast::{Action, DropBehavior, PrivilegeDefinition, RevokeStatement};
 use crate::binder::qualify;
-use crate::catalog::{Catalog, ConstraintDesc, ConstraintKind, DomainDesc, QualifiedName, UsageDesc, Who, applicable, owner_of, sole};
+use crate::catalog::{
+    Catalog, ConstraintDesc, ConstraintKind, DomainDesc, QualifiedName, UsageDesc, Who, applicable, granted, owner_of, sole,
+};
 use crate::error::{Code, Result, SqlError, SqlState};
 
 /// [ISO/IEC 9075:1992 §11.36 SR1, §11.37 SR1] Checks that `actions`, of a
@@ -36,7 +38,7 @@ pub(super) fn holds(usage: &[UsageDesc], who: Who<'_>, (owner, owners): (&str, b
     if who.includes(owner) {
         return (true, owners);
     }
-    usage.iter().filter(|u| who.holds(u.grantee.as_deref())).fold((false, false), |(_, g), u| (true, g || u.grantable))
+    granted(usage, who)
 }
 
 /// A domain's USAGE as a REVOKE leaves it.

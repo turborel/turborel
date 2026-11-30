@@ -24,7 +24,7 @@ pub struct SetFunctionSpecification {
     /// clauses; of every other function, none.
     pub json: Option<Box<super::JsonAggregate>>,
     /// [ISO/IEC 9075-2:2023 §10.9] The `<search condition>` of its `<filter
-    /// clause>`, if written: only the rows it is true of are aggregated
+    /// clause>`, if written. Only the rows it is true of are aggregated
     /// \[GR4\].
     pub filter: Option<Box<SearchCondition>>,
     /// [ISO/IEC 9075-2:2023 §6.9] The `<running or final>` written before
@@ -33,7 +33,7 @@ pub struct SetFunctionSpecification {
     /// [ISO/IEC 9075-14:2006 draft §11.2] XMLAGG's `<XML returning
     /// clause>`, if written; of every other function, none.
     pub returning: Option<super::Returning>,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
 }
@@ -46,12 +46,12 @@ pub enum SetArg {
     /// [ISO/IEC 9075-2:2023 §10.9] `<row pattern count function>` ::= COUNT
     /// ( `<row pattern variable name>` . * ), and where the name is.
     Variable(String, usize),
-    /// `<general set function>` with DISTINCT [ISO/IEC 9075:1992 §6.5]:
-    /// SQL-86's `<distinct set function>` of a `<column specification>`
+    /// `<general set function>` with DISTINCT [ISO/IEC 9075:1992 §6.5].
+    /// SQL-86's `<distinct set function>` of a `<column specification>` is
     /// among them.
     Distinct(Box<ValueExpression>),
     /// `<general set function>` with ALL, or neither [ISO/IEC 9075:1992
-    /// §6.5 SR1]: SQL-86's `<all set function>` among them.
+    /// §6.5 SR1]. SQL-86's `<all set function>` is among them.
     All(Box<ValueExpression>),
     /// [ISO/IEC 9075-2:2023 §6.9] The `<column reference>`s of a `<grouping
     /// operation>`, each a `ValueExpression::Column`.

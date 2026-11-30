@@ -10,8 +10,8 @@ use crate::functions::{PERCENTILE_CONT, PERCENTILE_DISC};
 use crate::lexer::{Tok, delim};
 
 impl Parser {
-    /// The ordered set function at hand, if one is: a rank function of
-    /// values before WITHIN GROUP, a hypothetical set function; or
+    /// The ordered set function at hand, if one is. It is a rank function of
+    /// values before WITHIN GROUP, a hypothetical set function, or
     /// PERCENTILE_CONT or PERCENTILE_DISC before "(".
     pub(super) fn ordered_set_function(&mut self) -> Option<Result<ValueExpression>> {
         if let Some(name) = self.at_hypothetical() {
@@ -21,8 +21,8 @@ impl Parser {
         Some(self.inverse_distribution_function(name))
     }
 
-    /// The name of an inverse distribution function, if one is at hand:
-    /// its `<inverse distribution function type>`, then "(".
+    /// The name of an inverse distribution function, if one is at hand.
+    /// One is when its `<inverse distribution function type>` comes next, then "(".
     fn at_inverse_distribution(&self) -> Option<&'static str> {
         let Tok::Identifier(name) = self.peek() else { return None };
         let found = [PERCENTILE_CONT, PERCENTILE_DISC].into_iter().find(|n| name == n)?;

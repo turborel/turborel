@@ -12,7 +12,7 @@ pub struct BlockCounts {
     pub appends: u64,
     /// Payload bytes appended.
     pub appended_bytes: u64,
-    /// Bytes they took once encoded: with compression, fewer.
+    /// Bytes they took once encoded, fewer with compression.
     pub stored_bytes: u64,
     /// Blocks read.
     pub reads: u64,

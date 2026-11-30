@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::files::{DatabaseFiles, LOCK};
-use super::image::{Image, written_count};
+use super::image::Image;
 use super::{Database, api};
 use crate::bytes::{Put, Reader};
 use crate::disk::io::{DiskFile, OpenMode, walk};
@@ -50,11 +50,14 @@ pub const RECORDS_FILE: &str = "log/export.records";
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if there are more records than a count holds.
+/// SQLCODE -900 if there are more records, or a record holds more bytes,
+/// than a stored count holds. They are checked before any is encoded.
 fn encode_records(holds: Lsn, records: &[(Lsn, Vec<u8>)]) -> Result<Vec<u8>> {
+    crate::bytes::fits(records.len(), "an export's log records")?;
+    records.iter().try_for_each(|(_, record)| crate::bytes::fits(record.len(), "an export's log record"))?;
     let mut out = Vec::new();
     out.put_u64(holds.0);
-    out.put_u32(written_count(records.len(), "an export's log records")?);
+    out.put_u32(crate::bytes::count_of(records.len()));
     for (at, record) in records {
         out.put_u64(at.0);
         out.put_bytes(record);

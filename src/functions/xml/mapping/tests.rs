@@ -20,10 +20,10 @@ fn binary_strings_in_hex_or_base64() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.8 GR9a, GR9c, GR9d, GR9h] a
-/// string's characters, mapped if CHARMAPPING is True; a character no XML
-/// 1.1 character, 0N002; a number as CAST writes it; a truth value in
-/// lower case; an interval as a duration, its leading field of its
-/// precision's digits.
+/// string gives its characters, mapped if CHARMAPPING is True. A character
+/// no XML 1.1 character is 0N002. A number is as CAST writes it, and a
+/// truth value is in lower case. An interval is a duration, its leading
+/// field of its precision's digits.
 #[test]
 fn values_as_text() {
     let text = Value::Char("a<b>&\r".into());
@@ -39,13 +39,15 @@ fn values_as_text() {
     assert!(xml_lexical(&Value::Null, BinaryEncoding::Hex, true).is_err());
 }
 
-/// The mapping XMLELEMENT's content takes: hex, characters mapped, UTC.
+/// The mapping XMLELEMENT's content takes, of hex, characters mapped, and
+/// UTC.
 const CONTENT: Mapping = Mapping { encoding: BinaryEncoding::Hex, charmapping: true, zone: 0, nil: false };
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §9.8 GR9i, GR9j, GR9a] an array
-/// an element `element` of each element, a null one nilled, its prefix
-/// declared; a row inside one an element of each field not null, named by
-/// §9.1 fully escaped, a null field absent; characters mapped as asked.
+/// maps to an element `element` of each element, a null one nilled, its
+/// prefix declared. A row inside one maps to an element of each field not
+/// null, named by §9.1 fully escaped, a null field absent. Characters are
+/// mapped as asked.
 #[test]
 fn collections_and_rows_9_8() {
     let int = DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer };
@@ -68,8 +70,8 @@ fn collections_and_rows_9_8() {
     assert_eq!(xml_mapped(&Value::Array(Vec::new().into()), &ints, CONTENT).unwrap(), "");
 }
 
-/// Verifies: [DESIGN] R-CF-6: values nested deeper than `MAX_MAPPED_DEPTH`
-/// are refused, SQLCODE -900, not walked; as deep are mapped.
+/// Verifies: [DESIGN] R-CF-6 values nested deeper than `MAX_MAPPED_DEPTH`
+/// are refused, SQLCODE -900, not walked. Values as deep are mapped.
 #[test]
 fn mapping_is_bounded() {
     let int = DataType::Exact { precision: 10, scale: 0, spelled: crate::value::Spelled::Integer };

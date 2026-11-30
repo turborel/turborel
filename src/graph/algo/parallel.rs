@@ -6,27 +6,27 @@
 //! A run's results are combined in morsel order, so they are the same
 //! whatever the width, the same sums summed in the same order.
 //!
-//! The threads are scoped to the call that starts them
-//! (`std::thread::scope`), named, and joined before it returns. They live
-//! no longer than the statement's own call into the algorithm, so they
-//! are not the thread manager's background work (RULES.md D55, R-SAFE-5).
-//! The thread check lists this file as a place that starts threads. The
-//! caller's own thread runs morsels too.
+//! The threads are the thread manager's scoped threads (RULES.md D55,
+//! R-SAFE-5, `threads::on_threads`), named `turborel-graph-algo-<n>` and
+//! joined before the call returns. They live no longer than the
+//! statement's own call into the algorithm, so they are not background
+//! work. The caller's own thread runs morsels too.
 
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::thread::{Builder, scope};
 
 use super::control::{Cancel, Control};
-use crate::error::{Code, Result, SqlError};
+use crate::error::Result;
+use crate::threads::on_threads;
 
 /// The vertices of a morsel of per-vertex work. They are enough that
 /// taking one costs little beside its work, and few enough that a run of a
 /// few thousand vertices still spreads over its threads.
 pub(crate) const MORSEL: usize = 1024;
 
-/// The prefix of a run's threads' names, each followed by its number.
-const THREAD_NAME: &str = "graph-algo-";
+/// The kind of a run's threads, which are named `turborel-graph-algo-<n>`
+/// (RULES.md D55).
+const THREAD_KIND: &str = "graph-algo";
 
 /// The `k`th morsel of `0..n`, of `size` items.
 fn span(k: usize, size: usize, n: usize) -> Range<usize> {
@@ -72,7 +72,7 @@ pub(crate) fn morsels<T: Send, C: Cancel>(
         }
     };
     let mut all: Vec<(usize, T)> = Vec::with_capacity(count);
-    for part in on_threads(threads, &run)? {
+    for part in on_threads(THREAD_KIND, threads, &run)? {
         all.extend(part?);
     }
     all.sort_unstable_by_key(|(k, _)| *k);
@@ -107,24 +107,4 @@ pub(crate) fn folded<T: Send, C: Cancel>(
         start = end;
     }
     Ok(())
-}
-
-/// The results of `run` on `threads` threads, the caller's own among
-/// them, in thread order.
-fn on_threads<R: Send>(threads: usize, run: &(impl Fn() -> R + Sync)) -> Result<Vec<R>> {
-    scope(|s| {
-        let mut handles = Vec::with_capacity(threads.saturating_sub(1));
-        for k in 1..threads {
-            let started = Builder::new().name(format!("{THREAD_NAME}{k}")).spawn_scoped(s, run);
-            handles.push(
-                started.map_err(|e| SqlError::new(Code::Resources, format!("[DESIGN] a graph algorithm's thread did not start: {e}")))?,
-            );
-        }
-        let mut out = Vec::with_capacity(threads);
-        out.push(run());
-        for h in handles {
-            out.push(h.join().map_err(|_| SqlError::new(Code::Api, "[DESIGN] a graph algorithm's thread panicked"))?);
-        }
-        Ok(out)
-    })
 }

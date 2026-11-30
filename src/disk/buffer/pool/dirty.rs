@@ -1,26 +1,25 @@
-//! \[DESIGN\] The frames made dirty, and writing them back (RULES.md D30):
-//! a flush visits the frames listed as made dirty since the last flush
-//! took them, not every frame, so its cost follows the pages written, not
-//! the pool's size, which may be a large share of the machine's memory.
+//! \[DESIGN\] The frames made dirty, and writing them back (RULES.md D30).
+//! A flush visits the frames listed as made dirty since the last flush
+//! took them, not every frame. Its cost follows the pages written, not the
+//! pool's size, which may be a large share of the machine's memory.
 //!
-//! A frame is listed once, as it goes from clean to dirty, and stays
-//! listed until a flush takes it, whatever it holds meanwhile: a frame
-//! whose page is evicted, or freed, is found clean then and passed over.
-//! So the list holds each frame at most once, however many pages pass
-//! through it, and a pool that is never flushed (a spill area's) lists
-//! each frame once and never again.
+//! A frame is listed once, as it goes from clean to dirty. It stays listed
+//! until a flush takes it, whatever it holds meanwhile. A frame whose page
+//! is evicted or freed is found clean then and passed over. So the list
+//! holds each frame at most once, however many pages pass through it. A
+//! pool that is never flushed, such as a spill area's, lists each frame
+//! once and never again.
 //!
 //! A flush clears a frame's mark before it looks whether the frame is
-//! dirty, and a writer marks it dirty before it looks whether it is
-//! listed, all four in one total order (`SeqCst`): either the writer sees
-//! the mark cleared and lists the frame again, or the flush sees it dirty.
-//! A frame held for writing that is dirty already is listed, or being
-//! flushed by a flush that copies it under its latch once the writer lets
-//! go, so it is not looked at again: writing a page over and over costs
-//! no more than it did.
+//! dirty. A writer marks it dirty before it looks whether it is listed.
+//! All four steps are in one total order (`SeqCst`). So either the writer
+//! sees the mark cleared and lists the frame again, or the flush sees it
+//! dirty. A frame held for writing that is dirty already is listed, or is
+//! being flushed by a flush that copies it under its latch once the writer
+//! lets go. So it is not looked at again, and writing a page over and over
+//! costs no list work.
 
 use std::sync::Mutex;
-use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use crate::disk::buffer::{BufferPool, FileId, Frame, Key, Pin, Source};
@@ -28,7 +27,7 @@ use crate::disk::io::Durability;
 use crate::error::Result;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] Shards of the list of frames made dirty, by frame: threads
+/// \[DESIGN\] Shards of the list of frames made dirty, by frame, so threads
 /// writing different pages seldom take one lock.
 const DIRTY_SHARDS: usize = 64;
 
@@ -68,9 +67,9 @@ impl Dirtied {
 }
 
 impl BufferPool {
-    /// Marks `frame`, latched exclusively, dirty, listing it if it was
-    /// clean: a dirty one is listed, or being flushed by a flush that
-    /// copies it once this latch is let go.
+    /// Marks `frame`, latched exclusively, dirty, and lists it if it was
+    /// clean. A dirty one is listed already, or is being flushed by a flush
+    /// that copies it once this latch is let go.
     pub(super) fn dirty_latched(&self, frame: &Frame) {
         if !frame.dirty.load(Ordering::SeqCst) {
             self.made_dirty(frame);
@@ -86,7 +85,7 @@ impl BufferPool {
     }
 
     /// The frames listed as made dirty, the list left empty, each still
-    /// marked listed: the caller clears each mark as it looks at it
+    /// marked listed. The caller clears each mark as it looks at it
     /// (`capture.rs`).
     pub(super) fn dirtied_taken(&self) -> Vec<usize> {
         self.dirtied.take()
@@ -98,25 +97,25 @@ impl BufferPool {
     }
 
     /// Writes back every dirty page. A page is copied under its shared latch
-    /// and written with no lock held; one written to again meanwhile stays
-    /// dirty. A frame being filled is waited for first: the dirty page it
-    /// held may be being written back, no longer marked dirty.
+    /// and written with no lock held. One written to again meanwhile stays
+    /// dirty. A frame being filled is waited for first, because the dirty
+    /// page it held may be being written back, no longer marked dirty.
     ///
     /// # Errors
     ///
-    /// The first error of writing a page back; that page stays dirty.
+    /// The first error of writing a page back. That page stays dirty.
     pub fn flush(&self) -> Result<()> {
         self.flush_visiting().map(|_| ())
     }
 
-    /// `flush`, and the frames it visited: those listed as made dirty.
+    /// `flush`, and the frames it visited, those listed as made dirty.
     pub(in crate::disk::buffer) fn flush_visiting(&self) -> Result<usize> {
         let listed = self.dirtied.take();
         for (at, frame) in listed.iter().filter_map(|&index| self.frames.get(index)).enumerate() {
             frame.listed.store(false, Ordering::SeqCst);
             if let Err(e) = self.flush_frame(frame) {
-                // This frame listed again if still dirty, and those not
-                // looked at yet put back as they were, listed.
+                // This frame is listed again if still dirty, and those not
+                // looked at yet are put back as they were, listed.
                 if frame.dirty.load(Ordering::SeqCst) {
                     self.made_dirty(frame);
                 }
@@ -134,7 +133,7 @@ impl BufferPool {
         let pin = Pin(frame);
         frame.settled();
         let content = {
-            let latch = frame.content.read().unwrap_or_else(PoisonError::into_inner);
+            let latch = frame.content.read().map_err(crate::sync::poisoned)?;
             frame.dirty.store(false, Ordering::SeqCst);
             latch.clone()
         };

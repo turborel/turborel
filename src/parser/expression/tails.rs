@@ -1,14 +1,14 @@
 //! The rest of each production of the expression grammar after its first
-//! operand: OR, AND and IS of a `<search condition>` [X3.135-1986 §5.18;
-//! ISO/IEC 9075:1992 §8.12], a predicate's operator and operands
+//! operand. It is OR, AND and IS of a `<search condition>` [X3.135-1986
+//! §5.18; ISO/IEC 9075:1992 §8.12], a predicate's operator and operands
 //! [ISO/IEC 9075:1992 §8.1], and the operators, sign, collation and
 //! qualifiers of a `<value expression>` [X3.135-1986 §5.9; ISO/IEC
 //! 9075:1992 §6.13, §6.15], and \[EXTENSION\] the distance operators of
 //! VECTOR (RULES.md D93).
 //!
 //! \[DESIGN\] Each is read apart from the production that reads its first
-//! operand, which is where a nesting of expressions recurs: so the frames
-//! each level adds to the stack hold none of their locals, and a statement
+//! operand, which is where a nesting of expressions recurs. So the frames
+//! each level adds to the stack hold none of the tails' locals, and a statement
 //! nested to `MAX_NESTING_DEPTH` is read within half the default stack
 //! (RULES.md R-CF-6).
 
@@ -24,7 +24,7 @@ use crate::vector::functions::{OPERATORS, VECTOR_DISTANCE};
 
 impl Parser {
     /// [X3.135-1986 §5.18] The rest of a `<search condition>` whose first
-    /// `<boolean term>` is `left`: OR and another, each.
+    /// `<boolean term>` is `left`. It is OR and another, each.
     pub(super) fn disjunction(&mut self, mut left: SearchCondition) -> Result<SearchCondition> {
         while self.accept_kw(kw::OR) {
             self.deepen()?;
@@ -35,7 +35,7 @@ impl Parser {
     }
 
     /// [X3.135-1986 §5.18] The rest of a `<boolean term>` whose first
-    /// `<boolean factor>` is `left`: AND and another, each.
+    /// `<boolean factor>` is `left`. It is AND and another, each.
     pub(super) fn conjunction(&mut self, mut left: SearchCondition) -> Result<SearchCondition> {
         while self.accept_kw(kw::AND) {
             self.deepen()?;
@@ -46,7 +46,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §8.12] The rest of a `<boolean test>` of
-    /// `primary`: IS \[NOT\] `<truth value>`, if written.
+    /// `primary`. It is IS \[NOT\] `<truth value>`, if written.
     pub(super) fn truth_test(&mut self, primary: SearchCondition) -> Result<SearchCondition> {
         if !self.accept_kw(kw::IS) {
             return Ok(primary);
@@ -103,8 +103,8 @@ impl Parser {
             ((true, _), Ok([v])) => return self.period_predicate(PeriodOperand::Value(Box::new(v))).map(predicate),
             ((false, false), Ok([v])) => return Ok(SearchCondition::Predicand(Box::new(v), at)),
             ((false, true), Ok(one)) => Vec::from(one),
-            // [ISO/IEC 9075-2:2023 §7.1] a row value constructor of no
-            // predicate: a value of a row type.
+            // [ISO/IEC 9075-2:2023 §7.1] A row value constructor of no
+            // predicate is a value of a row type.
             ((_, false), Err(row)) => {
                 let constructed = ValueExpression::Composite(Box::new(Composite::Row(row)), at);
                 return Ok(SearchCondition::Predicand(Box::new(constructed), at));
@@ -115,8 +115,8 @@ impl Parser {
     }
 
     /// The rest of a (`<row value constructor list>`) whose first element
-    /// is `first`, if a comma follows it: the other elements and ")".
-    /// Else none, the position left anywhere.
+    /// is `first`, if a comma follows it. It is the other elements and ")".
+    /// Else none, and the position is left where it was.
     pub(super) fn row_list_rest(&mut self, first: ValueExpression) -> Result<Option<RowValue>> {
         if !self.accept_delim(delim::COMMA) {
             return Ok(None);
@@ -130,7 +130,7 @@ impl Parser {
     }
 
     /// [X3.135-1986 §5.9; ISO/IEC 9075:1992 §6.13] The rest of a `<value
-    /// expression>` whose first `<term>` is `left`: + or - and another
+    /// expression>` whose first `<term>` is `left`. It is + or - and another
     /// term, or || and a `<character factor>`, each.
     pub(super) fn additions(&mut self, mut left: ValueExpression) -> Result<ValueExpression> {
         loop {
@@ -156,9 +156,9 @@ impl Parser {
     }
 
     /// \[EXTENSION\] The rest of a `<common value expression>` whose
-    /// first sum is `left`: a distance operator of VECTOR and another sum,
-    /// each (RULES.md D93). Binding less tightly than + and -, more than a
-    /// comparison, `a <-> b + c < 1` is `(a <-> (b + c)) < 1`.
+    /// first sum is `left`. It is a distance operator of VECTOR and another
+    /// sum, each (RULES.md D93). Binding less tightly than + and -, more than
+    /// a comparison, `a <-> b + c < 1` is `(a <-> (b + c)) < 1`.
     ///
     /// ```text
     /// <distance expression> ::= <sum> | <distance expression> <distance operator> <sum>
@@ -181,7 +181,7 @@ impl Parser {
     }
 
     /// [X3.135-1986 §5.9] The rest of a `<term>` whose first `<factor>` is
-    /// `left`: * or / and another factor, each.
+    /// `left`. It is * or / and another factor, each.
     pub(super) fn products(&mut self, mut left: ValueExpression) -> Result<ValueExpression> {
         loop {
             let op = if self.is_delim(delim::ASTERISK) {
@@ -203,8 +203,6 @@ impl Parser {
     pub(super) fn signed_factor(&mut self) -> Result<ValueExpression> {
         let sign = if self.is_delim(delim::MINUS) { Sign::Minus } else { Sign::Plus };
         self.advance();
-        // [X3.135-1986 §5.9 SR2] the first character of the token after a monadic
-        // operator shall not be a plus or minus sign.
         if self.is_delim(delim::PLUS) || self.is_delim(delim::MINUS) {
             return Err(self.rule("[X3.135-1986 §5.9 SR2] the token after a monadic operator shall not begin with + or -"));
         }
@@ -213,7 +211,7 @@ impl Parser {
         Ok(ValueExpression::Monadic(sign, Box::new(factor)))
     }
 
-    /// The rest of a `<factor>` of `primary`: its time zone, then the
+    /// The rest of a `<factor>` of `primary`. It is its time zone, then the
     /// `<collate clause>` of a `<character factor>` [ISO/IEC 9075:1992
     /// §6.13].
     pub(super) fn factor_rest(&mut self, primary: ValueExpression) -> Result<ValueExpression> {

@@ -217,3 +217,13 @@ fn index_statement_errors_are_placed() {
         assert_eq!(placed(&db, sql), (Code::SyntaxRule, offset(sql, part, 0)), "{sql}: at {part}");
     }
 }
+
+/// Verifies: [DESIGN] error positions: \[EXTENSION\] a partition key's
+/// column the table lacks is placed at the column, not at the strategy
+/// (RULES.md D153). It is the regression test of one placed at RANGE.
+#[test]
+fn a_partition_keys_column_is_placed() {
+    let db = setup();
+    let sql = "CREATE TABLE P (K INTEGER) PARTITION BY RANGE (K, J)";
+    assert_eq!(placed(&db, sql), (Code::SyntaxRule, offset(sql, "J)", 0)));
+}

@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The traits of storage engines and index methods a plug-in
-//! serves (RULES.md D224 to D227): the calls their payloads say
-//! (`turborel::plugin::payload::engine`, `index`), each a method.
+//! serves (RULES.md D224 to D227). Each call their payloads give
+//! (`turborel::plugin::payload::engine`, `index`) is a method.
 
 use turborel::storage::{Row, RowId};
 use turborel::value::Value;
@@ -17,15 +17,15 @@ pub struct Search {
     pub probe: Probed,
     /// Whether in descending order of key.
     pub descending: bool,
-    /// Where to go on from: empty at first, else what the last page gave.
+    /// Where to go on from, empty at first, else what the last page gave.
     pub cursor: Vec<u8>,
     /// The most entries of the page.
     pub max: u32,
 }
 
-/// Kind 16, a storage engine: tables kept outside the process, each named
-/// by the locator `create` gives. `apply` makes its changes all or none,
-/// and applying them twice is as once.
+/// Kind 16, a storage engine of tables kept outside the process, each
+/// named by the locator `create` gives. `apply` makes its changes all or
+/// none, and applying them twice is as once.
 pub trait Engine {
     /// A new table `table` of `columns`, its locator.
     ///
@@ -52,7 +52,8 @@ pub trait Engine {
     ///
     /// The engine's.
     fn get(&mut self, locator: &[u8], ids: &[RowId]) -> Answer<Vec<Option<Row>>>;
-    /// Each row made to hold its change, all or none: what each held before.
+    /// Each row made to hold its change, all or none. It answers what each
+    /// held before.
     ///
     /// # Errors
     ///
@@ -84,10 +85,10 @@ pub trait Engine {
     }
 }
 
-/// Kind 17, an index method: indexes of counted entries kept outside the
-/// process, each named by the locator `create` gives.
+/// Kind 17, an index method of indexes of counted entries kept outside
+/// the process, each named by the locator `create` gives.
 pub trait IndexMethod {
-    /// A new index of keys of `types`, their names; its locator.
+    /// A new index of keys of `types`, their names, and its locator.
     ///
     /// # Errors
     ///
@@ -119,7 +120,7 @@ pub trait IndexMethod {
     ///
     /// The method's.
     fn rows(&mut self, locator: &[u8], key: &[Value]) -> Answer<Vec<RowId>>;
-    /// The nearest entries, nearest first. Default: none.
+    /// The nearest entries, nearest first. By default none.
     ///
     /// # Errors
     ///

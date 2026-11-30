@@ -17,26 +17,26 @@ pub struct SortOrder {
 
 impl SortOrder {
     /// The order of a key `descending` or not, of `written`, the null
-    /// ordering written if it was. \[SR3\] Else the null ordering implied
-    /// (ID133), which depends on the direction alone: nulls are greater
-    /// than every value (`NULLS_SORT_HIGH`), so last ascending and first
-    /// descending.
+    /// ordering written if it was. \[SR3\] Else it is the null ordering
+    /// implied (ID133), which depends on the direction alone. Nulls are
+    /// greater than every value (`NULLS_SORT_HIGH`), so last ascending and
+    /// first descending.
     pub fn of(descending: bool, written: Option<bool>) -> SortOrder {
         SortOrder { descending, nulls_first: written.unwrap_or(descending == NULLS_SORT_HIGH) }
     }
 
     /// Whether its null ordering is the one implied, which places a null
-    /// as `sort_cmp` does, reversed with the direction: as an index or a
-    /// table kept in order reads its rows.
+    /// as `sort_cmp` does, reversed with the direction. That is how an
+    /// index or a table kept in order reads its rows.
     pub fn implied(self) -> bool {
         self.nulls_first == (self.descending == NULLS_SORT_HIGH)
     }
 
     /// \[GR1e\] The order of two values, `a_null` and `b_null` whether each
-    /// is null and `values` their order ascending if neither is: two nulls
-    /// are peers \[GR1e ii 1\], a null is before or after a value as NULLS
-    /// FIRST or NULLS LAST says, whatever the direction \[GR1e ii 2, 3\],
-    /// and two values are in their order, reversed if descending \[GR1c\].
+    /// is null and `values` their order ascending if neither is. Two nulls
+    /// are peers \[GR1e ii 1\]. A null is before or after a value as NULLS
+    /// FIRST or NULLS LAST says, whatever the direction \[GR1e ii 2, 3\].
+    /// Two values are in their order, reversed if descending \[GR1c\].
     pub fn placed(self, (a_null, b_null): (bool, bool), values: impl FnOnce() -> Ordering) -> Ordering {
         let null_first = if self.nulls_first { Ordering::Less } else { Ordering::Greater };
         match (a_null, b_null) {
@@ -56,7 +56,7 @@ impl SortOrder {
     }
 
     /// Its `<null ordering>` as written after a key, if not the one
-    /// implied: so a key's text tells two orders apart.
+    /// implied, so a key's text tells two orders apart.
     pub fn null_suffix(self) -> &'static str {
         match (self.implied(), self.nulls_first) {
             (true, true | false) => "",
@@ -66,7 +66,7 @@ impl SortOrder {
     }
 }
 
-// Unit tests: where a null goes under each direction and null ordering
+// Unit tests of where a null goes under each direction and null ordering
 // (RULES.md R-TEST-1, R-COV-3).
 #[cfg(test)]
 mod tests {
@@ -80,7 +80,7 @@ mod tests {
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.10 GR1c, GR1e ii] two
     /// nulls are peers, a null is first under NULLS FIRST and last under
     /// NULLS LAST in either direction, and two values are in their order,
-    /// reversed if descending: each case of `placed`, MC/DC.
+    /// reversed if descending. These are each case of `placed`, MC/DC.
     #[test]
     fn nulls_go_where_the_null_ordering_says() {
         use Ordering::{Equal, Greater, Less};

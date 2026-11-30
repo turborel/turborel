@@ -1,4 +1,4 @@
-//! \[EXTENSION\] A GRAPH_TABLE's path patterns, bound [GS §6, §7]: each
+//! \[EXTENSION\] A GRAPH_TABLE's path patterns, bound [GS §6, §7]. Each is bound
 //! as path search takes it (`logical/graph.rs` `PathShape`), its element
 //! patterns' WHERE and property specifications its prefilters [GS §6.8].
 //!
@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 
 use super::super::{Scope, rule};
 use super::grf;
+use super::joins::ANONYMOUS;
 use crate::ast::{
     ElementPattern, GraphPattern, GraphVariable, LabelExpression, Orientation as Written, ParenthesizedPath, PathExpression, PathFactor,
     PathPrimary, PathTerm, Restrictor as WrittenRestrictor, Selector as WrittenSelector,
@@ -27,13 +28,13 @@ use crate::logical::{Cond, PathShape, PatternShape, Prefilter, SUBPATH_MARK, Tes
 /// The rule a set function in an element pattern's WHERE breaks.
 const ELEMENT_ROWS: &str = "[GS §6.8] the WHERE of an element pattern is of one element, so it holds no set function";
 
-/// What binds a prefilter: of its condition, the element variable whose
+/// What binds a prefilter. Of its condition, it holds the element variable whose
 /// properties it sees unqualified, if any, and whether it is of a path
 /// (set functions allowed); its condition, the variables it reads and
 /// the slots of its set functions.
 pub(super) type BindFilter<'f> = dyn Fn(&Filtered<'_>) -> Result<BoundFilter> + 'f;
 
-/// A prefilter bound: its condition, the element variables it reads, and
+/// A prefilter bound. It holds its condition, the element variables it reads, and
 /// the slots it computes, each with its element variable.
 pub(super) type BoundFilter = (Cond, BTreeSet<usize>, Vec<(usize, usize)>);
 
@@ -55,7 +56,7 @@ struct Walk<'w> {
     names: &'w [String],
     /// The graph's labels.
     labels: &'w [String],
-    /// Its variables: name, whether an edge's, element variable.
+    /// Its variables, each a name, whether an edge's, and an element variable.
     vars: Vec<(String, bool, usize)>,
     /// Each element pattern's variable, in the order written.
     order: Vec<usize>,
@@ -77,7 +78,7 @@ struct Walk<'w> {
     bind: &'w BindFilter<'w>,
 }
 
-/// A subpath variable: its name, its path pattern, and the variables
+/// A subpath variable. It holds its name, its path pattern, and the variables
 /// marking where its subpath begins and ends there.
 pub(super) type Subpath = (String, usize, VarId, VarId);
 
@@ -191,7 +192,7 @@ impl Walk<'_> {
         }
     }
 
-    /// A parenthesized path pattern `p` bound: of a subpath variable,
+    /// A parenthesized path pattern `p` bound. Of a subpath variable, it is bound
     /// between the marks of where its subpath begins and ends.
     fn parenthesized(&mut self, p: &ParenthesizedPath) -> Result<PatternShape> {
         if p.prefix.as_ref().is_some_and(|x| x.selector.is_some()) {
@@ -212,7 +213,7 @@ impl Walk<'_> {
     }
 
     /// \[GS §6.4\] The variables marking where subpath variable `v`'s
-    /// subpath begins and ends: each bound to the vertex there, the
+    /// subpath begins and ends. Each is bound to the vertex there, the
     /// same of each alternative declaring it.
     fn subpath(&mut self, v: &GraphVariable) -> Result<(VarId, VarId)> {
         if self.depth > 0 {
@@ -251,7 +252,7 @@ impl Walk<'_> {
     }
 
     /// The prefilters made from `first` on, each variable they read of
-    /// this path pattern numbered, now that every one is declared: of
+    /// this path pattern numbered, now that every one is declared. Of
     /// another path pattern's, a slot keeps `VarId::MAX`.
     fn renumbered(&mut self, first: usize) -> Result<()> {
         let mut made = std::mem::take(self.prefilters);
@@ -293,7 +294,7 @@ impl Walk<'_> {
         // An anonymous element is bound to no variable of the path, so
         // two such of alternatives do not tell their bindings apart.
         let found = self.vars.iter().position(|(_, _, s)| *s == shape);
-        let id = if found.is_some() || var.name.starts_with('$') {
+        let id = if found.is_some() || var.name.starts_with(ANONYMOUS) {
             found
         } else {
             self.vars.push((var.name.clone(), edge, shape));
@@ -308,7 +309,7 @@ impl Walk<'_> {
     }
 
     /// The prefilter of element pattern `p` of variable `shape`, the
-    /// `ordinal`th written: its own, or the path's.
+    /// `ordinal`th written. It is its own, or the path's.
     fn element_filter(&mut self, p: &ElementPattern, shape: usize, ordinal: usize) -> Result<Option<usize>> {
         let (cond, reads, slots) = (self.bind)(&Filtered::Element(p, shape))?;
         let (across, reads): (Vec<usize>, Vec<usize>) = reads.into_iter().partition(|v| !self.order.contains(v));

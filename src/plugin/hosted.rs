@@ -1,21 +1,20 @@
-//! \[EXTENSION\] Host plug-ins (RULES.md D229): programs serving the
-//! points beneath a database, its encodings, checksums, clock, log,
-//! catalog storage, spill, file system, keys, package cryptography, jobs
-//! and served connections, over plug-in protocol 1 as an extension's
-//! objects are served.
+//! \[EXTENSION\] Host plug-ins (RULES.md D229). These are programs that
+//! serve the points beneath a database over plug-in protocol 1, as an
+//! extension's objects are served. The kinds are listed in
+//! `manifest/host.rs`.
 //!
 //! A host plug-in is declared by the node's configuration, the setting
 //! PLUGINS.HOST the host gives and SQL may not set, never by CREATE
-//! EXTENSION, so nothing of the catalog is needed to load one. Each is
+//! EXTENSION. So nothing of the catalog is needed to load one. Each is
 //! started, a process of it running, before the database opens. A host
-//! plug-in is fail-stop. A call of it that fails stops the node (`Stop`),
-//! every later statement failing with SQLSTATE 38T11, and the database is
-//! recovered as it next opens, so nothing a failed program half did is
-//! taken as done.
+//! plug-in is fail-stop (RULES.md D249). A call of it that fails stops
+//! the node (`Stop`), and every later statement fails with SQLSTATE 38T11.
+//! The database is recovered as it next opens, so nothing a failed
+//! program half did is taken as done.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use crate::error::{Result, SqlError};
 
@@ -25,7 +24,7 @@ use super::host::Host;
 use super::manifest::{HostDeclared, HostKind, Manifest};
 use super::package::hex;
 use super::pool::{CallContext, Lease, Pool, Request};
-use crate::sync::lock_builtin;
+use crate::sync::{lock, lock_builtin};
 
 /// The separator of PLUGINS.HOST's entries.
 const ENTRIES: char = ';';
@@ -34,8 +33,8 @@ const PINNED: char = '@';
 /// The hexadecimal digits of a SHA-256 digest.
 const DIGEST_HEX: usize = 64;
 
-/// A host plug-in the node declares: its name, directory and, if pinned,
-/// its program's SHA-256 digest.
+/// A host plug-in the node declares, by its name, its directory and, if
+/// pinned, its program's SHA-256 digest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostSpec {
     /// The extension's name, as its manifest gives it.
@@ -71,11 +70,11 @@ impl HostSpec {
     }
 }
 
-/// What a told stop calls: the reason.
+/// What a stop calls as it trips, with the reason.
 pub type Told = Arc<dyn Fn(&str) + Send + Sync>;
 
-/// \[DESIGN\] The node's stop, which a host plug-in's failure trips once:
-/// why it stopped, and who to tell.
+/// \[DESIGN\] The node's stop, which a host plug-in's failure trips once.
+/// It keeps why it stopped, and who to tell.
 #[derive(Default)]
 pub struct Stop {
     tripped: AtomicBool,
@@ -95,11 +94,11 @@ impl Stop {
         Arc::new(Stop::default())
     }
 
-    /// Trips it for `why`, telling each who asked, once: a later reason
-    /// is not kept.
+    /// Trips it for `why`, telling each who asked, once. A later reason is
+    /// not kept.
     pub fn stop(&self, why: &str) {
         let first = {
-            let mut held = self.why.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut held = lock_builtin(&self.why);
             let first = held.is_none();
             if first {
                 *held = Some(why.to_owned());
@@ -108,7 +107,7 @@ impl Stop {
             first
         };
         if first {
-            let told: Vec<Told> = self.told.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let told: Vec<Told> = lock_builtin(&self.told).clone();
             for tell in told {
                 tell(why);
             }
@@ -122,7 +121,7 @@ impl Stop {
 
     /// Why it stopped, if it did.
     pub fn stopped(&self) -> Option<String> {
-        self.why.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        lock_builtin(&self.why).clone()
     }
 
     /// Asks that `tell` be called as it stops, at once if it has.
@@ -131,11 +130,11 @@ impl Stop {
             tell(&why);
             return;
         }
-        self.told.lock().unwrap_or_else(PoisonError::into_inner).push(tell);
+        lock_builtin(&self.told).push(tell);
     }
 }
 
-/// A host plug-in started: its manifest, directory and processes.
+/// A host plug-in started, with its manifest, directory and processes.
 pub struct HostPlugin {
     /// Its manifest.
     pub manifest: Manifest,
@@ -156,22 +155,22 @@ impl std::fmt::Debug for HostPlugin {
 }
 
 impl HostPlugin {
-    /// Starts the host plug-in `spec` names: its manifest read, its
+    /// Starts the host plug-in `spec` names. Its manifest is read, its
     /// program checked against a pinned digest, and one process started.
     ///
     /// # Errors
     ///
     /// SQLSTATE 38T06 if its manifest cannot be read, is not of `spec`'s
-    /// name, or declares an extension's objects or no host object; 38T05
+    /// name, or declares an extension's objects or no host object. 38T05
     /// if a digest is pinned and no cryptography is registered to check
     /// it, if a package cryptography plug-in's is not pinned, or if no
-    /// process starts; 38T07 if the program is not of its pinned digest.
+    /// process starts. 38T07 if the program is not of its pinned digest.
     pub fn start(spec: &HostSpec, host: &Arc<Host>, stop: &Arc<Stop>) -> Result<Arc<HostPlugin>> {
         let directory = spec.directory.canonicalize().map_err(|e| unavailable(&format!("{}: {e}", spec.directory.display())))?;
         let manifest = read_manifest(&directory, spec)?;
         let executable = manifest.executable(std::env::consts::OS)?;
         let program = directory.join(&executable);
-        let pinned = pinned_check(host, spec, &program)?;
+        let pinned = pinned_check(host, (spec, &manifest), &program)?;
         pinned(&directory)?;
         let limits = (Arc::clone(&host.limits), Arc::clone(&host.memory));
         let pool = Pool::new(&manifest.name, (directory.clone(), executable), manifest.kinds(), limits).with_check(pinned).named_by_host();
@@ -209,20 +208,20 @@ fn read_manifest(directory: &Path, spec: &HostSpec) -> Result<Manifest> {
     Ok(manifest)
 }
 
-/// What checks the program as each process starts: its pinned digest, if
-/// one is, and a package's digests and signature, as an extension's are.
-fn pinned_check(host: &Arc<Host>, spec: &HostSpec, program: &Path) -> Result<super::host::Check> {
-    let crypto_kind = Manifest::parse(&std::fs::read_to_string(spec.directory.join(MANIFEST_FILE)).unwrap_or_default())
-        .is_ok_and(|m| m.hosted.iter().any(|d| d.kind == HostKind::PackageCrypto));
+/// What checks the program as each process starts. It checks its pinned
+/// digest, if one is, and a package's digests and signature, as an
+/// extension's are.
+fn pinned_check(host: &Arc<Host>, (spec, manifest): (&HostSpec, &Manifest), program: &Path) -> Result<super::host::Check> {
+    let crypto_kind = manifest.hosted.iter().any(|d| d.kind == HostKind::PackageCrypto);
     if crypto_kind && spec.digest.is_none() {
         return Err(unavailable(&format!(
             "{} brings package cryptography, so PLUGINS.HOST must pin its program's digest, checked by the host's own (RULES.md D229)",
             spec.name
         )));
     }
-    // The host's own cryptography as the plug-in starts, kept: a plug-in
-    // that brings package cryptography replaces it, and is never checked
-    // by itself.
+    // The host's own cryptography as the plug-in starts is kept. A
+    // plug-in that brings package cryptography replaces it, and so is
+    // never checked by itself.
     let own = spec.digest.as_ref().map(|_| host.crypto()).transpose()?;
     let (host, digest, program) = (Arc::clone(host), spec.digest.clone(), program.to_path_buf());
     Ok(Arc::new(move |dir: &Path| {
@@ -240,7 +239,7 @@ fn pinned_check(host: &Arc<Host>, spec: &HostSpec, program: &Path) -> Result<sup
     }))
 }
 
-/// The way to a host plug-in's object: its plug-in, kind and name. A
+/// The way to a host plug-in's object, by its plug-in, kind and name. A
 /// failed call stops the node.
 #[derive(Clone)]
 pub struct HostLink {
@@ -256,8 +255,8 @@ impl std::fmt::Debug for HostLink {
 }
 
 impl HostLink {
-    /// Calls operation `op` with `payload`: its RESULT's payload. Any
-    /// failure, the program's ERROR among them, stops the node.
+    /// Calls operation `op` with `payload` and gives its RESULT's payload.
+    /// Any failure, the program's ERROR among them, stops the node.
     ///
     /// # Errors
     ///
@@ -267,11 +266,11 @@ impl HostLink {
     }
 
     /// Calls operation `op` with `payload`, as `call`, but a program's
-    /// ERROR is the call's alone: only its process failing stops the node.
+    /// ERROR is the call's alone. Only its process failing stops the node.
     ///
     /// # Errors
     ///
-    /// The program's error; SQLSTATE 38T11 as `call`.
+    /// The program's error, or SQLSTATE 38T11 as `call`.
     pub fn ask(&self, op: u8, payload: Vec<u8>) -> Result<Vec<u8>> {
         self.called(op, payload, process_failed)
     }
@@ -294,7 +293,7 @@ impl HostLink {
         &self.object
     }
 
-    /// Whether the node runs: an error once it has stopped.
+    /// Whether the node runs, an error once it has stopped.
     ///
     /// # Errors
     ///
@@ -315,14 +314,7 @@ impl HostLink {
 
     /// `got`, its failure stopping the node if `stops` says it does.
     fn failing<T>(&self, got: Result<T>, stops: fn(&SqlError) -> bool) -> Result<T> {
-        got.map_err(|e| {
-            if !stops(&e) {
-                return e;
-            }
-            let why = format!("{}.{}: {}", self.plugin.manifest.name, self.object, e.msg);
-            self.plugin.stop.stop(&why);
-            host_failed(&self.plugin.manifest.name, &e.msg)
-        })
+        got.map_err(|e| if stops(&e) { self.stopped_by(&e) } else { e })
     }
 
     /// A process of its plug-in kept for this object's calls, as a spill
@@ -358,15 +350,16 @@ impl HostLease {
     /// # Errors
     ///
     /// SQLSTATE 38T11 if the node is stopped, or stops of this call.
+    /// SQLCODE -910 if a thread panicked while it held the process.
     pub fn call(&self, op: u8, payload: Vec<u8>) -> Result<Vec<u8>> {
         self.link.running()?;
         let request = Request { kind: self.link.kind, op, object: &self.link.object, payload };
-        let got = lock_builtin(&self.lease).call(&request, &mut CallContext::default());
+        let got = lock(&self.lease)?.call(&request, &mut CallContext::default());
         self.link.failing(got, |_| true)
     }
 }
 
 /// Whether `e` is of a process failing, not of a program's ERROR.
-fn process_failed(e: &SqlError) -> bool {
+pub(crate) fn process_failed(e: &SqlError) -> bool {
     e.state.is_some_and(|s| [ENDED, TIMED_OUT, VIOLATION, TOO_LONG].contains(&s))
 }

@@ -83,6 +83,18 @@ fn sql_text_is_taken_by_name() {
     a.commit().unwrap();
 }
 
+/// Verifies: [ISO/IEC 9075:1992 §5.4] a large object length is no
+/// `<introducer>`, so one before an identifier is a syntax error. It is a
+/// regression test, since the parser once read it as one and called itself
+/// on the same token until the stack ran out.
+#[test]
+fn a_large_object_length_before_an_identifier_is_refused() {
+    let db = Database::new();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    assert_eq!(exec(&a, "CREATE TABLE 64K X (A INT)").err(), Some(Code::Syntax));
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §20.1, §7.10, §6.7] a direct
 /// statement may end in one semicolon; a joined table is a query on its
 /// own; TRIM takes FROM alone.

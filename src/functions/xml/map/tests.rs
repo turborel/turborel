@@ -1,5 +1,5 @@
-//! Tests of XMLMAP's functions: a table's rows written, the data and the
-//! XML Schema document of a mapping, and their limits.
+//! Tests of XMLMAP's functions. They cover a table's rows written, the data
+//! and the XML Schema document of a mapping, and their limits.
 
 use super::*;
 use crate::error::Code;
@@ -44,9 +44,9 @@ fn written(shape: RowShape, rows: &[Vec<Value>]) -> Result<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.10 GR6] a table's
-/// rows: a `row` of each, mapped as an element, of an element of each
-/// value, its name escaped, a null value's left out or nilled; as a
-/// forest, an element of the table's name, declaring `xsi` of NULLS nil
+/// rows. Mapped as an element, each is a `row` of an element of each value,
+/// its name escaped, and a null value's is left out or nilled. As a forest
+/// each is an element of the table's name. It declares `xsi` of NULLS nil,
 /// and the target namespace of a table mapped alone.
 #[test]
 fn rows_written_9_10() {
@@ -60,21 +60,31 @@ fn rows_written_9_10() {
     assert_eq!(within, "<T><K>2</K></T>", "a table of a schema of no target namespace");
 }
 
-/// The text the set function of `shape` writes of `rows`, each its
-/// table's index and its text.
+/// The text the set function of `shape` writes of `rows`. Each row is its
+/// table's index and its text. It checks that the accumulator finished
+/// once and dropped (`into_value`) gives what `finish` gives.
 fn data(shape: DataShape, rows: &[(i128, &str)]) -> Result<String> {
     let mut acc = XmlMapRows(Arc::new(shape)).accumulator(rows_type());
     for (index, text) in rows {
         acc.update(&Value::Row(vec![Value::Exact(Decimal::new(*index, 0)), Value::Lob(Lob::of_text(text))].into()))?;
     }
-    Ok(text_of(&acc.finish()?))
+    let finished = acc.finish().map(|v| text_of(&v));
+    let moved = acc.into_value().map(|v| text_of(&v));
+    agree(&finished, &moved);
+    finished
+}
+
+/// Asserts that `finished` and `moved` say the same, as the text of an
+/// accumulator's `finish` and its `into_value`.
+fn agree(finished: &Result<String>, moved: &Result<String>) {
+    assert_eq!(format!("{finished:?}"), format!("{moved:?}"), "into_value gives what finish gives");
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §9.11 GR12c, §9.13
-/// GR6, §9.16 GR6] the data written as rows come: each table's rows in
-/// its element, a table of no row its element empty, each schema's in
-/// its element, the catalog's root declaring `xsi`; of a table as a
-/// forest, its rows alone.
+/// GR6, §9.16 GR6] the data is written as rows come. Each table's rows are
+/// in its element, and a table of no row has its element empty. Each
+/// schema's tables are in its element, and the catalog's root declares
+/// `xsi`. Of a table as a forest there are its rows alone.
 #[test]
 fn data_written_9_16() {
     let (a, b) = (Table { name: "U".to_owned(), ..table() }, Table { schema: "B".to_owned(), ..table() });
@@ -98,9 +108,9 @@ fn data_written_9_16() {
 }
 
 /// Verifies: [DESIGN] RULES.md D18, D106 a mapping's text held whole, of
-/// all its tables, is bounded as it grows: past the limit, SQLCODE -900,
-/// as the row that takes it there comes, whichever table it is of; a
-/// row's text past `MAX_INPUT` octets too.
+/// all its tables, is bounded as it grows. Past the limit it is SQLCODE
+/// -900 as the row that takes it there comes, whichever table it is of. So
+/// is a row's text past `MAX_INPUT` octets.
 #[test]
 fn texts_past_the_limit() {
     let schema = Source::Schema("A".to_owned(), vec![table(), table(), table()]);
@@ -117,10 +127,10 @@ fn texts_past_the_limit() {
     assert_eq!(written(shape, &[long]).unwrap_err().code, Code::Unsupported);
 }
 
-/// Verifies: [EXTENSION] RULES.md D106 the type of a mapping's value: of
-/// METADATA, or DATA of an element, XML(DOCUMENT(UNTYPED)); of DATA of a
-/// table as a forest, XML(CONTENT(UNTYPED)), as of a schema's it is not;
-/// of both, XML(SEQUENCE).
+/// Verifies: [EXTENSION] RULES.md D106 the type of a mapping's value. Of
+/// METADATA, or DATA of an element, it is XML(DOCUMENT(UNTYPED)). Of DATA
+/// of a table as a forest it is XML(CONTENT(UNTYPED)), but not of a
+/// schema's. Of both it is XML(SEQUENCE).
 #[test]
 fn types_of_mappings() {
     let of = |source: Source, (data, metadata, forest): (bool, bool, bool)| {

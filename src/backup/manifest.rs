@@ -1,7 +1,8 @@
-//! \[EXTENSION\] A backup's manifest (RULES.md D161, D162), format version
-//! 1: what the backup is, where in the log it stands, and each file's
-//! length and chunks, each a digest and whether this backup holds it. It
-//! is written last, so a backup without one was never finished.
+//! \[EXTENSION\] A backup's manifest (RULES.md D160, D161), in format
+//! version 1. It says what the backup is and where in the log it stands.
+//! It gives each file's length and chunks, each a digest and whether this
+//! backup holds it. It is written last, so a backup without one was never
+//! finished.
 //!
 //! ```text
 //! manifest:  format u8 (MANIFEST_FORMAT) | id | kind u8 (1 full,
@@ -27,12 +28,12 @@ use crate::log::Lsn;
 /// \[EXTENSION\] The format of a manifest this code writes and reads.
 pub const MANIFEST_FORMAT: u8 = 1;
 
-/// \[EXTENSION\] The bytes of a chunk's digest: XXH3-128 (`hash/xxhash.rs`), so two
-/// different chunks share one by accident with odds of 2^-128 (RULES.md
-/// D162).
+/// \[EXTENSION\] The bytes of a chunk's digest, an XXH3-128 (`hash/xxhash.rs`).
+/// Two different chunks share one by accident with odds of 2^-128 (RULES.md
+/// D160).
 pub const CHUNK_DIGEST: usize = 16;
 
-/// \[EXTENSION\] The seed of the chunks' digests: none.
+/// \[EXTENSION\] The seed of the chunks' digests, 0.
 const SEED: u64 = 0;
 
 /// The digest of chunk `bytes`.
@@ -63,7 +64,7 @@ pub struct ManifestFile {
     pub chunks: Vec<Chunk>,
 }
 
-/// \[EXTENSION\] A backup's manifest: see the module's documentation.
+/// \[EXTENSION\] A backup's manifest, as the module's documentation says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     /// The backup's id.
@@ -94,14 +95,25 @@ pub struct Manifest {
     pub files: Vec<ManifestFile>,
 }
 
-/// A count as a manifest writes it.
-fn count(n: usize) -> u32 {
-    u32::try_from(n).unwrap_or(u32::MAX)
+/// A count of `what` as a manifest or history writes it, in a u32.
+///
+/// # Errors
+///
+/// SQLCODE -900 if it has more than a u32 holds.
+pub(crate) fn count(n: usize, what: &str) -> Result<u32> {
+    u32::try_from(n).map_err(|_| {
+        SqlError::new(Code::Unsupported, format!("[EXTENSION] RULES.md D161: {n} {what} are more than a backup's format can count"))
+    })
 }
 
 impl Manifest {
     /// It encoded.
-    pub fn encode(&self) -> Vec<u8> {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -900 if it has more files, or a file more chunks, than a
+    /// u32 counts.
+    pub fn encode(&self) -> Result<Vec<u8>> {
         let mut out = vec![MANIFEST_FORMAT];
         out.put_str(&self.id);
         out.put_u8(self.kind.code());
@@ -115,18 +127,18 @@ impl Manifest {
         out.put_str(&self.label);
         out.put_u64(self.records);
         out.put_u64(self.bytes);
-        out.put_u32(count(self.files.len()));
+        out.put_u32(count(self.files.len(), "files")?);
         for file in &self.files {
             out.put_str(&file.within);
             out.put_str(&file.owner);
             out.put_u64(file.length);
-            out.put_u32(count(file.chunks.len()));
+            out.put_u32(count(file.chunks.len(), "chunks")?);
             for chunk in &file.chunks {
                 out.extend_from_slice(&chunk.digest);
                 out.put_u8(u8::from(chunk.present));
             }
         }
-        out
+        Ok(out)
     }
 
     /// The manifest `bytes` encode.
@@ -179,8 +191,8 @@ fn file(r: &mut Reader<'_>) -> Result<ManifestFile> {
 mod tests {
     use super::*;
 
-    /// Verifies: [EXTENSION] RULES.md D161, the manifest: version 1
-    /// round trips, and another version or a bad presence flag is refused.
+    /// Verifies: [EXTENSION] RULES.md D161, the manifest. Version 1 round
+    /// trips, and another version or a bad presence flag is refused.
     #[test]
     fn manifests_round_trip_and_other_formats_are_refused() {
         let chunk = Chunk { digest: chunk_digest(b"page"), present: true };
@@ -200,12 +212,12 @@ mod tests {
             bytes: 100,
             files: vec![file],
         };
-        let bytes = m.encode();
+        let bytes = m.encode().unwrap();
         assert_eq!(Manifest::decode(&bytes).unwrap(), m);
         let mut other = bytes.clone();
         other[0] = 2;
         assert_eq!(Manifest::decode(&other).err().map(|e| e.code), Some(Code::Corrupt));
-        let mut flag = bytes.clone();
+        let mut flag = bytes;
         let last = flag.len() - 1;
         flag[last] = 9;
         assert_eq!(Manifest::decode(&flag).err().map(|e| e.code), Some(Code::Corrupt));

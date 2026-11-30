@@ -63,8 +63,8 @@ fn main() -> Result<(), String> {
     let out = PathBuf::from(var("OUT_DIR")?);
     let source = PathBuf::from(var("CARGO_MANIFEST_DIR")?).join(VENDOR);
     let build = out.join("build");
-    // Each build starts empty: make's records of an earlier build name the
-    // headers of the source it was made of, which a new version may lack.
+    // Each build starts empty. make's records of an earlier build name the
+    // headers of the source it was made of, and a new version may lack them.
     if build.exists() {
         std::fs::remove_dir_all(&build).map_err(|e| format!("cannot empty {}: {e}", build.display()))?;
     }
@@ -123,9 +123,9 @@ fn link(objects: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// The C compiler for `target`: cargo's conventions for naming one by
-/// target, `CC_<target>` with dashes or underscores, then `TARGET_CC`
-/// for a cross build, then `CC`, else `cc`.
+/// The C compiler for `target`, by cargo's conventions. It is the first
+/// set of `CC_<target>` with dashes or underscores, `TARGET_CC` for a
+/// cross build and `CC`, else `cc`.
 fn compiler(target: &str, host: &str) -> String {
     let underscored = target.replace('-', "_");
     let mut names = vec![format!("CC_{target}"), format!("CC_{underscored}")];

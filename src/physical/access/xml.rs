@@ -36,6 +36,7 @@ use crate::index::{Index, Probe, XML_PRIMARY_METHOD};
 use crate::logical::{Cond, Expr};
 use crate::stats::Statistics;
 use crate::storage::cost_of;
+use crate::value::binary64::{FRACTION_BITS, FRACTION_MASK};
 use crate::xquery::Reduction;
 
 /// A conjunct an XML index may find the rows of, by its query's context
@@ -227,12 +228,6 @@ pub(super) fn check_cost(conds: &[Cond], stats: Option<&dyn Statistics>, descent
     };
     conds.iter().filter_map(reduced).map(|(r, _)| pages(r.column) * descent).sum()
 }
-
-/// The bits of an `f64`'s fraction, below its exponent.
-const FRACTION_BITS: u32 = 52;
-
-/// The fraction bits of an `f64`.
-const FRACTION_MASK: u64 = 0x000F_FFFF_FFFF_FFFF;
 
 /// The bit a normal `f64`'s fraction implies above those it stores.
 const IMPLICIT_BIT: u64 = 0x0010_0000_0000_0000;

@@ -1,3 +1,7 @@
+//! Unit tests of the functions of multisets (`multisets.rs`). They check
+//! each overflow at the limit, the aggregates of no values, and the
+//! predicates' truth values.
+
 use super::*;
 use crate::value::Decimal;
 use crate::value::types::MAX_MULTISET_CARDINALITY;
@@ -32,10 +36,10 @@ fn gathered(kind: Gathering, by_query: bool, of: &[Value]) -> Result<Value> {
     acc.finish()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR3b, §6.50 SR3d,
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR3b, §6.50 SR3d,
 /// §6.52 GR2] a multiset is made of up to `MAX_MULTISET_CARDINALITY`
-/// elements, and one past it is multiset value overflow, 2200Q: of an
-/// enumeration, a MULTISET UNION, COLLECT and FUSION each.
+/// elements, and one past it is multiset value overflow, 2200Q. That holds
+/// of an enumeration, a MULTISET UNION, COLLECT and FUSION each.
 #[test]
 fn overflow_past_the_limit() {
     let t = DataType::multiset(DataType::Boolean);
@@ -53,9 +57,9 @@ fn overflow_past_the_limit() {
     assert_eq!(state(gathered(Gathering::Fusion, false, &[ones(limit()), ones(1)])), "2200Q");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 GR7d ii, §6.52 GR3b]
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 GR7d ii, §6.52 GR3b]
 /// each aggregate is null of no values, but a constructor by query's
-/// COLLECT the empty multiset; INTERSECTION of one multiset is it.
+/// COLLECT is the empty multiset. INTERSECTION of one multiset is it.
 #[test]
 fn of_no_values() {
     for kind in [Gathering::Collect, Gathering::Fusion, Gathering::Intersection] {
@@ -65,9 +69,9 @@ fn of_no_values() {
     assert_eq!(gathered(Gathering::Intersection, false, &[ones(2)]).unwrap().to_literal(), "MULTISET[1, 1]");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.26 SR1, §7.11 GR1, §6.51
+/// Verifies: [ISO/IEC 9075-2:2023 §6.26 SR1, §7.11 GR1, §6.51
 /// SR2] ELEMENT is null of a null or empty multiset, its element of one,
-/// and 21000 of more; SET is null of a null multiset; a value not a
+/// and 21000 of more. SET is null of a null multiset. A value not a
 /// multiset is refused (SQLCODE -910).
 #[test]
 fn element_and_set() {
@@ -85,8 +89,8 @@ fn element_and_set() {
     assert_eq!(set.call(&[ones(3)]).unwrap().to_literal(), "MULTISET[1]");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.50, §6.31] a multiset
-/// constructed is of its type; each MULTISET UNION, EXCEPT and INTERSECT,
+/// Verifies: [ISO/IEC 9075-2:2023 §6.50, §6.31] a multiset
+/// constructed is of its type. Each MULTISET UNION, EXCEPT and INTERSECT,
 /// ALL or DISTINCT, is null if an operand is, of its operands' type, and
 /// named as written.
 #[test]
@@ -116,10 +120,10 @@ fn combinations_named_as_written() {
     );
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.16 GR3] MEMBER is false
+/// Verifies: [ISO/IEC 9075-2:2023 §8.16 GR3] MEMBER is false
 /// of an empty multiset, null if either is, true of a value equal to an
 /// element, else null if an element is, else false. MC/DC of MEMBER's
-/// decision: (empty, null) pairs by {empty, one null element} and
+/// decision (empty, null) pairs by {empty, one null element} and by
 /// {no element null, one null element}.
 #[test]
 fn member_predicate() {
@@ -134,9 +138,9 @@ fn member_predicate() {
     assert_eq!(truth(MemberOf.call(&[n(1), bag(vec![n(2)])]).unwrap()), "FALSE");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.17 GR3, §8.18 SR4]
+/// Verifies: [ISO/IEC 9075-2:2023 §8.17 GR3, §8.18 SR4]
 /// SUBMULTISET is true of an empty one, null if either is, false of more
-/// elements; IS A SET is null of a null multiset.
+/// elements. IS A SET is null of a null multiset.
 #[test]
 fn submultiset_and_set_predicates() {
     let bag = |e: Vec<Value>| Value::Multiset(e.into());
@@ -152,10 +156,10 @@ fn submultiset_and_set_predicates() {
     assert_eq!(truth(IsASet.call(&[ones(2)]).unwrap()), "FALSE");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §10.9 SR7k, SR7m, SR7n]
-/// COLLECT's type is a multiset of its argument's, FUSION's and
-/// INTERSECTION's their multiset argument's; FUSION of a value not a
-/// multiset is refused (SQLCODE -103); one bound without its argument, or
+/// Verifies: [ISO/IEC 9075-2:2023 §10.9 SR7k, SR7m, SR7n]
+/// COLLECT's type is a multiset of its argument's, and FUSION's and
+/// INTERSECTION's their multiset argument's. FUSION of a value not a
+/// multiset is refused (SQLCODE -103). One bound without its argument, or
 /// given a value of another form, is refused (SQLCODE -910).
 #[test]
 fn aggregate_types_and_arguments() {

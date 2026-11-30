@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §7.9] `<row pattern>`: alternation, concatenation
+//! [ISO/IEC 9075-2:2023 §7.9] `<row pattern>`. It covers alternation, concatenation
 //! by juxtaposition, the primaries and the quantifiers, each read as `{ n,
 //! m }` or `{ n, }` with its reluctance \[SR19\].
 //!
@@ -6,7 +6,7 @@
 //! specification>`, and the asterisk never multiplication. As the
 //! standard's own lexical rules have it [§5.2], `??(` and `??)` are the
 //! bracket trigraphs, so a reluctant `?` before a parenthesis is written
-//! with a separator between them: `(A?? )`.
+//! with a separator between them, as in `(A?? )`.
 
 use crate::ast::{Quantified, RowPattern};
 use crate::error::{Code, Result, SqlError};
@@ -29,8 +29,9 @@ struct Bounds {
 }
 
 impl Parser {
-    /// `<row pattern>` ::= `<row pattern term>` | `<row pattern>` |
-    /// `<row pattern term>`, so concatenation binds tighter than alternation.
+    /// `<row pattern>` ::= `<row pattern term>` | `<row pattern>`
+    /// `<vertical bar>` `<row pattern term>`, so concatenation binds tighter
+    /// than alternation.
     /// Each nested pattern counts one level toward `MAX_NESTING_DEPTH`.
     pub(in crate::parser) fn row_pattern(&mut self) -> Result<RowPattern> {
         self.nested(|p| {
@@ -51,12 +52,15 @@ impl Parser {
         Ok(one_or(factors, RowPattern::Concat))
     }
 
-    /// Whether a `<row pattern primary>` begins here.
+    /// Whether a `<row pattern primary>` begins here. It begins as
+    /// `row_pattern_primary` reads one, so a `<large object length token>`
+    /// begins none.
     fn at_row_pattern_primary(&self) -> bool {
         match self.peek() {
-            Tok::Identifier(_) | Tok::Introducer(_) | Tok::LargeObjectLength(_) => true,
+            Tok::Identifier(_) | Tok::Introducer(_) => true,
             Tok::Delimiter(d) => [delim::DOLLAR_SIGN, delim::CIRCUMFLEX, delim::LEFT_PAREN, delim::LEFT_BRACE_MINUS].contains(d),
             Tok::KeyWord(_)
+            | Tok::LargeObjectLength(_)
             | Tok::ExactNumeric(_)
             | Tok::ApproximateNumeric(_)
             | Tok::CharacterString(_)
@@ -90,8 +94,8 @@ impl Parser {
     }
 
     /// The bounds of the `<row pattern quantifier>` next, its reluctant `?`
-    /// not taken \[SR19\]: `*` { 0, }, `+` { 1, }, `?` { 0, 1 }, and
-    /// braces; none if no quantifier is next.
+    /// not taken \[SR19\]. They are `*` { 0, }, `+` { 1, }, `?` { 0, 1 }, and
+    /// braces, or none if no quantifier is next.
     fn row_pattern_quantifier(&mut self) -> Result<Option<Bounds>> {
         let (min, max) = if self.accept_delim(delim::ASTERISK) {
             (0, None)
@@ -177,7 +181,7 @@ fn one_or(list: Vec<RowPattern>, many: fn(Vec<RowPattern>) -> RowPattern) -> Row
     }
 }
 
-// Unit tests: each primary and quantifier, and how they combine (RULES.md
-// R-TEST-1).
+// Unit tests of each primary and quantifier, and of how they combine
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

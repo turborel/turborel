@@ -1,6 +1,7 @@
-//! \[EXTENSION\] A scan of a plug-in engine's table (RULES.md D224): the
-//! program's rows, a page of BATCH a SCAN, in order of id, merged with
-//! the overlay of the transaction reading, also in order of id.
+//! \[EXTENSION\] A scan of a plug-in engine's table (RULES.md D224). It
+//! reads the program's rows in order of id, a page of BATCH a SCAN, and
+//! merges them with the reading transaction's overlay, also in order of
+//! id.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;

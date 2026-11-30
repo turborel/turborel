@@ -1,7 +1,7 @@
-//! Unit tests of ChaCha20-Poly1305: RFC 8439's known answer, the encoding
-//! contract (RULES.md R-SAFE-3), data changed, moved or of another cipher
-//! refused (R-TEST-2), and a database's files and a table's rows through
-//! it (R-TEST-1).
+//! Unit tests of ChaCha20-Poly1305. They cover RFC 8439's known answer,
+//! the encoding contract (RULES.md R-SAFE-3), data changed, moved or of
+//! another cipher refused (R-TEST-2), and a database's files and a table's
+//! rows through it (R-TEST-1).
 
 use std::sync::Arc;
 
@@ -14,12 +14,12 @@ use turborel::value::Value;
 use super::{code, encrypted, held};
 use crate::{AesGcm, CHACHA_ID, ChaCha, ChaCha20Poly1305, Cipher, KEY_BYTES};
 
-/// [RFC 8439 §2.8.2] The AEAD's example: its plaintext.
+/// [RFC 8439 §2.8.2] The plaintext of the AEAD's example.
 const PLAINTEXT: &[u8] =
     b"Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
 /// Its additional authenticated data.
 const AAD: [u8; 12] = [0x50, 0x51, 0x52, 0x53, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7];
-/// Its nonce: the constant 7, then the IV.
+/// Its nonce, the constant 7 and then the IV.
 const NONCE: [u8; 12] = [0x07, 0x00, 0x00, 0x00, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47];
 /// Its ciphertext, then its tag.
 const SEALED: &str = concat!(
@@ -40,7 +40,7 @@ fn chacha() -> ChaCha20Poly1305 {
     ChaCha20Poly1305::new(held())
 }
 
-/// Verifies: [EXTENSION] RULES.md D26, D48 [RFC 8439 §2.8.2]: sealed with
+/// Verifies: [EXTENSION] RULES.md D26, D48 [RFC 8439 §2.8.2]. Sealed with
 /// the example's key (0x80 to 0x9f), nonce and additional data, its
 /// plaintext gives its ciphertext and tag, byte for byte, and opens back;
 /// a byte of either changed, it opens no more.
@@ -60,7 +60,7 @@ fn it_gives_rfc_8439s_known_answer() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D48, encoding contract: what is
+/// Verifies: [EXTENSION] RULES.md D48, encoding contract. What is
 /// encrypted decrypts to itself, empty or long, adding exactly its
 /// overhead, with none of it in the clear and a nonce of its own each
 /// time; data moved, changed or cut is refused (SQLCODE -916); it is
@@ -92,7 +92,7 @@ fn what_is_encrypted_decrypts_to_itself() {
     assert_eq!(chacha.accepts("../K").err().map(|e| e.code), Some(Code::Api), "no key's name");
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: one key named by both ciphers
+/// Verifies: [EXTENSION] RULES.md D48. One key named by both ciphers
 /// gives each subkeys of its own, so what one encrypted the other does not
 /// decrypt (SQLCODE -916); with no key named, ChaCha20-Poly1305 encrypts
 /// with its own ephemeral key.
@@ -119,7 +119,7 @@ fn encrypted_database(dir: &std::path::Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D30, D48: a database created with
+/// Verifies: [EXTENSION] RULES.md D30, D48. A database created with
 /// STORAGE.ENCODINGS naming ChaCha20-Poly1305 and a key writes none of its
 /// rows in the clear, and reopens, its rows read back; a table's rows pass
 /// through it too, by its option ENCODINGS.

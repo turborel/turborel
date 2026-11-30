@@ -1,16 +1,18 @@
-//! [ISO/IEC 9075-2:2023 §4.15.3, §4.16, §11.3 GR7, §12.2 GR6] What the
-//! Definition Schema shows of typed tables and views, as ISO/IEC
-//! 9075-11:2006 draft §6.20, §6.22, §6.48 and §6.50 define it: the
-//! columns of TABLES naming a table's structured type, self-referencing
-//! column and how its values are made; whether a column of COLUMNS is
-//! self-referencing; DIRECT_SUPERTABLES, one row for each typed table or
-//! view of a direct supertable or superview; and TABLE_METHOD_PRIVILEGES,
-//! one row for each table/method privilege.
+//! [ISO/IEC 9075-2:2023 §4.17.9, §11.3 GR7, §12.2 GR6] What the Definition
+//! Schema shows of typed tables and views, as ISO/IEC 9075-11:2006 draft
+//! §6.20, §6.22, §6.48 and §6.50 define it.
+//!
+//! * The columns of TABLES name a table's structured type, its
+//!   self-referencing column and how its values are made.
+//! * A column of COLUMNS tells whether it is self-referencing.
+//! * DIRECT_SUPERTABLES has one row for each typed table or view of a
+//!   direct supertable or superview.
+//! * TABLE_METHOD_PRIVILEGES has one row for each table/method privilege.
 //!
 //! A table/method privilege granted by SELECT is found as §11.3 GR7 and
-//! §12.2 GR6 make it: of each SELECT on a typed table, one on each method
+//! §12.2 GR6 make it. Each SELECT on a typed table gives one on each method
 //! of its type, of its own and of its supertypes. The owner's, of
-//! "_SYSTEM", is on every method; a granted one is on each method its
+//! "_SYSTEM", is on every method. A granted one is on each method its
 //! grantor holds EXECUTE on WITH GRANT OPTION. One granted by SELECT of a
 //! `<privilege method list>` is kept with the table's privileges.
 
@@ -23,7 +25,7 @@ use super::{Columns, catalog_name, defined, ids, text};
 use crate::catalog::{ColumnDesc, QualifiedName, StructuredDesc, TypedDesc, method_executable, udt_qualified};
 use crate::error::Result;
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable, yes};
+use crate::system::{PUBLIC, Rows, SYSTEM_GRANTOR, Seen, SystemTable, yes};
 use crate::value::Value;
 
 /// The tables.
@@ -50,9 +52,9 @@ pub(super) fn table_columns(columns: Columns) -> Columns {
         .data("IS_TYPED", true)
 }
 
-/// [§6.50 Description 3, 5, 6, 8] Of a table or view `typed` makes typed,
-/// its self-referencing column, how its values are made, its structured
-/// type and YES; of another, nulls and NO.
+/// [§6.50 Description 3, 5, 6, 8] The typed columns of TABLES. A table or
+/// view `typed` makes typed has its self-referencing column, how its values
+/// are made, its structured type and YES. Another has nulls and NO.
 pub(super) fn table_values(catalog: &Value, typed: Option<&TypedDesc>) -> Vec<Value> {
     match typed {
         None => vec![Value::Null, Value::Null, Value::Null, Value::Null, Value::Null, yes(false)],
@@ -63,8 +65,9 @@ pub(super) fn table_values(catalog: &Value, typed: Option<&TypedDesc>) -> Vec<Va
     }
 }
 
-/// [§6.20] IS_SELF_REFERENCING of column `column` of a table `typed`
-/// makes typed, or of another: whether it is the self-referencing column.
+/// [§6.20] IS_SELF_REFERENCING of column `column` of a table that `typed`
+/// makes typed, or of another. It tells whether it is the self-referencing
+/// column.
 pub(super) fn self_referencing(typed: Option<&TypedDesc>, column: &str) -> Value {
     yes(typed.is_some_and(|t| t.self_referencing == column))
 }
@@ -100,14 +103,14 @@ fn method_privileges_columns() -> Vec<ColumnDesc> {
     columns.data("IS_GRANTABLE", true).done()
 }
 
-/// [§11.3 GR7, §12.2 GR6] Of each SELECT on each typed table or view, a
-/// table/method privilege on each method of its type, of the same
-/// grantor, grantee and grantability: every one of "_SYSTEM"'s, each its
-/// grantor holds EXECUTE on WITH GRANT OPTION of another's.
+/// [§11.3 GR7, §12.2 GR6] Each SELECT on each typed table or view gives a
+/// table/method privilege on methods of its type, of the same grantor,
+/// grantee and grantability. One of "_SYSTEM" is on every method. Another
+/// is on each method its grantor holds EXECUTE on WITH GRANT OPTION.
 ///
 /// # Errors
 ///
-/// A view of the Information Schema does not bind: a defect.
+/// A view of the Information Schema does not bind, which is a defect.
 fn method_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     let catalog = catalog_name(seen);
     let mut all: BTreeMap<(String, String, QualifiedName, QualifiedName), bool> = BTreeMap::new();
@@ -126,7 +129,7 @@ fn method_privileges(seen: &Seen<'_>) -> Result<Vec<Row>> {
     // [§12.2 GR3] Those granted by SELECT of a <privilege method list>.
     for (table, p) in explicit(seen) {
         for specific in &p.actions.typed.methods {
-            let grantee = p.grantee.clone().unwrap_or_else(|| super::privileges::PUBLIC.to_owned());
+            let grantee = p.grantee.clone().unwrap_or_else(|| PUBLIC.to_owned());
             put((p.grantor.clone(), grantee, table.clone(), specific.clone()), p.grantable);
         }
     }
@@ -147,9 +150,9 @@ fn explicit<'a>(seen: &'a Seen<'_>) -> Vec<(QualifiedName, &'a crate::catalog::P
     named.into_iter().flat_map(|n| catalog.privileges(&n).into_iter().map(move |p| (n.clone(), p))).collect()
 }
 
-/// The specific name of each method of the type `udt`: its own method
-/// specifications', then each proper supertype's, nearest first, each with
-/// the type it is of.
+/// The specific name of each method of the type `udt`, each with the type
+/// it is of. Its own method specifications come first, then each proper
+/// supertype's, nearest first.
 fn methods<'a>(seen: &'a Seen<'_>, udt: &QualifiedName) -> Vec<(&'a StructuredDesc, QualifiedName)> {
     let catalog = &*seen.state.catalog;
     let Some(s) = catalog.structured_type(udt) else { return Vec::new() };

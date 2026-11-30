@@ -1,12 +1,12 @@
 //! \[EXTENSION\] A host plug-in's encodings and checksums (RULES.md
-//! D246): the transforms each page and record passes through as it is
-//! written and read, and the digests that check them.
+//! D246). These are the transforms each page and record passes through as
+//! it is written and read, and the digests that check them.
 //!
-//! An encoding is asked one call of a page as the page is written or
-//! read, off any critical section, as the buffer pool writes and reads
-//! with no lock held. A checksum is one call of its parts. Each is
-//! registered by the id its declaration gives, which the files it wrote
-//! name, so a database is read through the plug-in that wrote it.
+//! An encoding makes one call a page as the page is written or read. That
+//! is off any critical section, as the buffer pool writes and reads with
+//! no lock held. A checksum is one call of its parts. Each is registered
+//! by the id its declaration gives, which the files it wrote name. So a
+//! database is read through the plug-in that wrote it.
 
 use crate::bytes::Put;
 use crate::disk::encoding::{Encoding, EncodingId};
@@ -42,8 +42,8 @@ pub struct PluginEncoding {
 }
 
 impl PluginEncoding {
-    /// The encoding `d` declares: its ID, the OVERHEAD bytes it may add,
-    /// 0 if not written, and CONFIDENTIAL 1 if it encrypts.
+    /// The encoding `d` declares. It gives its ID, the OVERHEAD bytes it
+    /// may add (0 if not written), and CONFIDENTIAL 1 if it encrypts.
     ///
     /// # Errors
     ///
@@ -89,8 +89,8 @@ impl Encoding for PluginEncoding {
         let mut payload = Vec::with_capacity(input.len().saturating_add(16));
         payload.put_u64(context);
         payload.put_bytes(input);
-        // A page that does not decode is corrupt, an answer; only the
-        // process failing stops the node.
+        // A page that does not decode is corrupt, which is an answer. Only
+        // the process failing stops the node.
         let got = self.link.ask(ENCODING_DECODE, payload)?;
         out.extend_from_slice(&answer(&got, |r| r.bytes().map(<[u8]>::to_vec))?);
         Ok(())
@@ -107,8 +107,8 @@ pub struct PluginHash {
 }
 
 impl PluginHash {
-    /// The checksum `d` declares: its ID and its digests' LENGTH in bytes,
-    /// 1 to 64.
+    /// The checksum `d` declares, of its ID and its digests' LENGTH in
+    /// bytes, from 1 to `MAX_DIGEST_BYTES`.
     ///
     /// # Errors
     ///

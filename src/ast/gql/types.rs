@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The definitions of Mode C of the property graph
-//! implementation standard (§4.3): CREATE GRAPH TYPE, its node and edge
-//! types, and CREATE GRAPH, typed or open.
+//! implementation standard [GS §4.3]. They are CREATE GRAPH TYPE, its node
+//! and edge types, and CREATE GRAPH, typed or open.
 
 use super::super::TableName;
 use crate::value::DataType;
@@ -67,9 +67,9 @@ pub struct PropertyTypeDefinition {
 /// How a GQL graph is typed.
 #[derive(Debug, Clone)]
 pub enum GraphTyping {
-    /// TYPED `<graph type name>`, or `::` it, or LIKE it: closed.
+    /// TYPED `<graph type name>`, or `::` it, or LIKE it. The graph is closed.
     Typed(TableName),
-    /// ANY \[PROPERTY GRAPH\], or none written: open.
+    /// ANY \[PROPERTY GRAPH\], or none written. The graph is open.
     Open,
 }
 

@@ -1,11 +1,11 @@
 //! \[EXTENSION\] `TABLE(f(args))` of a table function written in Rust
 //! (`functions/builtin.rs`), bound as a lateral collection derived table
-//! [ISO/IEC 9075-2:2023 §7.6 SR8]: its arguments bound over the table
-//! references before it, each stored in its parameter's type, and the
-//! queries it reads, named of the arguments known here, bound with the
-//! privileges of the statement's user as `MULTISET (query)` arguments
-//! after them. Its rows are the elements of the multiset its invocation
-//! returns, each row's fields its columns (RULES.md D125).
+//! [ISO/IEC 9075-2:2023 §7.6 SR8]. Its arguments are bound over the table
+//! references before it, each stored in its parameter's type. The queries
+//! it reads are named from the arguments known here. They are bound with
+//! the privileges of the statement's user, as `MULTISET (query)` arguments
+//! after the others. Its rows are the elements of the multiset its
+//! invocation returns, and each row's fields are its columns (RULES.md D125).
 
 use std::sync::Arc;
 
@@ -47,8 +47,8 @@ impl ScalarFunction for Parameters {
     }
 }
 
-/// The value of `e`, if it is known as it is bound: a constant, or a
-/// call or cast of known values.
+/// The value of `e`, if it is known as it is bound. It is known of a
+/// constant, and of a call or cast of known values.
 pub(super) fn known(e: &Expr) -> Option<Value> {
     if let Expr::Const(v) = e {
         return Some(v.clone());
@@ -70,7 +70,8 @@ pub(super) fn known(e: &Expr) -> Option<Value> {
 ///
 /// SQLCODE -103 if an argument is no value expression, the function
 /// takes no such count of arguments, or an argument is not assignable to
-/// its parameter; the function's, naming what it reads; a query's.
+/// its parameter. Also the function's own error naming what it reads, and
+/// any error of a query it reads.
 pub(super) fn builtin_item(b: Bounds<'_>, p: &PtfTable, offset: usize, from: &mut From) -> Result<Option<FromItem>> {
     let inv = &p.invocation;
     let Some(f) = inv.schema.is_none().then(|| b.cx.db.functions.table(&inv.name)).flatten() else { return Ok(None) };
@@ -80,7 +81,10 @@ pub(super) fn builtin_item(b: Bounds<'_>, p: &PtfTable, offset: usize, from: &mu
     let mut args = Vec::with_capacity(inv.arguments.len());
     for a in &inv.arguments {
         let PtfArgument::Value(v) = a else {
-            return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.4 SR] table function {} takes value expressions alone", inv.name)));
+            return Err(rule(format!(
+                "[ISO/IEC 9075-2:2023 §10.4 SR2, §9.18 SR5e] table function {} takes value expressions alone",
+                inv.name
+            )));
         };
         args.push(v.clone());
     }

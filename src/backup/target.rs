@@ -1,13 +1,14 @@
-//! \[EXTENSION\] Where backups and the archived log go (RULES.md D166): a
-//! target, a flat store of named objects, and the providers that open a
-//! target from a location. The trait is one request and one reply a
-//! method, of strings, integers and chunks of bytes, so a plug-in in
-//! another process can serve it as well as one in this one. Writes are an
-//! upload begun, its chunks sent, and the upload finished or abandoned,
-//! and reads are ranges.
+//! \[EXTENSION\] Where backups and the archived log go (RULES.md D166). A
+//! target is a flat store of named objects, and a provider opens one from
+//! a location. The trait is one request and one reply a method, of
+//! strings, integers and chunks of bytes. So a plug-in in another process
+//! can serve it as well as one in this one. A write is an upload begun,
+//! its chunks sent, and the upload finished or abandoned. A read is a
+//! range.
 //!
-//! Built in: `DirectoryTarget`, objects as files under a directory, and
-//! `MemoryTarget`, objects in memory, for embedding programs and tests.
+//! Two are built in. `DirectoryTarget` keeps objects as files under a
+//! directory. `MemoryTarget` keeps them in memory, for embedding programs
+//! and tests.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
@@ -17,45 +18,46 @@ use crate::error::{Code, Result, SqlError};
 use crate::sync::lock;
 
 /// \[EXTENSION\] A store of named objects that backups and the archive are
-/// written to (RULES.md D166): an extension point (R-SAFE-3).
+/// written to (RULES.md D166). It is an extension point (R-SAFE-3).
 ///
-/// Contract (checked for every built-in target by
-/// `test/integration/backup_targets.rs`):
+/// `test/integration/backup_targets.rs` checks its contract for every
+/// built-in target.
 /// * An object exists once `finish` of its upload returns, durably, and
-///   never before: `read` and `list` see none of an upload not finished.
-/// * An object is never replaced: `finish` of an upload whose name exists
+///   never before. `read` and `list` see none of an upload not finished.
+/// * An object is never replaced. `finish` of an upload whose name exists
 ///   fails (SQLCODE -910), the object left as it was.
 /// * `read(name, offset, max)` returns up to `max` bytes from `offset`,
-///   fewer only at the object's end, none at or past it; an object not
+///   fewer only at the object's end, none at or past it. An object not
 ///   there is refused (SQLCODE -910).
 /// * `list(prefix)` names every object whose name begins with `prefix`,
 ///   sorted, and no upload.
 /// * `remove` of an object not there succeeds.
 /// * Names are of `/`-separated parts, each of letters, digits, `.`, `_`
-///   and `-`, never `.` or `..` alone (`check_name`).
+///   and `-`, never `.` or `..` alone, and never holding `UPLOAD_MARK`
+///   (`check_name`).
 /// * Methods may be called from several threads at once, and never call
 ///   back into the database (RULES.md R-ERR-4).
 pub trait BackupTarget: Send + Sync {
     /// Its location, as SQL and settings name it.
     fn location(&self) -> String;
-    /// Begins an upload of object `name`: its handle.
+    /// Begins an upload of object `name`, and returns its handle.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the name is malformed; -915 if it cannot begin.
+    /// SQLCODE -910 if the name is malformed, or -915 if it cannot begin.
     fn begin(&self, name: &str) -> Result<u64>;
     /// Appends `bytes` to upload `upload`.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such upload; -915 if they cannot be
+    /// SQLCODE -910 if there is no such upload, or -915 if they cannot be
     /// written.
     fn write(&self, upload: u64, bytes: &[u8]) -> Result<()>;
     /// Makes upload `upload` its object, durably.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such upload, or its object exists; -915
+    /// SQLCODE -910 if there is no such upload, or its object exists. -915
     /// if it cannot be made durable, the object then not there.
     fn finish(&self, upload: u64) -> Result<()>;
     /// Abandons upload `upload`, leaving no object.
@@ -68,7 +70,7 @@ pub trait BackupTarget: Send + Sync {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if there is no such object; -915 if it cannot be read.
+    /// SQLCODE -910 if there is no such object, or -915 if it cannot be read.
     fn read(&self, name: &str, offset: u64, max: u32) -> Result<Vec<u8>>;
     /// The names of the objects beginning with `prefix`, sorted.
     ///
@@ -97,7 +99,7 @@ pub trait TargetProvider: Send + Sync {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the location is malformed; -915 if the target
+    /// SQLCODE -910 if the location is malformed, or -915 if the target
     /// cannot be reached.
     fn open(&self, location: &str) -> Result<std::sync::Arc<dyn BackupTarget>>;
 }
@@ -106,21 +108,26 @@ pub trait TargetProvider: Send + Sync {
 /// location of no scheme also names.
 pub const DIR_SCHEME: &str = "dir";
 
-/// \[EXTENSION\] The scheme of the built-in memory targets: each location
-/// a store of its own for the database's life.
+/// \[EXTENSION\] The scheme of the built-in memory targets. Each location
+/// is a store of its own for the provider's life.
 pub const MEMORY_SCHEME: &str = "memory";
 
 /// The separator of an object name's parts.
 pub const SEPARATOR: char = '/';
 
-/// Refuses `name` unless it is an object name: see `BackupTarget`.
+/// \[EXTENSION\] What a directory target's upload files are named with,
+/// after their object's name. No object name holds it, so no object is
+/// hidden among the uploads a directory's listing leaves out.
+pub const UPLOAD_MARK: &str = ".upload-";
+
+/// Refuses `name` unless it is an object name, as `BackupTarget` says.
 ///
 /// # Errors
 ///
 /// SQLCODE -910 if it is not.
 pub fn check_name(name: &str) -> Result<()> {
     let part_ok = |p: &str| !p.is_empty() && p != "." && p != ".." && p.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
-    if name.split(SEPARATOR).all(part_ok) {
+    if !name.contains(UPLOAD_MARK) && name.split(SEPARATOR).all(part_ok) {
         return Ok(());
     }
     Err(SqlError::new(Code::Api, format!("[EXTENSION] RULES.md D166: {name:?} is not an object name")))
@@ -165,17 +172,6 @@ impl MemoryTarget {
     /// An empty target named `location`.
     pub fn new(location: &str) -> MemoryTarget {
         MemoryTarget { location: location.to_owned(), ..MemoryTarget::default() }
-    }
-
-    /// \[EXTENSION\] Replaces object `name`'s bytes, for a test damaging a
-    /// backup, as no backup ever replaces an object.
-    ///
-    /// # Errors
-    ///
-    /// SQLCODE -910 if a lock is poisoned.
-    pub fn put(&self, name: &str, bytes: Vec<u8>) -> Result<()> {
-        lock(&self.objects)?.insert(name.to_owned(), bytes);
-        Ok(())
     }
 }
 

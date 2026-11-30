@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §6.21 to §6.24] Values reached by a reference,
-//! bound: `r -> a`, `r -> m(args)` and DEREF(`r`), each an invocation of
-//! a body that is a subquery of the scope table over the row of the
-//! reference, as a function's body is (RULES.md D73, D81).
+//! bound. They are `r -> a`, `r -> m(args)` and DEREF(`r`). Each is an
+//! invocation of a body that is a subquery of the scope table over the row
+//! of the reference, as a function's body is (RULES.md D73, D81).
 //!
 //! The subquery names the reference and the scope table by names no
 //! `<identifier>` is, so no column of the table hides the reference. A
@@ -45,8 +45,8 @@ struct Looked<'r, 'a> {
     reference: &'r (Expr, DataType),
     /// The self-referencing column's name.
     self_referencing: &'r str,
-    /// Whose privileges it is looked up with, if not the statement's: the
-    /// table's owner, of an operation of no Access Rules.
+    /// Whose privileges it is looked up with, if not the statement's. It is
+    /// the table's owner, of an operation of no Access Rules.
     owner: Option<&'a str>,
 }
 
@@ -91,9 +91,9 @@ impl<'a> Binder<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §4.17.9, §11.32 SR22] The typed tables, or
-    /// referenceable views, of the family of `top`: it and its proper
-    /// subtables or subviews, each with how it is typed, the most specific
-    /// first, so a row is found in the table of its own.
+    /// referenceable views, of the family of `top`. They are it and its
+    /// proper subtables or subviews, each with how it is typed, the most
+    /// specific first, so a row is found in the table of its own.
     fn family_members(&self, top: &QualifiedName) -> Vec<(QualifiedName, &'a TypedDesc)> {
         let catalog = &*self.db.catalog;
         let mut all: Vec<QualifiedName> = std::iter::once(top.clone()).chain(proper_subtables(catalog, top)).collect();
@@ -101,8 +101,8 @@ impl<'a> Binder<'a> {
         all.into_iter().filter_map(|t| self.typed_of(&t).map(|typed| (t, typed))).collect()
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.22] `subject` -> `attribute`: the column of
-    /// the attribute's name of the row of the scope table the reference
+    /// [ISO/IEC 9075-2:2023 §6.22] `subject` -> `attribute`. It is the column
+    /// of the attribute's name of the row of the scope table the reference
     /// identifies, null if none.
     ///
     /// # Errors
@@ -120,8 +120,8 @@ impl<'a> Binder<'a> {
         Ok((e, result))
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.23] `subject` -> `name` (`args`): the method
-    /// invocation of DEREF(`subject`).
+    /// [ISO/IEC 9075-2:2023 §6.23] `subject` -> `name` (`args`). It is the
+    /// method invocation of DEREF(`subject`).
     ///
     /// # Errors
     ///
@@ -160,9 +160,9 @@ impl<'a> Binder<'a> {
         Ok(invoked)
     }
 
-    /// [ISO/IEC 9075-2:2023 §6.24] DEREF(`subject`): the value of the
-    /// referenced type of the row the reference identifies, of the
-    /// table's type that has it, null if none.
+    /// [ISO/IEC 9075-2:2023 §6.24] DEREF(`subject`). It is the value of the
+    /// referenced type of the row the reference identifies, of the table's
+    /// type that has it, null if none.
     ///
     /// # Errors
     ///
@@ -185,7 +185,7 @@ impl<'a> Binder<'a> {
             let row_type = DataType::row(fields.collect());
             let read = self.read_through(r, (&t, true), (row, row_type))?;
             let instance = call(Instanced { of: Arc::new(udt_name(desc)), result: result.clone() }, vec![read]);
-            // A row is of one table alone: the first found, or this one.
+            // A row is of one table alone, the first found or this one.
             found = Some(match found {
                 None => instance,
                 Some(before) => Expr::Case(vec![(Cond::IsNull(before.clone(), true), before)].into(), Box::new(instance)),
@@ -196,11 +196,11 @@ impl<'a> Binder<'a> {
     }
 
     /// [ISO/IEC 9075-2:2023 §6.17, Feature S162] TREAT (`value` AS `target`)
-    /// of a reference `value` to a reference type `target`: of the target
-    /// type, the reference checked, as it runs, to identify a row of a
-    /// table whose type is the target's referenced type or a subtype of it
-    /// (`TreatReference`). The tables are the operand's scope's family, or
-    /// with no scope each table of its referenced type or a subtype, each
+    /// of a reference `value` to a reference type `target`. It is of the
+    /// target type. The reference is checked, as it runs, to identify a row
+    /// of a table whose type is the target's referenced type or a subtype of
+    /// it (`TreatReference`). The tables are the operand's scope's family, or
+    /// with no scope each table of its referenced type or a subtype. Each is
     /// read as its owner, as no Access Rule asks a privilege of TREAT.
     ///
     /// # Errors
@@ -246,8 +246,8 @@ impl<'a> Binder<'a> {
     }
 
     /// The invocation of `SELECT value FROM [ONLY] table WHERE
-    /// selfref = r`, over the row of the reference `r`, of type `result`:
-    /// null if no row is identified.
+    /// selfref = r`, over the row of the reference `r`, of type `result`.
+    /// It is null if no row is identified.
     fn read_through(
         &self,
         r: &Referenced<'a>,
@@ -259,7 +259,7 @@ impl<'a> Binder<'a> {
     }
 
     /// The invocation of `SELECT value FROM [ONLY] table WHERE
-    /// selfref = r` of `looked`, of type `result`: null if no row is
+    /// selfref = r` of `looked`, of type `result`. It is null if no row is
     /// identified.
     fn looked_up(
         &self,
@@ -334,9 +334,9 @@ fn udt_name_of(qn: &QualifiedName) -> crate::value::types::UdtName {
     crate::value::types::UdtName::new(&qn.auth, &qn.ident)
 }
 
-/// The row of the reference, of type `t`: a table of no schema whose one
-/// column and correlation name are `REFERENCE`, its value the outer value
-/// of the dereference's body.
+/// The row of the reference, of type `t`. It is a table of no schema whose
+/// one column and correlation name are `REFERENCE`. Its value is the outer
+/// value of the dereference's body.
 fn reference_item(t: &DataType) -> FromItem {
     let column = ColumnDesc {
         name: REFERENCE.to_owned(),

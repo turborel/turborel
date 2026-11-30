@@ -1,13 +1,13 @@
 //! \[EXTENSION\] [GS §10.3] The MATCH clauses of a Cypher query, each a
 //! GRAPH_TABLE, joined in the order written:
 //!
-//! * a variable a clause shares with one before it is the same element:
-//!   the clause is joined to the first that binds it where their
+//! * a variable a clause shares with one before it is the same element,
+//!   so the clause is joined to the first that binds it where their
 //!   ELEMENT_IDs are equal; a path variable, or a relationship's of
 //!   variable length, is bound once;
 //! * a clause of OPTIONAL MATCH is a left join, so a row of the clauses
 //!   before it that it matches nowhere stays, its variables null; a
-//!   first clause is joined to a table of one row so;
+//!   first OPTIONAL MATCH is left joined to a table of one row;
 //! * a clause's WHERE is its pattern's postfilter if it reads only its
 //!   own variables, else a condition of its join, reading the variables
 //!   through the GRAPH_TABLEs' columns;
@@ -42,7 +42,7 @@ pub(super) struct Clause {
 
 impl Parser {
     /// `<cypher match>`, the clause numbered `index` from 0, read in its
-    /// query's frame: the GRAPH_TABLE of its pattern added to the frame's
+    /// query's frame. The GRAPH_TABLE of its pattern is added to the frame's
     /// rewrite.
     ///
     /// # Errors
@@ -71,7 +71,7 @@ impl Parser {
         Ok(Clause { pattern, optional, on, at })
     }
 
-    /// The WHERE clause of a clause of variables `own`: its postfilter if
+    /// The WHERE clause of a clause of variables `own`. It is its postfilter if
     /// it reads no variable of a clause before, else the condition of its
     /// join.
     fn clause_where(&mut self, own: &Exposure) -> Result<(Option<SearchCondition>, Option<SearchCondition>)> {
@@ -93,7 +93,7 @@ impl Parser {
 }
 
 /// The condition joining the clause last added to `rewrite`, of
-/// variables `vars`, to the clauses before it: its ELEMENT_ID equal to
+/// variables `vars`, to the clauses before it. Its ELEMENT_ID equals
 /// theirs, of each variable it shares, if any.
 ///
 /// # Errors
@@ -139,7 +139,7 @@ fn conjunction(a: Option<SearchCondition>, b: Option<SearchCondition>) -> Option
     }
 }
 
-/// [GS §10.3] The FROM of a Cypher query of `clauses` in `graph`: their
+/// [GS §10.3] The FROM of a Cypher query of `clauses` in `graph`. It is their
 /// GRAPH_TABLEs, of `columns` each, joined in order.
 ///
 /// # Errors

@@ -98,7 +98,7 @@ fn entries_not_made_complete_refuse_every_use() {
     for method in ["hash", "btree"] {
         let place =
             Place { budget: Arc::clone(&st.memory), work: Arc::clone(&st.work), bytes: 1_usize << 20_u32, rankings: st.rankings.closure() };
-        let entries = Arc::new(Entries::new(&desc, &ix(method), &Arc::new(pages::Pages::new(&place, "T"))));
+        let entries = Arc::new(Entries::new(&desc, &ix(method), &Arc::new(pages::Pages::new(&place, "T")), &st.methods));
         assert_eq!(entries.rows(&key).unwrap(), Vec::<RowId>::new(), "{method}: none made");
         assert_eq!(entries.remove(&key, 1).map_err(|e| e.code), Ok(()));
         assert!(Arc::clone(&entries).search(&Probe::All, KeyOrder::Ascending).next().is_none());

@@ -1,6 +1,6 @@
-//! The functions a database knows, by name (RULES.md D53, D74): scalar
-//! functions, each alone of its name or one of overloads told apart by
-//! the types of their parameters, and aggregate functions, the standard
+//! The functions a database knows, by name (RULES.md D53, D74). They are
+//! scalar functions, each alone of its name or one of overloads told apart
+//! by the types of their parameters, and aggregate functions, the standard
 //! set functions among them.
 
 use std::collections::HashMap;
@@ -16,9 +16,9 @@ use crate::fulltext::matches::TextMatches;
 use crate::value::DataType;
 use crate::value::precedence::told_apart;
 
-/// The functions a database knows, by name: scalar and aggregate names never
-/// overlap, and the scalar functions of a name are those of their
-/// registration, in its order.
+/// The functions a database knows, by name. Scalar and aggregate names never
+/// overlap, and the scalar functions of a name are kept in the order they
+/// were registered.
 #[derive(Clone)]
 pub struct Registry {
     scalars: HashMap<String, Vec<ScalarRef>>,
@@ -31,8 +31,8 @@ pub struct Registry {
     tables: HashMap<String, Arc<dyn TableFunction>>,
     procedures: HashMap<String, Arc<dyn Procedure>>,
     /// \[DESIGN\] The kernels the set functions and filters over batches
-    /// run on (`kernels.rs`, RULES.md D354): the portable ones unless the
-    /// database is given others.
+    /// run on (`kernels.rs`, RULES.md D354). They are the portable ones
+    /// unless the database is given others.
     kernels: Arc<dyn crate::kernels::Kernels>,
     /// \[DESIGN\] The seed groupings hash their keys by, drawn at random as
     /// the database opens (RULES.md D357).
@@ -55,32 +55,35 @@ pub(crate) enum Standard {
     Avg,
 }
 
-/// The built-in functions of full text: TEXT_MATCHES (`fulltext/matches.rs`)
-/// and the routines of SQL/MM Full-Text (`fulltext/types.rs`, RULES.md
-/// D87).
+/// The built-in functions beyond the string and numeric ones. They are
+/// TEXT_MATCHES (`fulltext/matches.rs`), the routines of SQL/MM Full-Text
+/// (`fulltext/types.rs`, RULES.md D87), and those the comments below name.
 fn words() -> Vec<Arc<dyn ScalarFunction>> {
     let mut words: Vec<Arc<dyn ScalarFunction>> = vec![Arc::new(TextMatches)];
     words.extend(crate::fulltext::types::functions());
-    // \[EXTENSION\] JSON_CONTAINS, which a json index answers too.
+    // [EXTENSION] JSON_CONTAINS, which a json index answers too.
     words.push(Arc::new(super::JsonContains));
-    // \[EXTENSION\] SCN_TO_TIMESTAMP and TIMESTAMP_TO_SCN, of AS OF SCN.
+    // [EXTENSION] SCN_TO_TIMESTAMP and TIMESTAMP_TO_SCN, of AS OF SCN.
     words.extend(super::scn::functions());
-    // \[EXTENSION\] UUID_V4 and UUID_V7 (RULES.md D182, D183).
+    // [EXTENSION] UUID_V4 and UUID_V7 (RULES.md D182, D183).
     words.extend(crate::value::types::uuid::generate::functions());
-    // [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)] the routines of SQL/MM
+    // [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)] The routines of SQL/MM
     // Spatial (RULES.md D120).
     words.extend(crate::geometry::functions());
-    // [§15] Those of linear referencing, a name of both one function.
+    // [§15] Those of linear referencing. A name both a geometry routine's
+    // and one of these is one function, which takes the other's calls.
     crate::spatial::lr::sql::with_functions(words)
 }
 
 impl Registry {
-    /// A registry holding the five SQL-86 set functions, EVERY, ANY and
-    /// SOME [ISO/IEC 9075-2:2023 §10.9], the string functions of
-    /// SQL-92 [ISO/IEC 9075:1992 §6.6, §6.7, §6.13], TEXT_MATCHES
-    /// \[EXTENSION\], which a full-text index answers (RULES.md D86),
-    /// and Feature T621's numeric value functions [ISO/IEC 9075-2:2023
-    /// §6.31] and statistical set functions [§10.9].
+    /// A registry holding the functions built in. They are the five SQL-86
+    /// set functions, EVERY, ANY, SOME and ANY_VALUE [ISO/IEC 9075-2:2023
+    /// §10.9], the string functions of SQL-92 [ISO/IEC 9075:1992 §6.6,
+    /// §6.7, §6.13], and Feature T621's numeric value functions [ISO/IEC
+    /// 9075-2:2023 §6.31] and statistical set functions [§10.9]. Beside
+    /// them are TEXT_MATCHES \[EXTENSION\], which a full-text index answers
+    /// (RULES.md D86), the functions `words` gathers, the XML name
+    /// functions, and the table functions and procedures of SQL/MM Spatial.
     pub fn with_set_functions() -> Registry {
         let standard = [
             AggregateRef(Arc::new(Count)),
@@ -89,8 +92,8 @@ impl Registry {
             AggregateRef(Arc::new(Sum)),
             AggregateRef(Arc::new(Avg)),
         ];
-        // Of a name, each function that declares its parameter types, as
-        // SQL/MM Spatial's of several types do; else the last.
+        // Of a name, each function that declares its parameter types is
+        // kept, as SQL/MM Spatial's of several types do. Else the last is.
         let mut scalars: HashMap<String, Vec<ScalarRef>> = HashMap::new();
         let all = strings::functions().into_iter().chain(trim::functions()).chain(numeric::functions()).chain(words());
         for f in all.chain(super::xml::name_functions()) {
@@ -143,9 +146,9 @@ impl Registry {
         self.kernels = kernels;
     }
 
-    /// Adds a scalar function: of a name already a scalar function's, a
-    /// standard one's too, one more only if each declares the types of its
-    /// parameters and no call could invoke two of them alike [ISO/IEC
+    /// Adds a scalar function. Of a name already a scalar function's, a
+    /// standard one's too, it adds one more only if each declares the types
+    /// of its parameters and no call could invoke two of them alike [ISO/IEC
     /// 9075-2:2023 §11.60 SR20b] (RULES.md D53, D74).
     ///
     /// # Errors
@@ -283,8 +286,8 @@ impl Registry {
         self.scalars.get(name).and_then(|fs| fs.first()).cloned()
     }
 
-    /// The scalar functions named `name`, in the order registered: more
-    /// than one if overloaded (RULES.md D74).
+    /// The scalar functions named `name`, in the order registered. There is
+    /// more than one if overloaded (RULES.md D74).
     pub fn scalars(&self, name: &str) -> Vec<ScalarRef> {
         self.scalars.get(name).cloned().unwrap_or_default()
     }

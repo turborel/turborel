@@ -1,11 +1,10 @@
 //! \[DESIGN\] The formats a durable pager file's pages are in (RULES.md
-//! D48): the encodings and the checksum's key new pages take now
-//! (`Pager::set_pipeline`, `Pager::set_hash`), and those its header
-//! names, which every page is in once a sweep has written again each
-//! page still in others (`behind`) and the header is written again
-//! (`settle`). A page names its own formats in the clear, in its body's
-//! header and its trailer, so the sweep reads pages raw, in runs, and
-//! decodes none.
+//! D48). New pages take the encodings and the checksum's key set now
+//! (`Pager::set_pipeline`, `Pager::set_hash`). The header names other
+//! formats until a sweep has written again each page still in others
+//! (`behind`) and the header is written again (`settle`). A page names its
+//! own formats in the clear, in its body's header and its trailer, so the
+//! sweep reads pages raw, in runs, and decodes none.
 
 use std::sync::atomic::Ordering;
 
@@ -16,9 +15,9 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::read_key_field;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The formats pages are in: the ids of the encodings their
-/// content passed through, and the name of the key their checksums were
-/// made with, empty of a function not keyed.
+/// \[DESIGN\] The formats pages are in. These are the ids of the encodings
+/// their content passed through, and the name of the key their checksums
+/// were made with, empty for a function not keyed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Formats {
     /// The encodings' ids, in order.
@@ -27,14 +26,14 @@ pub struct Formats {
     pub key: String,
 }
 
-/// What a run of pages looked at holds: those still in other formats, to
-/// write again, and the page after the run.
+/// What a run of pages looked at holds. It lists those still in other
+/// formats, to write again, and the page after the run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Behind {
     /// The data pages of the run in formats other than the current.
     pub again: Vec<u64>,
-    /// The page after the run: the file's end once every page was looked
-    /// at.
+    /// The page after the run, which is the file's end once every page was
+    /// looked at.
     pub next: u64,
 }
 
@@ -45,16 +44,16 @@ impl Pager {
         Formats { encodings: self.pipeline.current_ids(), key: hash.key_name().unwrap_or_default().to_owned() }
     }
 
-    /// The formats the header names: those every page is in, unless one
-    /// was written since they changed (`behind`).
+    /// The formats the header names. Every page is in them, unless one was
+    /// written since they changed (`behind`).
     pub fn settled_formats(&self) -> Formats {
         lock_builtin(&self.settled).clone()
     }
 
-    /// Looks at `count` pages from `from`, in one read: the data pages
-    /// among them in other formats than the current, to write again, and
-    /// where to look next. A page never written, a free page (zeroed) and
-    /// the pager's own pages (written again with the data page they
+    /// Looks at `count` pages from `from`, in one read. It gives the data
+    /// pages among them in other formats than the current, to write again,
+    /// and where to look next. A page never written, a free page (zeroed)
+    /// and the pager's own pages (written again with the data page they
     /// belong to, or at each sync) need no writing again.
     ///
     /// # Errors
@@ -81,9 +80,9 @@ impl Pager {
     }
 
     /// Whether `page`, read raw, is a data page in formats other than
-    /// `current`: by the ids its body names and, if the function is
-    /// `keyed`, the key its trailer names. A page malformed is not: it is
-    /// refused as it is read, not here.
+    /// `current`. It goes by the ids its body names and, if the function is
+    /// `keyed`, the key its trailer names. A page malformed is not one,
+    /// because it is refused as it is read, not here.
     fn in_other_formats(&self, page: &[u8], keyed: bool, current: &Formats) -> bool {
         if page.first() != Some(&KIND_DATA) {
             return false;
@@ -93,16 +92,16 @@ impl Pager {
         key.is_some_and(|key| ids != current.encodings || key != current.key)
     }
 
-    /// Writes the header again naming `target`, the formats every page
-    /// is in (`behind` listing none), if they are the current ones still:
-    /// whether it did. The file is then opened by `target`'s key alone,
-    /// and the encodings it names, once the next sync writes the meta slot
-    /// again.
+    /// Writes the header again naming `target`, the formats every page is
+    /// in (`behind` listing none), if they are still the current ones. It
+    /// says whether it did. Once the next sync writes the meta slot again,
+    /// the file is opened by `target`'s key alone, and the encodings it
+    /// names.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 of a scratch file, or if `target`'s key is not one the
-    /// function takes; SQLCODE -915 if the header cannot be written.
+    /// SQLCODE -910 for a scratch file, or if `target`'s key is not one the
+    /// function takes. SQLCODE -915 if the header cannot be written.
     pub fn settle(&self, target: &Formats) -> Result<bool> {
         let mut settled = lock_builtin(&self.settled);
         if *target != self.current_formats() {
@@ -112,10 +111,11 @@ impl Pager {
             return Err(SqlError::new(Code::Api, "[DESIGN] a scratch file's formats are never settled: it is not opened again"));
         }
         let hash = self.hash.verifier(&target.key)?;
-        let page_size = u32::try_from(self.page_size).unwrap_or(u32::MAX);
+        let page_size = u32::try_from(self.page_size)
+            .map_err(|_| SqlError::new(Code::Api, format!("[DESIGN] a page of {} bytes is past a header's field", self.page_size)))?;
         self.file.write_all_at(&format::header_fields(&*hash, &target.encodings, page_size), 0)?;
         *settled = target.clone();
-        // The meta slot names its key too: written again at the next sync.
+        // The meta slot names its key too, so the next sync writes it again.
         self.resettled.store(true, Ordering::Release);
         Ok(true)
     }

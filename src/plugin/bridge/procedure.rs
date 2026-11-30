@@ -17,10 +17,6 @@ use crate::value::{DataType, Value};
 
 use super::{Link, Resolve, answer, resolved};
 
-/// [ISO/IEC 9075-2:2023 §24.1] SQLSTATE 2F002, modifying SQL-data not
-/// permitted.
-const MODIFYING_PROHIBITED: SqlState = SqlState::of_bytes(*b"2F002");
-
 /// A plug-in's procedure.
 #[derive(Debug)]
 pub struct PluginProcedure {
@@ -60,7 +56,7 @@ impl Procedure for PluginProcedure {
             }
             if !modifies {
                 let msg = format!("[EXTENSION] {} does not say MODIFIES SQL DATA, so it runs queries alone, not {text}", self.link.named());
-                return Err(SqlError::new(Code::SyntaxRule, msg).with_state(MODIFYING_PROHIBITED));
+                return Err(SqlError::new(Code::SyntaxRule, msg).with_state(SqlState::MODIFYING_DATA_NOT_PERMITTED));
             }
             cx.run(text, given).map(|()| Vec::new())
         };

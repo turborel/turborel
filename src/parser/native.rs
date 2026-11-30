@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The syntax of native node and edge tables (RULES.md
 //! D143), Mode B of the property graph implementation standard
-//! (§4.2): AS NODE or AS EDGE after a `<table definition>`'s elements, and
+//! (§4.2). It covers AS NODE or AS EDGE after a `<table definition>`'s elements, and
 //! the CONNECTION constraint of an edge table. NODE and EDGE are words
 //! read as `<non-reserved word>`s, so a column or table may still be named
 //! either.
@@ -24,10 +24,10 @@ pub(crate) const NODE: &str = "NODE";
 pub(crate) const EDGE: &str = "EDGE";
 
 impl Parser {
-    /// Whether `<graph table kind>` is next: AS, then NODE or EDGE, which
+    /// Whether `<graph table kind>` is next. It is AS, then NODE or EDGE, which
     /// no `<as subquery clause>` writes after AS.
     pub(super) fn at_native_kind(&self) -> bool {
-        let word = |w: &str| *self.peek_at(1) == Tok::Identifier(w.to_owned());
+        let word = |w: &str| if let Tok::Identifier(s) = self.peek_at(1) { s == w } else { false };
         self.is_kw(kw::AS) && (word(NODE) || word(EDGE))
     }
 

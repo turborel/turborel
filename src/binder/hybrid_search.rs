@@ -1,9 +1,10 @@
 //! \[EXTENSION\] HYBRID_SEARCH (the vector design document §11.2, §11.3),
-//! bound as the derived table it stands for: of the hybrid index it names
-//! (`index/vector/hybrid.rs`), the table's rows nearest QUERY_VECTOR by the
-//! index's metric, FETCH APPROX FIRST CANDIDATES of them, and those
-//! ranked highest for QUERY_TEXT by the index's full-text part, FETCH
-//! FIRST CANDIDATES of them, fused and the first TOP_N kept. Of no
+//! bound as the derived table it stands for (RULES.md D100). It reads the
+//! hybrid index it names (`index/vector/hybrid.rs`) as two lists. One is
+//! the table's rows nearest QUERY_VECTOR by the index's metric, FETCH
+//! APPROX FIRST CANDIDATES of them. The other is the rows ranked highest
+//! for QUERY_TEXT by the index's full-text part, FETCH FIRST CANDIDATES of
+//! them. The lists are fused and the first TOP_N rows kept. Of no
 //! QUERY_VECTOR, the index's MODEL embeds QUERY_TEXT as a query, and that
 //! is the vector searched for [§11.2].
 //!
@@ -44,11 +45,12 @@ use crate::ast::{Fusion, HybridSearch, SearchArgument};
 use crate::error::{Code, Result, SqlError};
 use crate::parser::Parser;
 
-/// [R11.1] Each list's candidates, of TOP_N, by default.
+/// [R11.1] The default number of each list's candidates per row of TOP_N.
 const CANDIDATES_PER_ROW: u32 = 4;
 /// The correlation name of the table in each list's query.
 const DOCUMENTS: &str = "HYBRID_SEARCH_DOCUMENTS";
-/// The correlation name of a document's chunks, of its best chunk.
+/// The correlation name of a document's chunks in the query of its best
+/// chunk.
 const CHUNKS: &str = "HYBRID_SEARCH_CHUNKS";
 /// The correlation name of a list's best chunk of each document.
 const BEST: &str = "HYBRID_SEARCH_BEST";
@@ -76,8 +78,8 @@ fn approximate(x: f64) -> String {
 }
 
 /// The item of the FROM clause HYBRID_SEARCH `search` is, its first
-/// column at `offset` of the FROM row. An error is placed where it
-/// begins: the query it stands for is not the statement's text.
+/// column at `offset` of the FROM row. An error is placed where `search`
+/// begins, as the query it stands for is not the statement's text.
 pub(super) fn hybrid_item(b: Bounds<'_>, search: &HybridSearch, offset: usize) -> Result<FromItem> {
     let placed = |e: SqlError| SqlError { pos: Some(search.at), ..e };
     let written = query_of(b.cx.db, search).map_err(placed)?;
@@ -85,8 +87,8 @@ pub(super) fn hybrid_item(b: Bounds<'_>, search: &HybridSearch, offset: usize) -
     derived(b, &table, offset).map_err(placed)
 }
 
-/// A query being written: its text, and the value argument each copy of
-/// one in it is, in order.
+/// A query being written. It holds its text and, in order, the value
+/// argument each copy of one in it is.
 #[derive(Default)]
 struct Written {
     sql: String,
@@ -100,15 +102,16 @@ impl Written {
         self
     }
 
-    /// The text of the argument `argument`, `text`, written, a copy noted.
+    /// `text`, the text of the argument `argument`, written, and the copy
+    /// noted.
     fn copy(&mut self, argument: SearchArgument, text: &str) -> &mut Written {
         self.copies.push(argument);
         self.put(text)
     }
 
-    /// \[§11.2\] The vector searched for written: QUERY_VECTOR, or of none,
-    /// of an index that embeds its text, QUERY_TEXT embedded as a query by
-    /// its model.
+    /// \[§11.2\] The vector searched for, written. It is QUERY_VECTOR. Of
+    /// none, it is QUERY_TEXT embedded as a query by the model of an index
+    /// that embeds its text.
     fn query_vector(&mut self, read: &Read, search: &HybridSearch) -> Result<&mut Written> {
         if let Some(vector) = &search.vector {
             return Ok(self.copy(SearchArgument::Vector, &vector.text));
@@ -124,9 +127,9 @@ impl Written {
             .put(" AS CHARACTER VARYING(32767)), 'query')"))
     }
 
-    /// The full-text pattern of QUERY_TEXT written: IS ABOUT its words,
-    /// which ranks a text by any of them (ISO/IEC 13249-2 §5.3), each `"`
-    /// of them doubled.
+    /// The full-text pattern of QUERY_TEXT, written. It is IS ABOUT its
+    /// words, which ranks a text by any of them (ISO/IEC 13249-2 §5.3),
+    /// with each `"` in them doubled.
     fn pattern(&mut self, search: &HybridSearch) -> &mut Written {
         match &search.text.literal {
             Some(words) => self.put(&string(&format!("IS ABOUT \"{}\"", words.replace('"', "\"\"")))),
@@ -165,9 +168,10 @@ fn query_of(db: &crate::db::State, search: &HybridSearch) -> Result<Written> {
     Ok(w)
 }
 
-/// The query of the vector list written: the candidates nearest the
-/// vector searched for, each its key, distance D, text C, rank R, and the
-/// least and greatest distance of the list, LO and HI.
+/// The query of the vector list, written. Its rows are the candidates
+/// nearest the vector searched for, one a document. Each has its key K,
+/// distance D, text C and rank R, and the least and greatest distance of
+/// the list, LO and HI.
 fn vector_side(w: &mut Written, read: &Read, search: &HybridSearch, candidates: u32) -> Result<()> {
     let n = &read.nearest;
     let metric = n.metric.as_deref().map(|m| format!(", {}", string(m))).unwrap_or_default();
@@ -190,10 +194,10 @@ fn vector_side(w: &mut Written, read: &Read, search: &HybridSearch, candidates: 
     Ok(())
 }
 
-/// The query of the text list written: the candidates ranked highest for
-/// QUERY_TEXT, each its key, score S, text C, rank R, and the least and
-/// greatest score of the list, LO and HI. Of an index that embeds its
-/// text, C is the document's chunk ranked highest.
+/// The query of the text list, written. Its rows are the candidates
+/// ranked highest for QUERY_TEXT. Each has its key K, score S, text C and
+/// rank R, and the least and greatest score of the list, LO and HI. Of an
+/// index that embeds its text, C is the document's chunk ranked highest.
 fn text_side(w: &mut Written, read: &Read, search: &HybridSearch, candidates: u32) {
     let r = &read.ranked;
     w.put(&format!(

@@ -1,7 +1,7 @@
 //! \[DESIGN\] (RULES.md D1118) A piece of a pattern searched for in a
 //! value, made once for the pattern. A search of the standard library's
-//! made its searcher again for each value it searched, and for a filter
-//! of fifteen million values that making was a third of the matching.
+//! makes its searcher again for each value it searches, and that making
+//! is much of the cost of matching many short values.
 //!
 //! A value's piece is searched for by the portable body of the substring
 //! search kernel (`kernels/portable/find.rs`), eight places at a time, or
@@ -63,10 +63,10 @@ impl<'k> Searched<'k> {
         Searched { kernels, block: kernels.find_block() }
     }
 
-    /// The first place of `value` that holds `piece`, if one does: by the
-    /// kernels if `value` holds one step of their search, the step's
-    /// places and the piece's length less one, else by the portable body,
-    /// as the kernels' search of it would be.
+    /// The first place of `value` that holds `piece`, if one does. It is
+    /// found by the kernels if `value` holds one step of their search, the
+    /// step's places and the piece's length less one. Else it is found by
+    /// the portable body, as the kernels' search of it would be.
     fn find(&self, value: &[u8], piece: &[u8]) -> Option<usize> {
         if value.len() < self.block.saturating_add(piece.len()).saturating_sub(1) {
             return find_bytes(value, piece);
@@ -81,13 +81,13 @@ impl std::fmt::Debug for Searched<'_> {
     }
 }
 
-// Unit tests: the finder against a search a place at a time (RULES.md
+// Unit tests of the finder against a search a place at a time (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1118: a piece is found at the first
+    /// Verifies: [DESIGN] (RULES.md D1118) a piece is found at the first
     /// place that holds it, as the standard library's search finds it, or
     /// found nowhere, and an empty piece makes no finder.
     #[test]
@@ -120,7 +120,7 @@ mod tests {
         }
     }
 
-    /// Verifies: [DESIGN] RULES.md D1358: a value shorter than one step of
+    /// Verifies: [DESIGN] (RULES.md D1358) a value shorter than one step of
     /// the kernels' search, its places and the piece's length less one, is
     /// searched by the portable body, and one of that length or longer by
     /// the kernels; either finds the place the portable body finds. Of

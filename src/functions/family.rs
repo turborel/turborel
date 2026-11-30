@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §6.17, §8.19] TREAT and the `<type predicate>` of
 //! a value of a family of types built in (`value/types/family.rs`,
-//! RULES.md D120): of its most specific type, which its
-//! family reads of it.
+//! RULES.md D120). Each judges a value by its most specific type, which
+//! its family reads of it.
 
 use super::ScalarFunction;
 use crate::error::{Code, Result, SqlState, fail_with};
@@ -16,9 +16,9 @@ fn of_types(family: &dyn Family, v: &Value, types: &[Kind]) -> Option<bool> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.17 GR1] TREAT of a value of a family as a
-/// subtype: the value itself if its most specific type is the target or a
-/// subtype of it, null of the null value; else invalid target type
-/// specification.
+/// subtype. It is the value itself if its most specific type is the target
+/// or a subtype of it, and null of the null value. Else it raises invalid
+/// target type specification.
 #[derive(Debug)]
 pub struct FamilyTreat {
     /// The family.
@@ -45,13 +45,10 @@ impl ScalarFunction for FamilyTreat {
         let msg = format!("[ISO/IEC 9075-2:2023 §6.17 GR1b] a value of most specific type {most} is no value of {}", self.result);
         fail_with(Code::Data, SqlState::INVALID_TARGET_TYPE, msg)
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
 /// [ISO/IEC 9075-2:2023 §8.19 GR1, GR2] Whether a value of a family is of
-/// one of `types`: null of the null value.
+/// one of `types`. It is null of the null value.
 #[derive(Debug)]
 pub struct FamilyTypeTest {
     /// The family.
@@ -71,15 +68,12 @@ impl ScalarFunction for FamilyTypeTest {
         let Some(v) = args.first().filter(|v| !v.is_null()) else { return Ok(Value::Null) };
         Ok(of_types(self.family, v, &self.types).map_or(Value::Null, Value::Bool))
     }
-    fn deterministic(&self) -> bool {
-        true
-    }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.33 GR15] SPECIFICTYPE of a value of a family:
-/// the name of its most specific type, qualified by the catalog's name and
-/// INFORMATION_SCHEMA, the schema of the types built in (RULES.md
-/// D120); null of the null value.
+/// [ISO/IEC 9075-2:2023 §6.33 GR15] SPECIFICTYPE of a value of a family.
+/// It is the name of its most specific type, qualified by the catalog's
+/// name and INFORMATION_SCHEMA, the schema of the types built in (RULES.md
+/// D120). It is null of the null value.
 #[derive(Debug)]
 pub struct FamilySpecificType {
     /// The family.
@@ -97,13 +91,12 @@ impl ScalarFunction for FamilySpecificType {
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
         let Some(v) = args.first().filter(|v| !v.is_null()) else { return Ok(Value::Null) };
-        let most =
-            self.family.most_specific(v).ok_or_else(|| crate::error::SqlError::new(Code::Corrupt, "a value of no type of its family"))?;
+        let most = self
+            .family
+            .most_specific(v)
+            .ok_or_else(|| crate::error::SqlError::new(Code::Corrupt, "[DESIGN] a value of no type of its family"))?;
         let quoted = |part: &str| format!("\"{}\"", part.replace('"', "\"\""));
         Ok(Value::Char(format!("{}.{}.{}", quoted(&self.catalog), quoted(crate::system::INFORMATION_SCHEMA), quoted(most.name())).into()))
-    }
-    fn deterministic(&self) -> bool {
-        true
     }
 }
 

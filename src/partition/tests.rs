@@ -29,7 +29,7 @@ fn equal(n: i128) -> Restriction {
     Restriction::Equal(vec![int(n)])
 }
 
-/// Verifies: [EXTENSION] (RULES.md D154) a range holds its lower bound and
+/// Verifies: [EXTENSION] (RULES.md D154). A range holds its lower bound and
 /// not its upper; a null key is in no range; ranges meeting at a bound do
 /// not overlap, ranges sharing keys do; an empty range is refused.
 #[test]
@@ -63,7 +63,7 @@ fn range_minvalue_and_maxvalue_are_unbounded() {
     assert_eq!(RangeStrategy.bound(&types, bad).unwrap_err().code, Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] (RULES.md D156) a range is admitted by an
+/// Verifies: [EXTENSION] (RULES.md D156). A range is admitted by an
 /// equality inside it, by a range meeting it, and by no restriction; not
 /// by an equality outside, a range ending at its lower bound, or IS NULL.
 #[test]
@@ -82,7 +82,7 @@ fn range_admits_what_may_meet_it() {
     assert!(RangeStrategy.admits(&r, &[Some(Restriction::Equal(vec![int(1), int(12)]))]).unwrap());
 }
 
-/// Verifies: [EXTENSION] (RULES.md D154) a list holds the keys it lists, a
+/// Verifies: [EXTENSION] (RULES.md D154). A list holds the keys it lists, a
 /// null if it lists one; lists sharing a key overlap; a list is admitted
 /// by a restriction one of its keys meets.
 #[test]
@@ -98,7 +98,7 @@ fn list_holds_what_it_lists() {
     assert_eq!(ListStrategy.bound(&[int_type()], range(1, 2)).unwrap_err().code, Code::SyntaxRule);
 }
 
-/// Verifies: [EXTENSION] (RULES.md D154) hash partitions of one modulus
+/// Verifies: [EXTENSION] (RULES.md D154). Hash partitions of one modulus
 /// take each key exactly once; moduli dividing each other overlap by the
 /// remainder rule, others are refused; a remainder past the modulus is
 /// refused; no DEFAULT.
@@ -119,7 +119,7 @@ fn hash_partitions_cover_each_key_once() {
     assert!(!HashStrategy.takes_default());
 }
 
-/// Verifies: [EXTENSION] (RULES.md D156) a hash partition is admitted by
+/// Verifies: [EXTENSION] (RULES.md D156). A hash partition is admitted by
 /// an equality whose key it holds, not by one it does not, and by a range,
 /// whose keys are not hashed.
 #[test]
@@ -131,8 +131,8 @@ fn hash_admits_by_the_hash_of_equal_values() {
     assert!(bounds.iter().all(|b| HashStrategy.admits(b, std::slice::from_ref(&ranged)).unwrap()));
 }
 
-/// Verifies: [EXTENSION] (RULES.md D154) equal values of different forms
-/// hash alike: 1.50 as 1.5, 'A ' as 'A'.
+/// Verifies: [EXTENSION] (RULES.md D154). Equal values of different forms
+/// hash alike, such as 1.50 as 1.5 and 'A ' as 'A'.
 #[test]
 fn equal_values_hash_alike() {
     assert_eq!(hash::key_hash(&[Value::Exact(Decimal::new(150, 2))]), hash::key_hash(&[Value::Exact(Decimal::new(15, 1))]));

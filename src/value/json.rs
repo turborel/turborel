@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §4.8] A value of the JSON type, an SQL/JSON value
-//! that is not the null value: an SQL/JSON item [§4.48.3], held as the
-//! octets of its stored form (`json/binary.rs`, RULES.md D89).
+//! that is not the null value. It is an SQL/JSON item [§4.48.3], held as
+//! the octets of its stored form (`json/binary.rs`, RULES.md D89).
 //!
-//! The octets are shared, so a value is cloned without copying them, and
-//! read in place: `root` is the node an accessor walks.
+//! The octets are shared, so a value is cloned without copying them. They
+//! are read in place, and `root` is the node an accessor walks.
 
 use std::cmp::Ordering;
 use std::fmt;
@@ -13,7 +13,7 @@ use crate::error::Result;
 use crate::json::binary::{self, Node};
 use crate::json::{Item, Keys, parse, serialize};
 
-/// A value of the JSON type: an SQL/JSON item's stored form, whole.
+/// A value of the JSON type, an SQL/JSON item's stored form, whole.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Json(Arc<[u8]>);
 

@@ -1,28 +1,28 @@
-//! \[DESIGN\] The encoding pipeline (RULES.md D30): optional encodings that
-//! data passes through on its way to a file and back, such as compression
-//! or encryption. A `Pipeline` is an ordered list of `Encoding`s: writing
-//! applies them in order (compress, then encrypt), reading in reverse. The
-//! block manager encodes each block's payload, the pager each page's whole
-//! content; both record the pipeline's ids in their file's header, so a
-//! file is always read through the pipeline it was written with. A scratch
-//! file's pages take the pipeline a `LivePipeline` holds as each is
-//! written, each naming its own. An empty pipeline, the default, costs
-//! nothing.
+//! \[DESIGN\] The encoding pipeline (RULES.md D30). Data passes through
+//! optional encodings, such as compression or encryption, on its way to a
+//! file and back. A `Pipeline` is an ordered list of `Encoding`s. Writing
+//! applies them in order (compress, then encrypt), and reading in reverse.
+//! The block manager encodes each block's payload, and the pager each
+//! page's whole content. Both record the pipeline's ids in their file's
+//! header, so a file is always read through the pipeline it was written
+//! with. A scratch file's pages take the pipeline a `LivePipeline` holds as
+//! each is written, and each page names its own. An empty pipeline, the
+//! default, costs nothing.
 //!
-//! An encoding may change the length of what it encodes; both components
-//! store any length. One that does not help a particular input (data that
-//! will not compress) says so within its own output.
+//! An encoding may change the length of what it encodes, and both
+//! components store any length. One that does not help a particular input,
+//! such as data that will not compress, says so within its own output.
 //!
-//! A database's files pass through the pipeline STORAGE.ENCODINGS names; a
-//! table's data, in an engine that seals it (`registry.rs`), through the
-//! one its options name. An encoding may take an argument, written after
-//! a colon (`AES-256-GCM:PAYROLL`, the key's name): it is bound to it
-//! (`Bound`), and records in its output whatever its decoding needs, so a
-//! file's header names only ids. No encoding is built in: compression and
-//! encryption come as plug-ins on vetted crates (RULES.md D26, D48), LZ4
-//! from `turborel-lz4`, AES-256-GCM from `turborel-aes`. Keys are never
-//! stored in the file: an encryption plug-in gets them from a keyring its
-//! host gives it.
+//! A database's files pass through the pipeline STORAGE.ENCODINGS names. A
+//! table's data, in an engine that seals it (`registry.rs`), passes through
+//! the one its options name. An encoding may take an argument, written
+//! after a colon, such as the key's name in `AES-256-GCM:PAYROLL`. It is
+//! then bound to the argument (`Bound`), and records in its output whatever
+//! its decoding needs, so a file's header names only ids. No encoding is
+//! built in. Compression and encryption come as plug-ins on vetted crates
+//! (RULES.md D26, D48), LZ4 from `turborel-lz4` and AES-256-GCM from
+//! `turborel-aes`. Keys are never stored in the file. An encryption plug-in
+//! gets them from a keyring its host gives it.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -33,38 +33,39 @@ use crate::error::{Code, Result, SqlError};
 mod registry;
 pub use registry::Encodings;
 
-/// \[DESIGN\] The most encodings in one pipeline: room for them in a file
-/// header, and more than compression and encryption need.
+/// \[DESIGN\] The most encodings in one pipeline. A file header has room
+/// for them, and they are more than compression and encryption need.
 pub const MAX_ENCODINGS: usize = 4;
 
 /// \[DESIGN\] Identifies an encoding in file formats. An id, once given, is
-/// never changed or reused: a file written with it must always be read with
-/// the same encoding.
+/// never changed or reused, because a file written with it must always be
+/// read with the same encoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EncodingId(pub u32);
 
-/// \[DESIGN\] An encoding: an extension point (RULES.md D30).
+/// \[DESIGN\] An encoding, an extension point (RULES.md D30).
 ///
-/// Contract (RULES.md R-SAFE-3; checked by `test/integration/encodings.rs`
-/// with test encodings):
+/// Its contract follows (RULES.md R-SAFE-3).
+/// `test/integration/encodings.rs` checks it with test encodings.
 /// * `decode(c, encode(c, x)) == x` for every input `x` and context `c`.
 ///   `encode` need not be deterministic (an encryption may draw a nonce).
 /// * `decode` of bytes `encode` did not produce, or produced with another
 ///   context, fails rather than returning other bytes, where the encoding
-///   can tell (an authenticated encryption can; a compression may not).
-/// * The context is where the data is stored: the page number for the
-///   pager; 0 for the block manager, whose block ids are known only once a
-///   block is written. Pages are rewritten in place under the same number,
-///   so an encryption must not derive its nonce from the context alone.
+///   can tell. An authenticated encryption can, and a compression may not.
+/// * The context is where the data is stored. It is the page number for
+///   the pager, and 0 for the block manager, whose block ids are known only
+///   once a block is written. Pages are rewritten in place under the same
+///   number, so an encryption must not derive its nonce from the context
+///   alone.
 /// * `id` is unique among the encodings in use, and constant forever.
-/// * `encode` adds at most `overhead` bytes to any input: the pager keeps
+/// * `encode` adds at most `overhead` bytes to any input. The pager keeps
 ///   that room in every page, so an encoded page fits its slot.
-/// * An argument `accepts` takes is one `encode_with` encodes with; what
-///   decoding needs of it, the output records.
+/// * An argument `accepts` takes is one `encode_with` encodes with. The
+///   output records what decoding needs of it.
 /// * `encode`, with no argument, may use what lasts only while the process
-///   does, as an encryption's ephemeral key: it writes what no later
-///   process reads, as a spill area's files (`TempFiles::pipeline`). What
-///   is kept names its argument, which `accepts` checks.
+///   does, such as an encryption's ephemeral key. It writes what no later
+///   process reads, such as a spill area's files (`TempFiles::pipeline`).
+///   What is kept names its argument, which `accepts` checks.
 /// * Methods may be called from several threads at once (`Send + Sync`), and
 ///   never call back into the component using them (RULES.md R-ERR-4).
 pub trait Encoding: Send + Sync {
@@ -73,18 +74,19 @@ pub trait Encoding: Send + Sync {
     /// Its name, for messages.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. None by default.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
     /// The most bytes `encode_with` adds to any input, with `argument`.
     fn overhead(&self, argument: &str) -> usize;
     /// Whether whoever reads what it encodes, without what it was given (a
-    /// key), learns nothing of it: an encryption. Default: no.
+    /// key), learns nothing of it, as of an encryption. No by default.
     fn confidential(&self) -> bool {
         false
     }
-    /// Whether it takes `argument`. Default: none but the empty one.
+    /// Whether it takes `argument`. By default it takes none but the empty
+    /// one.
     ///
     /// # Errors
     ///
@@ -99,10 +101,10 @@ pub trait Encoding: Send + Sync {
     ///
     /// # Errors
     ///
-    /// Any failure to encode; the write that asked for it fails.
+    /// Any failure to encode, and the write that asked for it fails.
     fn encode(&self, context: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()>;
     /// Appends the encoding of `input` to `out`, with `argument`, one it
-    /// accepts. Default: `encode`, for the empty argument alone.
+    /// accepts. By default it is `encode`, for the empty argument alone.
     ///
     /// # Errors
     ///
@@ -120,8 +122,9 @@ pub trait Encoding: Send + Sync {
     fn decode(&self, context: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()>;
 }
 
-/// \[DESIGN\] An encoding bound to its argument: an encoding itself, so a
-/// pipeline and the encodings a file is read through hold it as any other.
+/// \[DESIGN\] An encoding bound to its argument. It is an encoding itself,
+/// so a pipeline and the encodings a file is read through hold it as any
+/// other.
 pub struct Bound {
     encoding: Arc<dyn Encoding>,
     argument: String,
@@ -148,6 +151,9 @@ impl Encoding for Bound {
     }
     fn name(&self) -> &'static str {
         self.encoding.name()
+    }
+    fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
+        self.encoding.configurable()
     }
     fn overhead(&self, _: &str) -> usize {
         self.encoding.overhead(&self.argument)
@@ -232,7 +238,7 @@ impl Pipeline {
         self.stages.iter().fold(0_usize, |sum, s| sum.saturating_add(s.overhead("")))
     }
 
-    /// Whether one of its encodings is confidential: an encryption.
+    /// Whether one of its encodings is confidential, as an encryption is.
     pub fn confidential(&self) -> bool {
         self.stages.iter().any(|s| s.confidential())
     }
@@ -263,11 +269,11 @@ impl Pipeline {
     }
 }
 
-/// \[DESIGN\] A pipeline changed while files are written through it: a
+/// \[DESIGN\] A pipeline changed while files are written through it. A
 /// scratch file (`Pager::create_scratch`) takes the one it holds as each
-/// page is written, so a change reaches files made before it, as a spill
-/// area's made before a table is encrypted (RULES.md D48). Shared by those
-/// files and what changes it.
+/// page is written. So a change reaches files made before it, such as a
+/// spill area's files made before a table is encrypted (RULES.md D48). It
+/// is shared by those files and what changes it.
 #[derive(Default)]
 pub struct LivePipeline {
     /// Its pipeline, and how many times it was set.
@@ -280,9 +286,9 @@ impl LivePipeline {
         Pipeline::clone(&self.current().1)
     }
 
-    /// The pipeline it holds, and how many times it was set before: what a
-    /// file compares with the last it took, to take it again only when it
-    /// changed.
+    /// The pipeline it holds, and how many times it was set before. A file
+    /// compares the count with the last it took, to take the pipeline again
+    /// only when it changed.
     pub fn current(&self) -> (u64, Arc<Pipeline>) {
         let held = self.held.read().unwrap_or_else(PoisonError::into_inner);
         (held.0, Arc::clone(&held.1))
@@ -295,8 +301,8 @@ impl LivePipeline {
     }
 }
 
-/// The ids of a pipeline as a header field: a count, then `MAX_ENCODINGS`
-/// ids, unused ones zero.
+/// The ids of a pipeline as a header field, a count and then
+/// `MAX_ENCODINGS` ids, unused ones zero.
 pub(super) fn ids_field(pipeline: &Pipeline) -> Vec<u8> {
     ids_field_of(&pipeline.ids())
 }
@@ -323,15 +329,15 @@ pub(super) fn read_ids_field(field: &[u8]) -> Option<Vec<EncodingId>> {
 const ID_BYTES: usize = 4;
 pub(super) const ENCODINGS_FIELD: usize = ID_BYTES * (MAX_ENCODINGS + 1);
 
-// Unit tests: the order of a pipeline's stages, the context they get, and
+// Unit tests of the order of a pipeline's stages, the context they get, and
 // what a pipeline refuses (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Appends its tag when encoding; when decoding, checks and removes it,
-    /// and refuses input without it. The context is appended too, and
-    /// checked.
+    /// Appends its tag when encoding. When decoding, it checks and removes
+    /// the tag, and refuses input without it. The context is appended too,
+    /// and checked.
     struct Tag(u8);
 
     impl Encoding for Tag {
@@ -363,9 +369,52 @@ mod tests {
         Arc::new(Tag(n))
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, pipeline: writing applies the stages
-    /// in order and reading in reverse, each with the context; the empty
-    /// pipeline returns its input without copying it; a stage's refusal is
+    /// An encoding with settings, which takes any argument.
+    struct Configured;
+
+    impl crate::settings::Configurable for Configured {}
+
+    impl Encoding for Configured {
+        fn id(&self) -> EncodingId {
+            EncodingId(9)
+        }
+        fn name(&self) -> &'static str {
+            "configured"
+        }
+        fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
+            Some(self)
+        }
+        fn overhead(&self, _: &str) -> usize {
+            0
+        }
+        fn accepts(&self, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn encode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+            out.extend_from_slice(input);
+            Ok(())
+        }
+        fn decode(&self, _: u64, input: &[u8], out: &mut Vec<u8>) -> Result<()> {
+            out.extend_from_slice(input);
+            Ok(())
+        }
+    }
+
+    /// Verifies: [DESIGN] RULES.md D36, `Bound`. An encoding bound to an
+    /// argument is configurable as the encoding is.
+    ///
+    /// Regression test (R-TEST-7): a bound encoding reported no settings,
+    /// whatever the encoding had.
+    #[test]
+    fn a_bound_encoding_keeps_its_settings() {
+        let bound = Bound::bind(Arc::new(Configured), "key").unwrap();
+        assert!(bound.configurable().is_some());
+        assert!(Bound::bind(tag(1), "").unwrap().configurable().is_none());
+    }
+
+    /// Verifies: [DESIGN] RULES.md D30, pipeline. Writing applies the stages
+    /// in order and reading in reverse, each with the context. The empty
+    /// pipeline returns its input without copying it. A stage's refusal is
     /// the pipeline's, as is decoding under another context.
     #[test]
     fn stages_run_in_order_and_back_in_reverse() {
@@ -383,10 +432,10 @@ mod tests {
         assert_eq!(pipeline.ids(), vec![EncodingId(1), EncodingId(2)]);
     }
 
-    /// Verifies: [DESIGN] RULES.md D30, pipeline: more than `MAX_ENCODINGS`
-    /// stages, or one id twice, is refused with SQLCODE -910; resolving a
+    /// Verifies: [DESIGN] RULES.md D30, pipeline. More than `MAX_ENCODINGS`
+    /// stages, or one id twice, is refused with SQLCODE -910. Resolving a
     /// file's ids finds each among the encodings given and refuses one that
-    /// is missing; the ids field records and reads back the ids, and a
+    /// is missing. The ids field records and reads back the ids, and a
     /// count past `MAX_ENCODINGS` is malformed.
     #[test]
     fn pipelines_are_checked_and_recorded() {

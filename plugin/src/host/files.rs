@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The host kinds of files and connections (RULES.md D251,
-//! D254): a file system, each operation by path, and a listener, whose
-//! process keeps one connection while it is open.
+//! D254). They are a file system, each operation by path, and a listener,
+//! whose process keeps one connection while it is open.
 
 use turborel::bytes::{Put, Reader};
 use turborel::plugin::manifest::HostKind;
@@ -23,6 +23,20 @@ pub enum Mode {
     Read,
 }
 
+/// The mode an open's byte names.
+///
+/// # Errors
+///
+/// SQLSTATE 38000 of a byte that names no mode.
+fn mode_of(byte: u8) -> Answer<Mode> {
+    match byte {
+        h::FILES_MODE_NEW => Ok(Mode::Create),
+        h::FILES_MODE_WRITE => Ok(Mode::Write),
+        h::FILES_MODE_READ => Ok(Mode::Read),
+        other => Err(PluginError::external(&format!("an open has no mode {other}"))),
+    }
+}
+
 /// Kind 26, a file system. Each operation names its file by path.
 /// Errors of `open`, `remove`, `read_dir` and `lock` are answers, as a
 /// file not there is; any other stops the node.
@@ -33,7 +47,7 @@ pub trait Files: Send {
     ///
     /// It cannot be.
     fn open(&mut self, path: &str, mode: Mode) -> Answer<()>;
-    /// At most `max` bytes of `path` from `offset`: fewer only at its end.
+    /// At most `max` bytes of `path` from `offset`, fewer only at its end.
     ///
     /// # Errors
     ///
@@ -57,8 +71,8 @@ pub trait Files: Send {
     ///
     /// The file system's.
     fn set_size(&mut self, path: &str, size: u64) -> Answer<()>;
-    /// What was written to `path` made durable: 0 not at all, 1 its data,
-    /// 2 its data and metadata.
+    /// What was written to `path` made durable, as `durability` says. It is
+    /// 0 for not at all, 1 for its data, and 2 for its data and metadata.
     ///
     /// # Errors
     ///
@@ -94,7 +108,7 @@ pub trait Files: Send {
     ///
     /// The file system's.
     fn sync_dir(&mut self, path: &str) -> Answer<()>;
-    /// `path` locked against any other opener: a token of the lock.
+    /// `path` locked against any other opener, and a token of the lock.
     ///
     /// # Errors
     ///
@@ -119,15 +133,15 @@ pub trait Files: Send {
 /// Kind 28, a listener. Its process keeps one connection from `accept`
 /// until it closes.
 pub trait Accept: Send {
-    /// Waits `wait_ms` at most for a client: where it is from, an
-    /// address or `local`; none if none came.
+    /// Waits `wait_ms` at most for a client. It answers where the client is
+    /// from, an address or `local`, or none if none came.
     ///
     /// # Errors
     ///
     /// The listener's, which stops the node.
     fn accept(&mut self, wait_ms: u32) -> Answer<Option<String>>;
-    /// `out` sent to the client, then what it sent, waiting `wait_ms` at
-    /// most for some if `out` is empty; and whether it closed.
+    /// `out` sent to the client, then what it sent and whether it closed.
+    /// If `out` is empty it waits `wait_ms` at most for some.
     ///
     /// # Errors
     ///
@@ -164,12 +178,7 @@ impl<T: Files> Filed<T> {
     fn of_path(&mut self, op: u8, path: &str, r: &mut Reader<'_>, out: &mut Vec<u8>) -> Answer<()> {
         match op {
             h::FILES_OPEN => {
-                let mode = match r.u8()? {
-                    0 => Mode::Create,
-                    1 => Mode::Write,
-                    _ => Mode::Read,
-                };
-                self.0.open(path, mode)?;
+                self.0.open(path, mode_of(r.u8()?)?)?;
             }
             h::FILES_REMOVE => self.0.remove(path)?,
             h::FILES_EXISTS => out.put_u8(u8::from(self.0.exists(path)?)),
@@ -236,3 +245,6 @@ impl Plugin {
         self.host(HostKind::Listener.code(), name, Listening(listener))
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,5 @@
-//! \[EXTENSION\] GQL's data-modifying statements (graph standard §12.3):
-//! INSERT of path patterns, SET and REMOVE of properties and labels, and
+//! \[EXTENSION\] GQL's data-modifying statements (graph standard §12.3).
+//! They are INSERT of path patterns, SET and REMOVE of properties and labels, and
 //! DELETE, DETACH DELETE and NODETACH DELETE of elements.
 
 use super::super::Parser;
@@ -32,11 +32,9 @@ impl Parser {
             return self.gql_remove_items().map(|items| Some(GqlClause::Remove(items)));
         }
         let detach = self.accept_gql(DETACH);
-        if !detach {
-            self.accept_gql(NODETACH);
-        }
+        let written = detach || self.accept_gql(NODETACH);
         if !self.accept_kw(kw::DELETE) {
-            if detach {
+            if written {
                 return Err(self.syntax("[EXTENSION] expected DELETE"));
             }
             return Ok(None);
@@ -88,7 +86,7 @@ impl Parser {
         Ok(GqlSetItem::All { variable, properties, at })
     }
 
-    /// `<remove item>` \[, ...\]: `x.p`, `x : L` or `x IS L`.
+    /// `<remove item>` \[, ...\]. Each is `x.p`, `x : L` or `x IS L`.
     fn gql_remove_items(&mut self) -> Result<Vec<GqlRemoveItem>> {
         let mut items = Vec::new();
         loop {

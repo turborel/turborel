@@ -1,29 +1,30 @@
 //! \[DESIGN\] A self-describing byte form of values and rows (RULES.md D25,
-//! D31), the same on every platform: each value a tag, then its bytes. For
-//! formats that stand alone, such as log records, which must be read
-//! without the catalog's column types; the record format of the storage
-//! engine (D31, `engine/record.rs`), which knows them, is its own.
+//! D31), the same on every platform. Each value is a tag, then its bytes.
+//! It is for formats that stand alone, such as log records, which must be
+//! read without the catalog's column types. The record format of the
+//! storage engine (D31, `engine/record.rs`) knows those types and is its
+//! own.
 //!
 //! ```text
 //! value: 0 (null) | 1 (character) string | 2 (exact) units i128, scale u32 |
 //!        10 (exact, its units within 64 bits and its scale within 8) units
-//!          i64, scale u8: so most take 10 bytes, not 21 |
+//!          i64, scale u8, so most take 10 bytes, not 21 |
 //!        3 (approximate) IEEE-754 bits u64 |
 //!        4 (beyond the standard) its kind's name, then its kind's bytes |
 //!        5 (binary string) its octets, their count u32 first |
-//!        6 (date) | 7 (time) | 8 (timestamp): with time zone u8, precision u8,
+//!        6 (date) | 7 (time) | 8 (timestamp), each with time zone u8, precision u8,
 //!          displacement in minutes u32, microseconds in UTC u64 |
 //!        9 (interval) its fields' ranks, then its precisions, each u32,
 //!          then its units i128 |
 //!        11 (truth value) 0 for False, 1 for True u8 |
 //!        12 (decimal floating point) coefficient i128, exponent i32 |
-//!        13 (array) | 14 (row) | 17 (multiset): its parts u32, then each
+//!        13 (array) | 14 (row) | 17 (multiset), each its parts u32, then each
 //!          part's value |
 //!        18 (structured) its type's schema and name, its attributes as a
 //!          row's parts, then 0, or 1 and its key |
 //!        19 (reference) its octets, their count u32 first |
 //!        20 (JSON) its stored form, its count u32 first |
-//!        15 (character large object) | 16 (binary large object): 0, then
+//!        15 (character large object) | 16 (binary large object), each 0, then
 //!          its octets, their count u32 first, if its row holds it; or 1,
 //!          then the id its table keeps it by u64, its octets u64 and its
 //!          characters u64 (RULES.md D79) |
@@ -32,10 +33,14 @@
 //! row:   values u32, then each value
 //! ```
 
+mod sized;
+
+pub(crate) use sized::sized;
+
 use super::datetime::Moment;
 use super::{SqlType, Value, types};
-use crate::bytes::{Put, Reader};
-use crate::error::Result;
+use crate::bytes::{Put, Reader, count_of};
+use crate::error::{Code, Result, SqlError};
 use crate::storage::Row;
 
 /// The tags of the kinds of value.
@@ -43,55 +48,66 @@ const NULL: u8 = 0;
 const CHARACTER: u8 = 1;
 const EXACT: u8 = 2;
 const APPROXIMATE: u8 = 3;
-/// A value of a kind beyond the standard: its kind's name, then its bytes.
+/// A value of a kind beyond the standard, as its kind's name, then its bytes.
 const EXTENSION: u8 = 4;
-/// A binary string: its octets.
+/// A binary string, as its octets.
 const BINARY: u8 = 5;
-/// A date, a time and a timestamp: as their kinds write them.
+/// A date, a time and a timestamp, as their kinds write them.
 const DATE: u8 = 6;
 const TIME: u8 = 7;
 const TIMESTAMP: u8 = 8;
-/// An interval: its qualifier, then its units.
+/// An interval, as its qualifier, then its units.
 const INTERVAL: u8 = 9;
-/// An exact number whose units fit 64 bits and scale 8: its units, then its
-/// scale.
+/// An exact number whose units fit 64 bits and scale 8, as its units, then
+/// its scale.
 const EXACT_WORD: u8 = 10;
-/// A truth value: its byte.
+/// A truth value, as its byte.
 const BOOL: u8 = 11;
-/// A decimal floating-point number: its coefficient, then its exponent.
+/// A decimal floating-point number, as its coefficient, then its exponent.
 const DECFLOAT: u8 = 12;
-/// An array and a row: their parts (`types::composite`).
+/// An array and a row, as their parts (`types::composite`).
 const ARRAY: u8 = 13;
 const ROW: u8 = 14;
 /// [ISO/IEC 9075-2:2023 §4.3] A character large object.
 const CLOB: u8 = 15;
 /// [ISO/IEC 9075-2:2023 §4.4] A binary large object.
 const BLOB: u8 = 16;
-/// [ISO/IEC 9075-2:2023 §4.12.3] A multiset: its elements, as an array's.
+/// [ISO/IEC 9075-2:2023 §4.12.3] A multiset, as its elements, as an array's are.
 const MULTISET: u8 = 17;
-/// [ISO/IEC 9075-2:2023 §4.9.3] A value of a structured type: its type's
+/// [ISO/IEC 9075-2:2023 §4.9.3] A value of a structured type, as its type's
 /// name, then its attributes (`types::structured`).
 const STRUCTURED: u8 = 18;
-/// [ISO/IEC 9075-2:2023 §4.11] A reference: its octets.
+/// [ISO/IEC 9075-2:2023 §4.11] A reference, as its octets.
 const REFERENCE: u8 = 19;
-/// [ISO/IEC 9075-2:2023 §4.8] A value of the JSON type: its stored form.
+/// [ISO/IEC 9075-2:2023 §4.8] A value of the JSON type, as its stored form.
 const JSON: u8 = 20;
-/// [ISO/IEC 9075-14:2006 draft §4.2.3] An XML value: its stored form, as a
-/// binary large object's (`types::xml`).
+/// [ISO/IEC 9075-14:2006 draft §4.2.3] An XML value, as its stored form,
+/// written as a binary large object's is (`types::xml`).
 const XML: u8 = 21;
 
 /// \[DESIGN\] Appends the character string of the UTF-8 bytes `text`
-/// followed by `pad` spaces, as `put_value` appends it as a value: for a
-/// writer that holds the string's bytes, not a value of it (RULES.md
+/// followed by `pad` spaces, as `put_value` appends it as a value. It is
+/// for a writer that holds the string's bytes, not a value of it (RULES.md
 /// D916).
-pub(crate) fn put_spaced(out: &mut Vec<u8>, text: &[u8], pad: usize) {
+///
+/// # Errors
+///
+/// SQLCODE -900 if the string is longer than its count, a `u32`, holds.
+pub(crate) fn put_spaced(out: &mut Vec<u8>, text: &[u8], pad: usize) -> Result<()> {
+    let octets = text.len().checked_add(pad).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| {
+        SqlError::new(
+            Code::Unsupported,
+            format!("[DESIGN] a character string is beyond turborel's limits: a value written whole holds at most {} octets", u32::MAX),
+        )
+    })?;
     out.put_u8(CHARACTER);
-    out.put_u32(u32::try_from(text.len().saturating_add(pad)).unwrap_or(u32::MAX));
+    out.put_u32(octets);
     out.extend_from_slice(text);
     out.resize(out.len().saturating_add(pad), b' ');
+    Ok(())
 }
 
-/// Appends `value` to `out`: its tag, then its bytes, as its kind writes
+/// Appends `value` to `out` as its tag, then its bytes, as its kind writes
 /// them.
 pub(crate) fn put_value(out: &mut Vec<u8>, value: &Value) {
     if let Value::Exact(d) = value
@@ -140,7 +156,7 @@ pub(crate) fn put_value(out: &mut Vec<u8>, value: &Value) {
     }
 }
 
-/// Reads a value written by `put_value`: of a kind beyond the standard,
+/// Reads a value written by `put_value`. A kind beyond the standard is
 /// found among the reader's types (`Reader::with_types`).
 pub(crate) fn value(reader: &mut Reader<'_>) -> Result<Value> {
     let kind: &dyn SqlType = match reader.u8()? {
@@ -181,16 +197,16 @@ pub(crate) fn value(reader: &mut Reader<'_>) -> Result<Value> {
 const TAG_LEN: usize = size_of::<u8>();
 /// The bytes of a length before a string's or a row's bytes (`Put::put_bytes`).
 const LENGTH_LEN: usize = size_of::<u32>();
-/// The bytes of an exact number of a word: its tag, its units, its scale.
+/// The bytes of an exact number of a word, its tag, units and scale.
 const EXACT_WORD_LEN: usize = TAG_LEN + size_of::<u64>() + size_of::<u8>();
-/// The bytes of any other exact number: its tag, its units, its scale.
+/// The bytes of any other exact number, its tag, units and scale.
 const EXACT_LEN: usize = TAG_LEN + size_of::<i128>() + size_of::<u32>();
 
-/// \[DESIGN\] The bytes `put_value` writes of `value`: exactly, of a null,
-/// an exact number, a character or binary string and a truth value, the
-/// kinds most rows hold; of any other, its tag alone, fewer than it
-/// writes. A record reserves this much, so it is written into one
-/// allocation, not grown value by value.
+/// \[DESIGN\] The bytes `put_value` writes of `value`. They are exact for
+/// a null, an exact number, a character or binary string and a truth
+/// value, the kinds most rows hold. Of any other kind they are its tag
+/// alone, fewer than it writes. A record reserves this much, so it is
+/// written into one allocation, not grown value by value.
 pub(crate) fn value_len(value: &Value) -> usize {
     match value {
         Value::Exact(d) => {
@@ -225,9 +241,10 @@ pub(crate) fn row_len(row: &Row) -> usize {
     row.iter().fold(LENGTH_LEN, |n, v| n.saturating_add(value_len(v)))
 }
 
-/// Appends `row` to `out`.
+/// Appends `row` to `out`. Its sizes are checked by `sized` before its
+/// record is encoded, so no count of it is cut at `u32::MAX` (`count_of`).
 pub(crate) fn put_row(out: &mut Vec<u8>, row: &Row) {
-    out.put_u32(u32::try_from(row.len()).unwrap_or(u32::MAX));
+    out.put_u32(count_of(row.len()));
     for v in row {
         put_value(out, v);
     }
@@ -236,8 +253,9 @@ pub(crate) fn put_row(out: &mut Vec<u8>, row: &Row) {
 /// Reads a row written by `put_row`.
 pub(crate) fn row(reader: &mut Reader<'_>) -> Result<Row> {
     let count = reader.u32()?;
-    // Pushed one by one, not allocated for `count` first: a corrupt count
-    // fails at the first value missing, instead of asking for gigabytes.
+    // Pushed one by one, not allocated for `count` first, so a corrupt
+    // count fails at the first value missing instead of asking for
+    // gigabytes.
     let mut row = Vec::new();
     for _ in 0..count {
         row.push(value(reader)?);
@@ -245,7 +263,7 @@ pub(crate) fn row(reader: &mut Reader<'_>) -> Result<Row> {
     Ok(row)
 }
 
-// Unit tests: values and rows written and read back (RULES.md R-TEST-1).
+// Unit tests of values and rows written and read back (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,11 +273,11 @@ mod tests {
         value(&mut Reader::new(bytes, "a test")).unwrap()
     }
 
-    /// Verifies: [DESIGN] RULES.md D25, D38, the value codec: an exact
-    /// number of units within 64 bits and a scale within 8 takes 10 bytes,
-    /// one past either the longer form, each read back as written; a value
-    /// of the longer form written before reads back too; a row of them
-    /// reads back.
+    /// Verifies: [DESIGN] (RULES.md D25, D38) the value codec of the log
+    /// and of spilled rows writes an exact number of units within 64 bits
+    /// and a scale within 8 in 10 bytes, and one past either in the longer
+    /// form, each read back as written. A value of the longer form written
+    /// before reads back too, and so does a row of them.
     #[test]
     fn exact_numbers_take_their_width() {
         for (units, scale, len) in
@@ -279,6 +297,23 @@ mod tests {
         let mut out = Vec::new();
         put_row(&mut out, &row);
         assert_eq!(format!("{:?}", super::row(&mut Reader::new(&out, "a test")).unwrap()), format!("{row:?}"));
+    }
+
+    /// Verifies: [DESIGN] (RULES.md D916) a character string written from
+    /// its bytes and its pad is the value written, and one whose length
+    /// its count cannot hold is refused, SQLCODE -900, with nothing
+    /// written. It is a regression test, as its count was once cut to
+    /// the greatest a `u32` holds.
+    #[test]
+    fn a_string_written_spaced_is_its_value_or_refused() {
+        let mut spaced = Vec::new();
+        put_spaced(&mut spaced, b"ab", 2).unwrap();
+        let mut whole = Vec::new();
+        put_value(&mut whole, &Value::Char("ab  ".into()));
+        assert_eq!(spaced, whole);
+        let mut out = Vec::new();
+        assert_eq!(put_spaced(&mut out, b"ab", usize::MAX).unwrap_err().sqlcode(), -900_i32);
+        assert_eq!(out, Vec::<u8>::new(), "nothing written");
     }
 
     /// Verifies: [DESIGN] the bytes counted of a value are those written of

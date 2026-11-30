@@ -2,10 +2,10 @@
 //! bodies' sixteen lanes in four registers of four, over the same whole
 //! chunks, each lane summed alone by a multiply or subtract and then an
 //! add, never fused, so every lane rounds as the portable lane does. INT8
-//! widens to `i32` lanes. The lanes are stored and the portable `finish_*` sums them
-//! and the tail, so the result is the portable one bit for bit. FLOAT16
-//! has no conversion here a stable compiler gives, so it runs its portable
-//! body. A function here is called only by an `Isa` of NEON, made only
+//! widens to `i32` lanes. The lanes are stored and the portable `finish_*`
+//! sums them and the tail, so the result is the portable one bit for bit.
+//! FLOAT16 has no conversion here a stable compiler gives, so it runs its
+//! portable body. A function here is called only by an `Isa` of NEON, made only
 //! where the processor has it (`aarch64::isa`).
 
 use std::arch::aarch64::{
@@ -47,8 +47,9 @@ fn term4<const TERM: u8>(p: float32x4_t, q: float32x4_t) -> float32x4_t {
     }
 }
 
-/// The four `f32`s of the 16 bytes at `p`, little-endian, the processor's
-/// order.
+/// The four `f32`s of the 16 bytes at `p`, in the processor's order. The
+/// bytes of packed `f32`s are little-endian, so `distance_packed` calls
+/// this only on a little-endian processor.
 ///
 /// # Safety
 ///

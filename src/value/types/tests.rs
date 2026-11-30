@@ -1,7 +1,8 @@
-//! Unit tests of the kinds' refusals (RULES.md R-TEST-1, R-TEST-2): a
-//! value of another kind given to each, a malformed key, and what a value
-//! of a type not registered here is and is not; with the bit kinds' bytes
-//! and literals, registries and parameters, and CHARACTER VARYING's keys.
+//! Unit tests of the kinds' refusals (RULES.md R-TEST-1, R-TEST-2). They
+//! give each kind a value of another kind and a malformed key, and test
+//! what a value of a type not registered here is and is not. They also
+//! test the binary kinds' bytes and literals, registries and parameters,
+//! and CHARACTER VARYING's keys.
 
 use super::*;
 use crate::bytes::Put;
@@ -20,10 +21,9 @@ fn code<T>(r: Result<T>) -> Option<Code> {
     r.err().map(|e| e.code)
 }
 
-/// Verifies: [DESIGN] RULES.md D53: a value of a type not registered here
-/// keeps its type's name, its text and its bytes, is shown and written
-/// back as it came, and is nothing else: not compared, hashed, assigned,
-/// cast, stored or keyed.
+/// Verifies: [DESIGN] RULES.md D53. A value of a type not registered here
+/// keeps its type's name, its text and its bytes. It is shown and written
+/// back as it came, and is not compared or hashed.
 #[test]
 fn an_unregistered_value_is_kept_and_shown_only() {
     let v = foreign();
@@ -40,7 +40,7 @@ fn an_unregistered_value_is_kept_and_shown_only() {
     assert_eq!(parts(&read), parts(&v), "written back as it came");
 }
 
-/// Verifies: [DESIGN] RULES.md D53: a value of a type not registered here
+/// Verifies: [DESIGN] RULES.md D53. A value of a type not registered here
 /// is not assigned, cast, stored or keyed, and its type has no parameters
 /// to read.
 #[test]
@@ -61,11 +61,11 @@ fn an_unregistered_value_is_nothing_else() {
     assert!(k.check_params(&[]).is_ok());
 }
 
-/// Verifies: [DESIGN] RULES.md D53: each built-in kind, given a value of
+/// Verifies: [DESIGN] RULES.md D53. Each built-in kind, given a value of
 /// another kind (as a plug-in function or type might give), refuses to
-/// store or key it (SQLCODE -910), has no anchor or position for it, and
-/// CAST and assignment refuse a value beyond the standard (SQLSTATE 22005);
-/// a key cut short is SQLCODE -916.
+/// store or key it (SQLCODE -910) and has no anchor or position for it.
+/// CAST and assignment refuse a value beyond the standard (SQLSTATE 22005).
+/// A key cut short is SQLCODE -916.
 #[test]
 fn built_in_kinds_refuse_other_kinds() {
     let types = [
@@ -118,8 +118,8 @@ fn refuses(t: &DataType, other: &Value) {
     assert_eq!(k.text(&Value::Null), "NULL");
 }
 
-/// Verifies: [DESIGN] RULES.md D53: CAST to a number refuses a value
-/// beyond the standard, and CAST to a string gives its text; the built-in
+/// Verifies: [DESIGN] RULES.md D53. CAST to a number refuses a value
+/// beyond the standard, and CAST to a string gives its text. The built-in
 /// kinds write literals as SQL does, and a value of another kind as their
 /// kind's zero.
 #[test]
@@ -140,10 +140,10 @@ fn built_in_kinds_cast_and_write() {
 
 /// Verifies: [DESIGN] RULES.md D53; [ISO/IEC 9075-2:2023 §6.13 SR7,
 /// §5.3] the binary kinds refuse to CAST a number, a character string or
-/// a value beyond the standard (SQLSTATE 22005), write a literal as
-/// X'...', a value of another kind as the empty binary string, and read
-/// back no value cut short (SQLCODE -916); a record of a fixed length is
-/// of its octets, one of another length refused (SQLCODE -910), and read
+/// a value beyond the standard (SQLSTATE 22005). They write a literal as
+/// X'...' and a value of another kind as the empty binary string, and read
+/// back no value cut short (SQLCODE -916). A record of a fixed length is
+/// of its octets. One of another length is refused (SQLCODE -910) and read
 /// back only of that length.
 #[test]
 fn binary_kinds_cast_and_write() {
@@ -167,9 +167,9 @@ fn binary_kinds_cast_and_write() {
     assert_eq!(BINARY_VARYING.written(&DataType::VarBinary { length: 7 }), "BINARY VARYING(7)");
 }
 
-/// Verifies: [DESIGN] RULES.md D53: a type's parameters are at most two,
-/// none `u32::MAX`, read back in order; a kind is registered once by its
-/// name; a value or type named beyond the standard is read only where its
+/// Verifies: [DESIGN] RULES.md D53. A type's parameters are at most two,
+/// none `u32::MAX`, read back in order. A kind is registered once by its
+/// name. A value or type named beyond the standard is read only where its
 /// kind is registered (SQLCODE -910).
 #[test]
 fn registries_and_parameters() {
@@ -196,8 +196,8 @@ fn registries_and_parameters() {
 /// of CHARACTER VARYING, compared as bytes, order every two strings of up
 /// to three characters, of characters below, at and above the space and
 /// beyond the Basic Multilingual Plane, as they compare padded with
-/// spaces; equal strings have one key; no key begins another, so two
-/// columns' keys order as the pairs of strings; each reads back equal.
+/// spaces. Equal strings have one key. No key begins another, so two
+/// columns' keys order as the pairs of strings. Each reads back equal.
 #[test]
 fn varying_keys_order_as_strings_compare() {
     let alphabet = ['\u{0}', '\u{9}', ' ', '!', 'a', 'é', '\u{10000}'];
@@ -225,12 +225,12 @@ fn varying_keys_order_as_strings_compare() {
     }
 }
 
-/// Verifies: [DESIGN] R-ERR-2: an assignment's message cites the rule
-/// applying it and the clause applied, a clause of SQL-92 after a rule of
-/// SQL-92 without its standard again, after another rule with it, and a
-/// clause naming its standard as it is. MC/DC of `assignment_rule`: the
-/// clause names its standard (third case against the first), the rule is
-/// of SQL-92 (first against second).
+/// Verifies: [DESIGN] R-ERR-2. An assignment's message cites the rule
+/// applying it and the clause applied. A clause of SQL-92 follows a rule of
+/// SQL-92 without its standard again, and another rule with it. A clause
+/// naming its standard is cited as it is. For MC/DC of `assignment_rule`,
+/// the third case against the first shows the clause naming its standard,
+/// and the first against the second shows the rule being of SQL-92.
 #[test]
 fn assignment_rules_cite_their_standards() {
     use crate::value::assignment_rule;
@@ -241,7 +241,7 @@ fn assignment_rules_cite_their_standards() {
     assert_eq!(assignment_rule(x3, sql2023), "X3.135-1986 §8.7 GR7; ISO/IEC 9075-2:2023 §9.2 GR3b ix 2");
 }
 
-/// Verifies: [DESIGN] RULES.md D53: CHARACTER VARYING and DECFLOAT, given a
+/// Verifies: [DESIGN] RULES.md D53. CHARACTER VARYING and DECFLOAT, given a
 /// value of another kind, refuse to store or key it as every built-in kind
 /// does.
 #[test]
@@ -253,9 +253,9 @@ fn varying_and_decfloat_refuse_other_kinds() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.13 GR6, §5.3, §4.2.3]
 /// CHARACTER VARYING's kind compares strings padded, buckets them without
 /// trailing spaces, writes a literal of its quotes doubled and has no
-/// position; CAST to it of an approximate number gives its literal, of a
+/// position. CAST to it of an approximate number gives its literal, of a
 /// datetime its literal's string and of a value beyond the standard its
-/// text, cut to the length.
+/// text, cut to the length. A binary string is not cast to it.
 #[test]
 fn varying_compares_buckets_and_casts() {
     let (a, b) = (Value::Char("ab".into()), Value::Char("ab  ".into()));
@@ -278,8 +278,8 @@ fn varying_compares_buckets_and_casts() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.2 GR3b xv, §6.13 GR10]
 /// DECFLOAT's kind is named DECFLOAT, compares and buckets numbers of any
 /// kind as numbers, assigns a number rounded and refuses a value of
-/// another kind (22005); an exact number
-/// is its own anchor, an approximate one is none.
+/// another kind (22005). An exact number is its own anchor, and an
+/// approximate one has none.
 #[test]
 fn decfloat_compares_assigns_and_anchors() {
     let t = DataType::DecFloat { precision: 16 };
@@ -297,12 +297,12 @@ fn decfloat_compares_assigns_and_anchors() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.10, §4.12, §8.2 GR1b,
-/// §9.12 SR3] the kinds of ROW, ARRAY and MULTISET: their names; values
-/// compared and bucketed part by part, a multiset's in any order; their
-/// text their literal; no position; no array or multiset in a key, so a
-/// key of one is malformed and each is its own anchor; a row's key of a
-/// field neither null nor present malformed; a row type of no fields, or
-/// an array type of no maximum cardinality, malformed.
+/// §9.12 SR3] the kinds of ROW, ARRAY and MULTISET have their names. Their
+/// values compare and bucket part by part, a multiset's in any order. Their
+/// text is their literal, and they have no position. No array or multiset
+/// is in a key, so a key of one is malformed, and each is its own anchor.
+/// A row's key of a field neither null nor present is malformed. So is a
+/// row type of no fields, or an array type of no maximum cardinality.
 #[test]
 fn composite_kinds_compare_bucket_and_refuse_keys() {
     let n = |u: i128| Value::Exact(Decimal::new(u, 0));
@@ -332,9 +332,9 @@ fn composite_kinds_compare_bucket_and_refuse_keys() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR5c] an array cast to another
-/// array type has each element cast; one held by no other value is cast
-/// where it is, one shared is copied, the value sharing it left as it
-/// was; a multiset cast to an array has its elements cast too; an
+/// array type has each element cast. One held by no other value is cast
+/// where it is. One shared is copied, and the value sharing it is left as
+/// it was. A multiset cast to an array has its elements cast too. An
 /// element that cannot be cast fails the cast.
 #[test]
 fn arrays_cast_each_element_shared_or_not() {
@@ -355,7 +355,7 @@ fn arrays_cast_each_element_shared_or_not() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.1] a binary large object type, a
 /// decimal floating-point type and a time type without time zone read
-/// back as written; a tag that names no type is SQLCODE -916.
+/// back as written. A tag that names no type is SQLCODE -916.
 #[test]
 fn type_tags_read_back() {
     let types = [
@@ -373,8 +373,8 @@ fn type_tags_read_back() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.12 SR3, §6.13 GR5d, §4.10] no
 /// multiset is in a key (SQLCODE -910), nor cast to a type not a
-/// collection (SQLSTATE 22005); a row's null field keys as null and reads
-/// back so; a row of fields other than its type's is not stored; a
+/// collection (SQLSTATE 22005). A row's null field keys as null and reads
+/// back so. A row of fields other than its type's is not stored. A
 /// distinct type's kind is USER-DEFINED.
 #[test]
 fn multisets_rows_and_distinct_kind() {
@@ -400,7 +400,7 @@ fn multisets_rows_and_distinct_kind() {
 /// Verifies: [ISO/IEC 9075-2:2023 §6.1 SR16, §4.2.2] a key of CHARACTER of
 /// a length in octets reads back as the padded string; a key of a length
 /// in characters holding fewer characters, or a units tag other than 0 or
-/// 1, is SQLCODE -916; the interval kinds are named INTERVAL.
+/// 1, is SQLCODE -916. The interval kinds are named INTERVAL.
 #[test]
 fn character_keys_of_units_and_interval_name() {
     let octets = DataType::Character { length: 3, units: crate::value::units::CharUnits::Octets };
@@ -416,8 +416,8 @@ fn character_keys_of_units_and_interval_name() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.30 GR7, §9.2 GR3b xv, §4.17.2.3]
 /// DECFLOAT arithmetic with an approximate operand beyond its range is
-/// SQLSTATE 22003; a value not a number is not assigned to DECFLOAT
-/// (22005); a time type has no highest value, as only DATE and timestamps
+/// SQLSTATE 22003. A value not a number is not assigned to DECFLOAT
+/// (22005). A time type has no highest value, as only DATE and timestamps
 /// end a system-time period.
 #[test]
 fn decfloat_refusals_and_no_highest_time() {
@@ -428,4 +428,37 @@ fn decfloat_refusals_and_no_highest_time() {
     assert_eq!(DECFLOAT.assign(Value::Bool(true), &t, "test").unwrap_err().sqlstate(), SqlState::ERROR_IN_ASSIGNMENT);
     assert!(datetime::highest(&DataType::Time { precision: 0, zoned: false }).is_none());
     assert!(datetime::highest(&DataType::Date).is_some());
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §4.5.1] any two numbers are comparable,
+/// whichever comes first, so `1 = CAST(1 AS DECFLOAT)` binds as the same
+/// comparison the other way round does. This is a regression test. Before
+/// the fix the exact and approximate kinds took DECFLOAT for no number.
+#[test]
+fn numbers_compare_with_decfloat_either_way() {
+    let decfloat = DataType::DecFloat { precision: 34 };
+    for number in [
+        DataType::Exact { precision: 5, scale: 0, spelled: Spelled::Integer },
+        DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision },
+    ] {
+        assert!(number.comparable(&decfloat), "{number} with {decfloat}");
+        assert!(decfloat.comparable(&number), "{decfloat} with {number}");
+    }
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.13 GR5d, GR6c, §10.9 GR3b] CAST to a
+/// multiset type takes a multiset or an array of as many elements as a
+/// multiset holds, and refuses one of more (SQLSTATE 2200Q). A regression
+/// test: a value of more, read back or of a plug-in, was cast whole.
+#[test]
+fn a_multiset_cast_keeps_its_cardinality_limit() {
+    let t = DataType::multiset(DataType::Boolean);
+    let most = usize::try_from(MAX_MULTISET_CARDINALITY).unwrap();
+    let of = |n: usize| -> Arc<[Value]> { vec![Value::Bool(true); n].into() };
+    assert!(MULTISET.cast(Value::Multiset(of(most)), &t).is_ok());
+    assert!(MULTISET.cast(Value::Array(of(most)), &t).is_ok());
+    let over = most.checked_add(1).unwrap();
+    for v in [Value::Multiset(of(over)), Value::Array(of(over))] {
+        assert_eq!(MULTISET.cast(v, &t).unwrap_err().sqlstate().as_str(), "2200Q");
+    }
 }

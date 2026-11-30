@@ -1,7 +1,7 @@
-//! FILES, the example's storage engine: each table a file of the
+//! FILES, the example's storage engine. Each table is a file of the
 //! extension's directory, its locator the file's name. The file is a log
-//! of records, appended and made durable, each one write: the changes of
-//! an APPLY, all or none, or a CHECKPOINT's position. A table is kept in
+//! of records, appended and made durable, each one write. A record is the
+//! changes of an APPLY, all or none, or a CHECKPOINT's position. A table is kept in
 //! memory as the records read so far, and only the records appended
 //! since, by this process or another of the extension's, are read again.
 
@@ -15,19 +15,19 @@ use turborel::storage::{Row, RowId};
 use turborel::value::{Value, compare};
 use turborel_plugin::{Answer, ColumnAnswer, Engine, Opened, PluginError, TableAnswer};
 
-/// A record of changes: count, then each id and its row or none.
+/// A record of changes, a count and then each id and its row or none.
 const CHANGES: u8 = 1;
-/// A record of a checkpoint: the position the table is durable through.
+/// A record of a checkpoint, the position the table is durable through.
 const DURABLE: u8 = 2;
 
-/// The engine: each table read so far, by its locator.
+/// The engine, with each table read so far, by its locator.
 #[derive(Default)]
 pub struct Files {
     tables: HashMap<Vec<u8>, Table>,
 }
 
-/// A table: the bytes of its file read, the next id, the position it is
-/// durable through, and its rows.
+/// A table, with the bytes of its file read, the next id, the position it
+/// is durable through, and its rows.
 #[derive(Default)]
 struct Table {
     read: u64,
@@ -77,15 +77,17 @@ impl Table {
 
 impl Files {
     /// The table of `locator`, the records appended since it was last read
-    /// taken in; none if its file is not there.
+    /// taken in, or none if its file is not there.
     fn table(&mut self, locator: &[u8]) -> Answer<Option<&mut Table>> {
         let mut file = match std::fs::File::open(path(locator)) {
             Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(e) => {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(io(&e));
+                }
                 self.tables.remove(locator);
                 return Ok(None);
             }
-            Err(e) => return Err(io(&e)),
         };
         let t = self.tables.entry(locator.to_vec()).or_insert_with(|| Table { next: 1, ..Table::default() });
         let mut more = Vec::new();
@@ -168,8 +170,8 @@ impl Engine for Files {
 /// again.
 const REFRESH: u64 = 100;
 
-/// What FILES knows of a column of `values`: its distinct values, its
-/// share of nulls, and its least and greatest.
+/// What FILES knows of a column of `values`. It knows its distinct values,
+/// its share of nulls, and its least and greatest.
 fn column<'a>(values: impl Iterator<Item = &'a Value>) -> ColumnAnswer {
     let all: Vec<&Value> = values.collect();
     let present: Vec<&Value> = all.iter().copied().filter(|v| !v.is_null()).collect();

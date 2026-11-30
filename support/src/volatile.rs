@@ -1,15 +1,15 @@
 //! \[TOOL\] A file system in memory that loses what was not synced when
-//! it crashes (RULES.md D57, R-TEST-5): what the simulator's replicas
-//! keep their databases in. Live, it is a `MemoryFileSystem` the process
-//! sees whole; durable is what the syncs captured: a file's bytes as of
-//! its last `sync`, its existence from its own sync or the sync of its
-//! directory (empty, if its bytes were never synced), its removal from
-//! the sync of its directory, and a directory from its creation. A crash
-//! makes the live system the durable one again.
+//! it crashes (RULES.md D57, R-TEST-5). The simulator's replicas keep their
+//! databases in it. Live, it is a `MemoryFileSystem` the process sees
+//! whole. Durable is what the syncs captured. A file's bytes are durable as
+//! of its last `sync`. Its existence is durable from its own sync or the
+//! sync of its directory, empty if its bytes were never synced. Its
+//! removal is durable from the sync of its directory, and a directory from
+//! its creation. A crash makes the live system the durable one again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use turborel::disk::io::{DiskFile, Durability, FileLock, FileSystem, OpenMode};
 use turborel::disk::memory::MemoryFileSystem;
@@ -24,15 +24,21 @@ struct Durable {
     dirs: BTreeSet<PathBuf>,
 }
 
+/// `mutex`, locked. A poisoned lock is a fixture's panic, so it fails the
+/// test (RULES.md R-TEST-4).
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap()
+}
+
 /// \[TOOL\] A file system in memory that loses unsynced writes at a
-/// crash: see the module's documentation.
+/// crash, as the module's documentation says.
 #[derive(Default)]
 pub struct VolatileFileSystem {
     live: Mutex<Arc<MemoryFileSystem>>,
     durable: Arc<Mutex<Durable>>,
 }
 
-/// A file of a `VolatileFileSystem`: its syncs capture its bytes.
+/// A file of a `VolatileFileSystem`, whose syncs capture its bytes.
 struct VolatileFile {
     inner: Box<dyn DiskFile>,
     path: PathBuf,
@@ -47,16 +53,16 @@ impl VolatileFileSystem {
 
     /// The live system.
     fn live(&self) -> Arc<MemoryFileSystem> {
-        Arc::clone(&self.live.lock().unwrap())
+        Arc::clone(&locked(&self.live))
     }
 
     /// What the syncs captured, locked.
     fn durable(&self) -> MutexGuard<'_, Durable> {
-        self.durable.lock().unwrap()
+        locked(&self.durable)
     }
 
-    /// A crash: what was not synced is lost, the live system made again
-    /// from what the syncs captured.
+    /// A crash. What was not synced is lost, and the live system is made
+    /// again from what the syncs captured.
     ///
     /// # Errors
     ///
@@ -75,7 +81,7 @@ impl VolatileFileSystem {
             file.write_all_at(bytes, 0)?;
         }
         drop(durable);
-        *self.live.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(made);
+        *locked(&self.live) = Arc::new(made);
         Ok(())
     }
 
@@ -109,7 +115,31 @@ impl FileSystem for VolatileFileSystem {
         self.live().read_dir(path)
     }
 
-    /// The directory's entries captured: files removed are gone, files
+    /// Renamed live and in what the syncs captured at once, so a crash
+    /// after it keeps the tree at its new path.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        self.live().rename(from, to)?;
+        let moved = |path: PathBuf| {
+            let rest = path.strip_prefix(from).ok().map(Path::to_path_buf);
+            rest.map_or(path, |rest| if rest.as_os_str().is_empty() { to.to_path_buf() } else { to.join(rest) })
+        };
+        let mut durable = self.durable();
+        durable.files = std::mem::take(&mut durable.files).into_iter().map(|(path, bytes)| (moved(path), bytes)).collect();
+        durable.dirs = std::mem::take(&mut durable.dirs).into_iter().map(moved).collect();
+        Ok(())
+    }
+
+    /// Removed live and in what the syncs captured at once, as `rename`
+    /// is.
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        self.live().remove_tree(path)?;
+        let mut durable = self.durable();
+        durable.files.retain(|kept, _| !kept.starts_with(path));
+        durable.dirs.retain(|kept| !kept.starts_with(path));
+        Ok(())
+    }
+
+    /// The directory's entries captured. Files removed are gone, and files
     /// made exist, empty unless their bytes were synced.
     fn sync_dir(&self, path: &Path) -> Result<()> {
         let live = self.live();
@@ -148,7 +178,7 @@ impl DiskFile for VolatileFile {
         self.inner.set_size(size)
     }
 
-    /// The file's bytes captured, whatever `durability` asks: a sync of
+    /// The file's bytes captured, whatever `durability` asks, but a sync of
     /// `None` is no sync.
     fn sync(&self, durability: Durability) -> Result<()> {
         self.inner.sync(durability)?;
@@ -158,7 +188,7 @@ impl DiskFile for VolatileFile {
         let size = usize::try_from(self.inner.size()?).unwrap_or(usize::MAX);
         let mut bytes = vec![0; size];
         self.inner.read_exact_at(&mut bytes, 0)?;
-        self.durable.lock().unwrap_or_else(PoisonError::into_inner).files.insert(self.path.clone(), bytes);
+        locked(&self.durable).files.insert(self.path.clone(), bytes);
         Ok(())
     }
 
@@ -171,11 +201,11 @@ impl DiskFile for VolatileFile {
 mod tests {
     use super::*;
 
-    /// Verifies: [TOOL] R-TEST-5, RULES.md D57: a crash keeps a file's
-    /// bytes as of its last sync and loses those written after; a file
-    /// made and never synced is gone unless its directory was synced, when
-    /// it is empty; a file removed is back unless its directory was synced;
-    /// a directory made stays; a sync of durability `None` captures nothing.
+    /// Verifies: [TOOL] R-TEST-5, RULES.md D57. A crash keeps a file's
+    /// bytes as of its last sync and loses those written after. A file made
+    /// and never synced is gone unless its directory was synced, when it is
+    /// empty. A file removed is back unless its directory was synced. A
+    /// directory made stays. A sync of durability `None` captures nothing.
     #[test]
     fn a_crash_keeps_what_was_synced() {
         let fs = VolatileFileSystem::new();

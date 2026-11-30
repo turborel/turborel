@@ -1,6 +1,6 @@
 //! \[EXTENSION\] Abstract syntax of the statements of extensions from
-//! other parties (RULES.md D168): CREATE EXTENSION and ALTER EXTENSION
-//! ... UPDATE. DROP EXTENSION is a `DropObject`.
+//! other parties (RULES.md D168). They are CREATE EXTENSION and ALTER
+//! EXTENSION ... UPDATE. DROP EXTENSION is a `DropObject`.
 
 /// \[EXTENSION\] A statement that creates or updates an extension.
 #[derive(Debug, Clone)]
@@ -31,9 +31,9 @@ pub struct ExtensionDefinition {
     pub name: String,
     /// Where its name begins in the statement.
     pub at: usize,
-    /// VERSION or TO: a version, or a range of them.
+    /// VERSION or TO, a version, or a range of them.
     pub version: Option<String>,
-    /// FROM: a package file or a directory.
+    /// FROM, a package file or a directory.
     pub from: Option<String>,
     /// What the database read of it, which the text it logs holds.
     pub read: Option<ExtensionRead>,
@@ -41,7 +41,7 @@ pub struct ExtensionDefinition {
 
 /// \[EXTENSION\] `<extension as read>` ::= MANIFEST `<character string
 /// literal>` DIRECTORY `<character string literal>` \[ SIGNER ... \] \[
-/// DIGEST ... \] \[ AS DEPENDENCY \]: what CREATE or
+/// DIGEST ... \] \[ AS DEPENDENCY \]. It is what CREATE or
 /// ALTER EXTENSION read, written by the database into the text it logs,
 /// so recovery and a replica need nothing but the directory's program.
 #[derive(Debug, Clone, PartialEq, Eq)]

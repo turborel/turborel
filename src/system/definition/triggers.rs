@@ -1,26 +1,30 @@
 //! [ISO/IEC 9075-11:2006 draft §6.53 to §6.58] The Definition Schema's
-//! base tables of triggers: TRIGGERS, of each trigger descriptor [ISO/IEC
-//! 9075-2:2023 §4.46.1]; TRIGGERED_UPDATE_COLUMNS, of each column of a
-//! trigger column list; and TRIGGER_TABLE_USAGE, TRIGGER_COLUMN_USAGE,
-//! TRIGGER_ROUTINE_USAGE and TRIGGER_SEQUENCE_USAGE, of what each triggered
-//! action names: the tables and views it reads, the columns of its
-//! triggered action column set [§11.49 GR5i] §6.54 Description 1 counts,
-//! found by binding the definition again, its subject routines [§4.35.2],
-//! and the sequence
-//! generators it draws from [§11.74 SR3b]. The views of triggers read them
+//! base tables of triggers. The views of triggers read them
 //! (`system/information/triggers.rs`).
 //!
+//! * TRIGGERS has a row of each trigger descriptor [ISO/IEC 9075-2:2023
+//!   §4.46.1].
+//! * TRIGGERED_UPDATE_COLUMNS has a row of each column of a trigger column
+//!   list.
+//! * TRIGGER_TABLE_USAGE, TRIGGER_COLUMN_USAGE, TRIGGER_ROUTINE_USAGE and
+//!   TRIGGER_SEQUENCE_USAGE show what each triggered action names. That is
+//!   the tables and views it reads, and the columns of its triggered action
+//!   column set [§11.49 GR5i] that §6.54 Description 1 counts, found by
+//!   binding the definition again. It is also its subject routines
+//!   [§4.35.2] and the sequence generators it draws from [§11.74 SR3b].
+//!
 //! CREATED is the trigger's timestamp of creation [§6.58 Description 13],
-//! the value of CURRENT_TIMESTAMP as its definition ran
-//! (`TriggerDesc::created_at`), of the domain TIME_STAMP [§5.6]; its order
-//! of creation, which ACTION_ORDER follows, is kept apart
-//! (`TriggerDesc::created`). ACTION_CONDITION and ACTION_STATEMENT are as written, or null if longer
-//! than CHARACTER_DATA holds [§11.49 GR4], so ACTION_STATEMENT is not NOT
-//! NULL, as the draft has it. ACTION_TIMING is INSTEAD OF too, of a trigger
-//! on a view [§11.49 SR15].
+//! of the domain TIME_STAMP [§5.6]. It is the value of CURRENT_TIMESTAMP as
+//! its definition ran (`TriggerDesc::created_at`). Its order of creation,
+//! which ACTION_ORDER follows, is kept apart (`TriggerDesc::created`).
+//! ACTION_CONDITION and ACTION_STATEMENT are as written, or null if longer
+//! than CHARACTER_DATA holds [§11.49 GR4]. So ACTION_STATEMENT is not NOT
+//! NULL, as the draft has it. ACTION_TIMING is INSTEAD OF too, for a
+//! trigger on a view [§11.49 SR15].
 
 use std::sync::Arc;
 
+use super::usage::named_once;
 use super::{Columns, defined, ids, long};
 use crate::catalog::{ActionTime, ColumnDesc, QualifiedName, TriggerDesc, TriggerEvent, TriggerLevel};
 use crate::db::trigger_texts;
@@ -32,7 +36,7 @@ use crate::value::types::datetime::current;
 use crate::value::{DataType, Value};
 
 /// [ISO/IEC 9075-11:2006 draft §5.6] The precision of the domain
-/// TIME_STAMP: TIMESTAMP(2) WITH TIME ZONE.
+/// TIME_STAMP, which is TIMESTAMP(2) WITH TIME ZONE.
 const TIME_STAMP_PRECISION: u32 = 2;
 
 /// The tables.
@@ -90,7 +94,8 @@ pub(super) fn time_stamp(name: &str) -> ColumnDesc {
 }
 
 /// [ISO/IEC 9075-11:2006 draft §5.6] The value of TIME_STAMP the timestamp
-/// `at` is: its instant, to TIME_STAMP's precision, at its displacement.
+/// `at` is. That is its instant, to TIME_STAMP's precision, at its
+/// displacement.
 pub(super) fn stamped(at: Now) -> Value {
     current(Moment::Timestamp, TIME_STAMP_PRECISION, at)
 }
@@ -203,17 +208,10 @@ fn sequence_usage_columns() -> Vec<ColumnDesc> {
     trigger_named().ids("SEQUENCE", true).done()
 }
 
-/// A row of each trigger and each object `of` gives of it: the trigger's
-/// name, then the object's.
+/// A row of each trigger and each object `of` gives of it, once
+/// (`named_once`). The row holds the trigger's name, then the object's.
 fn named_by(seen: &Seen<'_>, of: impl Fn(&TriggerDesc) -> Vec<QualifiedName>) -> Vec<Row> {
-    let catalog = catalog_name(seen);
-    let mut rows = Vec::new();
-    for t in seen.state.catalog.triggers() {
-        for object in of(t) {
-            rows.push([ids(&catalog, &t.name), ids(&catalog, &object)].concat());
-        }
-    }
-    rows
+    named_once(seen, &seen.state.catalog.triggers(), |t| (t.name.clone(), of(t)))
 }
 
 /// [§6.57] Each table and view a triggered action reads.
@@ -225,7 +223,8 @@ fn table_usage(seen: &Seen<'_>) -> Vec<Row> {
 /// a `<search condition>`, in the search condition of a searched UPDATE or
 /// DELETE or in an `<update source>` of its action, or names in an `<insert
 /// column list>` or a `<set clause>` of it, once, as the definition binds
-/// now: of its triggered action column set, those Description 1 counts.
+/// now. These are the columns of its triggered action column set that
+/// Description 1 counts.
 ///
 /// # Errors
 ///

@@ -1,13 +1,17 @@
-//! The catalog: descriptions of schemas, tables, views, columns,
-//! constraints, domains, assertions, collations, sequence generators,
-//! user-defined types, indexes, privileges and registered XML Schemas.
+//! The catalog holds the descriptions of schemas and of what they hold.
+//! These are tables, views, columns, constraints, domains, assertions,
+//! collations, sequence generators, user-defined types, indexes,
+//! triggers, routines, modules, privileges and roles. They are also
+//! registered XML Schemas and XQuery modules, property graphs, embedding
+//! models, extensions, spatial systems and partitioned tables.
 //!
-//! [X3.135-1986 §4.6] a `<schema>` is a "persistent object" created by implementor-defined
-//! mechanisms, so where descriptions live is up to us. The `Catalog` trait is
-//! the extension point; `MemoryCatalog`, held in memory, is the one built
-//! in, made durable by the log and a checkpoint's image of it
-//! (`catalog/codec.rs`). Another catalog would implement the same trait
-//! over files, or over ordinary tables in one of the storage engines.
+//! [X3.135-1986 §4.6] A `<schema>` is a "persistent object" created by
+//! implementor-defined mechanisms, so where descriptions live is up to us.
+//! The `Catalog` trait is the extension point. `MemoryCatalog`, held in
+//! memory, is the one built in. The log and a checkpoint's image of it
+//! make it durable (`catalog/codec.rs`). Another catalog would implement
+//! the same trait over files, or over ordinary tables in one of the
+//! storage engines.
 
 use std::fmt;
 
@@ -46,6 +50,7 @@ use crate::value::collation::CollationRef;
 pub use collations::CollationDesc;
 pub use columns::{ColumnDefault, ColumnDesc, ColumnDomain, Generated, Generation, Identity};
 pub use constraints::{Constrained, ConstraintAttributes, ConstraintDesc, ConstraintKind, ForeignKey, MatchType, ReferentialAction};
+pub(crate) use domains::granted;
 pub use domains::{DomainDesc, UsageDesc, usage_held};
 pub use embedding::{Embeddings, ModelDesc, ModelOption, PipelineDesc, TRIGGER_SUFFIXES};
 pub(crate) use embedding::{embeddings, put_embeddings};
@@ -105,7 +110,7 @@ impl QualifiedName {
     }
 
     /// \[DESIGN\] The name of the schema `auth` itself, which its lock is
-    /// taken by: no table's or view's, as no identifier is empty
+    /// taken by. It is no table's or view's name, as no identifier is empty
     /// [ISO/IEC 9075:1992 §5.2].
     pub fn of_schema(auth: &str) -> QualifiedName {
         QualifiedName { auth: auth.to_owned(), ident: String::new() }
@@ -121,14 +126,15 @@ impl fmt::Display for QualifiedName {
     }
 }
 
-/// [X3.135-1986 §4.4] a base table's description, plus which storage engine holds its rows.
+/// [X3.135-1986 §4.4] A base table's description, and which storage
+/// engine holds its rows.
 #[derive(Debug, Clone)]
 pub struct TableDesc {
     /// The table's name.
     pub name: QualifiedName,
-    /// The columns in order: a column's position is its index here.
+    /// The columns in order. A column's position is its index here.
     pub columns: Vec<ColumnDesc>,
-    /// Its constraints [ISO/IEC 9075:1992 §11.6]: SQL-86's NOT NULL and
+    /// Its constraints [ISO/IEC 9075:1992 §11.6], SQL-86's NOT NULL and
     /// UNIQUE [X3.135-1986 §6.3, §6.4] among them. Each column's `not_null`
     /// is kept in step with them (`TableDesc::refresh_not_null`).
     pub constraints: Vec<ConstraintDesc>,
@@ -137,8 +143,8 @@ pub struct TableDesc {
     /// \[EXTENSION\] The engine's table options it sets, by name, in order
     /// of name; the others are their defaults (RULES.md D41).
     pub options: Vec<(String, Value)>,
-    /// \[DESIGN\] Which storage of the table holds its rows: 0 for the
-    /// first, one more for each ALTER TABLE that gave it a new one
+    /// \[DESIGN\] Which storage of the table holds its rows. It is 0 for
+    /// the first, and one more for each ALTER TABLE that gave it a new one
     /// (`db/ddl.rs`). Row changes are logged with it, so recovery applies
     /// each to the storage it was made in.
     pub generation: u32,
@@ -146,7 +152,7 @@ pub struct TableDesc {
     /// and what a commit does to its rows; none for a persistent base
     /// table.
     pub temporary: Option<Temporary>,
-    /// [ISO/IEC 9075-2:2023 §4.15.3] Of a typed table, its structured type,
+    /// [ISO/IEC 9075-2:2023 §4.17.9] Of a typed table, its structured type,
     /// self-referencing column and supertable.
     pub typed: Option<TypedDesc>,
     /// [ISO/IEC 9075-2:2023 §4.16.1] Its period descriptors.
@@ -164,8 +170,8 @@ impl TableDesc {
         self.columns.iter().enumerate().find(|(_, c)| c.name == name)
     }
 
-    /// The types of the columns at `positions`, if the table has them all:
-    /// those of an index's key.
+    /// The types of the columns at `positions`, such as those of an
+    /// index's key, if the table has them all.
     pub fn types(&self, positions: &[usize]) -> Option<Vec<DataType>> {
         positions.iter().map(|&p| self.columns.get(p).map(|c| c.data_type.clone())).collect()
     }
@@ -181,8 +187,8 @@ pub struct ViewDesc {
     /// Its `<query specification>` as written.
     pub query: String,
     /// The schema of the names in `query` written without one [ISO/IEC
-    /// 9075:1992 §5.4 SR8]: the view's own, in a `<schema definition>`;
-    /// else the session's default schema as it was defined.
+    /// 9075:1992 §5.4 SR8]. In a `<schema definition>` it is the view's
+    /// own, else the session's default schema as the view was defined.
     pub names: String,
     /// WITH CHECK OPTION [X3.135-1986 §6.5 GR3], of its levels [ISO/IEC
     /// 9075:1992 §11.19 SR13], if written.
@@ -198,18 +204,18 @@ pub struct ViewDesc {
     pub reads: Vec<QualifiedName>,
     /// The columns of each table it reads its query sees.
     pub horizon: Horizon,
-    /// [ISO/IEC 9075-2:2023 §4.16] Of a referenceable view, its structured
+    /// [ISO/IEC 9075-2:2023 §4.17.9] Of a referenceable view, its structured
     /// type, self-referencing column and superview.
     pub typed: Option<TypedDesc>,
-    /// What its columns are drawn from, if recorded: what its owner's
-    /// REFERENCES on it are found from [ISO/IEC 9075:1992 §11.19 GR6].
+    /// What its columns are drawn from, if recorded. Its owner's
+    /// REFERENCES on it are found from this [ISO/IEC 9075:1992 §11.19 GR6].
     pub underlying: Option<Underlying>,
 }
 
-/// [ISO/IEC 9075:1992 §11.19 GR6] What a view's columns are drawn from:
-/// the leaf underlying tables of its query, base tables and views [§4.9];
-/// and, of each of its columns, its underlying columns of them, each by
-/// its table and its name.
+/// [ISO/IEC 9075:1992 §11.19 GR6] What a view's columns are drawn from.
+/// These are the leaf underlying tables of its query, base tables and
+/// views [§4.9], and the underlying columns of each of its columns, each
+/// by its table and its name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Underlying {
     /// The leaf underlying tables.
@@ -218,18 +224,19 @@ pub struct Underlying {
     pub columns: Vec<Vec<(QualifiedName, String)>>,
 }
 
-/// \[EXTENSION\] An index. X3.135-1986 has no CREATE INDEX; an implementation
-/// may add facilities [X3.135-1986 §3.4], and here they are created by CREATE INDEX
-/// (RULES.md D34), through the Rust API, or automatically to enforce UNIQUE.
+/// \[EXTENSION\] An index. X3.135-1986 has no CREATE INDEX, and an
+/// implementation may add facilities [X3.135-1986 §3.4]. Indexes are made
+/// by CREATE INDEX (RULES.md D34), through the Rust API, or automatically
+/// to enforce UNIQUE.
 #[derive(Debug, Clone)]
 pub struct IndexDesc {
     /// The index's name, unique in the catalog.
     pub name: String,
     /// The table indexed.
     pub table: QualifiedName,
-    /// The positions, in the table, of the indexed columns: of each key
-    /// part, its column's, or `EXPRESSION_PART` of one that is an
-    /// expression (`expressions`).
+    /// The positions, in the table, of the indexed columns. Each key part
+    /// has its column's, or `EXPRESSION_PART` if it is an expression
+    /// (`expressions`).
     pub columns: Vec<usize>,
     /// The name of the `IndexMethod` that builds and searches the index.
     pub method: String,
@@ -244,7 +251,7 @@ pub struct IndexDesc {
     /// from the table's columns, and not stored.
     pub collations: Vec<Option<CollationRef>>,
     /// [ISO/IEC 9075-2:2023 §11.7] Whether it holds the keys with a null
-    /// too: the index of a UNIQUE NULLS NOT DISTINCT constraint, whose
+    /// too. Such is the index of a UNIQUE NULLS NOT DISTINCT constraint, whose
     /// nulls its keys compare as values, or one built again to take its
     /// place. Every other index holds none, as no comparison with a null
     /// is true [X3.135-1986 §5.11 GR2]. Derived from the table's
@@ -257,13 +264,14 @@ pub struct IndexDesc {
 
 /// \[DESIGN\] Where schemas, tables and indexes are described.
 ///
-/// Contract (RULES.md R-SAFE-3; checked for `MemoryCatalog` by
-/// `test/integration/contracts.rs`):
+/// Its contract follows (RULES.md R-SAFE-3). The tests in
+/// `test/integration/contracts.rs` check it for `MemoryCatalog`.
 /// * Callers create a schema only if `schema_exists` is false, and add an index
 ///   only if no index has its name and its table exists.
 /// * After `create_schema`, `schema_exists` is true, `schemas` lists it
 ///   after those created before it, `schema_owner` returns its owner, and
-///   `table` returns each of its tables; `tables` returns every table in a stable order. Callers
+///   `table` returns each of its tables. `tables` returns every table in
+///   a stable order. Callers
 ///   remove a schema only once its tables and views are removed; after
 ///   `remove_schema`, `schema_exists` is false, and `schemas` lists the
 ///   others as before.
@@ -295,21 +303,22 @@ pub struct IndexDesc {
 ///   `routines`, `routines_named` and `remove_routine`, by specific
 ///   name, `routines` and `routines_named` in the order of their
 ///   timestamps of creation; and `put_graph`, `graph`, `graphs` and
-///   `remove_graph`, `graphs` in the order of their names; `gql`, those of Mode C.
-/// * `duplicate` returns an independent copy: changing either leaves the
+///   `remove_graph`, `graphs` in the order of their names. `gql` holds the
+///   graph types and GQL graphs (RULES.md D144).
+/// * `duplicate` returns an independent copy. Changing either leaves the
 ///   other as it was. Each snapshot of the database's definitions holds its
 ///   own copy, and a change of definitions works on a fresh duplicate
 ///   (RULES.md D27). A catalog may make this cheap by sharing what is
 ///   unchanged.
-/// * Methods may be called from several threads at once (`Send + Sync`): an
-///   implementation guards its own state.
+/// * Methods may be called from several threads at once (`Send + Sync`),
+///   so an implementation guards its own state.
 /// * No method may call back into the `Database` or its sessions (RULES.md
 ///   R-ERR-4); the `Database` docs say what happens if one does.
 pub trait Catalog: Send + Sync {
     /// Whether a schema of this `<schema name>` exists.
     fn schema_exists(&self, schema: &str) -> bool;
-    /// The name of every schema, in the order created: those
-    /// `schema_exists` is true of.
+    /// The name of every schema `schema_exists` is true of, in the order
+    /// created.
     fn schemas(&self) -> Vec<&str>;
     /// The `<authorization identifier>` that owns the schema `schema`
     /// [ISO/IEC 9075:1992 §11.1 GR2], if it exists.
@@ -317,7 +326,7 @@ pub trait Catalog: Send + Sync {
     /// Record a schema of the name `schema`, owned by `owner`, and all its
     /// tables in one step [X3.135-1986 §6.1; ISO/IEC 9075:1992 §11.1].
     fn create_schema(&mut self, schema: &str, owner: &str, tables: Vec<TableDesc>);
-    /// Forget the schema `schema`, which holds no table or view: one
+    /// Forget the schema `schema`, which holds no table or view, as one
     /// dropped [ISO/IEC 9075:1992 §11.2 GR8].
     fn remove_schema(&mut self, schema: &str);
     /// Record a base table of a schema that exists, defined on its own
@@ -327,7 +336,7 @@ pub trait Catalog: Send + Sync {
     fn table(&self, name: &QualifiedName) -> Option<&TableDesc>;
     /// Record an index.
     fn add_index(&mut self, index: IndexDesc);
-    /// Forget the index with this name: one dropped, or whose build failed.
+    /// Forget the index with this name, as one dropped or whose build failed.
     fn remove_index(&mut self, name: &str);
     /// The index with this name, if any.
     fn index(&self, name: &str) -> Option<&IndexDesc>;
@@ -356,22 +365,22 @@ pub trait Catalog: Send + Sync {
     fn privileges(&self, table: &QualifiedName) -> Vec<&PrivilegeDesc>;
     /// Every view, in a stable order.
     fn views(&self) -> Vec<&ViewDesc>;
-    /// Replace the descriptor of the base table `desc` names, which exists:
-    /// one altered [ISO/IEC 9075:1992 §11.10 GR1]. After it, `table`
+    /// Replace the descriptor of the base table `desc` names, which exists,
+    /// as one altered [ISO/IEC 9075:1992 §11.10 GR1]. After it, `table`
     /// returns `desc`.
     fn replace_table(&mut self, desc: TableDesc);
-    /// Forget the base table with this name: one dropped
+    /// Forget the base table with this name, as one dropped
     /// [ISO/IEC 9075:1992 §11.18 GR2]. Its indexes, the views over it and
     /// the privileges on it are removed by the caller.
     fn remove_table(&mut self, name: &QualifiedName);
-    /// Forget the view with this name: one dropped with what it reads.
+    /// Forget the view with this name, as one dropped with what it reads.
     fn remove_view(&mut self, name: &QualifiedName);
     /// Forget every privilege granted on `table`, a table or a view
     /// [ISO/IEC 9075:1992 §11.18 GR1].
     fn revoke_all(&mut self, table: &QualifiedName);
     /// Make `privileges` every privilege granted on `table`, in place of
-    /// those it had: what a `<grant statement>` or a `<revoke statement>`
-    /// left [ISO/IEC 9075:1992 §11.36, §11.37].
+    /// those it had, as a `<grant statement>` or a `<revoke statement>`
+    /// left them [ISO/IEC 9075:1992 §11.36, §11.37].
     fn set_privileges(&mut self, table: &QualifiedName, privileges: Vec<PrivilegeDesc>);
     /// Record `domain`, in place of any of its name [ISO/IEC 9075:1992
     /// §11.21, §11.22]. Callers add one only to a schema that exists.
@@ -384,7 +393,7 @@ pub trait Catalog: Send + Sync {
     fn put_collation(&mut self, collation: CollationDesc);
     /// The collation of this name a `<collation definition>` made, if any.
     fn collation(&self, name: &QualifiedName) -> Option<&CollationDesc>;
-    /// Every collation definitions made, in a stable order.
+    /// Every collation a `<collation definition>` made, in a stable order.
     fn collations(&self) -> Vec<&CollationDesc>;
     /// Forget the collation of this name.
     fn remove_collation(&mut self, name: &QualifiedName);
@@ -403,7 +412,8 @@ pub trait Catalog: Send + Sync {
     fn user_type(&self, name: &QualifiedName) -> Option<&UserTypeDesc>;
     /// Every user-defined type, in a stable order.
     fn user_types(&self) -> Vec<&UserTypeDesc>;
-    /// Forget the user-defined type of this name: one dropped [§11.59 GR].
+    /// Forget the user-defined type of this name, as one dropped [§11.59
+    /// GR9].
     fn remove_user_type(&mut self, name: &QualifiedName);
     /// Record a structured type, in place of one of its name [ISO/IEC
     /// 9075-2:2023 §11.51 GR1].
@@ -421,7 +431,8 @@ pub trait Catalog: Send + Sync {
     fn casts(&self) -> Vec<&CastDesc>;
     /// Forget the user-defined cast from `source` to `target`.
     fn remove_cast(&mut self, source: &DataType, target: &DataType);
-    /// Record a user-defined ordering, in place of its type's [§11.65 GR].
+    /// Record a user-defined ordering, in place of its type's [ISO/IEC
+    /// 9075-2:2023 §11.65].
     fn put_ordering(&mut self, ordering: OrderingDesc);
     /// The ordering of the user-defined type of this name, if any.
     fn ordering(&self, udt: &QualifiedName) -> Option<&OrderingDesc>;
@@ -430,13 +441,14 @@ pub trait Catalog: Send + Sync {
     /// Forget the ordering of the type of this name.
     fn remove_ordering(&mut self, udt: &QualifiedName);
     /// Record the transform groups of the type of this name, in place of
-    /// those it has [§11.67 GR]; none forgets them.
+    /// those it has [ISO/IEC 9075-2:2023 §11.67]. None forgets them.
     fn put_transforms(&mut self, udt: &QualifiedName, groups: Vec<TransformGroupDesc>);
-    /// The transform groups of the type of this name: none if it has none.
+    /// The transform groups of the type of this name, none if it has none.
     fn transforms(&self, udt: &QualifiedName) -> &[TransformGroupDesc];
     /// Every type with transform groups, and its groups, in a stable order.
     fn all_transforms(&self) -> Vec<(&QualifiedName, &[TransformGroupDesc])>;
-    /// Forget the domain with this name: one dropped [§11.27 GR3].
+    /// Forget the domain with this name, as one dropped [ISO/IEC 9075:1992
+    /// §11.27 GR3].
     fn remove_domain(&mut self, name: &QualifiedName);
     /// Record a registered XML Schema, in place of one of its name
     /// [ISO/IEC 9075-14:2006 draft §4.2.6].
@@ -463,14 +475,15 @@ pub trait Catalog: Send + Sync {
     fn assertion(&self, name: &QualifiedName) -> Option<&ConstraintDesc>;
     /// Every assertion, in a stable order.
     fn assertions(&self) -> Vec<&ConstraintDesc>;
-    /// Forget the assertion with this name: one dropped [§11.35 GR1].
+    /// Forget the assertion with this name, as one dropped [ISO/IEC
+    /// 9075:1992 §11.35 GR1].
     fn remove_assertion(&mut self, name: &QualifiedName);
     /// Record the trigger `trigger`, in place of any of its name [ISO/IEC
     /// 9075-2:2023 §11.49 GR5].
     fn put_trigger(&mut self, trigger: TriggerDesc);
     /// The trigger with this name, if any.
     fn trigger(&self, name: &QualifiedName) -> Option<&TriggerDesc>;
-    /// [ISO/IEC 9075-2:2023 §4.46] Whether it has a trigger: none, so a
+    /// [ISO/IEC 9075-2:2023 §4.46] Whether it has a trigger. With none, a
     /// statement keeps no state changes.
     fn any_triggers(&self) -> bool {
         !self.triggers().is_empty()
@@ -478,12 +491,12 @@ pub trait Catalog: Send + Sync {
     /// Every trigger, in the order of their timestamps of creation.
     fn triggers(&self) -> Vec<&TriggerDesc>;
     /// The triggers whose subject table is `table`, in the order of their
-    /// timestamps of creation [§4.46.1]: by default, those among
+    /// timestamps of creation [§4.46.1]. By default they are found among
     /// `triggers`.
     fn triggers_on(&self, table: &QualifiedName) -> Vec<&TriggerDesc> {
         self.triggers().into_iter().filter(|t| t.table == *table).collect()
     }
-    /// Forget the trigger with this name: one dropped [§11.50 GR3].
+    /// Forget the trigger with this name, as one dropped [§11.50 GR3].
     fn remove_trigger(&mut self, name: &QualifiedName);
     /// Record the SQL-invoked routine `routine`, in place of any of its
     /// specific name [ISO/IEC 9075-2:2023 §11.60 GR3].
@@ -493,8 +506,8 @@ pub trait Catalog: Send + Sync {
     /// As `routine`, shared, so a statement that invokes it holds it
     /// without a copy.
     fn routine_shared(&self, specific: &QualifiedName) -> Option<std::sync::Arc<SqlRoutineDesc>>;
-    /// Whether it has an SQL-invoked routine: none, so a routine
-    /// invocation costs the lookup of none.
+    /// Whether it has an SQL-invoked routine. With none, a routine
+    /// invocation looks up nothing.
     fn any_routines(&self) -> bool {
         !self.routines().is_empty()
     }
@@ -506,7 +519,7 @@ pub trait Catalog: Send + Sync {
     fn routines_named(&self, name: &QualifiedName) -> Vec<&SqlRoutineDesc> {
         self.routines().into_iter().filter(|r| r.name == *name).collect()
     }
-    /// Forget the SQL-invoked routine of this specific name: one dropped
+    /// Forget the SQL-invoked routine of this specific name, as one dropped
     /// [§11.62 GR2].
     fn remove_routine(&mut self, specific: &QualifiedName);
     /// Record the SQL-server module `module`, in place of any of its name
@@ -517,7 +530,8 @@ pub trait Catalog: Send + Sync {
     /// Every SQL-server module, in the order of their timestamps of
     /// creation.
     fn modules(&self) -> Vec<&ModuleDesc>;
-    /// Forget the SQL-server module of this name: one dropped [§9.22 GR2].
+    /// Forget the SQL-server module of this name, as one dropped [§9.22
+    /// GR2].
     /// Its routines and tables are removed by the caller.
     fn remove_module(&mut self, name: &QualifiedName);
     /// \[EXTENSION\] Record the property graph `graph`, in place of any of
@@ -527,7 +541,7 @@ pub trait Catalog: Send + Sync {
     fn graph(&self, name: &QualifiedName) -> Option<&GraphDesc>;
     /// Every property graph, in the order of their names.
     fn graphs(&self) -> Vec<&GraphDesc>;
-    /// Forget the property graph of this name: one dropped.
+    /// Forget the property graph of this name, as one dropped.
     fn remove_graph(&mut self, name: &QualifiedName);
     /// \[EXTENSION\] The graph types and GQL graphs (RULES.md D144).
     fn gql(&self) -> &GqlCatalog;
@@ -536,9 +550,9 @@ pub trait Catalog: Send + Sync {
     /// [ISO/IEC 9075-2:2023 §4.42.3] The roles and role authorizations.
     fn roles(&self) -> &Roles;
     /// Make `roles` the roles and role authorizations, in place of those
-    /// there were: what a `<role definition>`, a `<grant role statement>`,
-    /// a `<revoke role statement>` or a `<drop role statement>` left
-    /// [§12.4 to §12.7].
+    /// there were, as a `<role definition>`, a `<grant role statement>`, a
+    /// `<revoke statement>` or a `<drop role statement>` left them [§12.4
+    /// to §12.7].
     fn set_roles(&mut self, roles: Roles);
     /// \[EXTENSION\] The embedding models and vector pipelines (the vector
     /// design's §12.1, §12.5).
@@ -551,7 +565,8 @@ pub trait Catalog: Send + Sync {
     fn extensions(&self) -> &[ExtensionDesc];
     /// Make `extensions` the extensions, in place of those there were.
     fn set_extensions(&mut self, extensions: Vec<ExtensionDesc>);
-    /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3] The reference systems defined and geometry columns registered.
+    /// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §20.2, §20.3] The spatial
+    /// reference systems defined and the geometry columns registered.
     fn spatial(&self) -> &SpatialCatalog;
     /// Make `spatial` the systems defined and the columns registered.
     fn set_spatial(&mut self, spatial: SpatialCatalog);
@@ -577,7 +592,7 @@ pub fn owner_of<'a>(catalog: &'a dyn Catalog, schema: &'a str) -> &'a str {
 }
 
 /// [ISO/IEC 9075-2:2023 §4.42.4] The cell of `auth` alone, against the
-/// roles `catalog` keeps: whose privileges are those applicable for `auth`,
+/// roles `catalog` keeps. Its privileges are those applicable for `auth`,
 /// as a definition's owner's and a grantor's are.
 pub fn sole<'a>(catalog: &'a dyn Catalog, auth: &'a str) -> Who<'a> {
     Who::sole(catalog.roles(), auth)

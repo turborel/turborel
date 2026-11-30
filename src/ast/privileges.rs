@@ -46,10 +46,10 @@ pub enum PrivilegeObject {
 /// `<grantee>`}...\] `<drop behavior>`
 #[derive(Debug, Clone)]
 pub struct RevokeStatement {
-    /// GRANT OPTION FOR was written: the grant option goes, the privilege stays.
+    /// GRANT OPTION FOR was written. The grant option goes, and the privilege stays.
     pub grant_option_for: bool,
-    /// [ISO/IEC 9075-2:2023 §12.7] HIERARCHY OPTION FOR was written: the
-    /// hierarchy option of SELECT goes, the privilege stays.
+    /// [ISO/IEC 9075-2:2023 §12.7] HIERARCHY OPTION FOR was written. The
+    /// hierarchy option of SELECT goes, and the privilege stays.
     pub hierarchy_option_for: bool,
     /// The `<action>`s, or none for ALL PRIVILEGES.
     pub actions: Option<Vec<Action>>,
@@ -60,7 +60,7 @@ pub struct RevokeStatement {
     /// [ISO/IEC 9075-2:2023 §12.3] Of a routine named by FUNCTION or
     /// ROUTINE, its `<data type list>`, if written.
     pub parameters: Option<Vec<TypeName>>,
-    /// The `<grantee>`s: an `<authorization identifier>`, or none for PUBLIC.
+    /// The `<grantee>`s. Each is an `<authorization identifier>`, or none for PUBLIC.
     pub grantees: Vec<Option<String>>,
     /// [ISO/IEC 9075-2:2023 §12.7 SR2] GRANTED BY's `<grantor>`, if written.
     pub grantor: Option<Grantor>,
@@ -87,14 +87,14 @@ pub struct PrivilegeDefinition {
     /// [ISO/IEC 9075-2:2023 §12.3] Of a routine named by FUNCTION or
     /// ROUTINE, its `<data type list>`, if written.
     pub parameters: Option<Vec<TypeName>>,
-    /// The `<grantee>`s: an `<authorization identifier>`, or none for PUBLIC.
+    /// The `<grantee>`s. Each is an `<authorization identifier>`, or none for PUBLIC.
     pub grantees: Vec<Option<String>>,
     /// WITH GRANT OPTION was written.
     pub grant_option: bool,
     /// [ISO/IEC 9075-2:2023 §12.2] WITH HIERARCHY OPTION was written, of
     /// SELECT on a table of a structured type \[SR3\].
     pub hierarchy_option: bool,
-    /// [ISO/IEC 9075-2:2023 §12.2 SR6] GRANTED BY's `<grantor>`, if written.
+    /// [ISO/IEC 9075-2:2023 §12.2 SR4] GRANTED BY's `<grantor>`, if written.
     pub grantor: Option<Grantor>,
     /// [ISO/IEC 9075-2:2023 §12.3] The `<privilege method list>` of an
     /// `Action::SelectMethods`, in order.
@@ -126,15 +126,15 @@ pub enum Action {
     Usage,
     /// [ISO/IEC 9075-2:2023 §12.3] EXECUTE, of a routine.
     Execute,
-    /// \[EXTENSION\] DEBUG, of a routine: its executions debugged by
-    /// another session (RULES.md D1000).
+    /// \[EXTENSION\] DEBUG, of a routine. Another session may debug its
+    /// executions (RULES.md D1000).
     Debug,
     /// [ISO/IEC 9075-2:2023 §12.3] UNDER, of a structured type.
     Under,
     /// [ISO/IEC 9075-2:2023 §12.3] TRIGGER (Feature T217), of a table.
     Trigger,
     /// [ISO/IEC 9075-2:2023 §12.3] SELECT ( `<privilege method list>` ), of
-    /// a table of a structured type: the methods are the statement's
+    /// a table of a structured type. The methods are the statement's
     /// `methods` \[SR6\].
     SelectMethods,
 }

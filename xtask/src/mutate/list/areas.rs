@@ -91,6 +91,7 @@ mod probed_subqueries;
 mod range_joins;
 mod range_path;
 mod range_reads;
+mod release_fixes;
 mod reopened;
 mod review_fixes;
 mod rewrites;
@@ -290,7 +291,7 @@ fn planner() -> [&'static [Mutation]; 18] {
 /// the graphs' come first, then XML's, the plug-ins', and the lists of
 /// `last`, `closing` and `grouping`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
-    let json: [&'static [Mutation]; 17] = [
+    let json: [&'static [Mutation]; 18] = [
         &super::projection::PROJECTION,
         &super::json::JSON,
         &super::json_path::JSON_PATH,
@@ -298,6 +299,7 @@ pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
         &super::json_index::JSON_INDEX,
         &super::expression_index::EXPRESSION_INDEX,
         &super::case_folding::CASE_FOLDING,
+        &super::index_capabilities::INDEX_CAPABILITIES,
         &super::json_table::JSON_TABLE,
         &super::fulltext::FULLTEXT,
         &super::fulltext_languages::FULLTEXT_LANGUAGES,
@@ -385,7 +387,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 14] {
+fn grouping() -> [&'static [Mutation]; 15] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -401,6 +403,7 @@ fn grouping() -> [&'static [Mutation]; 14] {
         &liveness::LIVENESS,
         &logins::LOGINS,
         &similar::SIMILAR,
+        &release_fixes::RELEASE_FIXES,
     ]
 }
 

@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The statements of GQL graphs SQL text holds (graph
-//! standard §4.3, §9): EXECUTE GQL, the `<table primary>` GQL_TABLE, CREATE
+//! standard §4.3, §9). They are EXECUTE GQL, the `<table primary>` GQL_TABLE, CREATE
 //! and DROP GRAPH TYPE, and CREATE and DROP GRAPH of Mode C, typed or open.
 //!
-//! GRAPH is no key word, and CREATE GRAPH is told from CREATE PROPERTY
-//! GRAPH, Mode A's, by the word after GRAPH's place.
+//! GRAPH is no key word. CREATE GRAPH is told from Mode A's CREATE
+//! PROPERTY GRAPH by the word after CREATE.
 
 use super::super::Parser;
 use super::{GRAPH, PROPERTY};
@@ -68,7 +68,7 @@ impl Parser {
         if self.is_kw(kw::EXECUTE) && self.gql_at(1, GQL) {
             return self.execute_gql().map(Some);
         }
-        let graph = self.gql_at(1, GRAPH) && !self.gql_at(1, PROPERTY);
+        let graph = self.gql_at(1, GRAPH);
         if self.is_kw(kw::DROP) && graph {
             return self.drop_gql_graph().map(Some);
         }
@@ -85,8 +85,8 @@ impl Parser {
         Ok(Some(SqlStatement::Schema { statement, text: self.text_from(start) }))
     }
 
-    /// EXECUTE GQL \[ON GRAPH `<graph name>`\] `<character string
-    /// literal>`.
+    /// EXECUTE GQL \[ON \[PROPERTY\] GRAPH `<graph name>`\] `<character
+    /// string literal>`.
     fn execute_gql(&mut self) -> Result<SqlStatement> {
         let at = self.here();
         self.advance();
@@ -128,7 +128,7 @@ impl Parser {
         Ok(SqlStatement::Drop { object, behavior: self.optional_behavior()? })
     }
 
-    /// The rest of CREATE GRAPH: \[IF NOT EXISTS\] `<name>` \[{TYPED | ::}
+    /// The rest of CREATE GRAPH, which is \[IF NOT EXISTS\] `<name>` \[{TYPED | ::}
     /// `<graph type name>` | ANY \[PROPERTY GRAPH\]\].
     fn gql_graph_definition(&mut self) -> Result<GqlGraphDefinition> {
         let if_not_exists = self.if_not_exists();
@@ -144,7 +144,7 @@ impl Parser {
         Ok(GqlGraphDefinition { name, if_not_exists, typing })
     }
 
-    /// The rest of CREATE GRAPH TYPE: \[IF NOT EXISTS\] `<name>` \[AS\] {
+    /// The rest of CREATE GRAPH TYPE, which is \[IF NOT EXISTS\] `<name>` \[AS\] {
     /// `<element type>` \[, ...\] }.
     ///
     /// # Errors
@@ -184,8 +184,12 @@ impl Parser {
     /// \[properties\] CONNECTING ( `<node type>` {-> | ~} `<node type>` ).
     fn edge_type(&mut self) -> Result<EdgeTypeDefinition> {
         let at = self.here();
+        // The two words exclude each other, so DIRECTED is read only when
+        // UNDIRECTED was not.
         let directed = !self.accept_gql(UNDIRECTED);
-        self.accept_gql(DIRECTED);
+        if directed {
+            self.accept_gql(DIRECTED);
+        }
         self.expect_gql(EDGE)?;
         self.accept_gql(TYPE);
         let name = self.identifier()?;
@@ -204,7 +208,7 @@ impl Parser {
         Ok(EdgeTypeDefinition { name, labels, properties, directed, source, destination, at })
     }
 
-    /// \[{LABEL | LABELS | :} `<label>` \[& ...\]\]: the labels written,
+    /// \[{LABEL | LABELS | :} `<label>` \[& ...\]\]. The result is the labels written,
     /// else the type's name alone.
     fn type_labels(&mut self, name: &str) -> Result<Vec<String>> {
         if !(self.accept_gql(LABEL) || self.accept_gql(LABELS) || self.accept_delim(delim::COLON)) {
@@ -246,7 +250,7 @@ impl Parser {
         Ok(properties)
     }
 
-    /// A GQL value type: one of `GQL_TYPES`, or an SQL `<data type>`.
+    /// A GQL value type. It is one of `GQL_TYPES`, or an SQL `<data type>`.
     fn gql_value_type(&mut self) -> Result<DataType> {
         let held = GQL_TYPES.iter().find(|(word, _)| *self.peek() == Tok::Identifier((*word).to_owned()));
         let Some((_, sql)) = held else {
@@ -256,7 +260,7 @@ impl Parser {
         Parser::new(sql)?.data_type()
     }
 
-    /// Whether a GQL_TABLE begins here: GQL_TABLE before "(".
+    /// Whether a GQL_TABLE begins here. One does at GQL_TABLE before "(".
     pub(in crate::parser) fn at_gql_table(&self) -> bool {
         self.at_json(GQL_TABLE)
     }

@@ -21,6 +21,9 @@ use crate::faults::{FaultyFs, Op, Rule};
 
 /// 4 KiB pages.
 const PAGE: u32 = 4096;
+/// Bytes before page 0, the header's fields and its two meta slots in a
+/// 4 KiB sector each.
+const HEADER: u64 = 3 * 4096;
 /// The most content a page holds inline. Content past it overflows.
 const INLINE: usize = 4084 - 24;
 
@@ -73,7 +76,7 @@ fn a_failed_pager_sync_keeps_the_previous_record() {
     pager.write(PageId(9), b"last").unwrap();
     pager.free(&[Extent { start: PageId(2), count: 3 }]).unwrap();
     pager.sync(Durability::Data).unwrap();
-    let rules = [Rule::fail(Op::Write).at_or_past(u64::from(PAGE)), Rule::fail(Op::Sync), Rule::fail(Op::Write).below(u64::from(PAGE))];
+    let rules = [Rule::fail(Op::Write).at_or_past(HEADER), Rule::fail(Op::Sync), Rule::fail(Op::Write).below(HEADER)];
     for (page, rule) in (5..).zip(rules) {
         // Pages 5, 6 and 7 are the test's own, never the pager's trunk.
         pager.free(&[Extent { start: PageId(page), count: 1 }]).unwrap();
@@ -123,6 +126,39 @@ fn a_failed_free_keeps_the_pages() {
     faults.inject(Rule::fail(Op::Write).times(1));
     assert_eq!(pager.free(&[Extent { start: PageId(1), count: 1 }]).err().map(|e| e.code), Some(Code::Io));
     assert_eq!((pager.free_pages(), read(&pager, 1).unwrap()), (0, b"kept".to_vec()));
+}
+
+/// Verifies: [DESIGN] RULES.md D30, pager. A `sync` that records the free
+/// list but cannot cut the free pages off the end of the file reports
+/// SQLCODE -915, and the new record is current. The next sync frees the
+/// trunk pages of that record, so no page is lost, and a reopened file has
+/// the free list of the last sync.
+///
+/// Regression test (R-TEST-7). The failed cut left the previous record
+/// current in memory. Its trunk pages were never freed, and the next sync
+/// wrote the slot that was already current.
+#[test]
+fn a_failed_cut_keeps_the_new_record() {
+    let scratch = Scratch::new("failures-page-cut");
+    let path = scratch.path("p");
+    let (fs, faults) = FaultyFs::with_faults();
+    let pager = pager(&*fs, &path);
+    pager.allocate(10);
+    pager.write(PageId(6), b"last kept").unwrap();
+    pager.sync(Durability::Data).unwrap();
+    let used = pager.page_count() - pager.free_pages();
+    // Page 2 is a free run the record lists, so the record needs a trunk
+    // page. Pages 7 to 9 end the file and are cut instead.
+    pager.free(&[Extent { start: PageId(2), count: 1 }, Extent { start: PageId(7), count: 3 }]).unwrap();
+    faults.inject(Rule::fail(Op::SetSize).times(1));
+    assert_eq!(pager.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
+    pager.sync(Durability::Data).unwrap();
+    assert_eq!(pager.free_pages(), 1, "the trunk page of the record whose cut failed is free again");
+    assert_eq!(pager.page_count() - pager.free_pages(), used - 4 + 1, "the pages freed less one trunk page");
+    let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
+    drop(reopened);
+    assert_eq!(recovery.free, pager.free_pages());
+    assert_eq!(faults.injected(), 1);
 }
 
 /// Verifies: [DESIGN] RULES.md D30, D56. A pager file, scratch or not, or a

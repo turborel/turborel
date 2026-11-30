@@ -14,8 +14,8 @@
 //! <match edge> ::= - ( <edge alias> ) -> | <- ( <edge alias> ) -
 //! ```
 //!
-//! Each alias is a variable of its name: a table of the FROM clause, or a
-//! FOR PATH one, which inside a group is a group variable [P1 §4.4]. A
+//! Each alias is a variable of its name, a table's of the FROM clause or
+//! a FOR PATH one's. Inside a group it is a group variable [P1 §4.4]. A
 //! SHORTEST_PATH pattern is ANY SHORTEST [P1 §5.1], and its last node a
 //! variable of its own, LAST_NODE ( x ), so another pattern starts there
 //! and LAST_NODE ( x ) = LAST_NODE ( y ) is SAME of two of them. A group
@@ -108,7 +108,7 @@ impl Parser {
         self.is_word(LAST_NODE) && *self.peek_at(1) == Tok::Delimiter(delim::LEFT_PAREN)
     }
 
-    /// `<match node>`: its variable's name, and where it is written.
+    /// `<match node>`. The result is its variable's name, and where it is written.
     fn match_node(&mut self) -> Result<(String, usize)> {
         let at = self.here();
         if !self.at_last_node() {
@@ -149,7 +149,7 @@ impl Parser {
         Ok(PathFactor { primary: PathPrimary::Edge(edge), quantifier: None })
     }
 
-    /// `<simple match pattern>`: its factors.
+    /// `<simple match pattern>`. The result is its factors.
     fn simple_match_pattern(&mut self) -> Result<Vec<PathFactor>> {
         let (name, at) = self.match_node()?;
         let mut factors = vec![node(name, at)];
@@ -166,7 +166,7 @@ impl Parser {
         }
     }
 
-    /// `<match group>`, or with `backward` its edge after its node: the
+    /// `<match group>`, or with `backward` its edge after its node. The result is the
     /// group, and the name of its node.
     fn match_group(&mut self, backward: bool) -> Result<(PathFactor, String)> {
         let at = self.here();

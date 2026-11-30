@@ -1,6 +1,6 @@
-//! Unit tests of MAX and MIN (`extremes.rs`): by a collation, their
-//! states merged and their values given by vector; and of either, a
-//! vector of character strings compared where it lies.
+//! Unit tests of MAX and MIN (`extremes.rs`). They check them by a
+//! collation, their states merged and their values given by vector. Of
+//! either they check a vector of character strings compared where it lies.
 
 use std::sync::Arc;
 
@@ -17,13 +17,14 @@ fn insensitive(max: bool) -> CollatedExtreme {
     CollatedExtreme { max, collation: CollationRef { collation, pad: Pad::Space } }
 }
 
-/// Verifies: [DESIGN] RULES.md D53, MAX
-/// and MIN of a collated column order by the collation: of 'b', 'C' and
-/// 'a' case-insensitive MAX is 'C', MIN 'a'; one accumulator merging the
-/// state of another fed the rest gives the same, wherever the values are
-/// split; nulls and the rows not asked of a vector are passed over; a
-/// vector of integers or doubles adds nothing; a state not one written is
-/// refused as corrupt.
+/// Verifies: [DESIGN] RULES.md D60, MAX and MIN of a collated column
+/// order by the collation. Of 'b', 'C' and 'a' case-insensitive MAX is
+/// 'C' and MIN 'a'. One accumulator merging the state of another fed the
+/// rest gives the same, wherever the values are split. Nulls and the rows
+/// not asked of a vector are passed over. A vector of integers or doubles,
+/// which binding never gives it, is refused with SQLCODE -910 and leaves
+/// the best as it was. A state not one written is refused as corrupt.
+/// Regression test (R-TEST-7) of such a vector taken in silently.
 #[test]
 fn collated_extremes_merge_and_take_vectors() {
     let values = [text("b"), Value::Null, text("C"), text("a")];
@@ -42,8 +43,9 @@ fn collated_extremes_merge_and_take_vectors() {
         }
         let mut some = f.accumulator(t.clone());
         some.update_many(&values, Some(&[0, 1])).unwrap();
-        some.update_ints(&Ints::new(vec![9], 0, None), None, &crate::kernels::Portable).unwrap();
-        some.update_floats(&Floats::new(vec![9.0_f64], None), None).unwrap();
+        let ints = some.update_ints(&Ints::new(vec![9], 0, None), None, &crate::kernels::Portable).unwrap_err();
+        let floats = some.update_floats(&Floats::new(vec![9.0_f64], None), None).unwrap_err();
+        assert!(ints.code == Code::Api && floats.code == Code::Api, "{ints} {floats}");
         assert_eq!(some.finish().unwrap().to_string(), "b");
         assert_eq!(some.merge(&[0xff_u8]).unwrap_err().code, Code::Corrupt);
     }
@@ -56,7 +58,7 @@ fn basic(max: bool, pad: Pad) -> CollatedExtreme {
     CollatedExtreme { max, collation: CollationRef { collation, pad } }
 }
 
-/// The strings of the vectors below, a null where none: 'a' and 'a ' are
+/// The strings of the vectors below, a null where none. 'a' and 'a ' are
 /// equal padded and apart unpadded, and 'a' followed by a tab is below 'a'
 /// padded and above it unpadded.
 const STRINGS: [Option<&str>; 9] = [Some("b"), Some("a "), None, Some("a"), Some("a\t"), Some("é"), Some(""), Some("b "), Some("B")];
@@ -88,9 +90,9 @@ fn coded() -> Texts {
 /// The orders a vector of texts is taken by.
 const ORDERS: [&str; 4] = ["no collation", "octets", "padded keys", "folded keys"];
 
-/// MAX's accumulator, or MIN's, of the order `order` of `ORDERS`: of no
-/// collation; by UCS_BASIC with NO PAD, whose key is the text; by
-/// UCS_BASIC with PAD SPACE or by a collation that folds case, which make
+/// MAX's accumulator, or MIN's, of the order `order` of `ORDERS`. The
+/// orders are no collation, UCS_BASIC with NO PAD, whose key is the text,
+/// and UCS_BASIC with PAD SPACE or a collation that folds case, which make
 /// sort keys.
 fn acc(order: &str, max: bool) -> Box<dyn Accumulator> {
     let t = DataType::varying(5);
@@ -133,7 +135,7 @@ fn taken_as_its_values((order, max): (&str, bool), texts: &Texts, rows: Option<&
 /// codes of a dictionary, whole or the rows asked of it in any order, give
 /// what they give of each of those strings' values in that order, and
 /// write the same state. With no collation 'a' and 'a ' are equal and the
-/// one met first is kept; by UCS_BASIC with NO PAD they are apart; by
+/// one met first is kept. By UCS_BASIC with NO PAD they are apart. By
 /// UCS_BASIC with PAD SPACE and by a collation that folds case sort keys
 /// are made. So too after a string was kept before the vector, a better
 /// one or a worse, and after a null alone.

@@ -1,5 +1,5 @@
 //! Unit tests of the Format of the `<merge statement>` [ISO/IEC
-//! 9075-2:2023 §14.12]: each kind of WHEN clause, the correlation name,
+//! 9075-2:2023 §14.12]. They cover each kind of WHEN clause, the correlation name,
 //! the source, and the refusal of text that breaks the Format.
 
 use super::*;
@@ -129,8 +129,8 @@ fn correlation_name_with_and_without_as_14_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12] the source a `<table
-/// reference>` of any kind: a named derived table, a parenthesized joined
-/// table, and a joined table, which the binder refuses \[SR11\].
+/// reference>` of any kind. They are a named derived table, a parenthesized
+/// joined table, and a joined table, which the binder refuses \[SR11\].
 #[test]
 fn source_is_any_table_reference_14_12() {
     let derived = merge("MERGE INTO T USING (SELECT K FROM U) AS S (K) ON T.K = S.K WHEN MATCHED THEN DELETE");
@@ -142,7 +142,7 @@ fn source_is_any_table_reference_14_12() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12] text breaking the Format is a
-/// syntax error, SQLCODE -102: no WHEN clause, no THEN, no MATCHED,
+/// syntax error, SQLCODE -102. The cases are no WHEN clause, no THEN, no MATCHED,
 /// UPDATE without SET, INSERT without VALUES, no ON, no USING, an empty or
 /// unparenthesized VALUES list, the wrong action for each kind of clause,
 /// and text after the last clause.

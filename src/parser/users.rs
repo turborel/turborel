@@ -1,7 +1,7 @@
 //! \[EXTENSION\] Statements of users and of the database's owner (RULES.md
-//! D43). ISO/IEC 9075:1992 has none: which identifiers are authorization
-//! identifiers is implementation-defined [§5.4; Annex B, item 41]. In its
-//! notation:
+//! D43). ISO/IEC 9075:1992 has none, since which identifiers are
+//! authorization identifiers is implementation-defined [§5.4; Annex B,
+//! item 41]. In its notation:
 //!
 //! ```text
 //! <user definition> ::=
@@ -13,11 +13,12 @@
 //!       DROP USER <authorization identifier>
 //! <alter database statement> ::=
 //!       ALTER DATABASE OWNER TO <authorization identifier>
+//!     | ALTER DATABASE REPLICATION MEMBERS <character string literal>
 //! ```
 //!
 //! An `<authorization identifier>` is an `<identifier>` [§5.4]. DATABASE,
-//! PASSWORD, OWNER and ROLE are `<non-reserved word>`s of these extensions. Split
-//! from parser.rs (RULES.md R-SIZE-2).
+//! PASSWORD, OWNER, REPLICATION, MEMBERS and ROLE are `<non-reserved
+//! word>`s of these extensions.
 
 use super::Parser;
 use crate::ast::{SqlStatement, UserStatement};
@@ -29,7 +30,10 @@ pub(super) const DATABASE: &str = "DATABASE";
 
 /// The `<non-reserved word>` of an `<alter database statement>` before TO.
 const OWNER: &str = "OWNER";
+/// The `<non-reserved word>` of an `<alter database statement>` of the
+/// replication group's members.
 const REPLICATION: &str = "REPLICATION";
+/// The `<non-reserved word>` after REPLICATION, before the members.
 const MEMBERS: &str = "MEMBERS";
 
 /// The `<non-reserved word>` after CREATE of an `<alter user statement>`,
@@ -89,7 +93,8 @@ impl Parser {
         Ok(SqlStatement::User(UserStatement::Owner { name }))
     }
 
-    /// `[ WITH ] PASSWORD <character string literal>`: the literal's value.
+    /// `[ WITH ] PASSWORD <character string literal>`. It gives the
+    /// literal's value.
     fn password(&mut self) -> Result<String> {
         self.accept_kw(kw::WITH);
         if !self.accept_word("PASSWORD") {

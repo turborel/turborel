@@ -1,10 +1,6 @@
 //! \[DESIGN\] The logical plan of a plan form a rule gave back (RULES.md
-//! D277), checked whole as it is made: each node's inputs as many as its
-//! operator takes, each column it names one its input has, each table
-//! one the catalog holds, each kept node and opaque expression one the
-//! form kept, used once, a kept node's inputs keeping their columns'
-//! types, and the plan's output keeping the columns and types it had.
-//! What fails is refused (SQLSTATE 38T03), and the rule is skipped.
+//! D277). It is checked whole as it is made, by the checks D277 lists.
+//! A form that fails is refused (SQLSTATE 38T03), and the rule is skipped.
 
 use std::collections::HashSet;
 
@@ -178,7 +174,8 @@ impl Building<'_> {
         Ok(LogicalPlan::Scan { needed: (0..names.len()).collect(), names, table: name, located: false })
     }
 
-    /// A join of `kind`, an outer one on `condition`, over `types`.
+    /// A join of `kind` over `types`, on `condition` unless it is a cross
+    /// join.
     fn join(
         &mut self,
         (kind, condition): (JoinKind, Option<&super::Expression>),

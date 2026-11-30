@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §6.32, §6.33] The string operations on large
-//! objects that read or make one (RULES.md D79): an operand made a large
-//! object of its family, concatenation cut to the longest large object,
-//! SUBSTRING by octets of a character large object, UPPER and LOWER made a
-//! chunk at a time, each character folded whole, and the characters before
-//! an octet counted.
+//! objects that read or make one (RULES.md D79). An operand is made a large
+//! object of its family. A concatenation is cut to the longest large
+//! object. SUBSTRING takes octets of a character large object. UPPER and
+//! LOWER are made a chunk at a time, each character folded whole. The
+//! characters before an octet are counted.
 
 use crate::error::{Code, Result, SqlState, fail, fail_with};
 use crate::functions::strings::fold::folded_text;
@@ -15,8 +15,8 @@ fn begins(b: u8) -> bool {
     b & 0xC0 != 0x80
 }
 
-/// `v`, a string of the family of `kind`, as a large object of it; none
-/// if it is null.
+/// `v`, a string of the family of `kind`, as a large object of it. None if
+/// it is null.
 ///
 /// # Errors
 ///
@@ -57,14 +57,15 @@ pub(crate) fn as_large(v: &Value, kind: LobKind) -> Result<Option<Lob>> {
 }
 
 /// [ISO/IEC 9075-2:2023 §6.32 GR2b ii 3A, GR3b i] `joined`, the operands
-/// of `||` joined, if no longer than `most` characters or octets; else its
-/// first `most`, if what is past them is all spaces, the `<truncating
-/// whitespace>` (IV074), of a character large object, or X'00' of a binary
-/// one.
+/// of `||` joined, if it is no longer than `most` characters or octets.
+/// Else its first `most`, if what is past them is all padding. The padding
+/// of a character large object is the space, the `<truncating whitespace>`
+/// (IV074). That of a binary one is X'00'.
 ///
 /// # Errors
 ///
-/// SQLSTATE 22001 if anything else is past them; as reading a chunk fails.
+/// SQLSTATE 22001 if anything else is past them. Otherwise as reading a
+/// chunk fails.
 pub(crate) fn within(joined: Lob, most: u64) -> Result<Lob> {
     if joined.chars() <= most {
         return Ok(joined);
@@ -85,8 +86,8 @@ pub(crate) fn within(joined: Lob, most: u64) -> Result<Lob> {
     joined.slice_chars(0, most)
 }
 
-/// The value of `||` of `a` and `b`, either a large object, of the family
-/// of `kind`: null if either is \[GR2b i, GR3a\].
+/// The value of `||` of `a` and `b`, of the family of `kind`, either of
+/// them a large object. It is null if either is \[GR2b i, GR3a\].
 ///
 /// # Errors
 ///
@@ -96,8 +97,8 @@ pub(crate) fn concatenation(a: &Value, b: &Value, kind: LobKind) -> Result<Value
     Ok(Value::Lob(within(x.concat(&y), MAX_LOB_LENGTH)?))
 }
 
-/// The characters of `lob` before octet `octet`: its octets, of a binary
-/// large object.
+/// The characters of `lob` before octet `octet`. Of a binary large object
+/// they are its octets.
 ///
 /// # Errors
 ///
@@ -108,16 +109,44 @@ pub(crate) fn chars_before(lob: &Lob, octet: u64) -> Result<u64> {
     }
     let mut count = 0_u64;
     lob.reader().each(0, octet, &mut |piece| {
-        let n = piece.iter().filter(|&&b| begins(b)).count();
-        count = count.saturating_add(u64::try_from(n).unwrap_or(u64::MAX));
+        count = count.saturating_add(begun(piece));
         Ok(true)
     })?;
     Ok(count)
 }
 
+/// The characters of UTF-8 octets `piece` that begin in it.
+fn begun(piece: &[u8]) -> u64 {
+    u64::try_from(piece.iter().filter(|&&b| begins(b)).count()).unwrap_or(u64::MAX)
+}
+
+/// The characters of `lob`, a character large object, begun before octet
+/// `from` and before octet `to`, counted in one read of its octets before
+/// the later of them.
+///
+/// # Errors
+///
+/// As reading a chunk fails.
+fn begun_before(lob: &Lob, (from, to): (u64, u64)) -> Result<(u64, u64)> {
+    let (mut before_from, mut before_to, mut at) = (0_u64, 0_u64, 0_u64);
+    lob.reader().each(0, from.max(to), &mut |piece| {
+        // The characters begun in the piece before `edge`, which may lie
+        // past it. The cut is at most the piece's length, so it is there.
+        let ahead = |edge: u64| {
+            let cut = usize::try_from(edge.saturating_sub(at)).map_or(piece.len(), |k| k.min(piece.len()));
+            piece.get(..cut).map_or(0, begun)
+        };
+        before_from = before_from.saturating_add(ahead(from));
+        before_to = before_to.saturating_add(ahead(to));
+        at = at.saturating_add(u64::try_from(piece.len()).unwrap_or(u64::MAX));
+        Ok(true)
+    })?;
+    Ok((before_from, before_to))
+}
+
 /// [ISO/IEC 9075-2:2023 §6.33 GR3a] The characters of `lob`, a character
 /// large object, whose octets lie wholly within octets `from` to `to`,
-/// from 0, end excluded: a character cut by either end is not taken
+/// from 0, end excluded. A character cut by either end is not taken
 /// (UV074), as of a character string.
 ///
 /// # Errors
@@ -127,8 +156,8 @@ pub(crate) fn within_octets(lob: &Lob, from: u64, to: u64) -> Result<Lob> {
     let mut reader = lob.reader();
     // The characters begun before `from` are not taken, one cut by it
     // among them; nor is one begun before `to` and cut by it.
-    let first = chars_before(lob, from)?;
-    let end = chars_before(lob, to)?.saturating_sub(u64::from(!starts_at(&mut reader, to)?));
+    let (first, before_to) = begun_before(lob, (from, to))?;
+    let end = before_to.saturating_sub(u64::from(!starts_at(&mut reader, to)?));
     lob.slice_chars(first, end.saturating_sub(first))
 }
 
@@ -140,13 +169,14 @@ fn starts_at(reader: &mut crate::value::lob::LobReader<'_>, at: u64) -> Result<b
 
 /// [ISO/IEC 9075-2:2023 §6.33 GR7d] `lob`, a character large object, with
 /// each character that has a case in upper case if `upper`, else in lower
-/// case, as of a character string (RULES.md D1448); written a chunk at a
-/// time, to `temp` past one. A folded character may take more octets, or
-/// more characters, than its source, so the result may be longer.
+/// case, as of a character string (RULES.md D1448). It is written a chunk
+/// at a time, to `temp` if it is longer than one. A folded character may
+/// take more octets, or more characters, than its source, so the result
+/// may be longer.
 ///
 /// # Errors
 ///
-/// As reading or writing a chunk fails; SQLCODE -910 if it is longer than
+/// As reading or writing a chunk fails. SQLCODE -910 if it is longer than
 /// a chunk and no temporary store is given, or a piece read is not whole
 /// characters.
 pub(crate) fn fold(lob: &Lob, upper: bool, temp: Option<&dyn TempLobs>) -> Result<Lob> {

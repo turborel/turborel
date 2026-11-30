@@ -1,12 +1,12 @@
 //! \[EXTENSION\] The descriptor of a property graph defined over tables
 //! (RULES.md D140), Mode A of the property graph implementation
-//! standard (§4.1): its vertex and edge element tables, each with its key,
-//! labels and properties, an edge's source and destination key
-//! references, its mode, and what it reads, as a view's descriptor keeps
-//! them. A graph stores no data (R4.7).
+//! standard (§4.1). It holds its vertex and edge element tables, each
+//! with its key, labels and properties, an edge's source and destination
+//! key references, its mode, and what it reads, as a view's descriptor
+//! keeps them. A graph stores no data (R4.7).
 //!
-//! It is also the read API a query of a graph binds through: the element
-//! tables by alias, the tables a label is on, a property's expression
+//! It is also the read API a query of a graph binds through. That API
+//! gives the element tables by alias, the tables a label is on, a property's expression
 //! text and type, and the endpoint key mappings. A property's expression
 //! is kept as text, over the columns of its element table, and bound again
 //! where it is read, as a generated column's is (`Parser::for_stored`).
@@ -61,14 +61,14 @@ pub struct PropertyDesc {
 /// \[EXTENSION\] A label of an element table and its properties.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LabelDesc {
-    /// Its name (§4.1 R4.6: the table's name of DEFAULT LABEL).
+    /// Its name, which is the table's name of DEFAULT LABEL (§4.1 R4.6).
     pub name: String,
     /// Its properties, in order.
     pub properties: Vec<PropertyDesc>,
 }
 
-/// \[EXTENSION\] The source or destination of an edge table: the vertex
-/// table it references, and the columns of each that match.
+/// \[EXTENSION\] The source or destination of an edge table. It holds the
+/// vertex table it references, and the columns of each that match.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EndpointDesc {
     /// The alias of the vertex table referenced.
@@ -86,7 +86,7 @@ pub struct Endpoints {
     pub source: EndpointDesc,
     /// Its destination.
     pub destination: EndpointDesc,
-    /// Whether its edges are undirected (§4.1, extension A.1): each
+    /// Whether its edges are undirected (§4.1, extension A.1). Each then
     /// joins its two vertices with no direction.
     pub undirected: bool,
 }
@@ -124,7 +124,7 @@ impl ElementTableDesc {
     }
 
     /// Its properties, of all its labels, each once, in the order first
-    /// met: a property of two labels has one expression (§4.1 R4.4).
+    /// met. A property of two labels has one expression (§4.1 R4.4).
     pub fn properties(&self) -> Vec<&PropertyDesc> {
         let mut all: Vec<&PropertyDesc> = Vec::new();
         for p in self.labels.iter().flat_map(|l| &l.properties) {
@@ -150,7 +150,7 @@ impl ElementTableDesc {
         self.endpoints.as_ref().map(|e| &e.destination)
     }
 
-    /// What a FROM clause reads it from: its query in parentheses, or its
+    /// What a FROM clause reads it from, its query in parentheses or its
     /// table's name.
     pub fn from_text(&self) -> String {
         self.query.as_ref().map_or_else(|| qualified_identifier(&self.table), |q| format!("({q})"))
@@ -175,7 +175,7 @@ pub struct GraphDesc {
     pub elements: Vec<ElementTableDesc>,
     /// How its keys and endpoints are held.
     pub mode: GraphMode,
-    /// WITH INVOKER RIGHTS: a query of it needs SELECT on its element
+    /// WITH INVOKER RIGHTS. A query of it then needs SELECT on its element
     /// tables too, as its user holds them.
     pub invoker: bool,
     /// The schema of the names in its expressions written without one:
@@ -185,10 +185,10 @@ pub struct GraphDesc {
     /// properties' expressions read.
     pub reads: Vec<QualifiedName>,
     /// What its properties' expressions see, as a view's query does
-    /// (`Horizon`): the routines they invoke among them.
+    /// (`Horizon`), the routines they invoke among them.
     pub horizon: Horizon,
-    /// Whether it is valid: false once a change of what it reads broke it,
-    /// until ALTER PROPERTY GRAPH ... COMPILE finds it holds (§4.1 R4.7).
+    /// Whether it is valid. It is false once a change of what it reads broke
+    /// it, until ALTER PROPERTY GRAPH ... COMPILE finds it holds (§4.1 R4.7).
     pub valid: bool,
     /// The SELECT privileges granted on it, each by a grantor; its owner's
     /// is not kept but found from its element tables (`select_of`).
@@ -233,7 +233,7 @@ impl GraphDesc {
         self.elements.iter().filter(|e| e.table == *table).collect()
     }
 
-    /// That it may be queried: valid.
+    /// That it may be queried, as it is valid.
     ///
     /// # Errors
     ///
@@ -251,9 +251,9 @@ impl GraphDesc {
         ))
     }
 
-    /// That `who` may query it (§20): it is valid, `who` holds SELECT on
-    /// it, and, of a graph WITH INVOKER RIGHTS, SELECT on each table and
-    /// view it reads too. Else, as a view is, it is read with its owner's
+    /// That `who` may query it (§20). It must be valid and `who` must hold
+    /// SELECT on it. Of a graph WITH INVOKER RIGHTS, `who` must hold SELECT
+    /// on each table and view it reads too. Else, as a view is, it is read with its owner's
     /// rights.
     ///
     /// # Errors
@@ -275,31 +275,30 @@ impl GraphDesc {
     }
 
     /// The declared types of property `name` of label `label`, of each
-    /// element table whose label has it: the type it is read as is
-    /// their union's (`binder::property_type`, R5.6).
+    /// element table whose label has it. The type it is read as is their
+    /// union's (`binder::property_type`, R5.6).
     pub fn property_types(&self, label: &str, name: &str) -> Vec<&DataType> {
         let labels = self.elements.iter().filter_map(|e| e.label(label));
         labels.filter_map(|l| l.properties.iter().find(|p| p.name == name)).map(|p| &p.data_type).collect()
     }
 
-    /// Whether `who` holds SELECT on it, and whether grantably: its owner
+    /// Whether `who` holds SELECT on it, and whether grantably. Its owner
     /// does, grantably if it holds SELECT grantably on every table it
     /// reads, as the owner of a view holds SELECT on it [ISO/IEC 9075:1992
-    /// §11.19 GR4]; another as granted an identifier it enables or
-    /// PUBLIC.
+    /// §11.19 GR4]. Another holds what was granted to an identifier it
+    /// enables or to PUBLIC.
     pub fn select_of(&self, catalog: &dyn Catalog, who: Who<'_>) -> (bool, bool) {
         let owner = owner_of(catalog, &self.name.auth);
         if who.includes(owner) {
             let sole = Who::sole(who.roles, owner);
             return (true, self.reads.iter().all(|t| applicable(catalog, sole, t).1.select));
         }
-        let granted = self.select.iter().filter(|u| who.holds(u.grantee.as_deref()));
-        granted.fold((false, false), |(_, grantable), u| (true, grantable || u.grantable))
+        super::domains::granted(&self.select, who)
     }
 }
 
-/// `name` as an `<identifier>` is written: a `<regular identifier>` if it
-/// can be one, else delimited, its quotes doubled.
+/// `name` as an `<identifier>` is written. It is a `<regular identifier>`
+/// if it can be one, else delimited with its quotes doubled.
 pub fn identifier(name: &str) -> String {
     let mut chars = name.chars();
     let regular = chars.next().is_some_and(|c| c.is_ascii_uppercase())

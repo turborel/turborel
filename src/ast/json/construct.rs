@@ -12,11 +12,11 @@ use super::{JsonFormat, JsonInput};
 use crate::ast::{Subquery, TypeName, ValueExpression};
 use crate::json::{JsonType, Keys, OnNull};
 
-/// [§10.13] A `<JSON output clause>`: its `<data type>`, and its `<JSON
-/// representation>` if FORMAT is written.
+/// [§10.13] A `<JSON output clause>`. It holds its `<data type>`, and its
+/// `<JSON representation>` if FORMAT is written.
 pub type JsonOutput = (TypeName, Option<JsonFormat>);
 
-/// [§6.34] A `<JSON name and value>`: `[ KEY ] name VALUE value`, or
+/// [§6.34] A `<JSON name and value>`. It is `[ KEY ] name VALUE value`, or
 /// `name : value` (Feature T814).
 #[derive(Debug, Clone)]
 pub struct JsonMember {
@@ -31,7 +31,7 @@ pub struct JsonMember {
 /// [§6.34] A `<JSON value constructor>`.
 #[derive(Debug, Clone)]
 pub enum JsonConstructor {
-    /// `<JSON object constructor>`: JSON_OBJECT ( \[members \[`<JSON
+    /// `<JSON object constructor>`. It is JSON_OBJECT ( \[members \[`<JSON
     /// constructor null clause>`\] \[`<JSON key uniqueness
     /// constraint>`\]\] \[`<JSON output clause>`\] ).
     Object {
@@ -44,7 +44,7 @@ pub enum JsonConstructor {
         /// The `<JSON output clause>`.
         returning: Option<JsonOutput>,
     },
-    /// `<JSON array constructor by enumeration>`: JSON_ARRAY (
+    /// `<JSON array constructor by enumeration>`. It is JSON_ARRAY (
     /// \[elements \[`<JSON constructor null clause>`\]\] \[`<JSON output
     /// clause>`\] ).
     Array {
@@ -55,7 +55,7 @@ pub enum JsonConstructor {
         /// The `<JSON output clause>`.
         returning: Option<JsonOutput>,
     },
-    /// `<JSON array constructor by query>`: JSON_ARRAY ( `<query
+    /// `<JSON array constructor by query>`. It is JSON_ARRAY ( `<query
     /// expression>` \[`<JSON input clause>`\] \[`<JSON constructor null
     /// clause>`\] \[`<JSON output clause>`\] ), or of a lone `<scalar
     /// subquery>` \[SR7d\].
@@ -72,8 +72,9 @@ pub enum JsonConstructor {
 }
 
 impl JsonConstructor {
-    /// Calls `f` with each value expression of it: each name and value, or
-    /// element, in order; none of a query, which is a subquery's.
+    /// Calls `f` with each value expression of it. These are each name and
+    /// value, or element, in order. A constructor by query has none, as
+    /// its query is a subquery's.
     pub fn for_each_child<'a>(&'a self, f: &mut dyn FnMut(&'a ValueExpression)) {
         match self {
             JsonConstructor::Object { members, .. } => members.iter().for_each(|m| {
@@ -87,8 +88,8 @@ impl JsonConstructor {
 }
 
 /// [§10.11] What a `<JSON aggregate function>` writes besides its
-/// operands, which its `<set function specification>`'s argument holds:
-/// JSON_ARRAYAGG's `<value expression>`, or JSON_OBJECTAGG's ROW of its
+/// operands, which its `<set function specification>`'s argument holds.
+/// These are JSON_ARRAYAGG's `<value expression>`, or JSON_OBJECTAGG's ROW of its
 /// `<JSON name>` and `<value expression>`; JSON_ARRAYAGG's `<JSON array
 /// aggregate order by clause>` is its `order_by`.
 #[derive(Debug, Clone)]
@@ -105,7 +106,7 @@ pub struct JsonAggregate {
     pub returning: Option<JsonOutput>,
 }
 
-/// [§8.22] A `<JSON predicate>`: `input IS [ NOT ] JSON [ type ] [
+/// [§8.22] A `<JSON predicate>`. It is `input IS [ NOT ] JSON [ type ] [
 /// uniqueness ]`.
 #[derive(Debug, Clone)]
 pub struct IsJson {

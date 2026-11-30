@@ -1,10 +1,10 @@
-//! [X3.135-1986 §5.5] CHARACTER(length): a character string of fixed
+//! [X3.135-1986 §5.5] CHARACTER(length), a character string of fixed
 //! length, padded with spaces [X3.135-1986 §8.7 GR7b].
 //!
 //! Its record bytes are the UTF-8 of the value without its trailing
-//! spaces, of variable length; its key the UTF-8 padded to the length, so
-//! keys of the same column are of the same number of characters and none
-//! begins another (`engine::key`).
+//! spaces, of variable length. Its key is the UTF-8 padded to the length,
+//! so keys of the same column are of the same number of characters and
+//! none begins another (`engine::key`).
 
 use std::cmp::Ordering;
 
@@ -22,8 +22,8 @@ pub struct Character;
 /// The one value of it.
 pub static CHARACTER: Character = Character;
 
-/// [§21.3.5 Description 3] Octets a character takes at most: four, in
-/// UTF-8.
+/// [ISO/IEC 9075:1992 §21.3.5 Description 3] Octets a character takes at
+/// most, four in UTF-8.
 pub(super) const OCTETS_PER_CHARACTER: usize = 4;
 
 /// The length of `t`, a character string type, and what it counts.
@@ -48,7 +48,7 @@ pub(super) fn read_units(r: &mut Reader<'_>) -> Result<CharUnits> {
     }
 }
 
-/// `t` written: its key word and length, and OCTETS if it counts them
+/// `t` written as its key word and length, and OCTETS if it counts them
 /// [ISO/IEC 9075-2:2023 §6.1].
 pub(super) fn written_as(name: &str, length: u32, units: CharUnits) -> String {
     match units {
@@ -68,8 +68,8 @@ pub(super) fn string(v: &Value) -> Option<&str> {
     if let Value::Char(s) = v { Some(s) } else { None }
 }
 
-/// The value's string as it is held, if it is one: its octets read with
-/// no check (RULES.md D960).
+/// The value's string as it is held, if it is one. Its octets are read
+/// with no check (RULES.md D960).
 pub(super) fn chars(v: &Value) -> Option<&CharString> {
     if let Value::Char(s) = v { Some(s) } else { None }
 }
@@ -118,7 +118,7 @@ impl SqlType for Character {
         other.is_character()
     }
 
-    /// [X3.135-1986 §5.11 GR5] after padding the shorter with spaces.
+    /// [X3.135-1986 §5.11 GR5] After padding the shorter with spaces.
     fn compare(&self, a: &Value, b: &Value) -> Option<Ordering> {
         Some(compare_octets(chars(a)?.as_bytes(), chars(b)?.as_bytes()))
     }
@@ -128,14 +128,14 @@ impl SqlType for Character {
         Some(Bucket::Char(string(v)?.trim_end_matches(' ').to_owned()))
     }
 
-    /// [ISO/IEC 9075:1992 §9.2 GR3b, GR3c] padded with spaces to the
-    /// length, or without trailing spaces beyond it; in octets, of a
-    /// length in octets [ISO/IEC 9075-2:2023 §6.1 SR16b].
+    /// [ISO/IEC 9075:1992 §9.2 GR3b, GR3c] Padded with spaces to the
+    /// length, or without trailing spaces beyond it. A length in octets
+    /// counts octets [ISO/IEC 9075-2:2023 §6.1 SR16b].
     fn assign(&self, v: Value, t: &DataType, rule: &str) -> Result<Value> {
         let Value::Char(s) = v else { return unassignable(&v, t, rule) };
         let (length, units) = length_of(t);
         let (count, fits) = (count(units, &s), usize::try_from(length).unwrap_or(usize::MAX));
-        // Of its length already: itself, not copied.
+        // A string of its length already is itself, not copied.
         if count == fits {
             return Ok(Value::Char(s));
         }
@@ -161,33 +161,34 @@ impl SqlType for Character {
     }
 
     /// [ISO/IEC 9075:1992 §6.10 GR5] A number's shortest literal, padded
-    /// \[GR5a, GR5b\]; a string cut or padded \[GR5c\], with the warning
+    /// \[GR5a, GR5b\]. A string cut or padded \[GR5c\], with the warning
     /// string data, right truncation if a character cut is not a space
-    /// \[GR5c ii\]; no binary string [ISO/IEC 9075-2:2023 §6.13 SR7].
+    /// \[GR5c ii\]. No binary string [ISO/IEC 9075-2:2023 §6.13 SR7].
     fn cast_warned(&self, v: Value, t: &DataType) -> Result<(Value, Option<SqlState>)> {
         let (length, units) = length_of(t);
         match v {
             Value::Null => Ok((Value::Null, None)),
             Value::Exact(d) => padded(&d.to_string(), length).map(unwarned),
             Value::Approx(x) => padded(&approximate_literal(x), length).map(unwarned),
-            // [ISO/IEC 9075-2:2023 §6.13 GR11c] its literal (IV110).
+            // [ISO/IEC 9075-2:2023 §6.13 GR11c] Its literal (IV110).
             Value::DecFloat(d) => padded(&d.to_string(), length).map(unwarned),
             // A value of a kind beyond the standard, as its kind shows it.
             Value::Extension(ref e) => padded(&e.kind.text(&v), length).map(unwarned),
             Value::Char(s) => {
-                // Of its length already: itself, as cut and padded it would be.
+                // A string of its length already is itself, as cut and
+                // padded it would be.
                 if count(units, &s) == usize::try_from(length).unwrap_or(usize::MAX) {
                     return Ok((Value::Char(s), None));
                 }
                 let (kept, warning) = cut(&s, length, units);
                 Ok((self.assign(Value::Char(kept), t, "ISO/IEC 9075:1992 §6.10 GR5c")?, warning))
             }
-            // [GR5e] its literal's string, as it shows, padded.
+            // [GR5e] Its literal's string, as it shows, padded.
             Value::Datetime(d) => super::datetime::as_string(&d, length, true).map(unwarned),
             Value::Interval(i) => super::datetime::fitted(i.to_string(), length, true).map(unwarned),
             // [ISO/IEC 9075-2:2023 §6.13 SR7] Neither a binary string, an
-            // array nor a row; [ISO/IEC 9075-14:2006 draft §6.5 SR3] nor an
-            // XML value, whose text XMLSERIALIZE makes.
+            // array nor a row is cast. Nor is an XML value [ISO/IEC
+            // 9075-14:2006 draft §6.5 SR3], whose text XMLSERIALIZE makes.
             Value::Binary(_)
             | Value::Lob(_)
             | Value::Array(_)
@@ -213,8 +214,8 @@ impl SqlType for Character {
         None
     }
 
-    /// Its collation SQL_TEXT's; four octets to a character, the most
-    /// UTF-8 takes, or its length of a length in octets.
+    /// Its collation is SQL_TEXT's. Its octets are four to a character, the
+    /// most UTF-8 takes, or its length if that is in octets.
     fn descriptor(&self, t: &DataType) -> Descriptor {
         let (length, units) = length_of(t);
         Descriptor {
@@ -250,7 +251,9 @@ impl SqlType for Character {
 
     /// Without its trailing spaces.
     fn encode_record(&self, v: &Value, t: &DataType) -> Result<Vec<u8>> {
-        Ok(chars(v).ok_or_else(|| mismatch(v, t))?.unpadded().to_vec())
+        let mut out = Vec::new();
+        self.encode_record_into(v, t, &mut out)?;
+        Ok(out)
     }
 
     fn encode_record_into(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {
@@ -258,8 +261,8 @@ impl SqlType for Character {
         Ok(())
     }
 
-    /// Padded again to the length: held in the value, with no allocation,
-    /// where the padded string fits there (RULES.md D960).
+    /// Padded again to the length. It is held in the value, with no
+    /// allocation, where the padded string fits there (RULES.md D960).
     fn decode_record(&self, field: &[u8], t: &DataType) -> Option<Value> {
         let s = std::str::from_utf8(field).ok()?;
         let (length, units) = length_of(t);
@@ -267,7 +270,7 @@ impl SqlType for Character {
         Some(Value::Char(CharString::padded(s, pad)))
     }
 
-    /// Padded with spaces to the length [X3.135-1986 §5.11 GR5]: Unicode
+    /// Padded with spaces to the length [X3.135-1986 §5.11 GR5]. Unicode
     /// scalar order [GR6, implementor-defined] is the order of the UTF-8
     /// bytes.
     fn encode_key(&self, v: &Value, t: &DataType, out: &mut Vec<u8>) -> Result<()> {
@@ -279,9 +282,9 @@ impl SqlType for Character {
         Ok(())
     }
 
-    /// The value ends where the character after its `length`-th begins: at
-    /// a byte that does not continue a character; of a length in octets,
-    /// after so many.
+    /// The value ends where the character after its `length`-th begins, at
+    /// a byte that does not continue a character. Of a length in octets, it
+    /// ends after so many.
     fn decode_key(&self, rest: &mut &[u8], t: &DataType) -> Result<Value> {
         let (length, units) = length_of(t);
         let length = usize::try_from(length).map_err(|_| super::malformed())?;
@@ -289,8 +292,8 @@ impl SqlType for Character {
             let s = std::str::from_utf8(super::take(rest, length)?).map_err(|_| super::malformed())?;
             return Ok(Value::Char(s.into()));
         }
-        let starts = rest.iter().enumerate().filter(|&(_, b)| b & 0xC0 != 0x80).map(|(i, _)| i);
-        let end = starts.clone().nth(length).unwrap_or(rest.len());
+        let mut starts = rest.iter().enumerate().filter(|&(_, b)| b & 0xC0 != 0x80).map(|(i, _)| i);
+        let end = starts.nth(length).unwrap_or(rest.len());
         let s = std::str::from_utf8(super::take(rest, end)?).map_err(|_| super::malformed())?;
         if s.chars().count() != length {
             return Err(super::malformed());

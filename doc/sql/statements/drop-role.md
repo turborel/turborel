@@ -62,6 +62,12 @@ GRANT SELECT ON ANN.STAFF TO CAROL GRANTED BY CURRENT_ROLE;
 COMMIT;
 ```
 
+```
+OK
+OK
+OK
+```
+
 Then ANN, who created CLERK and holds it WITH ADMIN OPTION:
 
 ```sql

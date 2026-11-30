@@ -1,7 +1,10 @@
+//! Unit tests of large objects, their directories, slices, builders,
+//! comparisons and identities (RULES.md R-TEST-1, D79).
+
 use super::fixtures::{Temp, octets_by, text, texts};
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D79: a directory finds the chunk of an octet
+/// Verifies: [DESIGN] (RULES.md D79) a directory finds the chunk of an octet
 /// or a character, at each chunk's first and last and past the end.
 #[test]
 fn a_directory_finds_chunks_by_octet_and_character() {
@@ -16,7 +19,7 @@ fn a_directory_finds_chunks_by_octet_and_character() {
     assert_eq!(d.by_char(5), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D79 [ISO/IEC 9075-2:2023 §6.32 GR2, §6.33]
+/// Verifies: [DESIGN] (RULES.md D79) [ISO/IEC 9075-2:2023 §6.32 GR2, §6.33]
 /// concatenation joins parts, and slicing by characters across chunks and
 /// parts keeps characters of more than one octet whole.
 #[test]
@@ -34,7 +37,7 @@ fn slices_and_concatenations_copy_no_octets_of_a_source() {
     assert_eq!(joined.slice_chars(9, 3).unwrap().octets(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a builder keeps a chunk's worth in
+/// Verifies: [DESIGN] (RULES.md D79) a builder keeps a chunk's worth in
 /// memory and writes the rest to the temporary store in chunks cut at
 /// characters' boundaries; without a store, past a chunk is refused.
 #[test]
@@ -65,7 +68,7 @@ fn a_builder_writes_chunks_to_its_temporary_store() {
     assert_eq!(none.push_bytes(&vec![0; CHUNK_OCTETS]).unwrap_err().code, Code::Unsupported);
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a chunk of a character large object
+/// Verifies: [DESIGN] (RULES.md D79) a chunk of a character large object
 /// ends at a character's end, whether `most` falls within a character or
 /// the octets end within one, the rest of it yet to come.
 #[test]
@@ -79,7 +82,7 @@ fn chunks_are_cut_between_characters() {
     assert_eq!(char_cut(&text[5..6], 100), 0, "one partial character");
 }
 
-/// Verifies: [DESIGN] RULES.md D79 [ISO/IEC 9075-2:2023 §8.2 GR3, GR5] two
+/// Verifies: [DESIGN] (RULES.md D79) [ISO/IEC 9075-2:2023 §8.2 GR3, GR4] two
 /// binary large objects compare by their lengths, then octet by octet,
 /// held inline or in chunks; two character ones padded with spaces, the
 /// longer greater only if what it has past the shorter is other than
@@ -99,11 +102,11 @@ fn large_objects_compare_as_equality_reads_them() {
     assert_eq!(texts(&["ab"]).compare_to(&Lob::of_text("ac")).unwrap(), Ordering::Less);
 }
 
-/// Verifies: [DESIGN] RULES.md D79, D45: the identity of a large object is
-/// its octets if held inline, else its parts: equal of one value's clones,
-/// not of two values alike, nor of two kinds; its key says the same; a
-/// value not held inline shows what it is; a slice of a locator or a
-/// reference keeps it.
+/// Verifies: [DESIGN] (RULES.md D79, D45) the identity of a large object
+/// is its octets if held inline, else its parts. It is equal of one
+/// value's clones, not of two values alike, nor of two kinds, and its key
+/// says the same. A value not held inline shows what it is, and a value a
+/// locator names tells its locator.
 #[test]
 fn identities_keys_and_shown_values() {
     let key = |l: &Lob| {
@@ -129,9 +132,9 @@ fn identities_keys_and_shown_values() {
     assert_eq!(Lob::empty(LobKind::Binary).locator(), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D79: a chunk is cut at a character's
-/// boundary: before a character the limit would split, after a whole one
-/// at the end, and nowhere if none ends within the limit.
+/// Verifies: [DESIGN] (RULES.md D79) a chunk is cut at a character's
+/// boundary. It is cut before a character the limit would split, after a
+/// whole one at the end, and nowhere if none ends within the limit.
 #[test]
 fn chunks_are_cut_at_characters() {
     let bytes = "a€b".as_bytes();

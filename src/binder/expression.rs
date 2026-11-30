@@ -1,8 +1,9 @@
 //! [X3.135-1986 §5.9; ISO/IEC 9075:1992 §6.11] `<value expression>`, bound
-//! and typed: its primaries, operators, set functions [§6.5], the string
-//! functions [§6.6, §6.7, §6.13], and the \[EXTENSION\] function call;
-//! CASE, CAST and scalar subqueries in `binder/case.rs`, datetimes and
-//! intervals in `binder/datetime.rs` and `binder/interval.rs`.
+//! and typed. Here are its primaries, operators, set functions [§6.5], the
+//! string functions [§6.6, §6.7, §6.13], and the \[EXTENSION\] function
+//! call. CASE, CAST and scalar subqueries are in `binder/case.rs`,
+//! datetimes and intervals in `binder/datetime.rs` and
+//! `binder/interval.rs`.
 
 use std::sync::Arc;
 
@@ -22,9 +23,9 @@ use crate::logical::{AggCall, Expr, Slot, render_expr, warned};
 use crate::params::ParameterType;
 use crate::value::{DataType, Value, collation::CollationRef};
 
-/// [ISO/IEC 9075:1992 §17.6 GR3] `e`, if it is a `<dynamic parameter
-/// specification>`, alone or in any number of parentheses: its index, and
-/// where it is.
+/// [ISO/IEC 9075:1992 §17.6 GR3] The index of `e`, and where it is, if it
+/// is a `<dynamic parameter specification>`, alone or in any number of
+/// parentheses.
 pub(super) fn dynamic_of(e: &ValueExpression) -> Option<(usize, usize)> {
     let mut e = e;
     while let ValueExpression::Nested(inner) = e {
@@ -40,10 +41,10 @@ impl Binder<'_> {
     /// [ISO/IEC 9075:1992 §17.6 GR5] `e` bound, a `<dynamic parameter
     /// specification>` taking the type `taken` its context gives it.
     pub(in crate::binder) fn typed(&self, e: &ValueExpression, taken: ParameterType, scope: Scope<'_>) -> Result<(Expr, DataType)> {
-        // [ISO/IEC 9075-2:2023 §6.5 SR1] ARRAY[] or MULTISET[] of the
-        // collection type of its kind its context gives, or of the distinct
-        // type whose source type it is [§6.13 SR6, §11.5 SR4e], the
-        // collection of no element.
+        // [ISO/IEC 9075-2:2023 §6.5 SR1] ARRAY[] or MULTISET[] is the
+        // collection of no element. It is of the collection type of its
+        // kind its context gives, or of the distinct type whose source type
+        // that is [§6.13 SR6, §11.5 SR4e].
         if let ParameterType::Of(t) = &taken
             && let Some(empty) = super::composite::empty_specification(e).and_then(|kind| kind.empty_of(t))
         {
@@ -51,9 +52,9 @@ impl Binder<'_> {
         }
         if let Some((index, at)) = dynamic_of(e) {
             let (value, t, warning) = self.params.dynamic_warned(index, Some(taken)).or_at(at)?;
-            // Of a statement to be kept, a slot its value fills as each
-            // execution begins (RULES.md D45); else its value, with the
-            // warning its cast raised (RULES.md D391).
+            // Of a statement to be kept it is a slot its value fills as each
+            // execution begins (RULES.md D45). Else it is its value, with
+            // the warning its cast raised (RULES.md D391).
             let bound = if self.params.slots() { Expr::Dynamic(Slot { index, data_type: t.clone(), at }) } else { warned(value, warning) };
             return Ok((bound, t));
         }
@@ -61,8 +62,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §17.6 GR5h, m] Two operands of one operator, or
-    /// of a comparison, bound: a `<dynamic parameter specification>` among
-    /// them taking the other's type. Both of them one takes none \[GR4c, i\].
+    /// of a comparison, bound. A `<dynamic parameter specification>` among
+    /// them takes the other's type. If both are, neither takes one \[GR4c,
+    /// i\].
     pub(super) fn pair(&self, (a, b): (&ValueExpression, &ValueExpression), scope: Scope<'_>) -> Result<[(Expr, DataType); 2]> {
         match (dynamic_of(a), dynamic_of(b)) {
             (Some(_), None) => {
@@ -79,9 +81,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.15] The set function `func` of `arg`, bound
-    /// from `written`, as its argument's collation has it: MAX and MIN
-    /// order by it, and DISTINCT compares by it; and that collation, if it
-    /// shows in the call's label.
+    /// from `written`, as its argument's collation has it. MAX and MIN
+    /// order by it, and DISTINCT compares by it. The collation is given
+    /// too, if it shows in the call's label.
     fn collated_call(
         &self,
         (func, arg, arg_type): (AggregateRef, Option<Expr>, Option<DataType>),
@@ -120,7 +122,7 @@ impl Binder<'_> {
         value_specification(vs, self.user, self.params)
     }
 
-    /// [X3.135-1986 §5.9] `<value expression>`: bind and type-check.
+    /// [X3.135-1986 §5.9] `<value expression>`, bound and typed.
     ///
     /// \[DESIGN\] Each arm here is one call, its result its own; those
     /// that do more are bound by `decorated`. So the frame a nesting of
@@ -159,9 +161,9 @@ impl Binder<'_> {
         }
     }
 
-    /// `v`, a `<value expression>` whose binding does more than one call:
-    /// each error placed where it was written, a value drawn or not, or a
-    /// literal made a constant. Of the others, as `value_expression`
+    /// `v`, a `<value expression>` whose binding does more than one call.
+    /// Each error is placed where it was written, a value is drawn or not,
+    /// or a literal made a constant. The others are as `value_expression`
     /// binds them.
     fn decorated(&self, v: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         match v {
@@ -169,7 +171,7 @@ impl Binder<'_> {
                 let (val, t) = self.value_specification(vs)?;
                 Ok((Expr::Const(val), t))
             }
-            // [ISO/IEC 9075-2:2023 §6.14 SR2] none draws a value in a set
+            // [ISO/IEC 9075-2:2023 §6.14 SR2] None draws a value in a set
             // function, a CASE or a search condition.
             ValueExpression::SetFunction(sf) => self.drawing(false, || self.set_function(sf, scope)).or_at(sf.at),
             ValueExpression::Call { schema, name, args, at, extension } => {
@@ -213,8 +215,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.4] `v`, a call of `name` of `schema` with
-    /// the arguments `written`, written at `at`: a method invocation, an SQL-invoked
-    /// function's, or a function's of the database.
+    /// the arguments `written`, written at `at`. It is a method invocation,
+    /// an SQL-invoked function's, or a function's of the database.
     fn routine_call(
         &self,
         v: &ValueExpression,
@@ -222,14 +224,19 @@ impl Binder<'_> {
         written: &[ValueExpression],
         (at, scope): (usize, Scope<'_>),
     ) -> Result<(Expr, DataType)> {
-        // [ISO/IEC 9075-2:2023 §10.4, §9.18 SR10h iv 1] a function of the schema, an SQL-invoked function or a
-        // distinct type's (D69), then a model of the catalog's, then one registered (D53, D74); of a call grouping
-        // reads as a registered aggregate's, that aggregate. [§6.6 SR11, §6.18] of a column of a structured type,
-        // a method invocation of it.
+        // [ISO/IEC 9075-2:2023 §10.4, §9.18 SR10h iv 1] The call is of the
+        // first of these that takes it. A column of a structured type takes
+        // a method invocation of it [§6.6 SR11, §6.18]. Then come a distance
+        // function, a method of a column of a registered type, a function
+        // of the schema (an SQL-invoked function or a distinct type's,
+        // RULES.md D69), a function built in, a model of the catalog's, and
+        // last a function registered (D53, D74). A call that grouping reads
+        // as a registered aggregate's is that aggregate's.
         if let Some(subject) = schema.and_then(|c| self.lone_basis(c, at)) {
             return self.method_call(&subject, (name, written), scope).or_at(at);
         }
-        // [EXTENSION] key words as arguments, and a distance function of SQL (RULES.md D93).
+        // [EXTENSION] Key words may be arguments, and a distance function
+        // is SQL's own (RULES.md D93).
         let worded = match schema {
             None => self.index_metric(name, written).map_or_else(|| self.worded(name, written), std::borrow::Cow::Owned),
             Some(_) => std::borrow::Cow::Borrowed(written),
@@ -238,7 +245,8 @@ impl Binder<'_> {
         if let Some(measured) = schema.map_or_else(|| self.distance_call(name, args, scope), |_| None) {
             return measured.or_at(at);
         }
-        // Of a column of a registered type, the method of it (RULES.md D87).
+        // Of a column of a registered type it is the method of it
+        // (RULES.md D87).
         if let Some(subject) = schema.and_then(|c| self.extension_basis(c, at)) {
             return self.extension_method((&ValueExpression::Column(subject), None), (name, at), args, scope).or_at(at);
         }
@@ -264,8 +272,8 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §6.6, §6.7, §6.13] A string function or
-    /// concatenation: the function registered under `name`, its operands'
-    /// types checked by it.
+    /// concatenation, the function registered under `name`. It checks its
+    /// operands' types.
     fn function(&self, name: &str, args: &[ValueExpression], scope: Scope<'_>) -> Result<(Expr, DataType)> {
         if let Some(bound) = self.array_function(name, args, scope) {
             return bound;
@@ -279,10 +287,10 @@ impl Binder<'_> {
         if let Some(trim) = trim_named(name) {
             return self.trim(trim, args, scope);
         }
-        // [ISO/IEC 9075-2:2023 §6.31, §6.33] a regular expression
-        // function, each call its own, keeping its last pattern compiled.
-        // [ISO/IEC 9075-2:2023 §6.31] WIDTH_BUCKET, each call its own,
-        // which learns its result type as it is bound [SR21].
+        // [ISO/IEC 9075-2:2023 §6.31, §6.33] A regular expression function
+        // is each call's own, and keeps its last pattern compiled.
+        // [ISO/IEC 9075-2:2023 §6.31] WIDTH_BUCKET is each call's own, and
+        // learns its result type as it is bound [SR21].
         let f = match regex_function(name).or_else(|| width_bucket(name)).or_else(|| paired(name)) {
             Some(f) => ScalarRef(f),
             None => self.db.functions.scalar(name).ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] {name} is not registered")))?,
@@ -295,9 +303,9 @@ impl Binder<'_> {
     }
 
     /// [ISO/IEC 9075:1992 §6.13] `<concatenation>` of character or binary
-    /// strings, the function registered under its name; [ISO/IEC
-    /// 9075-2:2023 §6.47] `<array concatenation>`, if an operand is an
-    /// array, a `?` taking its type [§9.5].
+    /// strings, the function registered under its name. [ISO/IEC
+    /// 9075-2:2023 §6.47] It is `<array concatenation>` if an operand is an
+    /// array, and a `?` takes its type [§9.5].
     fn concatenation(&self, args: &[ValueExpression], scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let bound = self.prebound(args, scope)?;
         let array = bound.iter().flatten().find(|(_, t)| matches!(t, DataType::Array(_))).map(|(_, t)| t.clone());
@@ -324,7 +332,8 @@ impl Binder<'_> {
         Ok((Expr::Call(f, exprs), t))
     }
 
-    /// [X3.135-1986 §5.9 GR4] monadic plus or minus, folded into a constant operand.
+    /// [X3.135-1986 §5.9 GR4] Monadic plus or minus, folded into a
+    /// constant operand.
     pub(super) fn monadic(&self, sign: Sign, inner: &ValueExpression, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (e, t) = self.value_expression(inner, scope)?;
         if t.is_character() {
@@ -341,16 +350,20 @@ impl Binder<'_> {
         })
     }
 
-    /// [X3.135-1986 §5.8] a `<set function specification>`.
+    /// [X3.135-1986 §5.8] A `<set function specification>`.
     pub(super) fn set_function(&self, sf: &SetFunctionSpecification, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let scope = self.pattern_set_function(sf, scope)?;
-        match &sf.arg {
+        // The argument of a general set function and whether it is DISTINCT.
+        // Each other form is bound here, so none is matched again below.
+        let argued = match &sf.arg {
             SetArg::Grouping(columns) => return self.grouping_operation(columns, scope),
             SetArg::Hypothetical(values) => return self.hypothetical(sf, values, scope),
             SetArg::Fraction(fraction) => return self.inverse_distribution(sf, fraction, scope),
             SetArg::Variable(name, at) => return self.pattern_count(sf, name, scope).or_at(*at),
-            SetArg::CountStar | SetArg::Distinct(_) | SetArg::All(_) => {}
-        }
+            SetArg::CountStar => (None, false),
+            SetArg::Distinct(argument) => (Some(&**argument), true),
+            SetArg::All(argument) => (Some(&**argument), false),
+        };
         if let Some(json) = self.json_aggregate(sf, scope) {
             return json;
         }
@@ -371,26 +384,18 @@ impl Binder<'_> {
             .functions
             .aggregate(sf.name)
             .ok_or_else(|| SqlError::new(Code::Api, format!("[DESIGN] the set function {} is not registered", sf.name)))?;
-        match &sf.arg {
-            SetArg::CountStar => self.aggregate(func, (None, false), sf.filter.as_deref(), scope),
-            SetArg::Distinct(argument) => self.aggregate(func, (Some(argument), true), sf.filter.as_deref(), scope),
-            SetArg::All(argument) => self.aggregate(func, (Some(argument), false), sf.filter.as_deref(), scope),
-            SetArg::Grouping(columns) => self.grouping_operation(columns, scope),
-            SetArg::Hypothetical(values) => self.hypothetical(sf, values, scope),
-            SetArg::Fraction(fraction) => self.inverse_distribution(sf, fraction, scope),
-            SetArg::Variable(name, at) => self.pattern_count(sf, name, scope).or_at(*at),
-        }
+        self.aggregate(func, argued, sf.filter.as_deref(), scope)
     }
 
     /// \[EXTENSION\] A call by name of a registered scalar or aggregate
     /// function, of no schema, read while the session took function calls
-    /// (`extension`), no function of the schema being invoked: its
-    /// arguments as `passed` holds them if bound to choose among those.
+    /// (`extension`), no function of the schema being invoked. Its
+    /// arguments are as `passed` holds them if bound to choose among those.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if it names a schema, which a routine invocation does
-    /// and a call of a function registered does not; -104 if the session
+    /// and a call of a function registered does not; -102 if the session
     /// did not take function calls, as SQL-86 has none; -103 if no
     /// function of the name is registered, or none takes its arguments;
     /// the refusal `passed` holds, of a function of the schema of the name,
@@ -447,8 +452,9 @@ impl Binder<'_> {
     }
 
     /// [X3.135-1986 §5.23 GR3] The set function `func` of `arg`, if `arg`
-    /// is an outer reference: the enclosing query's (`binder/subquery.rs`),
-    /// filtered by `filter` there. None if it is not.
+    /// is an outer reference. It is the enclosing query's
+    /// (`binder/subquery.rs`), filtered by `filter` there. None if it is
+    /// not.
     fn outer_set_function(
         &self,
         func: &AggregateRef,
@@ -460,9 +466,9 @@ impl Binder<'_> {
             return Ok(None);
         }
         self.outer_filter(filter)?;
-        // [ISO/IEC 9075:1992 §6.5 SR4] the outer reference alone:
-        // SQL-86's rule of no operators [X3.135-1986 §5.8 SR4] is Entry
-        // SQL's [§6.5, Leveling Rules].
+        // [ISO/IEC 9075:1992 §6.5 SR4] The outer reference is the only
+        // column reference. SQL-86's rule of no operators [X3.135-1986 §5.8
+        // SR4] is Entry SQL's [§6.5, Leveling Rules].
         let mut columns = Vec::new();
         column_references(v, &mut columns);
         if columns.len() > 1 {
@@ -471,9 +477,9 @@ impl Binder<'_> {
         subquery::outer_aggregate(outer, func.clone(), (v, distinct), filter).map(Some)
     }
 
-    /// Bind a set function [X3.135-1986 §5.8] or extension aggregate and register it with the grouping.
-    /// The aggregate function of a window function is bound and kept apart
-    /// instead (`binder/window.rs`).
+    /// A set function [X3.135-1986 §5.8] or extension aggregate, bound and
+    /// registered with the grouping. The aggregate function of a window
+    /// function is bound and kept apart instead (`binder/window.rs`).
     pub(super) fn aggregate(
         &self,
         func: AggregateRef,
@@ -493,7 +499,7 @@ impl Binder<'_> {
             Scope::Select => return Err(rule(NOT_AGGREGATED)),
         };
         let rows = Scope::Rows("[ISO/IEC 9075:1992 §6.5 SR4] a set function argument cannot contain a set function");
-        // [ISO/IEC 9075-2:2023 §6.11 SR1, §9.20] a group's set function,
+        // [ISO/IEC 9075-2:2023 §6.11 SR1, §9.20] A group's set function,
         // made a column of the groups before any window function, holds no
         // nested window function.
         let (call, collation) = self.unnested(|| self.aggregate_call(func, argued, filter, rows))?;
@@ -504,9 +510,9 @@ impl Binder<'_> {
     }
 
     /// The set function `func` of `arg`, bound in `scope`, DISTINCT if so,
-    /// filtered by `filter` if written: its argument, as the Syntax Rules
-    /// have it, and its result type; and the collation of its argument, if
-    /// it is compared by one.
+    /// filtered by `filter` if written. It is given with its argument, as
+    /// the Syntax Rules have it, and its result type, and with the
+    /// collation of its argument if it is compared by one.
     pub(super) fn aggregate_call(
         &self,
         func: AggregateRef,
@@ -518,8 +524,8 @@ impl Binder<'_> {
         let (arg, arg_type) = match arg {
             None => (None, None),
             Some(v) => {
-                // [ISO/IEC 9075:1992 §6.5 SR4] no set function or subquery in
-                // the argument; SQL-86's rule that it reference a column
+                // [ISO/IEC 9075:1992 §6.5 SR4] No set function or subquery is
+                // in the argument. SQL-86's rule that it reference a column
                 // [X3.135-1986 §5.8 SR4] is Entry SQL's alone [Leveling Rules].
                 if v.any(&|e| matches!(e, ValueExpression::Subquery(_))) {
                     return Err(rule("[ISO/IEC 9075:1992 §6.5 SR4] the argument of a set function cannot contain a subquery"));
@@ -539,7 +545,8 @@ impl Binder<'_> {
                 let e = super::structured::keyed_operand(self.context(), (e, t), func.0.name())?;
                 Some(self.keyed_value(e, t, func.0.name())?)
             }
-            // [§9.13 SR1b] INTERSECTION groups its multisets' elements.
+            // [ISO/IEC 9075-2:2023 §9.13 SR1b] INTERSECTION groups its
+            // multisets' elements.
             (Some(e), Some(t)) if func.0.name() == "INTERSECTION" => Some(self.keyed_elements(e, t, "INTERSECTION")?),
             (arg, _) => arg,
         };
@@ -565,10 +572,11 @@ impl Binder<'_> {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §9.16 SR1, §11.9 CR2] A constraint's condition
-/// contains `what`, a potential source of non-determinism by the item
-/// `item` of §9.16 SR1, which a CHECK may contain only with Feature F672,
-/// not claimed: so SQL-92's rule refuses it [ISO/IEC 9075:1992 §11.9 SR6].
+/// [ISO/IEC 9075-2:2023 §9.16 SR1, §11.9 CR2] The error of a constraint's
+/// condition that contains `what`, a potential source of non-determinism
+/// by the item `item` of §9.16 SR1. A CHECK may contain one only with
+/// Feature F672, which is not claimed, so SQL-92's rule refuses it
+/// [ISO/IEC 9075:1992 §11.9 SR6].
 pub(super) fn nondeterministic_source(item: &str, what: &str) -> SqlError {
     rule(format!(
         "[ISO/IEC 9075-2:2023 §9.16 SR1{item}, §11.9 CR2] a CHECK condition shall not contain a potential source of non-determinism: {what}"
@@ -577,7 +585,8 @@ pub(super) fn nondeterministic_source(item: &str, what: &str) -> SqlError {
 
 /// [ISO/IEC 9075-2:2023 §9.16 SR1ap, SR1ar, SR1as] The item of §9.16 SR1
 /// that makes a call of the set function `name` a potential source of
-/// non-determinism: ANY_VALUE, ARRAY_AGG and LISTAGG; of others, none.
+/// non-determinism. Such are ANY_VALUE, ARRAY_AGG and LISTAGG, and of
+/// others there is none.
 pub(super) fn possibly_nondeterministic(name: &str) -> Option<&'static str> {
     [(ANY_VALUE, "ap"), (ARRAY_AGG, "ar"), (LISTAGG, "as")].into_iter().find(|(f, _)| *f == name).map(|(_, item)| item)
 }

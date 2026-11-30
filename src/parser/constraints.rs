@@ -1,6 +1,6 @@
-//! \[EXTENSION\] The constraints of ISO/IEC 9075:1992: `<column constraint
+//! The constraints of ISO/IEC 9075:1992. They are `<column constraint
 //! definition>` [§11.4], `<table constraint definition>` [§11.6], with their
-//! `<constraint name definition>` and `<constraint attributes>` [§10.6]; and
+//! `<constraint name definition>` and `<constraint attributes>` [§10.6], and
 //! the `<set constraints mode statement>` [§14.2].
 
 use super::Parser;
@@ -61,15 +61,15 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.7] ( `<unique column list>` \[,
-    /// `<without overlap specification>`\] ): the columns, and the period
-    /// of `<application time period name>` WITHOUT OVERLAPS, if written.
-    /// WITHOUT is a reserved word of SQL:2023, read here as a word, as
-    /// SQL-92 reserves none of it (`parser/dynamic.rs`).
+    /// `<without overlap specification>`\] ). It gives the columns, and the
+    /// period of `<application time period name>` WITHOUT OVERLAPS, if
+    /// written. WITHOUT is a reserved word of SQL:2023. It is read here as a
+    /// word, since SQL-92 does not reserve it (`parser/dynamic.rs`).
     fn unique_column_list(&mut self) -> Result<(Vec<String>, Option<String>)> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut names = vec![self.identifier()?];
         while self.accept_delim(delim::COMMA) {
-            let period = *self.peek_at(1) == Tok::Identifier(WITHOUT.to_owned());
+            let period = if let Tok::Identifier(s) = self.peek_at(1) { s == WITHOUT } else { false };
             let name = if period { self.application_period_name()? } else { self.identifier()? };
             if self.accept_word(WITHOUT) {
                 self.expect_kw(kw::OVERLAPS)?;
@@ -84,10 +84,10 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §11.8] ( `<column name list>` \[,
     /// `<referencing period specification>`\] ), and of a `<referenced
-    /// table and columns>` its `<referenced period specification>`: the
-    /// columns, and the period of PERIOD `<application time period name>`
-    /// if written. PERIOD is a word told from a column named PERIOD by the
-    /// name after it (`parser/periods.rs`).
+    /// table and columns>` its `<referenced period specification>`. It gives
+    /// the columns, and the period of PERIOD `<application time period
+    /// name>` if written. PERIOD is a word told from a column named PERIOD
+    /// by the name after it (`parser/periods.rs`).
     fn period_column_list(&mut self) -> Result<(Vec<String>, Option<String>)> {
         self.expect_delim(delim::LEFT_PAREN)?;
         let mut names = vec![self.identifier()?];
@@ -145,7 +145,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §8.11] `<unique null treatment>` ::= NULLS
-    /// \[NOT\] DISTINCT, if written: whether NULLS DISTINCT.
+    /// \[NOT\] DISTINCT, if written. It gives whether NULLS DISTINCT.
     ///
     /// # Errors
     ///
@@ -235,8 +235,8 @@ impl Parser {
     }
 
     /// [§11.9] The `<search condition>` of a CHECK, alone, as the catalog
-    /// keeps it: after WITH's `<XML lexically scoped options>`, if written
-    /// [ISO/IEC 9075-14:2006 draft §12.2, §12.4], whose scope it is.
+    /// keeps it. It is after WITH's `<XML lexically scoped options>`, if
+    /// written [ISO/IEC 9075-14:2006 draft §12.2, §12.4], whose scope it is.
     ///
     /// # Errors
     ///
@@ -249,8 +249,8 @@ impl Parser {
     }
 
     /// [§11.9] The `<search condition>` of the CHECK `text` as the
-    /// catalog keeps it, without the XML options before it: what the
-    /// Information Schema shows [ISO/IEC 9075-11:2006 draft §6.14
+    /// catalog keeps it, without the XML options before it. This is what
+    /// the Information Schema shows [ISO/IEC 9075-11:2006 draft §6.14
     /// Description 2a].
     ///
     /// # Errors
@@ -278,8 +278,8 @@ impl Parser {
         Ok(Check { condition, text })
     }
 
-    /// [§10.6] `<constraint attributes>`, if written: what they say, or
-    /// imply [SR3, SR4].
+    /// [§10.6] `<constraint attributes>`, if written. It gives what they
+    /// say, or imply [SR3, SR4].
     pub(super) fn constraint_attributes(&mut self) -> Result<ConstraintAttributes> {
         // <constraint attributes> ::= <constraint check time> [ [ NOT ] DEFERRABLE ]
         //                           | [ NOT ] DEFERRABLE [ <constraint check time> ]

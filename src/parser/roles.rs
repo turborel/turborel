@@ -1,9 +1,10 @@
-//! [ISO/IEC 9075-2:2023 §12.4 to §12.8, §19.3] The statements of roles:
-//! CREATE ROLE, GRANT and REVOKE of roles, DROP ROLE and SET ROLE; and
-//! GRANTED BY, which GRANT and REVOKE of privileges take too.
+//! [ISO/IEC 9075-2:2023 §12.3 to §12.8, §19.3] The statements of roles.
+//! They are CREATE ROLE, GRANT and REVOKE of roles, DROP ROLE and SET
+//! ROLE. Also here is GRANTED BY, which GRANT and REVOKE of privileges take
+//! too.
 //!
-//! ROLE, ADMIN, GRANTED and NONE are read as words, not key words, so the
-//! names that spell them before roles keep their meaning. A GRANT or
+//! ROLE, ADMIN, GRANTED and NONE are read as words, not key words, so a
+//! column or other object may still have any of those names. A GRANT or
 //! REVOKE is of roles if TO or FROM, not ON, ends its list, or if ADMIN
 //! OPTION FOR begins it.
 
@@ -28,9 +29,9 @@ impl Parser {
         matches!(self.peek(), Tok::KeyWord(kw::CREATE | kw::DROP)) && matches!(self.peek_at(1), Tok::Identifier(w) if w == ROLE)
     }
 
-    /// Whether the GRANT or REVOKE next is of roles: ADMIN OPTION FOR
-    /// follows REVOKE, or TO or FROM, outside parentheses, comes before
-    /// any ON.
+    /// Whether the GRANT or REVOKE next is of roles. It is if ADMIN OPTION
+    /// FOR follows REVOKE, or if TO or FROM, outside parentheses, comes
+    /// before any ON.
     pub(super) fn at_role_grant(&self) -> bool {
         if matches!(self.peek_at(1), Tok::Identifier(w) if w == ADMIN) {
             return true;
@@ -138,7 +139,7 @@ impl Parser {
         }
     }
 
-    /// GRANTED BY `<grantor>`, if it is next [§12.2 SR6, §12.5, §12.7].
+    /// GRANTED BY `<grantor>`, if it is next [§12.2 SR5, §12.5, §12.7].
     pub(super) fn granted_by(&mut self) -> Result<Option<Grantor>> {
         if !self.accept_word(GRANTED) {
             return Ok(None);
@@ -147,7 +148,7 @@ impl Parser {
         self.grantor().map(Some)
     }
 
-    /// [§12.8] `<grantor>` ::= CURRENT_USER | CURRENT_ROLE.
+    /// [§12.3] `<grantor>` ::= CURRENT_USER | CURRENT_ROLE, as §12.8 determines it.
     fn grantor(&mut self) -> Result<Grantor> {
         if self.accept_kw(kw::CURRENT_USER) {
             return Ok(Grantor::CurrentUser);
@@ -159,8 +160,8 @@ impl Parser {
         Err(self.syntax("expected CURRENT_USER or CURRENT_ROLE"))
     }
 
-    /// Whether SET ROLE is next: ROLE after SET, not a setting's name, that
-    /// "=", TO or a period would follow.
+    /// Whether SET ROLE is next. That is ROLE after SET, not a setting's
+    /// name, which "=", TO or a period would follow.
     pub(super) fn at_set_role(&self) -> bool {
         matches!(self.peek_at(1), Tok::Identifier(w) if w == ROLE)
             && !matches!(self.peek_at(2), Tok::Delimiter(delim::EQUALS | delim::PERIOD) | Tok::KeyWord(kw::TO))

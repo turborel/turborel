@@ -1,8 +1,9 @@
-//! [ISO/IEC 9075-2:2023 §4.4.1] A binary string's value: a sequence of
+//! [ISO/IEC 9075-2:2023 §4.4.1] A binary string's value is a sequence of
 //! octets. Two compare octet by octet [§8.2 GR5], a string before every
-//! longer one it begins, so trailing X'00' octets count: the choice of
-//! IA219 that a string beginning another and followed by X'00' octets is
-//! less than it, and of IA022 that trailing X'00' octets are significant.
+//! longer one it begins, so trailing X'00' octets count. That is the
+//! choice of IA219 that a string beginning another and followed by X'00'
+//! octets is less than it, and of IA022 that trailing X'00' octets are
+//! significant [§4.4.2].
 //!
 //! Its key orders as the strings compare, and no key begins another. Each
 //! octet is itself, but a 0 octet is followed by `ESCAPE`, and the key
@@ -30,9 +31,10 @@ const END: u8 = 0;
 /// The radix of a `<hexit>` [§5.3].
 const HEX_RADIX: u32 = 16;
 
-/// The octets a binary string held in its value takes at most: what
-/// leaves the value three words, as a `String` is, so nothing that holds
-/// one grows past what holds a character string's text (RULES.md D961).
+/// The octets a binary string held in its value takes at most. It is
+/// what leaves the value three words, as a `String` is, so nothing that
+/// holds one grows past what holds a character string's text (RULES.md
+/// D961).
 pub const INLINE: usize = 22;
 
 /// A binary string's value.
@@ -42,9 +44,9 @@ pub struct Binary(Form);
 /// How a binary string is held.
 #[derive(Clone)]
 enum Form {
-    /// In the value: its first `len` octets.
+    /// In the value, as its first `len` octets.
     Inline {
-        /// The octets of the string.
+        /// How many octets the string is.
         len: u8,
         /// The string, then zeros.
         octets: [u8; INLINE],
@@ -66,8 +68,8 @@ impl Binary {
         Binary(held(&octets).unwrap_or_else(|| Form::Shared(Arc::from(octets))))
     }
 
-    /// The string of `octets`, copied from where they are: into the value
-    /// with no allocation if they fit.
+    /// The string of `octets`, copied from where they are. They go into
+    /// the value with no allocation if they fit.
     pub fn of(octets: &[u8]) -> Binary {
         Binary(held(octets).unwrap_or_else(|| Form::Shared(Arc::from(octets))))
     }
@@ -220,7 +222,7 @@ impl Hash for Binary {
     }
 }
 
-// Unit tests: a binary string's literals, operations and keys (RULES.md
+// Unit tests of a binary string's literals, operations and keys (RULES.md
 // R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests {
@@ -271,10 +273,9 @@ mod tests {
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §5.3 SR4, §6.31 GR3,
     /// §6.32 GR3] a literal's hexits make octets, two to each, spaces
     /// passed over, even within a pair, but no other character and no
-    /// odd hexit; SUBSTRING
-    /// takes octets from a position, as many as there are at most; ||
-    /// joins two; POSITION finds the first occurrence, 1 for the empty
-    /// string and 0 for none; a string shows as its hexits.
+    /// odd hexit; SUBSTRING takes octets from a position, as many as there
+    /// are at most; || joins two; POSITION finds the first occurrence, 1
+    /// for the empty string and 0 for none; a string shows as its hexits.
     #[test]
     fn binary_strings_are_made_cut_joined_and_searched() {
         let s = Binary::of_hex("0a ff 1B").unwrap();

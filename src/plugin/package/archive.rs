@@ -1,6 +1,6 @@
-//! \[EXTENSION\] The package file, format 1 (design document §13.1,
-//! VERSIONING.md), turborel's own archive, little-endian as `bytes.rs`
-//! writes:
+//! \[EXTENSION\] The package file, format 1 (RULES.md D173,
+//! VERSIONING.md). It is turborel's own archive, little-endian as
+//! `bytes.rs` writes it.
 //!
 //! ```text
 //! file      := "TBX\0" | format u8 (1) | count u32 | entry...
@@ -19,6 +19,7 @@ use crate::bytes::{Put, Reader};
 use crate::error::Result;
 use crate::plugin::MANIFEST_FILE;
 use crate::plugin::manifest::{Manifest, inside};
+use crate::plugin::payload::checked_count;
 
 use super::FORMAT;
 use super::crypto::{Digest, PackageCrypto, PublicKey, Signature, Signer};
@@ -38,9 +39,9 @@ pub enum EntryKind {
     Manifest,
     /// An executable its manifest names.
     Executable,
-    /// A document, under `doc/`.
+    /// A document under `doc/`, or the file LICENSE FILE names.
     Doc,
-    /// Any other file.
+    /// A file under `data/`.
     Data,
     /// A script of UPGRADE FROM.
     Upgrade,
@@ -79,7 +80,8 @@ pub struct Entry {
     pub content: Vec<u8>,
 }
 
-/// A package: its entries, the manifest first, and its signature.
+/// A package, its entries and its signature. A package packed from a
+/// project holds the manifest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Package {
     /// The entries.
@@ -145,10 +147,14 @@ impl Package {
     }
 
     /// Its file's bytes.
-    pub fn write(&self) -> Vec<u8> {
+    ///
+    /// # Errors
+    ///
+    /// SQLSTATE 38T03 if it holds more entries than a count holds.
+    pub fn write(&self) -> Result<Vec<u8>> {
         let mut out = MAGIC.to_vec();
         out.put_u8(FORMAT);
-        out.put_u32(u32::try_from(self.entries.len()).unwrap_or(u32::MAX));
+        out.put_u32(checked_count(self.entries.len())?);
         for e in &self.entries {
             out.put_str(&e.path);
             out.put_u8(e.kind.code());
@@ -163,7 +169,7 @@ impl Package {
             }
             None => out.put_u8(0),
         }
-        out
+        Ok(out)
     }
 
     /// The package `bytes` hold, each entry's digest checked.
@@ -233,7 +239,7 @@ fn check_entries(package: &Package) -> Result<()> {
     Ok(())
 }
 
-/// The message a package's signature is of: its manifest and each
+/// The message a package's signature is of. It is its manifest and each
 /// entry's path and digest, in order.
 pub fn signed_message(manifest: &[u8], entries: &[(&str, &Digest)]) -> Vec<u8> {
     let mut message = SIGNED_MAGIC.to_vec();

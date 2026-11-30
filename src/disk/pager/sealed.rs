@@ -1,7 +1,7 @@
-//! \[DESIGN\] A pager file's pages as bytes on the file (RULES.md D30):
-//! each sealed with its trailer, its number, the name of the key its
-//! checksum is made with if the file's hash function is keyed, and the
-//! digest of all before it; and unsealed, verified by the function keyed
+//! \[DESIGN\] A pager file's pages as bytes on the file (RULES.md D30).
+//! Each is sealed with its trailer. That holds its number, the name of the
+//! key its checksum is made with if the file's hash function is keyed, and
+//! the digest of all before it. A page is unsealed by the function keyed
 //! as its trailer names (`named.rs`), so a page keeps its key while the
 //! file's changes.
 
@@ -13,16 +13,17 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::{KEY_FIELD, key_field, read_key_field};
 
 impl Pager {
-    /// Bytes of a page's body: the page less its trailer.
+    /// Bytes of a page's body, the page less its trailer.
     pub(super) fn body_size(&self) -> usize {
         self.page_size.saturating_sub(self.hash.trailer_len())
     }
 
-    /// The byte offset of page `id`.
+    /// The byte offset of page `id`, past the header.
     pub(super) fn offset(&self, id: u64) -> Result<u64> {
         let page = u64::try_from(self.page_size).unwrap_or(u64::MAX);
-        id.checked_add(1)
-            .and_then(|slot| slot.checked_mul(page))
+        let header = u64::try_from(format::header_len(self.page_size)).unwrap_or(u64::MAX);
+        id.checked_mul(page)
+            .and_then(|at| at.checked_add(header))
             .ok_or_else(|| SqlError::new(Code::Io, format!("[DESIGN] page {id} of {} would be beyond 2^64 bytes", self.path.display())))
     }
 
@@ -40,8 +41,8 @@ impl Pager {
         out.extend_from_slice(digest.as_bytes());
     }
 
-    /// The body of page `id` within its bytes `page`; `None` if it was never
-    /// written.
+    /// The body of page `id` within its bytes `page`, or `None` if it was
+    /// never written.
     pub(super) fn unseal<'a>(&self, id: u64, page: &'a [u8]) -> Result<Option<&'a [u8]>> {
         if page.iter().all(|&b| b == 0) {
             return Ok(None);
@@ -70,14 +71,14 @@ impl Pager {
         Err(SqlError::new(Code::Corrupt, format!("[DESIGN] page {id} of {}: {why}", self.path.display())))
     }
 
-    /// The body of page `id`; `None` if it was never written.
+    /// The body of page `id`, or `None` if it was never written.
     pub(super) fn read_body(&self, id: u64) -> Result<Option<Vec<u8>>> {
         if id >= self.on_file.load(Ordering::Acquire) {
             return Ok(None);
         }
         let mut page = self.read_run(id, 1)?;
-        // [DESIGN] RULES.md D474: the body is the page's front, so the
-        // page read is cut to it, not copied.
+        // [DESIGN] RULES.md D474. The body is the page's front, so the page
+        // read is cut to it, not copied.
         let Some(body) = self.unseal(id, &page)?.map(<[u8]>::len) else { return Ok(None) };
         page.truncate(body);
         Ok(Some(page))

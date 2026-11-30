@@ -2,10 +2,11 @@
 //! extension point. A `StorageEngine` makes a `TableStorage` for each base table. An engine hands back rows by id, scans them, prices those
 //! operations, and declares what it can do inside a transaction. No planner or executor knows which it is.
 //!
-//! Every method takes `&self`: an engine guards its own state, which is the shape a thread-safe engine needs. Every data method takes the
+//! Every method takes `&self`, because an engine guards its own state, as a thread-safe engine must. Every data method takes the
 //! `TxId`, which is also the transaction's logical start timestamp, and commit hands each engine the transaction's commit timestamp
-//! (RULES.md D29), so an engine with its own concurrency control (say, multi-versioning) can show each transaction what it should see. Two
-//! engines of one code are built in (`engine/rows.rs`, RULES.md D31), "rowstore", the default, and "columnstore", freezing rows by column.
+//! (RULES.md D29). So an engine with its own concurrency control (say, multi-versioning) can show each transaction what it should see.
+//! Two engines of one code are built in (`engine/rows.rs`, RULES.md D31). They are "rowstore", the default, and "columnstore", which
+//! freezes rows by column.
 
 mod batch;
 mod condition;

@@ -28,7 +28,7 @@ pub struct Schema {
     /// Its `<unqualified schema name>`, the `<schema authorization
     /// identifier>` if none is written \[SR1\].
     pub name: String,
-    /// The `<schema authorization identifier>`, if written: else the
+    /// The `<schema authorization identifier>`, if written, else the
     /// session's \[SR2b\].
     pub auth: Option<String>,
     /// The `<collation definition>`s, in order [ISO/IEC 9075-2:2023 §11.43].
@@ -69,9 +69,9 @@ pub struct Schema {
     pub defined: Vec<(usize, SchemaStatement)>,
 }
 
-/// \[EXTENSION\] [ISO/IEC 9075:1992 §20.1] An `<SQL schema statement>` of
+/// \[EXTENSION\] [ISO/IEC 9075:1992 §12.5] An `<SQL schema statement>` of
 /// those implemented outside a `<schema definition>`, run in a transaction
-/// (RULES.md D33): a `<table definition>` [§11.3], a `<view definition>`
+/// (RULES.md D33). It is a `<table definition>` [§11.3], a `<view definition>`
 /// [§11.19], a `<grant statement>` [§11.36], a `<revoke statement>`
 /// [§11.37], a `<domain definition>` [§11.21], an `<alter domain
 /// statement>` [§11.22] or an `<assertion definition>` [§11.34].
@@ -111,7 +111,7 @@ pub enum SchemaStatement {
     Module(Box<ModuleDefinition>),
     /// An `<alter type statement>` [ISO/IEC 9075-2:2023 §11.53].
     AlterType(super::AlterType),
-    /// An `<SQL-invoked method>` [ISO/IEC 9075-2:2023 §11.60, §11.61].
+    /// An SQL-invoked method [ISO/IEC 9075-2:2023 §11.60].
     Method(Box<super::MethodDefinition>),
     /// A `<user-defined cast definition>` [ISO/IEC 9075-2:2023 §11.63].
     Cast(Box<super::CastDefinition>),
@@ -132,17 +132,17 @@ pub enum SchemaStatement {
     /// \[EXTENSION\] CREATE EXTENSION or ALTER EXTENSION ... UPDATE
     /// (RULES.md D168).
     Extension(Box<super::ExtensionStatement>),
-    /// \[EXTENSION\] CREATE GRAPH TYPE (graph standard §4.3).
+    /// \[EXTENSION\] CREATE GRAPH TYPE [GS §4.3].
     GraphType(Box<super::GraphTypeDefinition>),
-    /// \[EXTENSION\] CREATE GRAPH, of a GQL graph typed or open (§4.3).
+    /// \[EXTENSION\] CREATE GRAPH, of a GQL graph typed or open [GS §4.3].
     GqlGraph(super::GqlGraphDefinition),
     /// \[EXTENSION\] An `<XML Schema definition>` [ISO/IEC 9075-14:2006
     /// draft §4.2.6].
     XmlSchema(Box<super::XmlSchemaDefinition>),
     /// \[EXTENSION\] An `<XQuery module definition>` (RULES.md D106).
     XQueryModule(Box<super::XQueryModuleDefinition>),
-    /// \[EXTENSION\] An `<alter XQuery module statement>` (RULES.md D106):
-    /// its LOCATION, if written, and its text replace the module's.
+    /// \[EXTENSION\] An `<alter XQuery module statement>` (RULES.md D106).
+    /// Its LOCATION, if written, and its text replace the module's.
     AlterXQueryModule(Box<super::XQueryModuleDefinition>),
 }
 
@@ -180,13 +180,13 @@ pub struct AssertionDefinition {
 pub struct DomainDefinition {
     /// The `<domain name>`.
     pub name: TableName,
-    /// The `<data type>`, or \[EXTENSION\] a type beyond the standard: a
+    /// The `<data type>`, or \[EXTENSION\] a type beyond the standard. A
     /// name alone is one, never a domain.
     pub data_type: TypeName,
     /// The `<default option>` of its `<default clause>`, if written.
     pub default: Option<DefaultOption>,
-    /// The `<domain constraint>`s: each a `<check constraint definition>`,
-    /// VALUE in it a column named VALUE.
+    /// The `<domain constraint>`s. Each is a `<check constraint
+    /// definition>`, with VALUE in it a column named VALUE.
     pub constraints: Vec<TableConstraint>,
     /// The `<collation name>` of its `<collate clause>`, if written.
     pub collate: Option<TableName>,
@@ -202,7 +202,7 @@ pub struct AlterDomain {
     pub action: AlterDomainAction,
 }
 
-/// [ISO/IEC 9075:1992 §11.22–§11.26] `<alter domain action>`.
+/// [ISO/IEC 9075:1992 §11.22 to §11.26] `<alter domain action>`.
 #[derive(Debug, Clone)]
 pub enum AlterDomainAction {
     /// SET `<default clause>` [§11.23].
@@ -219,7 +219,7 @@ pub enum AlterDomainAction {
 /// written after its element type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Collection {
-    /// ARRAY \[`[` `<maximum cardinality>` `]`\]: its maximum cardinality.
+    /// ARRAY \[`[` `<maximum cardinality>` `]`\], of its maximum cardinality.
     Array(u32),
     /// MULTISET.
     Multiset,
@@ -228,8 +228,8 @@ pub enum Collection {
 impl Collection {
     /// [ISO/IEC 9075-2:2023 §6.5 GR1] The collection of no element of the
     /// type `t`, if it is of this kind, or a distinct type whose source
-    /// type is [§11.5 SR4e]: an `<empty specification>` of this kind cast
-    /// to it \[SR1\].
+    /// type is [§11.5 SR4e]. It is an `<empty specification>` of this kind
+    /// cast to it \[SR1\].
     pub fn empty_of(self, t: &DataType) -> Option<Value> {
         let none = || std::sync::Arc::from(Vec::new());
         match self {
@@ -264,30 +264,30 @@ impl Collection {
 pub enum TypeName {
     /// A `<data type>` that names no type.
     Data(DataType),
-    /// A `<domain name>`: the domain's data type; or [ISO/IEC 9075-2:2023
-    /// §6.1] a `<path-resolved user-defined type name>`, a distinct type
-    /// (RULES.md D69); or, unqualified and neither's, a type beyond the
-    /// standard (RULES.md D53).
+    /// A `<domain name>`, of the domain's data type. It may also be
+    /// [ISO/IEC 9075-2:2023 §6.1] a `<path-resolved user-defined type
+    /// name>`, a distinct type (RULES.md D69). Unqualified and neither's, it
+    /// is a type beyond the standard (RULES.md D53).
     Domain(TableName),
     /// [ISO/IEC 9075-2:2023 §6.1] `<reference type>` ::= REF (
-    /// `<referenced type>` ) \[`<scope clause>`\]: the structured type and
-    /// the scope's table.
+    /// `<referenced type>` ) \[`<scope clause>`\]. It holds the structured
+    /// type and the scope's table.
     Reference(TableName, Option<TableName>),
     /// [ISO/IEC 9075-2:2023 §6.1] `<collection type>`, `<data type>` ARRAY
     /// \[`[` `<maximum cardinality>` `]`\] or `<data type>` MULTISET, its
     /// element type naming a type.
     Collection(Box<TypeName>, Collection),
     /// [ISO/IEC 9075-2:2023 §6.1] `<row type>`, a field's type naming a
-    /// type: each field's name and type.
+    /// type. It holds each field's name and type.
     Row(Vec<(String, TypeName)>),
     /// [ISO/IEC 9075-14:2006 draft §6.1] XML(DOCUMENT(XMLSCHEMA ...)) or
-    /// XML(CONTENT(XMLSCHEMA ...)): its primary modifier, and the
+    /// XML(CONTENT(XMLSCHEMA ...)). It holds its primary modifier, and the
     /// registered XML Schema its `<XML valid according to what>` and
     /// `<XML valid element clause>` indicate \[SR4\] [§11.6], resolved as a
     /// statement is processed.
     XmlSchema(crate::xml::Syntax, Box<super::XmlValidAccording>),
     /// \[EXTENSION\] A type beyond the standard with parameters, as its
-    /// name and `(a [, b ...])` write it (RULES.md D53): no domain takes
+    /// name and `(a [, b ...])` write it (RULES.md D53). No domain takes
     /// parameters.
     Extension {
         /// The type's name.
@@ -298,8 +298,8 @@ pub enum TypeName {
 }
 
 /// \[EXTENSION\] A parameter of a type beyond the standard, as written
-/// (RULES.md D53): an unsigned integer, or a word or `*` that the type's
-/// kind gives a number (`SqlType::param_word`).
+/// (RULES.md D53). It is an unsigned integer, or a word or `*` that the
+/// type's kind gives a number (`SqlType::param_word`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypeParam {
     /// An unsigned integer.
@@ -325,8 +325,8 @@ pub struct ViewDefinition {
     /// were written [ISO/IEC 9075:1992 §11.19 SR13].
     pub check_option: Option<CheckLevels>,
     /// [ISO/IEC 9075-2:2023 §11.32] Of a referenceable view, its OF and
-    /// UNDER, and its `<view element>`s: a self-referencing column
-    /// specification and column options.
+    /// UNDER, and its `<view element>`s. These are a self-referencing
+    /// column specification and column options.
     pub typed: Option<Box<(super::TypedTable, Vec<TableElement>)>>,
 }
 
@@ -334,7 +334,7 @@ pub struct ViewDefinition {
 /// views a view's WITH CHECK OPTION checks a row against \[GR11\].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CheckLevels {
-    /// The row appears in the view: its condition and those of the views
+    /// The row appears in the view. Its condition and those of the views
     /// under it hold \[GR11a\].
     Cascaded,
     /// The view's own condition holds of a row that appears in the table
@@ -356,20 +356,20 @@ pub struct TableDefinition {
     /// Of a temporary table, its kind and ON COMMIT, DELETE ROWS if none
     /// is written \[SR4\].
     pub temporary: Option<Temporary>,
-    /// The `<table element>`s, in order: none of an `<as subquery
-    /// clause>`.
+    /// The `<table element>`s, in order. An `<as subquery clause>` has
+    /// none.
     pub elements: Vec<TableElement>,
     /// Its `<as subquery clause>`, if written.
     pub subquery: Option<Box<super::AsSubquery>>,
     /// \[EXTENSION\] Its engine and options, if written.
     pub storage: TableStorage,
-    /// [ISO/IEC 9075-2:2023 §11.3] Its `<typed table clause>`, if written:
-    /// its elements are then of `<typed table element>`s.
+    /// [ISO/IEC 9075-2:2023 §11.3] Its `<typed table clause>`, if written.
+    /// Its elements are then of `<typed table element>`s.
     pub typed: Option<Box<super::TypedTable>>,
     /// [ISO/IEC 9075-2:2023 §11.3] Where WITH SYSTEM VERSIONING begins, if
     /// written.
     pub versioning: Option<usize>,
-    /// \[EXTENSION\] (§4.2) AS NODE or AS EDGE, if written, and where.
+    /// \[EXTENSION\] [GS §4.2] AS NODE or AS EDGE, if written, and where.
     pub graph: Option<(crate::catalog::NativeKind, usize)>,
     /// \[EXTENSION\] Its PARTITION BY and PARTITION OF, if written (RULES.md D153).
     pub partitioning: Option<Box<super::TablePartitioning>>,
@@ -404,7 +404,7 @@ pub struct TableOptionValue {
 pub enum OptionValue {
     /// A `<literal>`.
     Literal(Literal),
-    /// An `<identifier>`: a word, or a name.
+    /// An `<identifier>`, a word or a name.
     Word(String),
 }
 
@@ -421,8 +421,8 @@ pub enum TableElement {
     Like(super::LikeClause),
     /// [ISO/IEC 9075-2:2023 §11.3] `<self-referencing column
     /// specification>` ::= REF IS `<self-referencing column name>`
-    /// \[`<reference generation>`\]: its name, its generation, and where it
-    /// is written.
+    /// \[`<reference generation>`\]. It holds its name, its generation, and
+    /// where it is written.
     SelfReferencing(String, super::RefGeneration, usize),
     /// [ISO/IEC 9075-2:2023 §11.3] `<column options>`.
     Options(super::ColumnOptions),
@@ -442,7 +442,7 @@ pub enum TableElement {
 pub struct ColumnDefinition {
     /// The `<column name>`.
     pub name: String,
-    /// Where it begins in the statement: a character offset, for the
+    /// Where it begins in the statement. It is a character offset, for the
     /// positions of errors (`SqlError::or_at`).
     pub at: usize,
     /// Its `<data type>` or `<domain name>`, which only a column with a
@@ -497,12 +497,12 @@ pub struct ColumnConstraint {
 }
 
 /// [ISO/IEC 9075:1992 §10.6] What `<constraint attributes>` say, written or
-/// implicit \[SR3, SR4\]: by default, not deferrable and immediate.
+/// implicit \[SR3, SR4\]. By default they are not deferrable and immediate.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ConstraintAttributes {
     /// DEFERRABLE \[GR1\].
     pub deferrable: bool,
-    /// INITIALLY DEFERRED: its initial constraint mode deferred \[GR2\].
+    /// INITIALLY DEFERRED. Its initial constraint mode is deferred \[GR2\].
     pub initially_deferred: bool,
 }
 
@@ -538,8 +538,8 @@ pub struct TableConstraint {
 }
 
 /// [ISO/IEC 9075-2:2023 §8.11 SR3, §11.7 SR5] The `<unique null treatment>`
-/// implicit where none is written, implementation-defined (ID106): NULLS
-/// DISTINCT, as every key and UNIQUE predicate was before one could be
+/// implicit where none is written, implementation-defined (ID106). It is
+/// NULLS DISTINCT, as every key and UNIQUE predicate was before one could be
 /// written. A `<column constraint>` writes none [§11.4].
 pub const IMPLICIT_NULLS_DISTINCT: bool = true;
 
@@ -549,7 +549,7 @@ pub const IMPLICIT_NULLS_DISTINCT: bool = true;
 #[derive(Debug, Clone)]
 pub enum TableConstraintKind {
     /// [§11.7] `<unique specification>` \[`<unique null treatment>`\]
-    /// (`<unique column list>`): UNIQUE, or PRIMARY KEY if `primary`.
+    /// (`<unique column list>`). It is UNIQUE, or PRIMARY KEY if `primary`.
     Unique {
         /// PRIMARY KEY was written.
         primary: bool,
@@ -575,7 +575,7 @@ pub enum TableConstraintKind {
     },
     /// [§11.9] A `<check constraint definition>`.
     Check(Check),
-    /// \[EXTENSION\] (§4.2) `<connection constraint>` ::= CONNECTION (
+    /// \[EXTENSION\] [GS §4.2] `<connection constraint>` ::= CONNECTION (
     /// `<connection clause>` \[{, `<connection clause>`}...\] ) \[ON DELETE
     /// {CASCADE | NO ACTION}\], where `<connection clause>` ::= `<table
     /// name>` TO `<table name>`.

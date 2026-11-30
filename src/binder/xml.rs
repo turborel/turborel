@@ -36,28 +36,28 @@ use crate::value::DataType;
 use crate::value::xml::{Typing, XmlType, schema_combined};
 use crate::xml::{Syntax, VERSION_10, VERSION_11, Version, Whitespace};
 
-/// [§6.8 SR2d, SR4g] implementation-defined: the version a serialization
-/// writes if it names none, XML 1.0, which every processor reads.
+/// [§6.8 SR2d, SR4g] Implementation-defined. The version a serialization
+/// writes if it names none is XML 1.0, which every processor reads.
 pub const IMPLICIT_VERSION: Version = Version::V10;
 
-/// [§6.8 SR4d, SR4e] implementation-defined: the `<XML encoding name>`s of
-/// a binary serialization, UTF8 and UTF16, and the one it writes if it
-/// names none, UTF8.
+/// [§6.8 SR4d, SR4e] Implementation-defined. The `<XML encoding name>`s of
+/// a binary serialization are UTF8 and UTF16. The one it writes if it names
+/// none is UTF8.
 pub const ENCODINGS: [&str; 2] = ["UTF8", "UTF16"];
 
-/// [§6.13 SR1] implementation-defined: the `<XML returning clause>` of an
-/// XMLDOCUMENT that writes none, RETURNING CONTENT, as its value is one
+/// [§6.13 SR1] Implementation-defined. The `<XML returning clause>` of an
+/// XMLDOCUMENT that writes none is RETURNING CONTENT, as its value is one
 /// document node.
 pub const IMPLICIT_RETURNING: Returning = Returning::Content;
 
-/// [§6.13 SR3a] implementation-defined: the declared type of XMLDOCUMENT
-/// RETURNING CONTENT, XML(CONTENT(UNTYPED)), so the publishing operators
-/// make what an UNTYPED column takes; §10.19 makes its value so, its nodes'
-/// types dropped \[GR9a\].
+/// [§6.13 SR3a] Implementation-defined. The declared type of XMLDOCUMENT
+/// RETURNING CONTENT is XML(CONTENT(UNTYPED)), so the publishing operators
+/// make what an UNTYPED column takes. §10.19 makes its value so, its nodes'
+/// types dropped \[GR2b\].
 pub const DOCUMENT_CONTENT: XmlType = XmlType::Content(Typing::Untyped);
 
 impl Binder<'_> {
-    /// An SQL/XML operator: bound, and type-checked.
+    /// An SQL/XML operator, bound and type-checked.
     pub(super) fn xml_operator(&self, x: &XmlOperator, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         match x {
             XmlOperator::Cast { operand, target, passing } => self.xml_cast_specification(operand.as_ref(), target, *passing, scope),
@@ -91,9 +91,9 @@ impl Binder<'_> {
         }
     }
 
-    /// [§6.16] XMLPARSE: a character or binary string parsed, its declared
-    /// type \[SR1\] implementation-defined: XML(DOCUMENT(UNTYPED)) or
-    /// XML(CONTENT(UNTYPED)), as every node a parse makes is untyped
+    /// [§6.16] XMLPARSE, a character or binary string parsed. Its declared
+    /// type \[SR1\] is implementation-defined. It is XML(DOCUMENT(UNTYPED))
+    /// or XML(CONTENT(UNTYPED)), as every node a parse makes is untyped
     /// [§10.16 GR9] [XQueryDM §6.2.3].
     fn xml_parse(&self, syntax: Syntax, operand: &ValueExpression, whitespace: Whitespace, scope: Scope<'_>) -> Result<(Expr, DataType)> {
         let (expr, t) = self.value_expression(operand, scope)?;
@@ -110,8 +110,8 @@ impl Binder<'_> {
         Ok((call, DataType::Xml(result)))
     }
 
-    /// [§6.5 SR1] CAST of `operand` to `target`, `passing` written: of a
-    /// value expression, not NULL, of an XML type, to one.
+    /// [§6.5 SR1] CAST of `operand` to `target`, `passing` written. It is of
+    /// a value expression, not NULL, of an XML type, to one.
     pub(super) fn xml_cast_passing(
         &self,
         operand: Option<&ValueExpression>,
@@ -133,8 +133,8 @@ impl Binder<'_> {
     }
 
     /// [§8.2, §8.3] `value` IS \[NOT\] DOCUMENT or CONTENT, as `syntax`
-    /// says: of one `<XML value expression>` \[SR1\]; IS NOT the negation
-    /// of IS \[SR2\].
+    /// says. It is of one `<XML value expression>` \[SR1\]. IS NOT is the
+    /// negation of IS \[SR2\].
     pub(super) fn xml_predicate(&self, value: &RowValue, syntax: Syntax, not: bool, scope: Scope<'_>) -> Result<Cond> {
         let (what, clause) = match syntax {
             Syntax::Document => ("IS DOCUMENT", "§8.3 SR1"),
@@ -150,7 +150,7 @@ impl Binder<'_> {
         Ok(negated(Cond::Value(Expr::Call(ScalarRef(Arc::new(XmlIs(syntax))), vec![e])), not))
     }
 
-    /// [§6.9] An `<XML value expression>` of `what`: of an XML type \[SR1\].
+    /// [§6.9] An `<XML value expression>` of `what`, of an XML type \[SR1\].
     fn xml_value_expression(&self, operand: &ValueExpression, scope: Scope<'_>, what: &str) -> Result<Expr> {
         let (expr, t) = self.value_expression(operand, scope)?;
         if !matches!(t, DataType::Xml(_)) {
@@ -162,13 +162,13 @@ impl Binder<'_> {
 
 impl Binder<'_> {
     /// [§6.5] CAST of `e`, of type `t`, to `target`, one of them an XML
-    /// type, passed as `passing` says: of an XML type to an XML type alone
-    /// \[SR3\]; BY REF, of a type assignable to `target` \[SR4\], its nodes
-    /// themselves; BY VALUE, to a type of XMLSCHEMA XMLVALIDATE of the
-    /// value \[GR1b i 1\], to an XML(DOCUMENT(ANY)), XML(CONTENT(ANY)) or
-    /// XML(SEQUENCE) type a copy of it [§10.18] \[GR1b i 2\], to an UNTYPED
-    /// type an unvalidated document node [§10.19] \[GR1b i 3\]. Each is
-    /// first of `target`'s primary type \[GR1a\].
+    /// type, passed as `passing` says. It is of an XML type to an XML type
+    /// alone \[SR3\]. BY REF, of a type assignable to `target` \[SR4\], it is
+    /// its nodes themselves. BY VALUE, to a type of XMLSCHEMA it is
+    /// XMLVALIDATE of the value \[GR1b i 1\]. To an XML(DOCUMENT(ANY)),
+    /// XML(CONTENT(ANY)) or XML(SEQUENCE) type it is a copy of it [§10.18]
+    /// \[GR1b i 2\]. To an UNTYPED type it is an unvalidated document node
+    /// [§10.19] \[GR1b i 3\]. Each is first of `target`'s primary type \[GR1a\].
     ///
     /// # Errors
     ///
@@ -199,9 +199,9 @@ impl Binder<'_> {
     }
 }
 
-/// [§10.3 SR1] The result type of values of `types`, one an XML type:
-/// all XML types \[SR1a\]; XML(SEQUENCE) if one is \[SR1b i\]; the one
-/// type, if one \[SR1b ii 2 A\]; XML(DOCUMENT(UNTYPED)) if all are
+/// [§10.3 SR1] The result type of values of `types`, one an XML type.
+/// All must be XML types \[SR1a\]. It is XML(SEQUENCE) if one is \[SR1b i\];
+/// the one type, if one \[SR1b ii 2 A\]; XML(DOCUMENT(UNTYPED)) if all are
 /// \[SR1b ii 2 B I\]; XML(CONTENT(UNTYPED)) if all are UNTYPED \[SR1b ii
 /// 2 B II\]; of XMLSCHEMA, if all are, of one registered XML Schema, what
 /// they have in common, DOCUMENT if all are \[SR1b ii 2 B III to VIII\];
@@ -237,7 +237,7 @@ pub(super) fn xml_set_type(types: &[DataType], clause: &str) -> Result<DataType>
     Ok(DataType::Xml(combined))
 }
 
-/// [§6.8 SR2, SR4] What XMLSERIALIZE writes: as `syntax` says, to
+/// [§6.8 SR2, SR4] What XMLSERIALIZE writes. It writes as `syntax` says, to
 /// `target`, a character or a binary string type, in `encoding` if a
 /// binary one, of `version`, '1.0' or '1.1', with a declaration as
 /// `declaration` says.

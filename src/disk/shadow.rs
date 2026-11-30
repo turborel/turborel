@@ -1,62 +1,66 @@
-//! \[DESIGN\] Shadow files (RULES.md D30): a file whose writes reach it only
-//! a batch at a time, at a commit, so after a crash it holds exactly what
-//! the last commit left. `ShadowFileSystem` wraps a `FileSystem`; each file
-//! it opens is shadowed, and each file it makes or removes is made or
+//! \[DESIGN\] Shadow files (RULES.md D30). A shadowed file's writes reach
+//! it only a batch at a time, at a commit, so after a crash it holds exactly
+//! what the last commit left. `ShadowFileSystem` wraps a `FileSystem`. Each
+//! file it opens is shadowed, and each file it makes or removes is made or
 //! removed at a commit.
 //!
-//! What is written goes to a side file beside it (its name and `.shadow0`
-//! or `.shadow1`), a block file of checksummed blocks (`disk/block.rs`),
-//! never to the file itself. A write puts the whole granules of `GRANULE`
-//! bytes it covers, a page written back, as one block, its run, over the
-//! run's block if it has one, and each granule it touches in part as a
-//! block of its own; reads see the newest, taken from a block with one
-//! read and no checksum, as the file's own bytes are (RULES.md D471), so
-//! a side file holds a page once however often it is written. A side
-//! file is made at the first block appended to it. Nothing about it needs
-//! syncing until its commit, as what is not committed is thrown away.
+//! What is written goes to a side file beside the file, never to the file
+//! itself. The side file is named as the file with `.shadow0` or
+//! `.shadow1` added, and is a block file of checksummed blocks
+//! (`disk/block.rs`). A write puts the whole granules of `GRANULE` bytes it
+//! covers, as a page written back, in one block, its run. It goes over the
+//! run's block if the run has one. Each granule a write touches in part
+//! takes a block of its own. Reads see the newest content. They take it
+//! from a block with one read and no checksum, as the file's own bytes are
+//! read (RULES.md D471). So a side file holds a page once however often it
+//! is written. A side file is made at the first block appended to it.
+//! Nothing in it needs syncing until its commit, as what is not committed
+//! is thrown away.
 //!
-//! * **Hold** (`ShadowFileSystem::hold`): until the next seal, writes are
-//!   kept in memory, not appended to the side file, so what a checkpoint
-//!   writes with writers held (`db/checkpoint.rs`) costs no I/O.
-//! * **Seal** (`ShadowFileSystem::seal`): the side file written to, with
-//!   what is held in memory, becomes the batch to commit, and writes go to
-//!   the other side file from then on. Quick: it writes nothing. A file
-//!   with nothing to commit seals nothing, but for a checkpoint's capture
+//! A file goes through these steps.
+//!
+//! * `ShadowFileSystem::hold` keeps writes in memory until the next seal,
+//!   not appended to the side file. What a checkpoint writes with writers
+//!   held (`db/checkpoint.rs`) then costs no I/O.
+//! * `ShadowFileSystem::seal` makes the side file written to, with what is
+//!   held in memory, the batch to commit. Writes go to the other side file
+//!   from then on. It writes nothing, so it is quick. A file with nothing to
+//!   commit seals nothing, except for a checkpoint's capture
 //!   (`seal_capturing`).
-//! * **Capture** (`DiskFile::write_captured_at`): pages a checkpoint owes
-//!   as they were when it was taken, written into the sealed batch after
-//!   the seal as writers go on (RULES.md D590): granules held in memory,
-//!   newer than the batch's blocks and older than anything written since,
-//!   so a read finds them only where nothing newer was written.
-//! * **Commit** (`commit_sealed`): the granules the sealed batch held in
-//!   memory, its limit and its size appended to its side file, which is
-//!   synced; a commit block appended, and synced; then the file, made if
-//!   it is not there, cut to
-//!   the limit, every granule of the batch copied into it, its size set,
-//!   the file synced; then the batch forgotten. Writers go on meanwhile,
+//! * `DiskFile::write_captured_at` captures the pages a checkpoint owes, as
+//!   they were when it was taken, into the sealed batch after the seal,
+//!   while writers go on (RULES.md D590). The captures are newer than the
+//!   batch's blocks and older than anything written since, so a read finds
+//!   them only where nothing newer was written.
+//! * `commit_sealed` appends to the sealed side file the granules a cut
+//!   made stale, the granules held in memory, its limit and its size, and
+//!   syncs it. It appends a commit
+//!   block and syncs again. It then makes the file if it is not there, cuts
+//!   it to the limit, copies every granule of the batch into it, sets its
+//!   size and syncs it. Last, it forgets the batch. Writers go on meanwhile,
 //!   into the other side file. A crash before the commit block is durable
-//!   leaves the file as it was; after it, the copy is made again on
+//!   leaves the file as it was. A crash after it has the copy made again on
 //!   opening.
-//! * **Made and removed**: a file made (`OpenMode::CreateNew`) is made at
-//!   its first commit, synced in its directory; one removed reads as gone
-//!   at once, and is removed at the next commit, its batch a removal
-//!   block and a commit block, so a crash before leaves it as the last
-//!   commit did. Directories are made at once, and never removed.
-//! * **Opening**: a side file ending in a commit block is copied into the
-//!   file, or removes it; the others are thrown away, a block a crash tore
-//!   as it was written over among them. Only a sealed side
-//!   file is ever committed, and a batch is committed before the next is
-//!   sealed, so at most one has a commit block. A file is recovered as it
-//!   is first opened, or, for every file under a directory, by `recover`.
+//! * A file made (`OpenMode::CreateNew`) is made at its first commit, and
+//!   synced in its directory. A file removed reads as gone at once, and is
+//!   removed at the next commit. Its batch is a removal block and a commit
+//!   block, so a crash before leaves it as the last commit did. Directories
+//!   are made at once, and never removed.
+//! * On opening, a side file ending in a commit block is copied into the
+//!   file, or removes it. The others are thrown away, among them one with a
+//!   block a crash tore as it was written over. Only a sealed side file is
+//!   ever committed, and a batch is committed before the next is sealed, so
+//!   at most one has a commit block. A file is recovered as it is first
+//!   opened. `recover` recovers every file under a directory.
 //!
-//! A side file's *limit* is the least size the file had while it was
-//! written to: granules at or past it read as zeros unless written since,
-//! so a file cut and grown again reads zeros where it was cut. Each file
-//! commits on its own: two files are not committed together. A file is
-//! kept, with what it holds to commit, from its first opening until a
-//! commit leaves it nothing to commit and no handle to it is left, so a
-//! handle dropped loses no write, and opening it again gives the same
-//! file. A name ending as a side file's is refused.
+//! A side file's limit is the least size the file had while it was written
+//! to. Granules at or past it read as zeros unless written since, so a file
+//! cut and grown again reads zeros where it was cut. Each file commits on
+//! its own, and two files are not committed together. A file is kept, with
+//! what it holds to commit, from its first opening until a commit leaves it
+//! nothing to commit and no handle to it is left. So a handle dropped loses
+//! no write, and opening the file again gives the same file. A name ending
+//! as a side file's is refused.
 //!
 //! ```text
 //! block:  kind u8, then
@@ -84,7 +88,7 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::HashFunction;
 use crate::sync::{lock_builtin, write};
 
-/// Bytes of a granule: the unit a write is shadowed in.
+/// Bytes of a granule, the unit a write is shadowed in.
 pub const GRANULE: usize = 1 << side::GRANULE_BITS;
 
 /// \[DESIGN\] A file system whose files are shadowed (see the module's
@@ -93,8 +97,8 @@ pub struct ShadowFileSystem {
     inner: Arc<dyn FileSystem>,
     /// What a side file made from now on is checksummed with.
     hash: Mutex<Arc<dyn HashFunction>>,
-    /// The files known, by path: opened, and not yet left with nothing to
-    /// commit and no handle.
+    /// The files known, by path. A file is known from its opening until it
+    /// is left with nothing to commit and no handle.
     files: Mutex<HashMap<PathBuf, Arc<Shadow>>>,
     /// Whether writes are held, files opened meanwhile too.
     holding: AtomicBool,
@@ -136,8 +140,8 @@ impl ShadowFileSystem {
     }
 
     /// Recovers every file under directory `dir` from its side files, as
-    /// opening each would (see the module's documentation), but those
-    /// known: so the directory is as the last commit left it.
+    /// opening each would (see the module's documentation), except those
+    /// known. The directory is then as the last commit left it.
     ///
     /// # Errors
     ///
@@ -167,8 +171,8 @@ impl ShadowFileSystem {
         self.known().iter().try_for_each(|s| write(&s.pending).map(|mut p| p.holding = true))
     }
 
-    /// Stops holding writes in memory, for a capture given up: what was held
-    /// goes to the side files.
+    /// Stops holding writes in memory, for a capture given up. What was
+    /// held goes to the side files.
     ///
     /// # Errors
     ///
@@ -189,8 +193,8 @@ impl ShadowFileSystem {
         self.known().iter().try_for_each(|s| s.seal(false))
     }
 
-    /// Seals as `seal` does, a file there with nothing written since its
-    /// last commit sealed too: a checkpoint's capture writes into the
+    /// Seals as `seal` does, and seals too a file there with nothing
+    /// written since its last commit. A checkpoint's capture writes into the
     /// sealed batch after (`DiskFile::write_captured_at`, RULES.md D590).
     ///
     /// # Errors
@@ -206,9 +210,9 @@ impl ShadowFileSystem {
     ///
     /// # Errors
     ///
-    /// SQLCODE -915 if a side file or a file cannot be written or synced;
-    /// a file whose commit block was made durable is committed when opened,
-    /// one whose was not by the next commit.
+    /// SQLCODE -915 if a side file or a file cannot be written or synced. A
+    /// file whose commit block was made durable is then committed when
+    /// opened, and one whose was not by the next commit.
     pub fn commit_sealed(&self) -> Result<()> {
         self.known().iter().try_for_each(|s| s.commit_sealed())?;
         lock_builtin(&self.files).retain(|_, s| Arc::strong_count(s) > 1 || !s.clean());
@@ -227,7 +231,7 @@ impl ShadowFileSystem {
 }
 
 /// \[DESIGN\] Whether the file at `path` is named as a side file of shadow
-/// files: its name ending `.shadow0` or `.shadow1`, in either case.
+/// files, its name ending `.shadow0` or `.shadow1`, in either case.
 pub fn is_side_file(path: &Path) -> bool {
     base_of(path).is_some()
 }
@@ -243,6 +247,18 @@ fn refuse_side(path: &Path) -> Result<()> {
     }
 }
 
+/// Refuses a change to the tree `tree` while `files` keeps a file in it,
+/// whose writes and side files a commit still reaches by its path.
+fn refuse_kept(files: &HashMap<PathBuf, Arc<Shadow>>, tree: &Path) -> Result<()> {
+    match files.keys().find(|kept| kept.starts_with(tree)) {
+        Some(kept) => Err(SqlError::new(
+            Code::Api,
+            format!("[DESIGN] RULES.md D30: {} holds the shadowed file {}, so it is not moved or removed", tree.display(), kept.display()),
+        )),
+        None => Ok(()),
+    }
+}
+
 impl FileSystem for ShadowFileSystem {
     fn open(&self, path: &Path, mode: OpenMode) -> Result<Box<dyn DiskFile>> {
         refuse_side(path)?;
@@ -253,8 +269,8 @@ impl FileSystem for ShadowFileSystem {
         }
         Ok(Box::new(ShadowFile(self.known_as(&mut files, path, mode)?)))
     }
-    /// Removed at the next commit; at once, with its side files, if no
-    /// commit made it and no batch sealed will.
+    /// Removed at the next commit. It is removed at once, with its side
+    /// files, if no commit made it and no batch sealed will.
     fn remove(&self, path: &Path) -> Result<()> {
         refuse_side(path)?;
         let mut files = lock_builtin(&self.files);
@@ -285,8 +301,9 @@ impl FileSystem for ShadowFileSystem {
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.inner.create_dir_all(path)
     }
-    /// The files there as written: those made and not yet committed with
-    /// them, those removed and not yet committed without, side files not.
+    /// The files there as written. Those made and not yet committed are
+    /// listed, and those removed and not yet committed are not. Side files
+    /// are not listed.
     fn read_dir(&self, path: &Path) -> Result<Vec<PathBuf>> {
         let files = lock_builtin(&self.files);
         let there = self.inner.read_dir(path)?.into_iter().filter(|p| base_of(p).is_none());
@@ -299,10 +316,23 @@ impl FileSystem for ShadowFileSystem {
     fn sync_dir(&self, path: &Path) -> Result<()> {
         self.inner.sync_dir(path)
     }
+    /// Refused while either tree holds a file it keeps, as a commit still
+    /// writes it at its path. Otherwise it is the inner file system's.
+    fn rename(&self, from: &Path, to: &Path) -> Result<()> {
+        let files = lock_builtin(&self.files);
+        refuse_kept(&files, from)?;
+        refuse_kept(&files, to)?;
+        self.inner.rename(from, to)
+    }
+    /// Refused while the tree holds a file it keeps, as `rename` is.
+    fn remove_tree(&self, path: &Path) -> Result<()> {
+        refuse_kept(&lock_builtin(&self.files), path)?;
+        self.inner.remove_tree(path)
+    }
 }
 
-// Unit tests: reads see writes, a commit makes them the file's, a crash
-// before a commit loses them and after one keeps them, files made and
-// removed at commits (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
+// Unit tests that reads see writes, a commit makes them the file's, a
+// crash before a commit loses them and after one keeps them, and files are
+// made and removed at commits (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
 #[cfg(test)]
 mod tests;

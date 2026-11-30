@@ -8,14 +8,10 @@ use std::cmp::Ordering;
 
 use super::Interval;
 use super::integer::Integer;
-use crate::geometry::FRACTION_BITS;
 use crate::geometry::shape::Point;
+// Coordinates become integers at 2^1074, the least subnormal's unit.
+use crate::value::binary64::{EXPONENT_BIAS, FRACTION_BITS, LEAST_EXPONENT, MAX_NORMAL_EXPONENT, MIN_NORMAL_EXPONENT};
 
-/// IEEE binary64 exponent encoding. Coordinates become integers at 2^1074.
-const MIN_SUBNORMAL_EXPONENT: i32 = -1074;
-const MIN_NORMAL_EXPONENT: i32 = -1022;
-const MAX_NORMAL_EXPONENT: i32 = 1023;
-const EXPONENT_BIAS: i32 = 1023;
 /// This bounds floating error in the fast measure, never a topological
 /// tolerance. A wider interval sends the calculation to exact arithmetic.
 const RELATIVE_FILTER_WIDTH: f64 = 32.0 * f64::EPSILON;
@@ -91,7 +87,7 @@ fn perpendicular(cross: &Integer, dx: &Integer, dy: &Integer) -> f64 {
     let (mc, ec) = cross.magnitude();
     let common = ex.max(ey);
     let length = norm(scaled(mx, ex.saturating_sub(common)), scaled(my, ey.saturating_sub(common)));
-    scaled(mc / length, ec.saturating_sub(common).saturating_add(MIN_SUBNORMAL_EXPONENT))
+    scaled(mc / length, ec.saturating_sub(common).saturating_add(LEAST_EXPONENT))
 }
 
 fn scaled(value: f64, exponent: i32) -> f64 {
@@ -110,14 +106,14 @@ fn norm(x: f64, y: f64) -> f64 {
 /// Powers of two have exact IEEE encodings. Reconstructing their bits
 /// avoids unspecified powi rounding in the exact determinant's scale.
 fn power(exponent: i32) -> f64 {
-    if exponent < MIN_SUBNORMAL_EXPONENT {
+    if exponent < LEAST_EXPONENT {
         return 0.0_f64;
     }
     if exponent > MAX_NORMAL_EXPONENT {
         return f64::INFINITY;
     }
     let bits = if exponent < MIN_NORMAL_EXPONENT {
-        let shift = u32::try_from(exponent.saturating_sub(MIN_SUBNORMAL_EXPONENT)).unwrap_or_default();
+        let shift = u32::try_from(exponent.saturating_sub(LEAST_EXPONENT)).unwrap_or_default();
         1_u64 << shift
     } else {
         let biased = u64::try_from(exponent.saturating_add(EXPONENT_BIAS)).unwrap_or_default();

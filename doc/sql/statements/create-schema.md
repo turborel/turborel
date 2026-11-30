@@ -64,8 +64,9 @@ Run by a session, CREATE SCHEMA is part of the session's transaction,
 and begins one if none is active. The session uses the schema at once,
 other sessions once the transaction commits, and ROLLBACK undoes it.
 Until the transaction ends, it holds the schema's name. Another
-transaction creating a schema of the name waits, or is refused if its
-locking is no-wait, the default. It is refused in a READ ONLY
+transaction creating a schema of the name waits under LOCKS.WAIT ON,
+or is refused under LOCKS.WAIT OFF. LOCKS.WAIT is ON in a database a
+server serves, and OFF in one a program embeds. It is refused in a READ ONLY
 transaction, or when SET TRANSACTION has made the next one READ ONLY.
 
 ## RULES
@@ -97,7 +98,7 @@ None beyond rule 3, and each element's own.
 | 3D000 | -103 | It names a catalog other than the one there is |
 | 42000 | -104 | Run by a session, its AUTHORIZATION is another's, not a role the session has enabled |
 | 25000 | -917 | The transaction, active or next, is READ ONLY |
-| TB911 | -911 | Another transaction holds the schema's name, and locking is no-wait |
+| TB911 | -911 | Another transaction holds the schema's name, under LOCKS.WAIT OFF, or a wait for it would deadlock or passed LOCKS.TIMEOUT_MS |
 | 0A000 | -900 | It names a character set other than SQL_TEXT |
 | 01007 | 0 | Not an error: a privilege granted was not held with grant option |
 
@@ -126,7 +127,7 @@ Run so with ROLLBACK in place of COMMIT, the schema is undone, and the
 query finds no row.
 
 Of a session whose transaction has created a schema HELD, not yet
-committed, another creating it:
+committed, another creating it under LOCKS.WAIT OFF:
 
 ```
 turborel: SQLCODE -911 (SQLSTATE TB911): schema HELD is locked by another transaction; locking is no-wait, so the statement is rejected and undone [X3.135-1986 §7.3 GR3b]

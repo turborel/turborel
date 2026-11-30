@@ -1,9 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §11.51, §11.52] The parts of a `<user-defined
-//! type definition>` of a structured type: its `<member list>` of
+//! type definition>` of a structured type. They are its `<member list>` of
 //! `<attribute definition>`s and its `<method specification list>`, each
 //! checked against the Syntax Rules that need no catalog. The other
-//! statements of structured types are read in the submodules: ALTER TYPE
-//! and CREATE METHOD (`altered.rs`), casts, orderings and transforms
+//! statements of structured types are read in the submodules. They are ALTER
+//! TYPE and CREATE METHOD (`altered.rs`), casts, orderings and transforms
 //! (`defined.rs`), reference types, typed tables and views (`typed.rs`),
 //! and the expressions of user-defined types and references
 //! (`values.rs`). Their words are no key words of SQL-92, so each is read
@@ -48,7 +48,7 @@ const SPECIFIC: &str = "SPECIFIC";
 pub(super) const METHOD_WORDS: [&str; 5] = ["METHOD", "INSTANCE", "STATIC", "CONSTRUCTOR", "OVERRIDING"];
 
 /// Where a method specification is read, which names the rules that
-/// check it: a `<user-defined type definition>` [ISO/IEC 9075-2:2023
+/// check it. It is a `<user-defined type definition>` [ISO/IEC 9075-2:2023
 /// §11.51] or an `<alter type statement>` [§11.56, §11.57].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Defined {
@@ -74,8 +74,8 @@ pub(super) fn broken(rule: &str, at: usize, msg: &str) -> SqlError {
     SqlError::at(Code::SyntaxRule, at, format!("[ISO/IEC 9075-2:2023 {rule}] {msg}"))
 }
 
-/// Whether `t` names the type `udt`: its name, of no schema or of the
-/// same.
+/// Whether `t` names the type `udt`. It does by its name, of no schema or
+/// of the same.
 pub(super) fn names_type(t: &TypeName, udt: &TableName) -> bool {
     let TypeName::Domain(name) = t else { return false };
     name.ident == udt.ident && (name.auth.is_none() || udt.auth.is_none() || name.auth == udt.auth)
@@ -85,20 +85,20 @@ pub(super) fn names_type(t: &TypeName, udt: &TableName) -> bool {
 /// written, each with where it is.
 #[derive(Default)]
 struct Written {
-    /// The `<language clause>`: whether SQL.
+    /// The `<language clause>`, whether SQL.
     language: Option<(bool, usize)>,
     /// The `<parameter style clause>`.
     style: Option<usize>,
     /// The `<deterministic characteristic>`.
     deterministic: Option<(bool, usize)>,
-    /// The `<SQL-data access indication>`: none for NO SQL.
+    /// The `<SQL-data access indication>`. It is none for NO SQL.
     access: Option<(Option<DataAccess>, usize)>,
     /// The `<null-call clause>`.
     null_call: Option<(bool, usize)>,
 }
 
-/// Puts `value`, written at `at`, in `slot`, unless one is there: at most
-/// one of each characteristic \[§11.51 SR9b xiv 1, §11.56 SR9\].
+/// Puts `value`, written at `at`, in `slot`, unless one is there. There is
+/// at most one of each characteristic \[§11.51 SR9b xiv 1, §11.56 SR9\].
 fn once<T>(slot: &mut Option<T>, value: T, (at, defined): (usize, Defined)) -> Result<bool> {
     if slot.is_some() {
         let rule = defined.of(("§11.51 SR9b xiv 1", "§11.56 SR9"));
@@ -220,8 +220,8 @@ impl Parser {
         Ok(returns)
     }
 
-    /// \[SELF AS RESULT\] \[SELF AS LOCATOR\]: whether the former. SELF AS
-    /// LOCATOR is refused: locators of user-defined types are Feature
+    /// \[SELF AS RESULT\] \[SELF AS LOCATOR\], whether the former. SELF AS
+    /// LOCATOR is refused, as locators of user-defined types are Feature
     /// S231's, which turborel does not support.
     fn self_as(&mut self) -> Result<bool> {
         let mut result = false;
@@ -245,7 +245,7 @@ impl Parser {
 
     /// [ISO/IEC 9075-2:2023 §11.51] `<SQL parameter declaration list>` of
     /// a method specification, read where `defined` says, each parameter
-    /// named if `named`: an original specification's are \[SR9b xiv 6 A
+    /// named if `named`. An original specification's are \[SR9b xiv 6 A
     /// IV\].
     pub(super) fn method_parameters(&mut self, defined: Defined, named: bool) -> Result<Vec<ParameterDeclaration>> {
         self.expect_delim(delim::LEFT_PAREN)?;
@@ -269,7 +269,7 @@ impl Parser {
         Ok(parameters)
     }
 
-    /// One `<SQL parameter declaration>` of a method: no `<parameter
+    /// One `<SQL parameter declaration>` of a method. It has no `<parameter
     /// mode>`, no name SELF, no ROW, no `<locator indication>` and no
     /// RESULT \[§11.51 SR9b viii, ix; §11.56 SR11, SR12\].
     fn method_parameter(&mut self, defined: Defined, named: bool) -> Result<ParameterDeclaration> {
@@ -304,11 +304,11 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.51] `<method characteristics>`, in any
-    /// order, each at most once \[SR9b xiv 1\], checked: of LANGUAGE SQL,
-    /// written or implicit \[SR9b xiv 2\], no `<parameter style clause>`
-    /// and not NO SQL \[SR9b xiv 6 A\]; an `<SQL-data access indication>`
-    /// written \[SR9b xiv 4\], or of ALTER TYPE CONTAINS SQL if none is
-    /// \[§11.56 SR9d\].
+    /// order, each at most once \[SR9b xiv 1\], and checked. They are of
+    /// LANGUAGE SQL, written or implicit \[SR9b xiv 2\], with no `<parameter
+    /// style clause>` and not NO SQL \[SR9b xiv 6 A\]. An `<SQL-data access
+    /// indication>` is written \[SR9b xiv 4\], or of ALTER TYPE it is
+    /// CONTAINS SQL if none is \[§11.56 SR9d\].
     fn method_characteristics(&mut self, defined: Defined) -> Result<MethodCharacteristics> {
         let mut written = Written::default();
         while self.method_characteristic(&mut written, defined)? {}
@@ -373,9 +373,9 @@ impl Parser {
 
 /// [ISO/IEC 9075-2:2023 §11.51 SR9b ii, iii, xi; §11.56 SR5, SR6, SR14;
 /// §11.57 SR2] The rules on a method specification `spec` of `udt` that
-/// need no catalog: a static method neither SELF AS RESULT nor
-/// overriding; a constructor SELF AS RESULT, not overriding, named and
-/// returning its type; and SELF AS RESULT of a method returning its type.
+/// need no catalog. A static method is neither SELF AS RESULT nor
+/// overriding. A constructor is SELF AS RESULT, not overriding, named and
+/// returning its type. SELF AS RESULT is of a method returning its type.
 fn check_method(spec: &MethodSpecification, udt: &TableName, defined: Defined) -> Result<()> {
     let at = spec.at;
     match spec.kind {
@@ -408,7 +408,7 @@ fn check_method(spec: &MethodSpecification, udt: &TableName, defined: Defined) -
     Ok(())
 }
 
-// Unit tests: each form of the statements of structured types read, and
-// each Syntax Rule refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests. Each form of the statements of structured types is read, and
+// each Syntax Rule is refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

@@ -1,6 +1,6 @@
-//! A server for tests to connect to: run on a thread of its own, bound as
-//! `turboreld` binds, by its database's settings; and a stream to it, to
-//! speak the protocol by hand. With the feature `server`.
+//! A server for tests to connect to, and a stream to it to speak the
+//! protocol by hand. The server runs on a thread of its own, bound as
+//! `turboreld` binds, by its database's settings. With the feature `server`.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -26,8 +26,8 @@ pub fn set(db: &Database, name: &str, n: i128) {
 }
 
 /// A server running on a thread of its own, on a runtime of its own,
-/// listening where its settings say, at 127.0.0.1 on a port the system
-/// chose unless they say otherwise; stopped when dropped.
+/// listening where its settings say. That is 127.0.0.1, on a port the
+/// system chose, unless they say otherwise. It is stopped when dropped.
 pub struct Running {
     /// Its first TCP address.
     pub address: SocketAddr,
@@ -42,8 +42,8 @@ pub struct Running {
 }
 
 /// A server of `db`, its settings `set` as named, trusting clients of this
-/// machine, with `more` authenticators beside; bound as `turboreld` binds,
-/// by the settings, which a test may have set before.
+/// machine, with `more` authenticators beside. It is bound as `turboreld`
+/// binds, by the settings, which a test may have set before.
 pub fn start_with(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Authenticator>>) -> Running {
     let (stop, stopped) = oneshot::channel::<()>();
     let (tell, told) = std::sync::mpsc::channel();
@@ -63,7 +63,7 @@ pub fn start_with(db: &Database, settings: &[(&str, i128)], more: Vec<Arc<dyn Au
         server.add_authenticator(authenticator).unwrap();
     }
     let thread = std::thread::spawn(move || {
-        // As turboreld's, of two I/O threads.
+        // A runtime as turboreld's, of two I/O threads.
         let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
         runtime.block_on(async move {
             let native: Arc<dyn Protocol> = Arc::new(Native);
@@ -150,20 +150,19 @@ impl Raw {
 
     /// Says Hello as `user`, trusted, and takes Ready.
     pub fn hello(&mut self, user: &str) {
-        self.send(&Request::Hello {
-            version: turborel_protocol::VERSION,
-            user: user.into(),
-            mechanism: "trust".into(),
-            initial: vec![],
-            capabilities: vec![],
-            attributes: vec![],
-        });
+        self.send_hello(user);
         assert!(matches!(self.receive(), Some(Reply::Ready { .. })));
     }
 
     /// Says Hello as `user`, trusted, and takes the refusal, once the
     /// server has closed the connection after it.
     pub fn hello_refused(&mut self, user: &str) -> Failure {
+        self.send_hello(user);
+        self.refusal()
+    }
+
+    /// Sends Hello as `user`, trusted.
+    fn send_hello(&mut self, user: &str) {
         self.send(&Request::Hello {
             version: turborel_protocol::VERSION,
             user: user.into(),
@@ -172,6 +171,5 @@ impl Raw {
             capabilities: vec![],
             attributes: vec![],
         });
-        self.refusal()
     }
 }

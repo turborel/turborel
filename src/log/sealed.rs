@@ -1,7 +1,8 @@
 //! \[DESIGN\] Log records of a table with encodings, sealed through them
 //! (RULES.md D25, D48), so the log holds a row of an encrypted table no
-//! more plainly than its data file does. The record is sealed whole, its
-//! row id the context, behind a mark a record's format version never is:
+//! more plainly than its data file does. The record is sealed whole, with
+//! its row id as the context, behind a mark that no record's format version
+//! is.
 //!
 //! ```text
 //! sealed record:  SEALED u8 | row id u64 | the record (`record.rs`), sealed
@@ -20,7 +21,7 @@ use crate::error::Result;
 use crate::storage::RowId;
 use crate::value::types::TypeRegistry;
 
-/// The first byte of a sealed record: no format version of a record.
+/// The first byte of a sealed record, which is no format version of a record.
 const SEALED: u8 = 0xFE;
 
 /// `record`, of row `row`, sealed through `pipeline`.

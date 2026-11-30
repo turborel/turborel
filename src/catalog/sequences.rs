@@ -21,17 +21,17 @@ pub struct SequenceDesc {
     pub minimum: i128,
     /// The maximum value.
     pub maximum: i128,
-    /// The increment, not 0: a descending generator's is negative.
+    /// The increment, not 0. A descending generator's is negative.
     pub increment: i128,
     /// CYCLE, rather than NO CYCLE.
     pub cycle: bool,
-    /// \[DESIGN\] The epoch of its counter: given anew by its definition and
-    /// by each ALTER that restarts it, never twice for one name.
+    /// \[DESIGN\] The epoch of its counter. Its definition and each ALTER
+    /// that restarts it give a new one, never twice for one name.
     pub epoch: u64,
     /// \[DESIGN\] The current base value its counter began at in that
-    /// epoch: the start value, or the restart value.
+    /// epoch, the start value or the restart value.
     pub origin: i128,
-    /// USAGE on it \[§11.72 GR2\]: each grant.
+    /// Each grant of USAGE on it \[§11.72 GR2\].
     pub usage: Vec<UsageDesc>,
 }
 
@@ -42,7 +42,7 @@ impl SequenceDesc {
         usage_held(&self.usage, who, owner)
     }
 
-    /// Whether it ascends: its increment is positive \[§4.29.1\].
+    /// Whether it ascends, as its increment is positive \[§4.29.1\].
     pub fn ascending(&self) -> bool {
         self.increment > 0
     }

@@ -1,6 +1,6 @@
-//! Unit tests of the functions of structured types (`structured.rs`):
-//! the types they report, and their refusals of a value the binder
-//! never gives them.
+//! Unit tests of the functions of structured types (`structured.rs`).
+//! They check the types the functions report, and their refusals of a
+//! value the binder never gives them.
 
 use std::sync::Arc;
 
@@ -22,9 +22,9 @@ fn instance() -> Value {
 
 /// Verifies: [DESIGN] RULES.md D81, each function the binder makes of a
 /// structured type reports the name its calls show and the type its
-/// binding gave it: an observer and mutator their attribute's, the
-/// constructor and an instance their type's, the type predicate Boolean
-/// and SPECIFICTYPE a varying string of 776 characters.
+/// binding gave it. An observer and mutator report their attribute's,
+/// the constructor and an instance their type's, the type predicate
+/// Boolean, and SPECIFICTYPE a varying string of 776 characters.
 #[test]
 fn each_function_reports_its_bound_type() {
     let x = String::from("X");
@@ -45,7 +45,7 @@ fn each_function_reports_its_bound_type() {
 }
 
 /// Verifies: [DESIGN] RULES.md D81, the functions of a structured type
-/// are given only what binding checked: an observer or mutator of an
+/// are given only what binding checked. An observer or mutator of an
 /// attribute past the instance's, a value not of a structured type, an
 /// instance made of a value not a row, or TREAT of a reference of other
 /// than three arguments is refused with SQLCODE -910, a fault of the
@@ -63,4 +63,19 @@ fn a_value_binding_never_gives_is_refused() {
     assert!(instanced.call(&[]).unwrap().is_null() && instanced.call(&[Value::Null]).unwrap().is_null());
     let reference = TreatReference { result: int(), same: true };
     assert_eq!(reference.call(&[Value::Null]).unwrap_err().sqlcode(), -910_i32);
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §6.17 GR1] TREAT of a value of a type
+/// in its list is the value itself. Regression test (R-TEST-7) of TREAT
+/// rebuilding the value without its comparison key (RULES.md D81), so
+/// TREAT of a keyed value compared without it.
+#[test]
+fn treat_keeps_the_comparison_key() {
+    let key = Value::Exact(Decimal::new(3, 0));
+    let keyed = Keyed { result: int() }.call(&[instance(), key.clone()]).unwrap();
+    let treat = Treat { types: vec![UdtName::new("S", "POINT")], result: int() };
+    let treated = treat.call(&[keyed]).unwrap();
+    let s = treated.structured().unwrap();
+    assert_eq!(format!("{:?}", s.key), format!("{:?}", Some(key)));
+    assert!(*s.of == *point() && s.attributes.len() == 1, "{s:?}");
 }

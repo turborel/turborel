@@ -1,4 +1,4 @@
-//! [X3.135-1986 §5.6; ISO/IEC 9075:1992 §6.2] `<value specification>`: its
+//! [X3.135-1986 §5.6; ISO/IEC 9075:1992 §6.2] `<value specification>`, its
 //! value and data type, taken from a parameter, a literal or the session.
 
 use super::datetime;
@@ -9,7 +9,7 @@ use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::params::{ParameterType, Params};
 use crate::value::{CharUnits, DOUBLE_PRECISION, DataType, Spelled, Value};
 
-/// [X3.135-1986 §5.6] `<value specification>`: its value and data type.
+/// [X3.135-1986 §5.6] `<value specification>`, its value and data type.
 ///
 /// # Errors
 ///
@@ -31,7 +31,7 @@ pub fn value_specification(v: &ValueSpecification, user: Principal<'_>, params: 
         }
         // [ISO/IEC 9075-2:2023 §5.3 SR20] BINARY of its octets, IV191.
         ValueSpecification::Literal(Literal::Binary(b)) => (Value::Binary(b.clone()), DataType::Binary { length: b.len() }),
-        // [ISO/IEC 9075:1992 §5.3 SR15-SR18] here of UTC: a statement's
+        // [ISO/IEC 9075:1992 §5.3 SR15-SR18] Here of UTC. A statement's
         // binder gives its session's displacement (`Binder::value_specification`).
         ValueSpecification::Literal(Literal::Datetime(w)) => datetime::literal(w, 0)?,
         // [ISO/IEC 9075:1992 §5.3 SR20] of its qualifier.
@@ -40,17 +40,17 @@ pub fn value_specification(v: &ValueSpecification, user: Principal<'_>, params: 
         // UNKNOWN being its null value [§4.6.1].
         ValueSpecification::Literal(Literal::Boolean(b)) => (b.map_or(Value::Null, Value::Bool), DataType::Boolean),
         // [X3.135-1986 §5.6 GR4] USER is the current authorization
-        // identifier; [ISO/IEC 9075-2:2023 §6.4 GR6 to GR9] each, of
+        // identifier. [ISO/IEC 9075-2:2023 §6.4 GR6 to GR9] Each is of
         // `Principal::value`. [X3.135-1986 §5.6 SR6, ISO/IEC 9075-2:2023
-        // §6.4 SR4] its type is implementation-defined (IV133): CHARACTER
-        // of the identifier's own length, or of a null value, CHARACTER
-        // VARYING of the longest identifier.
+        // §6.4 SR4] Its type is implementation-defined (IV133). It is
+        // CHARACTER of the identifier's own length, or of a null value,
+        // CHARACTER VARYING of the longest identifier.
         ValueSpecification::User(f) => match user.value(*f) {
             Some(s) => (Value::Char(s.into()), DataType::Character { length: char_length(s), units: CharUnits::Characters }),
             None => (Value::Null, DataType::varying(u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX))),
         },
-        // [ISO/IEC 9075:1992 §17.6 GR4] where nothing gives it a type: the
-        // contexts that do bind it by `Binder::typed`.
+        // [ISO/IEC 9075:1992 §17.6 GR4] This is where nothing gives it a
+        // type. The contexts that do bind it by `Binder::typed`.
         ValueSpecification::Dynamic { index, at } => params.dynamic_value(*index, None).or_at(*at)?,
     })
 }

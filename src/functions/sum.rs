@@ -1,13 +1,14 @@
 //! The accumulators of SUM and AVG [ISO/IEC 9075:1992 §6.5 GR2b ii, iv].
-//! \[DESIGN\] RULES.md D15: whether one raises does not depend on the
+//!
+//! \[DESIGN\] (RULES.md D15) Whether one raises does not depend on the
 //! order its values come in, which is the plan's. GR2b iv judges "the sum
 //! of the values in TXA", so the sum so far is kept wider than its result
-//! (`Total`) and judged once, as it is finished: exact numbers in the 128
-//! bits of `Decimal::units`, not `MAX_EXACT_PRECISION` digits; approximate
-//! ones scaled (`floats::Wide`); intervals in 128 bits of units, not their
-//! leading field's digits; DECFLOAT ones each sum rounded to 34 digits
-//! but of any exponent. GR2b ii sets no range for AVG's sum, so AVG
-//! judges its mean alone.
+//! (`Total`) and judged once, as it is finished. Exact numbers are summed
+//! in the 128 bits of `Decimal::units`, not in `MAX_EXACT_PRECISION`
+//! digits. Approximate ones are scaled (`floats::Wide`). Intervals are
+//! summed in 128 bits of units, not their leading field's digits. Each
+//! DECFLOAT sum is rounded to 34 digits but is of any exponent. GR2b ii
+//! sets no range for AVG's sum, so AVG judges its mean alone.
 
 use super::columnar::Summed;
 use super::floats::{self, Wide};
@@ -38,16 +39,16 @@ enum Total {
     Other(Value),
 }
 
-/// SQLCODE -900 (RULES.md D18): 128 bits cannot hold a sum on the way,
-/// a limit of this implementation (CONFORMANCE.md, Limits). A sum of
-/// exact numbers reaches it only past some 10^20 values of 18 digits, of
-/// intervals past some 10^18 of 9 digits of days.
+/// SQLCODE -900 (RULES.md D18), raised where 128 bits cannot hold a sum on
+/// the way. It is a limit of this implementation (CONFORMANCE.md, Limits).
+/// A sum of exact numbers reaches it only past some 10^20 values of 18
+/// digits, and one of intervals past some 10^18 of 9 digits of days.
 fn beyond<T>() -> Result<T> {
     fail(Code::Unsupported, "[DESIGN] a sum on the way needs more than the 128 bits this implementation sums in")
 }
 
 impl Total {
-    /// The sum with `v` added; a null adds nothing.
+    /// The sum with `v` added. A null adds nothing.
     fn plus(&self, v: &Value) -> Result<Total> {
         Ok(match (self, v) {
             (
@@ -89,7 +90,7 @@ impl Total {
         })
     }
 
-    /// The sum as a value, unjudged: null of none.
+    /// The sum as a value, unjudged. It is null of none.
     fn value(&self) -> Value {
         match self {
             Total::Empty => Value::Null,
@@ -102,7 +103,7 @@ impl Total {
     }
 }
 
-/// SUM's accumulator: the sum so far, and the type of the result.
+/// SUM's accumulator. It holds the sum so far and the type of the result.
 pub(super) struct SumAcc {
     total: Total,
     result: DataType,
@@ -131,23 +132,24 @@ impl Accumulator for SumAcc {
         self.total = self.total.plus(v)?;
         Ok(())
     }
-    /// Exact numbers summed as decimals in place, nothing cloned; others
-    /// by `update`.
+    /// Exact numbers are summed as decimals in place, nothing cloned. Others
+    /// are added by `update`.
     fn update_many(&mut self, values: &[Value], rows: Option<&[u32]>) -> Result<()> {
-        let mut add = |v: &Value| match (&mut self.total, v) {
-            (Total::Exact(sum), Value::Exact(d)) => {
+        let mut add = |v: &Value| {
+            if let (Total::Exact(sum), Value::Exact(d)) = (&mut self.total, v) {
                 *sum = sum.wide_add(*d).map_or_else(beyond, Ok)?;
-                Ok(())
+                return Ok(());
             }
-            (_, _) => self.update(v),
+            self.update(v)
         };
         match rows {
             Some(rows) => rows.iter().filter_map(|&r| values.get(crate::storage::mask::index(r))).try_for_each(&mut add),
             None => values.iter().try_for_each(&mut add),
         }
     }
-    /// The integers added to the sum as integers, of one scale; else, or
-    /// if 128 bits cannot hold the sum, as decimals, which raise of it.
+    /// The integers are added to the sum as integers, of one scale. Else,
+    /// or if 128 bits cannot hold the sum, they are added as decimals,
+    /// which raise of it.
     fn update_ints(&mut self, ints: &Ints, rows: Option<&[u32]>, kernels: &dyn crate::kernels::Kernels) -> Result<()> {
         let start = match &self.total {
             Total::Empty => Some(0),
@@ -173,10 +175,11 @@ impl Accumulator for SumAcc {
         }
         Ok(())
     }
-    /// \[DESIGN\] RULES.md D53: of an exact or interval result, the total
-    /// so far, unjudged, as the value codec writes it, null of none; none
-    /// of an approximate or a DECFLOAT one, whose total depends on the
-    /// order it is added in, and a DECFLOAT's may be out of range.
+    /// \[DESIGN\] (RULES.md D53) Of an exact or interval result the state is
+    /// the total so far, unjudged, as the value codec writes it, and null of
+    /// none. There is none of an approximate or a DECFLOAT result, because
+    /// its total depends on the order it is added in, and a DECFLOAT's may
+    /// be out of range on the way.
     fn write_state(&self, out: &mut Vec<u8>) -> bool {
         if matches!(self.result, DataType::Approximate { .. } | DataType::DecFloat { .. }) {
             return false;
@@ -184,16 +187,16 @@ impl Accumulator for SumAcc {
         put_value(out, &self.total.value());
         true
     }
-    /// The total of `state` added as `update` adds a value: unjudged.
+    /// The total of `state` added, unjudged, as `update` adds a value.
     fn merge(&mut self, state: &[u8]) -> Result<()> {
         let mut reader = Reader::new(state, "a state of SUM");
         let total = value(&mut reader)?;
         reader.finish()?;
         self.update(&total)
     }
-    /// [ISO/IEC 9075:1992 §6.5 GR2b iv] The sum, judged: of exact numbers,
-    /// within `MAX_EXACT_PRECISION` digits; of approximate ones, finite;
-    /// of intervals, in the argument's fields [SR9e]. Out of range, of
+    /// [ISO/IEC 9075:1992 §6.5 GR2b iv] The sum, judged. Of exact numbers it
+    /// is within `MAX_EXACT_PRECISION` digits, of approximate ones finite,
+    /// and of intervals in the argument's fields [SR9e]. Out of range, of
     /// any type, it is "data exception-numeric value out of range", 22003.
     fn finish(&self) -> Result<Value> {
         match &self.total {
@@ -254,14 +257,11 @@ fn in_range(d: Option<DecFloat>) -> Result<Value> {
 ///
 /// SQLSTATE 22015 if they cannot hold it.
 fn in_fields(v: Value, t: DataType) -> Result<Value> {
-    match (&v, t) {
-        (Value::Interval(i), DataType::Interval(q)) => crate::value::types::interval::fitted(i, q),
-        _ => Ok(v),
-    }
+    if let (Value::Interval(i), DataType::Interval(q)) = (&v, t) { crate::value::types::interval::fitted(i, q) } else { Ok(v) }
 }
 
-/// AVG's accumulator: the sum so far, how many values, and the type of
-/// the result.
+/// AVG's accumulator. It holds the sum so far, how many values, and the
+/// type of the result.
 pub(super) struct AvgAcc {
     sum: SumAcc,
     count: i128,
@@ -302,8 +302,8 @@ impl Accumulator for AvgAcc {
         self.count = self.count.saturating_add(i128::try_from(floats::count(floats, rows)).unwrap_or(i128::MAX));
         self.sum.update_floats(floats, rows)
     }
-    /// \[DESIGN\] RULES.md D53: its count, 16 bytes, then its sum's state;
-    /// none if its sum has none.
+    /// \[DESIGN\] (RULES.md D53) Its count, 16 bytes, then its sum's state.
+    /// None if its sum has none.
     fn write_state(&self, out: &mut Vec<u8>) -> bool {
         let start = out.len();
         out.extend_from_slice(&self.count.to_le_bytes());
@@ -320,24 +320,26 @@ impl Accumulator for AvgAcc {
         self.count = self.count.saturating_add(i128::from_le_bytes(*count));
         self.sum.merge(sum)
     }
-    /// [ISO/IEC 9075:1992 §6.5 GR2b ii] The mean, judged alone: the sum
-    /// divided by the count, of an exact result at its scale.
+    /// [ISO/IEC 9075:1992 §6.5 GR2b ii] The mean, judged alone. It is the
+    /// sum divided by the count, of an exact result at its scale.
     fn finish(&self) -> Result<Value> {
-        let count = Value::Exact(Decimal::new(self.count, 0));
+        let count = Decimal::new(self.count, 0);
         match (&self.sum.total, self.result.clone()) {
             (Total::Empty, _) => Ok(Value::Null),
-            (Total::Exact(d), DataType::Exact { scale, .. }) => Ok(Value::Exact(d.quotient_at(Decimal::new(self.count, 0), scale)?)),
-            (Total::Approx(w), _) => finite(w.over(Decimal::new(self.count, 0).to_f64())),
+            (Total::Exact(d), DataType::Exact { scale, .. }) => Ok(Value::Exact(d.quotient_at(count, scale)?)),
+            (Total::Approx(w), _) => finite(w.over(count.to_f64())),
             (Total::DecFloat(d), _) => {
                 in_range(DecFloat::new(self.count, 0, crate::value::MAX_DECFLOAT_PRECISION).and_then(|n| d.over_unbounded(n)?.within()))
             }
             // An interval's mean is an interval in its fields.
-            (sum, _) => in_fields(arith(ArithOp::Div, &sum.value(), &count)?, self.result.clone()),
+            (sum @ (Total::Exact(_) | Total::Interval(_) | Total::Other(_)), _) => {
+                in_fields(arith(ArithOp::Div, &sum.value(), &Value::Exact(count))?, self.result.clone())
+            }
         }
     }
 }
 
-// Unit tests: totals judged once, whatever the order (RULES.md R-TEST-2
+// Unit tests of totals judged once, whatever the order (RULES.md R-TEST-2
 // robustness).
 #[cfg(test)]
 mod tests;

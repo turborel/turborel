@@ -1,14 +1,14 @@
-//! Unit tests of each production of a graph pattern [P1 §4, §5]: element
+//! Unit tests of each production of a graph pattern [P1 §4, §5]. They cover element
 //! patterns, the seven orientations in both forms, label expressions,
 //! quantifiers, unions and alternations, parenthesized path patterns,
-//! path variables, prefixes, match modes and KEEP; each written back, and
+//! path variables, prefixes, match modes and KEEP. Each is written back, and
 //! read again to the same shape.
 
 use super::*;
 
-/// Verifies: [EXTENSION] [P1 §4.1] a node pattern's filler: none, a
+/// Verifies: [EXTENSION] [P1 §4.1] the fillers of a node pattern. They are none, a
 /// variable, a label after `:` or IS, a WHERE, properties in braces, and
-/// all of them; WHERE and the properties in either order.
+/// all of them. WHERE and the properties go in either order.
 #[test]
 fn node_patterns_read_each_part_4_1() {
     assert_eq!(shaped("()"), "()");
@@ -42,9 +42,9 @@ fn each_orientation_reads_in_both_forms_4_1() {
     }
 }
 
-/// Verifies: [EXTENSION] [P1 §4.1] an edge pattern's filler: a variable,
-/// a label, a WHERE and properties, as a node pattern's; spaces between
-/// the delimiters of an arrow are allowed; `->`, `<->` and `~>` before
+/// Verifies: [EXTENSION] [P1 §4.1] an edge pattern's filler. It takes a variable,
+/// a label, a WHERE and properties, as a node pattern's does. Spaces between
+/// the delimiters of an arrow are allowed. `->`, `<->` and `~>` before
 /// "[" are abbreviations, and "-[", "~[", "<-[" and "<~[" full forms.
 #[test]
 fn edge_fillers_read_like_node_fillers_4_1() {
@@ -57,8 +57,8 @@ fn edge_fillers_read_like_node_fillers_4_1() {
     assert_eq!(shaped("-[]-"), "-[]-");
 }
 
-/// Verifies: [EXTENSION] [P1 §4.1] label expressions: `!` binds tightest,
-/// then `&`, then `|`; parentheses group; `%` is any label; `!%` none.
+/// Verifies: [EXTENSION] [P1 §4.1] label expressions. `!` binds tightest,
+/// then `&`, then `|`. Parentheses group. `%` is any label and `!%` none.
 #[test]
 fn label_expressions_bind_not_and_or_4_1() {
     assert_eq!(shaped("(x:A|B)"), "(X:(A|B))");
@@ -73,7 +73,7 @@ fn label_expressions_bind_not_and_or_4_1() {
 }
 
 /// Verifies: [EXTENSION] [P1 §4.4, Fig. 6] each quantifier, on an edge
-/// pattern and on a parenthesized path pattern, with its bounds: `*` {0,},
+/// pattern and on a parenthesized path pattern, with its bounds. They are `*` {0,},
 /// `+` {1,}, `?` {0,1}, {n} {n,n}, {n,} {n,}, {,m} {0,m}, {n,m} as written.
 #[test]
 fn quantifiers_read_their_bounds_4_4() {
@@ -200,7 +200,7 @@ fn shapes_read_back_to_themselves_4() {
 }
 
 /// Verifies: [EXTENSION] [P1 §4] text that breaks the Format is refused
-/// with SQLCODE -102: an empty pattern, an unclosed element, an arrow cut
+/// with SQLCODE -102, such as an empty pattern, an unclosed element, an arrow cut
 /// short, a filler after an abbreviation, a mismatched closing, mixed `|`
 /// and `|+|`, a bad label, a quantifier unclosed or of no number.
 #[test]

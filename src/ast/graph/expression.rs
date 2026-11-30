@@ -1,5 +1,5 @@
 //! \[EXTENSION\] [P1 §4.7] The predicates and functions a graph pattern's
-//! conditions and GRAPH_TABLE's columns add to SQL's: of element
+//! conditions and GRAPH_TABLE's columns add to SQL's. They are of element
 //! identity, orientation, labels and properties, and of paths. The binder
 //! refuses each outside a GRAPH_TABLE.
 
@@ -23,33 +23,33 @@ pub enum VariableKind {
 /// A function of a graph variable, named as written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphFunctionName {
-    /// ELEMENT_ID: an element's identity, or a path's elements'.
+    /// ELEMENT_ID, an element's identity, or a path's elements'.
     ElementId,
-    /// \[EXTENSION\] VERTEX_ID: a node's identity, as JSON.
+    /// \[EXTENSION\] VERTEX_ID, a node's identity, as JSON.
     VertexId,
-    /// \[EXTENSION\] EDGE_ID: an edge's identity, as JSON.
+    /// \[EXTENSION\] EDGE_ID, an edge's identity, as JSON.
     EdgeId,
-    /// \[EXTENSION\] LABELS: an element's labels, an array.
+    /// \[EXTENSION\] LABELS, an element's labels, an array.
     Labels,
-    /// \[EXTENSION\] PATH_LENGTH: a path's edges, counted.
+    /// \[EXTENSION\] PATH_LENGTH, a path's edges, counted.
     PathLength,
-    /// \[EXTENSION\] VERTICES: a path's nodes, an array.
+    /// \[EXTENSION\] VERTICES, a path's nodes, an array.
     Vertices,
-    /// \[EXTENSION\] EDGES: a path's edges, an array.
+    /// \[EXTENSION\] EDGES, a path's edges, an array.
     Edges,
-    /// \[EXTENSION\] IS_ACYCLIC: whether a path repeats no node.
+    /// \[EXTENSION\] IS_ACYCLIC, whether a path repeats no node.
     IsAcyclic,
-    /// \[EXTENSION\] IS_TRAIL: whether a path repeats no edge.
+    /// \[EXTENSION\] IS_TRAIL, whether a path repeats no edge.
     IsTrail,
-    /// \[EXTENSION\] IS_SIMPLE: whether a path repeats no node but its
+    /// \[EXTENSION\] IS_SIMPLE, whether a path repeats no node but its
     /// first as its last.
     IsSimple,
-    /// \[EXTENSION\] PATH_TO_JSON: a path binding, as JSON [P1 §7.1].
+    /// \[EXTENSION\] PATH_TO_JSON, a path binding, as JSON [P1 §7.1].
     PathToJson,
-    /// \[EXTENSION\] PREV: an element variable's binding in the iteration
+    /// \[EXTENSION\] PREV, an element variable's binding in the iteration
     /// before, of a quantified pattern; null in the first.
     Prev,
-    /// \[EXTENSION\] FIRST: an element variable's binding in the first
+    /// \[EXTENSION\] FIRST, an element variable's binding in the first
     /// iteration of a quantified pattern.
     First,
 }
@@ -91,7 +91,7 @@ impl GraphFunctionName {
     }
 }
 
-/// A function of a graph variable: `<name>` ( `<variable>` ), and of
+/// A function of a graph variable. It is `<name>` ( `<variable>` ), and of
 /// PREV and FIRST \[. `<property name>`\].
 #[derive(Debug, Clone)]
 pub struct GraphFunction {
@@ -127,18 +127,19 @@ pub enum PathEnd {
 /// [P1 §4.7] A predicate of graph elements.
 #[derive(Debug, Clone)]
 pub enum GraphPredicate {
-    /// SAME ( `<element reference>` , ... ): whether all are bound to
-    /// one element; or its spellings of two nodes or two edges.
+    /// SAME ( `<element reference>` , ... ). It is whether all are bound
+    /// to one element. It also stands for its spellings of two nodes or two
+    /// edges.
     Same {
         /// The spelling.
         kind: SameKind,
         /// The elements, two at least.
         elements: Vec<GraphVariable>,
     },
-    /// ALL_DIFFERENT ( `<element reference>` , ... ): whether no two are
-    /// bound to one element.
+    /// ALL_DIFFERENT ( `<element reference>` , ... ). It is whether no two
+    /// are bound to one element.
     AllDifferent(Vec<GraphVariable>),
-    /// PROPERTY_EXISTS ( `<element reference>` , `<property name>` ):
+    /// PROPERTY_EXISTS ( `<element reference>` , `<property name>` ). It tells
     /// whether the element has the property, null or not.
     PropertyExists {
         /// The element.
@@ -175,8 +176,8 @@ pub enum GraphPredicate {
         not: bool,
     },
     /// \[EXTENSION\] EXISTS IN PATH `<path variable>` ( `<path pattern
-    /// expression>` \[WHERE `<search condition>`\] ): whether the pattern
-    /// matches the subgraph of the path's elements, in path order. Its
+    /// expression>` \[WHERE `<search condition>`\] ). It is whether the
+    /// pattern matches the subgraph of the path's elements, in path order. Its
     /// variables are its own.
     InPath {
         /// The path.
@@ -209,8 +210,8 @@ impl GraphPredicate {
         }
     }
 
-    /// Whether each operand must be an unconditional singleton (GRF-0023):
-    /// those of SAME and ALL_DIFFERENT [P1 §4.7].
+    /// Whether each operand must be an unconditional singleton (GRF-0023).
+    /// Those of SAME and ALL_DIFFERENT must [P1 §4.7].
     #[must_use]
     pub fn needs_unconditional(&self) -> bool {
         matches!(self, GraphPredicate::Same { .. } | GraphPredicate::AllDifferent(_))

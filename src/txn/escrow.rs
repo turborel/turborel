@@ -1,15 +1,15 @@
-//! \[DESIGN\] Escrow of increments (RULES.md D452): a searched UPDATE that
-//! only adds to exact numeric columns of a row, at READ COMMITTED, holds
-//! no lock on the row. It reserves each increment here, and its
-//! transaction applies them as it commits, as an ordinary change of the
-//! row then (`db/escrow.rs`). A reservation is taken only while the
-//! column's value plus every increment reserved on it, the positive ones
-//! together and the negative ones together, stays within the column's
-//! type, so a commit's application never overflows. Until its transaction
-//! ends, a reservation also keeps another transaction from changing the
-//! columns it guards (the column and those its statement's condition
-//! read) or deleting the row: such a write waits for it, as for a lock
-//! (`txn/write.rs`).
+//! \[DESIGN\] Escrow of increments (RULES.md D452). A searched UPDATE at
+//! READ COMMITTED that only adds to exact numeric columns of a row holds no
+//! lock on the row. It reserves each increment here. Its transaction
+//! applies them as it commits, as an ordinary change of the row
+//! (`db/escrow.rs`). A reservation is taken only while the column's value
+//! plus every increment reserved on it stays within the column's type. The
+//! positive increments are summed apart from the negative ones. So a
+//! commit's application never overflows. Until its transaction ends, a
+//! reservation also keeps another transaction from deleting the row or
+//! changing the columns it guards. Those are the column and the columns
+//! its statement's condition read. Such a write waits for it, as for a
+//! lock (`txn/write.rs`).
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -35,25 +35,26 @@ pub(crate) struct Reservation {
     pub(crate) tx: TxId,
     /// The column it adds to, by its place in the row.
     pub(crate) column: usize,
-    /// What it adds: an exact numeric value, not null.
+    /// What it adds, an exact numeric value that is not null.
     pub(crate) delta: Value,
     /// The columns another transaction may not change while it is held, a
-    /// bit a column, the 64th standing for every later one.
+    /// bit a column. The 64th bit stands for every later column.
     pub(crate) guarded: u64,
 }
 
 /// \[DESIGN\] A table's reservations, by row.
 #[derive(Default)]
 pub(crate) struct Escrow {
-    /// How many reservations are held: an ordinary write looks no further
+    /// How many reservations are held. An ordinary write looks no further
     /// while none is.
     held: AtomicUsize,
     /// Held, by a row's shard, while a write looks for the row's
-    /// reservations and is made, and while a reservation is taken and the
-    /// row looked at again: a reservation either finds the write pending
-    /// and is taken back, or is found by the write before it is made, so
-    /// no write waits for a reservation while it holds the row.
+    /// reservations and is made. It is also held while a reservation is
+    /// taken and the row looked at again. So a reservation either finds the
+    /// write pending and is taken back, or the write finds it before it is
+    /// made. No write waits for a reservation while it holds the row.
     turns: [Mutex<()>; TURNS],
+    /// The reservations held, by row.
     rows: Mutex<Xxh3Map<RowId, Vec<Reservation>>>,
     /// The table's name, as its first reservation named it.
     table: Mutex<Option<QualifiedName>>,
@@ -74,8 +75,8 @@ impl Escrow {
     }
 
     /// Another transaction than `tx` holding a reservation of row `id` that
-    /// a write by `tx` changing the columns of `changed` (none: deleting
-    /// the row) must wait for.
+    /// a write by `tx` must wait for. The write changes the columns of
+    /// `changed`, or deletes the row if that is none.
     pub(crate) fn blocking(&self, tx: TxId, id: RowId, changed: Option<u64>) -> Option<TxId> {
         if !self.any() {
             return None;
@@ -86,7 +87,7 @@ impl Escrow {
     }
 
     /// Reserves `reservation` on row `id` if `fits` says it may be, given
-    /// the reservations of the row held now: whether it was.
+    /// the reservations of the row held now. It returns whether it was.
     ///
     /// # Errors
     ///
@@ -111,8 +112,8 @@ impl Escrow {
         Ok(true)
     }
 
-    /// Takes back the latest reservation of `tx` on `column` of row `id`:
-    /// its statement, or the transaction, undone.
+    /// Takes back the latest reservation of `tx` on `column` of row `id`,
+    /// as its statement or the transaction is undone.
     pub(crate) fn take_back(&self, tx: TxId, id: RowId, column: usize) {
         let mut rows = lock_builtin(&self.rows);
         let Some(held) = rows.get_mut(&id) else { return };
@@ -132,11 +133,13 @@ impl Escrow {
         rows.values().flatten().any(|r| r.tx == tx && bit(r.column) & needed != 0)
     }
 
-    /// Takes every reservation of `tx` away, in the order of `of`: to be
-    /// applied before it commits.
+    /// Takes every reservation of `tx` away, in the order of `of`, to be
+    /// applied before it commits. One lock take reads and ends them, so no
+    /// reservation made between is lost.
     pub(crate) fn take_own(&self, tx: TxId) -> Vec<(RowId, Reservation)> {
-        let own = self.of(tx);
-        self.end(tx);
+        let mut rows = lock_builtin(&self.rows);
+        let own = own_of(&rows, tx);
+        self.held.fetch_sub(end_in(&mut rows, tx), Ordering::AcqRel);
         own
     }
 
@@ -148,26 +151,36 @@ impl Escrow {
 
     /// Ends every reservation of `tx`, its transaction ended.
     pub(crate) fn end(&self, tx: TxId) {
-        let mut rows = lock_builtin(&self.rows);
-        let mut ended = 0_usize;
-        rows.retain(|_, held| {
-            let before = held.len();
-            held.retain(|r| r.tx != tx);
-            ended = ended.saturating_add(before.saturating_sub(held.len()));
-            !held.is_empty()
-        });
+        let ended = end_in(&mut lock_builtin(&self.rows), tx);
         self.held.fetch_sub(ended, Ordering::AcqRel);
     }
 
     /// The reservations of `tx`, in the order of their rows, then of their
     /// columns, then as made.
     pub(crate) fn of(&self, tx: TxId) -> Vec<(RowId, Reservation)> {
-        let rows = lock_builtin(&self.rows);
-        let mut own: Vec<(RowId, Reservation)> =
-            rows.iter().flat_map(|(&id, held)| held.iter().filter(|r| r.tx == tx).map(move |r| (id, r.clone()))).collect();
-        own.sort_by_key(|(id, r)| (*id, r.column));
-        own
+        own_of(&lock_builtin(&self.rows), tx)
     }
+}
+
+/// The reservations of `tx` among `rows`, as `Escrow::of` gives them.
+fn own_of(rows: &Xxh3Map<RowId, Vec<Reservation>>, tx: TxId) -> Vec<(RowId, Reservation)> {
+    let mut own: Vec<(RowId, Reservation)> =
+        rows.iter().flat_map(|(&id, held)| held.iter().filter(|r| r.tx == tx).map(move |r| (id, r.clone()))).collect();
+    own.sort_by_key(|(id, r)| (*id, r.column));
+    own
+}
+
+/// Removes the reservations of `tx` from `rows`, and returns how many it
+/// removed.
+fn end_in(rows: &mut Xxh3Map<RowId, Vec<Reservation>>, tx: TxId) -> usize {
+    let mut ended = 0_usize;
+    rows.retain(|_, held| {
+        let before = held.len();
+        held.retain(|r| r.tx != tx);
+        ended = ended.saturating_add(before.saturating_sub(held.len()));
+        !held.is_empty()
+    });
+    ended
 }
 
 impl Txn {
@@ -194,8 +207,9 @@ impl Txn {
     }
 }
 
-/// The columns whose values `new` changes from `old`, a bit a column, the
-/// 64th standing for every later one; a row of another width changes all.
+/// The columns whose values `new` changes from `old`, a bit a column. The
+/// 64th bit stands for every later column. A row of another width changes
+/// all.
 pub(crate) fn changed(old: &Row, new: &Row) -> u64 {
     if old.len() != new.len() {
         return u64::MAX;
@@ -208,7 +222,7 @@ pub(crate) fn bit(c: usize) -> u64 {
     column_bit(c).unwrap_or(1 << 63)
 }
 
-// Unit tests: a write and a reservation of one row exclude each other
+// Unit tests that a write and a reservation of one row exclude each other
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §14.15 SR7, SR9] A `<mutated set clause>`
 //! `OC.M1.M2 ... Mn = RCVE`, bound as the `<set clause>` it is equivalent
-//! to, `OC = OC.M1(OC.M1.M2( ... OC.M1 ... Mn-1.Mn(RCVE)))`: each
-//! attribute's mutator applied to the value of the one before, observed
+//! to, `OC = OC.M1(OC.M1.M2( ... OC.M1 ... Mn-1.Mn(RCVE)))`. Each
+//! attribute's mutator is applied to the value of the one before, observed
 //! by its observers. Of a column an earlier mutated set clause sets, its
 //! value is that clause's, in place of the column's, and the earlier
 //! clause is deleted [SR7c ii].
@@ -23,8 +23,8 @@ fn substituted(e: Expr, position: usize, by: &Expr) -> Expr {
     e.map_children(&mut |c| substituted(c, position, by))
 }
 
-/// An attribute on the path of a mutated set clause: its subject's value
-/// and declared type, and its position, name and declared type.
+/// An attribute on the path of a mutated set clause. It holds its subject's
+/// value and declared type, and its position, name and declared type.
 struct Step {
     subject: Expr,
     of: DataType,
@@ -36,8 +36,8 @@ struct Step {
 impl Binder<'_> {
     /// [ISO/IEC 9075-2:2023 §14.15 SR7, SR9] The value of the mutated set
     /// clause `sc` of the column at `position` of declared type `t`, whose
-    /// value is `current`: the column's, or an earlier mutated set
-    /// clause's. Its update source contains no set function (`set_function`).
+    /// value is `current`, the column's or an earlier mutated set clause's.
+    /// Its update source contains no set function (`set_function`).
     ///
     /// # Errors
     ///

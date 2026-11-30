@@ -1,13 +1,15 @@
-//! \[DESIGN\] What a durable pager file's pages name for themselves (RULES.md
-//! D30, D48), so each is read as it was written while the file goes on under
-//! other settings: the encodings its content passed through, by their ids in
-//! its body, and the key its checksum was made with, by name in its trailer,
-//! if the file's hash function is keyed. The pipeline new pages are written
-//! through, and the key new checksums are made with, change while the file is
-//! open (`Pager::set_pipeline`, `Pager::set_hash`), as STORAGE.ENCODINGS and
-//! the checksum's key do; pages written before are read by what they name,
-//! each pipeline resolved once among the encodings the file was opened with,
-//! each key's function made once (`HashFunction::keyed_by`).
+//! \[DESIGN\] What a durable pager file's pages name for themselves
+//! (RULES.md D30, D48), so each is read as it was written while the file
+//! goes on under other settings. A page names the encodings its content
+//! passed through, by their ids in its body. If the file's hash function is
+//! keyed, it names the key its checksum was made with, in its trailer.
+//!
+//! The pipeline new pages are written through, and the key new checksums
+//! are made with, change while the file is open (`Pager::set_pipeline`,
+//! `Pager::set_hash`), as STORAGE.ENCODINGS and the checksum's key do.
+//! Pages written before are read by what they name. Each pipeline is
+//! resolved once among the encodings the file was opened with, and each
+//! key's function is made once (`HashFunction::keyed_by`).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -20,9 +22,9 @@ use crate::error::{Code, Result, SqlError};
 use crate::hash::{HashFunction, KEY_FIELD};
 use crate::sync::lock_builtin;
 
-/// The encodings of a durable file's pages: the pipeline pages are
-/// written through now, the encodings a page may name, and the pipelines
-/// of pages read, each resolved once.
+/// The encodings of a durable file's pages. It holds the pipeline pages
+/// are written through now, the encodings a page may name, and the
+/// pipelines of pages read, each resolved once.
 pub(super) struct Named {
     current: Mutex<Arc<Pipeline>>,
     registry: Mutex<Vec<Arc<dyn Encoding>>>,
@@ -50,10 +52,11 @@ impl Named {
     /// are among those a page may name.
     pub(super) fn set(&self, pipeline: Pipeline) {
         merge(&mut lock_builtin(&self.registry), pipeline.stages());
+        let ids = pipeline.ids();
         let pipeline = Arc::new(pipeline);
         let mut seen = lock_builtin(&self.seen);
-        seen.retain(|(ids, _)| *ids != pipeline.ids());
-        seen.push((pipeline.ids(), Arc::clone(&pipeline)));
+        seen.retain(|(known, _)| *known != ids);
+        seen.push((ids, Arc::clone(&pipeline)));
         drop(seen);
         *lock_builtin(&self.current) = pipeline;
     }
@@ -80,15 +83,20 @@ impl Named {
         self.pipeline_of(ids)?.decode(context, input)
     }
 
-    /// The pipeline `ids` name, resolved once.
+    /// The pipeline `ids` name, resolved once. Two threads may both resolve
+    /// it, and the first kept is the one both use.
     fn pipeline_of(&self, ids: &[EncodingId]) -> Result<Arc<Pipeline>> {
         if let Some((_, pipeline)) = lock_builtin(&self.seen).iter().find(|(seen, _)| seen == ids) {
             return Ok(Arc::clone(pipeline));
         }
         let registry = lock_builtin(&self.registry).clone();
-        let pipeline = Arc::new(Pipeline::resolve(ids, &registry, &self.path)?);
-        lock_builtin(&self.seen).push((ids.to_vec(), Arc::clone(&pipeline)));
-        Ok(pipeline)
+        let resolved = Arc::new(Pipeline::resolve(ids, &registry, &self.path)?);
+        let mut seen = lock_builtin(&self.seen);
+        if let Some((_, pipeline)) = seen.iter().find(|(known, _)| known == ids) {
+            return Ok(Arc::clone(pipeline));
+        }
+        seen.push((ids.to_vec(), Arc::clone(&resolved)));
+        Ok(resolved)
     }
 }
 
@@ -101,9 +109,9 @@ fn merge(registry: &mut Vec<Arc<dyn Encoding>>, stages: &[Arc<dyn Encoding>]) {
     }
 }
 
-/// The hash function a file's pages are checksummed with: the one
-/// checksums are made with now, and, of a keyed function, those keyed by
-/// the names pages read name, each made once.
+/// The hash function a file's pages are checksummed with. It holds the one
+/// checksums are made with now and, for a keyed function, those keyed by
+/// the names that pages read name, each made once.
 pub(super) struct Keyed {
     current: Mutex<Arc<dyn HashFunction>>,
     others: Mutex<HashMap<String, Arc<dyn HashFunction>>>,
@@ -120,8 +128,8 @@ impl Keyed {
         Arc::clone(&lock_builtin(&self.current))
     }
 
-    /// Checksums are made with `hash` from now on: the file's function,
-    /// keyed by another key.
+    /// Checksums are made with `hash` from now on, which is the file's
+    /// function keyed by another key.
     ///
     /// # Errors
     ///
@@ -142,8 +150,8 @@ impl Keyed {
         Ok(())
     }
 
-    /// The function that verifies a digest made with the key `name`: of a
-    /// function not keyed, itself, `name` empty.
+    /// The function that verifies a digest made with the key `name`. A
+    /// function not keyed is its own, and `name` is then empty.
     ///
     /// # Errors
     ///
@@ -161,8 +169,8 @@ impl Keyed {
         Ok(other)
     }
 
-    /// Bytes of a page's trailer: its number, the key's name if the
-    /// function is keyed, and the digest.
+    /// Bytes of a page's trailer. It holds the page's number, the key's
+    /// name if the function is keyed, and the digest.
     pub(super) fn trailer_len(&self) -> usize {
         let current = self.current();
         let key = if current.keyed() { KEY_FIELD } else { 0 };

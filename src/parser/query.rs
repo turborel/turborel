@@ -1,4 +1,4 @@
-//! The query grammar: `<cursor specification>` [ISO/IEC 9075-2:2023
+//! The query grammar. It is `<cursor specification>` [ISO/IEC 9075-2:2023
 //! §14.3], `<query expression>` [ISO/IEC 9075:1992 §7.10] of ORDER BY,
 //! OFFSET and FETCH FIRST [ISO/IEC 9075-2:2023 §7.17] (`ordered.rs`),
 //! `<query specification>` [X3.135-1986 §5.25] and `<table expression>`
@@ -23,12 +23,13 @@ mod special;
 mod vector_search;
 
 // [ISO/IEC 9075-2:2023 §5.2, §7.17] Words of a <with clause> that SQL-92
-// does not reserve: identifiers, read as these only there.
+// does not reserve. They are identifiers, read as these only there.
 /// RECURSIVE, after WITH.
 const RECURSIVE: &str = "RECURSIVE";
 
 /// [ISO/IEC 9075-2:2023 §5.2, §7.10] PARTITION, before BY after an operand
-/// of a join: a word SQL-92 does not reserve, read as this only there.
+/// of a join. It is a word SQL-92 does not reserve, read as this only
+/// there.
 pub(super) const PARTITION: &str = "PARTITION";
 
 impl Parser {
@@ -50,7 +51,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.10] `<null ordering>` ::= NULLS FIRST |
-    /// NULLS LAST, if written: whether NULLS FIRST. NULLS is a key word
+    /// NULLS LAST, if written. Whether NULLS FIRST. NULLS is a key word
     /// only here and before \[NOT\] DISTINCT (`parser/constraints.rs`).
     ///
     /// # Errors
@@ -146,7 +147,7 @@ impl Parser {
         self.intersections(left)
     }
 
-    /// [ISO/IEC 9075:1992 §7.10] `<query primary>`: (`<query
+    /// [ISO/IEC 9075:1992 §7.10] `<query primary>`. It is (`<query
     /// expression>`), a `<query specification>`, a `<table value
     /// constructor>`, TABLE `<table name>`, which is (SELECT * FROM `<table
     /// name>`) \[SR2\], or a `<joined table>`, which is SELECT * FROM it
@@ -164,9 +165,9 @@ impl Parser {
         self.simple_query_primary()
     }
 
-    /// A `<query primary>` not in parentheses: a `<query specification>`,
-    /// a `<table value constructor>`, TABLE `<table name>` or a `<joined
-    /// table>`.
+    /// A `<query primary>` not in parentheses. It is a `<query
+    /// specification>`, a `<table value constructor>`, TABLE `<table name>`
+    /// or a `<joined table>`.
     fn simple_query_primary(&mut self) -> Result<QueryExpression> {
         if self.is_kw(kw::SELECT) {
             return Ok(QueryExpression::Spec(Box::new(self.query_specification()?)));
@@ -200,8 +201,8 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §7.2] The rest of a `<table value constructor>`,
-    /// after VALUES: its `<row value constructor>`s, each one element or a
-    /// list of them in parentheses [§7.1].
+    /// after VALUES. It is its `<row value constructor>`s, each one element
+    /// or a list of them in parentheses [§7.1].
     fn table_value_constructor(&mut self) -> Result<QueryExpression> {
         let mut rows = vec![self.values_row()?];
         while self.accept_delim(delim::COMMA) {
@@ -211,7 +212,7 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §7.1] A `<row value constructor>` of a `<table
-    /// value constructor>`: (`<row value constructor list>`), or one
+    /// value constructor>`. It is (`<row value constructor list>`), or one
     /// element.
     fn values_row(&mut self) -> Result<ValuesRow> {
         let (at, start) = (self.here(), self.pos);
@@ -323,7 +324,6 @@ impl Parser {
             self.accept_kw(kw::ALL);
             false
         };
-        // <select list> ::= <value expression> [{, <value expression>}...] | *
         let select_list = self.select_list()?;
         let table_expression = self.table_expression()?;
         Ok(QuerySpecification { distinct, select_list, table_expression })
@@ -367,8 +367,8 @@ impl Parser {
     }
 
     /// [X3.135-1986 §5.20; ISO/IEC 9075:1992 §6.3, §7.5] `<table
-    /// reference>`: a table, derived table or parenthesized joined table,
-    /// then the joins after it, each joining what is before it and
+    /// reference>`. It is a table, derived table or parenthesized joined
+    /// table, then the joins after it, each joining what is before it and
     /// counting one level toward the nesting limit.
     pub(super) fn table_reference(&mut self) -> Result<TableReference> {
         let first = self.table_primary()?;
@@ -380,10 +380,10 @@ impl Parser {
     /// it, each joining what is before it.
     ///
     /// [ISO/IEC 9075:1992 §7.5 F] A join's second operand is a `<table
-    /// reference>`, so a joined table itself: one that needs a `<join
-    /// specification>` and is followed by another join before it has
-    /// taken the join that follows as its second operand's, as in "A JOIN B
-    /// LEFT JOIN C ON c1 ON c2".
+    /// reference>`, so it may be a joined table itself. A join that needs a
+    /// `<join specification>` and meets another join before it takes the
+    /// join that follows into its second operand, as in "A JOIN B LEFT JOIN
+    /// C ON c1 ON c2".
     ///
     /// [ISO/IEC 9075-2:2023 §7.10 F] A `<partitioned join table>` is an
     /// operand of a qualified or natural join alone, a `<table factor>`
@@ -452,9 +452,9 @@ impl Parser {
             || (self.is_kw(kw::UNION) && self.next_is_kw(kw::JOIN))
     }
 
-    /// [ISO/IEC 9075:1992 §7.5] The start of a join, taken: CROSS JOIN, or
-    /// \[NATURAL\] \[`<join type>`\] JOIN, INNER if no type is written
-    /// \[SR3\]; none if no join begins here.
+    /// [ISO/IEC 9075:1992 §7.5] The start of a join, taken. It is CROSS
+    /// JOIN, or \[NATURAL\] \[`<join type>`\] JOIN, INNER if no type is
+    /// written \[SR3\]. It is none if no join begins here.
     fn join_type(&mut self) -> Result<Option<(JoinKind, bool)>> {
         if self.accept_kw(kw::CROSS) {
             self.expect_kw(kw::JOIN)?;
@@ -481,8 +481,9 @@ impl Parser {
     }
 
     /// [ISO/IEC 9075:1992 §7.5] The `<join specification>` of a join of
-    /// `kind`: none for CROSS or UNION, or NATURAL \[SR2a, SR2b\]; else ON
-    /// `<search condition>` or USING (`<join column list>`) \[SR2c\].
+    /// `kind`. It is none for CROSS or UNION, or NATURAL \[SR2a, SR2b\].
+    /// Else it is ON `<search condition>` or USING (`<join column list>`)
+    /// \[SR2c\].
     fn join_specification(&mut self, kind: JoinKind, natural: bool) -> Result<Option<JoinSpecification>> {
         let written = self.is_kw(kw::ON) || self.is_kw(kw::USING);
         if kind == JoinKind::Cross || kind == JoinKind::Union || natural {
@@ -503,7 +504,7 @@ impl Parser {
         Ok(Some(JoinSpecification::Using(self.name_list()?)))
     }
 
-    /// A `<table reference>` but a joined table not in parentheses: a
+    /// A `<table reference>` but a joined table not in parentheses. It is a
     /// table, a `<derived table>`, or (`<joined table>`).
     fn table_primary(&mut self) -> Result<TableReference> {
         if self.at_subquery() {
@@ -577,8 +578,8 @@ impl Parser {
     }
 }
 
-/// SELECT * FROM `from`: what TABLE `<table name>` and a `<joined table>`
-/// are as a `<query primary>` [ISO/IEC 9075:1992 §7.10 SR2, SR13b].
+/// SELECT * FROM `from`. It is what TABLE `<table name>` and a `<joined
+/// table>` are as a `<query primary>` [ISO/IEC 9075:1992 §7.10 SR2, SR13b].
 fn all_of(from: TableReference) -> QueryExpression {
     let table_expression = TableExpression { from: vec![from], where_clause: None, group_by: None, having: None, window: Vec::new() };
     QueryExpression::Spec(Box::new(QuerySpecification { distinct: false, select_list: SelectList::Star, table_expression }))

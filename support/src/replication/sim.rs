@@ -1,19 +1,20 @@
-//! A deterministic simulator of a replica group (RULES.md D57, R-TEST-5):
-//! from a seed, a run of moments in which frames
-//! are delayed, dropped, duplicated and reordered, the group is
-//! partitioned, replicas crash and are made again from their journals,
-//! disks are slow, lose writes not yet durable and fail, the group is
-//! reconfigured, spares joining as members leave; and in which the
-//! primary's database appends records. The [`Checker`] checks every step;
-//! then, faults stopped, the group must converge: every member's database
-//! holding the committed log, every replica that left removed. A failure
+//! A deterministic simulator of a replica group (RULES.md D57, R-TEST-5).
+//! From a seed it makes a run of moments. In them frames are delayed,
+//! dropped, duplicated and reordered, and the group is partitioned.
+//! Replicas crash and are made again from their journals. Disks are slow,
+//! lose writes not yet durable, and fail. Disks fill a while, and their
+//! replicas are started again in place. The group is reconfigured, with
+//! spares joining as members leave. The primary's database appends
+//! records. The [`Checker`] checks every step. Then, with the faults
+//! stopped, the group must converge. Every member's database must hold the
+//! committed log, and every replica that left must be removed. A failure
 //! names its seed, so its run can be made again exactly.
 //!
-//! The group is the [`World`]; each replica up has the crate's real driver
-//! (`sim/ground.rs`), over its database, which is either modelled, as the
-//! records it holds ([`simulate`]), or a real turborel database following
-//! its replica's log through the core's `Standby` seam and serving SQL when
-//! its replica is primary ([`simulate_databases`]).
+//! The group is the [`World`]. Each replica up has the crate's real driver
+//! (`sim/ground.rs`) over its database. The database is either modelled as
+//! the records it holds ([`simulate`]), or it is a real turborel database
+//! ([`simulate_databases`]). A real one follows its replica's log through
+//! the core's `Standby` seam and serves SQL when its replica is primary.
 
 mod checker;
 mod databases;
@@ -37,7 +38,7 @@ use turborel::log::{Log, Lsn};
 use turborel_replication::{Driver, StateTransfer, WholeFiles};
 
 pub use checker::{Checker, Violation};
-pub use databases::{DatabaseReport, Replicas, simulate_databases, simulate_databases_plugged};
+pub use databases::{AppendsReport, DatabaseReport, Replicas, simulate_appends, simulate_databases, simulate_databases_plugged};
 pub use epochs::Epochs;
 pub use ground::{Host, Runner};
 pub use network::{Link, Network, Weather};
@@ -68,16 +69,24 @@ pub struct Faults {
     /// crashes (fail-stop).
     pub disk_error: u32,
     /// Per mille of crashes in which the replica's journal is lost, one
-    /// replica at a time: made again, it recovers from the group.
+    /// replica at a time. Made again, it recovers from the group.
     pub lose_journal: u32,
     /// The most moments a journal write takes to be durable.
     pub write_moments: u64,
     /// Per mille, at each moment, that the primary's database is asked a
-    /// reconfiguration, while spares wait: a spare joins, a member leaves.
+    /// reconfiguration, while spares wait. A spare joins, and a member leaves.
     pub reconfigure: u32,
+    /// Per mille, at each moment, that the disk of a member up fills,
+    /// while fewer than half the members' are full. Its journal's writes
+    /// and its database's files then fail of I/O, and its replica is
+    /// started again in place, as its node's job starts it, not crashed
+    /// (RULES.md D1429).
+    pub disk_full: u32,
+    /// The most moments a disk stays full.
+    pub full_moments: u64,
 }
 
-/// What a run is: its group, how long, how busy, its faults.
+/// What a run is, its group, how long, how busy, and its faults.
 #[derive(Debug, Clone, Copy)]
 pub struct Plan {
     /// Replicas in the group at first.
@@ -87,15 +96,15 @@ pub struct Plan {
     pub spares: u32,
     /// Moments with faults.
     pub faulty: u64,
-    /// Moments after, with none, in the first half of which records are
-    /// still appended; by their end the group must have converged.
+    /// Moments after, with no faults, in the first half of which records are
+    /// still appended. By their end the group must have converged.
     pub calm: u64,
     /// Per mille, at each moment, that the primary's database appends.
     pub append: u32,
     /// Moments between a replica's ticks.
     pub tick_moments: u64,
     /// The bytes of the log a replica keeps before its database's last
-    /// checkpoint at least (log retention): records before are let go, and
+    /// checkpoint at least (log retention). Records before are let go, and
     /// a replica behind them fetches a state transfer.
     pub retain_bytes: u64,
     /// The faults.
@@ -103,8 +112,8 @@ pub struct Plan {
 }
 
 impl Plan {
-    /// Whether, at moment `now`, the primary's database still appends: in
-    /// the faulty moments and the first half of the calm.
+    /// Whether, at moment `now`, the primary's database still appends, as it
+    /// does in the faulty moments and the first half of the calm.
     pub fn appending(&self, now: u64) -> bool {
         now < self.faulty + self.calm / 2
     }
@@ -127,25 +136,29 @@ pub struct Report {
     pub transfers: u64,
     /// Journals lost in crashes.
     pub journals_lost: u64,
-    /// The last epoch entered: reconfigurations done.
+    /// The last epoch entered, the count of reconfigurations done.
     pub epochs: u64,
     /// Replicas removed from the group, and told so.
     pub removed: u64,
     /// \[EXTENSION\] Plug-ins' stand-ins killed (`sim/plugged.rs`).
     pub plugin_kills: u64,
+    /// Disks filled.
+    pub fills: u64,
+    /// Replicas started again in place, their disks having filled.
+    pub restarts: u64,
 }
 
-/// A database modelled as the records it holds, in order: it follows by
-/// holding the records it is given, and, opened again, keeps those it was
-/// given to replay, committed, as a database keeps what its checkpoints
-/// hold, but not those it appended as primary, which may not have been;
-/// a checkpoint of its own keeps every record it holds, and lets its
-/// replica's log go through it; its export is its replayed records, which
-/// another model installs in place of its own.
+/// A database modelled as the records it holds, in order. It follows by
+/// holding the records it is given. Opened again, it keeps those it was
+/// given to replay, which were committed, as a database keeps what its
+/// checkpoints hold. It drops those it appended as primary, which may not
+/// have been committed. A checkpoint of its own keeps every committed
+/// record it holds and lets its replica's log go through it. Its export is
+/// its replayed records, which another model installs in place of its own.
 #[derive(Default)]
 pub struct Model {
     held: Mutex<Vec<Vec<u8>>>,
-    /// How many of them it was given to replay: kept when opened again.
+    /// How many of them it was given to replay, kept when opened again.
     replayed: Mutex<usize>,
     /// Whether its replica was removed from the group.
     retired: std::sync::atomic::AtomicBool,
@@ -157,11 +170,11 @@ impl Model {
         self.held.lock().unwrap().clone()
     }
 
-    /// A checkpoint: every record held through `committed` kept, as
-    /// replayed, but those it appended as primary not yet committed, whose
-    /// commit a database's checkpoint waits on; never less than it kept,
-    /// as what it replayed is committed; the position it then holds the
-    /// log through.
+    /// A checkpoint. Every record held through `committed` is kept, as
+    /// replayed, but not those it appended as primary not yet committed,
+    /// whose commit a database's checkpoint waits on. It keeps never less
+    /// than it kept, as what it replayed is committed. It gives the
+    /// position it then holds the log through.
     fn checkpoint(&self, committed: Lsn) -> Lsn {
         let held = self.held.lock().unwrap().len().min(usize::try_from(committed.0).unwrap_or(usize::MAX));
         let mut replayed = self.replayed.lock().unwrap();
@@ -240,8 +253,8 @@ impl Standby for Model {
     }
 }
 
-/// A model's export: its replayed records, how many then each its length
-/// and bytes, as the image; no file.
+/// A model's export. Its image is its replayed records, their count and
+/// then each one's length and bytes. It has no file.
 struct Exported(Vec<u8>);
 
 impl StateSource for Exported {
@@ -267,7 +280,7 @@ struct KeptModel {
 }
 
 /// The modelled databases of a run, each kept from its replica's first
-/// start: a handle, shared with the run's ground.
+/// start, as a handle shared with the run's ground.
 #[derive(Default, Clone)]
 pub struct Models(Arc<Mutex<Vec<KeptModel>>>);
 
@@ -313,7 +326,7 @@ pub fn simulate(seed: u64, plan: &Plan, make: &Make) -> std::result::Result<Repo
 
 /// Runs `plan` from `seed` as `simulate` does, the replicas' parts served
 /// by stand-in plug-ins as `plugging` says, which die at moments the seed
-/// chooses (RULES.md D270): each death fails its replica stop.
+/// chooses (RULES.md D270). Each death fails its replica stop.
 ///
 /// # Errors
 ///
@@ -346,7 +359,7 @@ pub fn simulate_plugged(seed: u64, plan: &Plan, make: &Make, plugging: Option<Pl
 }
 
 /// The replica whose database serves as primary, and the view, if it
-/// serves and asked no reconfiguration in the view: after one, it takes
+/// serves and asked no reconfiguration in the view. After one, it takes
 /// no record.
 fn serving_primary<H: Host + Clone + 'static>(runner: &Runner<H>) -> Option<(usize, u64)> {
     let index = runner.primary()?;
@@ -359,8 +372,8 @@ fn serving_primary<H: Host + Clone + 'static>(runner: &Runner<H>) -> Option<(usi
 }
 
 /// A reconfiguration asked of the primary's database, if one serves and
-/// a spare waits: the spare joins, a member leaves; the record of it
-/// held, as any appended.
+/// a spare waits. The spare joins and a member leaves. The record of it is
+/// held, as any appended is.
 fn reconfigure(runner: &mut Runner<Models>, rng: &mut Rng) -> std::result::Result<(), Violation> {
     let Some((index, view)) = serving_primary(runner) else { return Ok(()) };
     let (Some(driver), Some(model)) = (runner.driver(index), runner.host.model(index)) else { return Ok(()) };
@@ -375,15 +388,16 @@ fn reconfigure(runner: &mut Runner<Models>, rng: &mut Rng) -> std::result::Resul
     runner.world().report().appended += 1;
     match driver.log().reconfigure(&record, &members) {
         Ok(at) => model.hold(at, record).map_err(|e| runner.world().fail(&format!("replica {}: {e}", index + 1))),
-        // Its disk failed as it persisted the record: the next moment
+        // Its disk failed as it persisted the record, so the next moment
         // crashes it.
         Err(_) => Ok(()),
     }
 }
 
-/// A checkpoint of the database of a replica up, taken at random: its
-/// replica's log let go through what it then holds. The retention failing
-/// to be written, the disk failed: the next moment crashes the replica.
+/// A checkpoint of the database of a replica up, taken at random. Its
+/// replica's log is let go through what it then holds. If the retention
+/// fails to be written, the disk failed, and the next moment crashes the
+/// replica.
 fn checkpoint(runner: &mut Runner<Models>, rng: &mut Rng) {
     let index = rng.index(runner.world().replicas());
     let (Some(driver), Some(model)) = (runner.driver(index), runner.host.model(index)) else { return };
@@ -400,16 +414,16 @@ fn append(runner: &mut Runner<Models>, rng: &mut Rng) -> std::result::Result<(),
     runner.world().report().appended += 1;
     match driver.log().append(&record) {
         Ok(at) => model.hold(at, record).map_err(|e| runner.world().fail(&format!("replica {}: {e}", index + 1))),
-        // Its disk failed as it persisted the record: the next moment
+        // Its disk failed as it persisted the record, so the next moment
         // crashes it.
         Err(_) => Ok(()),
     }
 }
 
-/// The end: every member's database holds the committed log, which grew
-/// while calm if records were appended; every replica that left the group
-/// was told it is removed, its database retired; a replica serves as
-/// primary; the outcomes told agree with the log.
+/// The end. Every member's database holds the committed log, which grew
+/// while calm if records were appended. Every replica that left the group
+/// was told it is removed, and its database retired. A replica serves as
+/// primary. The outcomes told agree with the log.
 fn converged(runner: &mut Runner<Models>, (before, calm_from): (usize, u64)) -> std::result::Result<Report, Violation> {
     let committed = runner.world().committed_log().to_vec();
     let replicas = runner.world().replicas();

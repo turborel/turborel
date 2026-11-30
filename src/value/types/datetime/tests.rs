@@ -1,12 +1,12 @@
-//! Unit tests of the datetime kinds: CAST in a session of a displacement
-//! and a date, and their bytes, literals and descriptors.
+//! Unit tests of the datetime kinds. They test CAST in a session of a
+//! displacement and a date, and the kinds' bytes, literals and descriptors.
 
 use super::*;
 use crate::value::Spelled;
 use crate::value::datetime::{Written, parse};
 
-/// The value `text` writes, of `moment`: WITH TIME ZONE, of its own
-/// displacement, if it writes one; else without, in UTC.
+/// The value `text` writes, of `moment`. It is WITH TIME ZONE, of its own
+/// displacement, if it writes one, else without, in UTC.
 fn of(moment: Moment, text: &str) -> Value {
     let Written { local, zone, precision, .. } = parse(moment, text).unwrap();
     Value::Datetime(Datetime::of_local(moment, local, zone.unwrap_or(0), zone.is_some(), precision))
@@ -24,10 +24,10 @@ fn cast(v: Value, t: &DataType) -> String {
     cast_at(v, t, session()).unwrap().to_string()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 GR9-GR11] in a session:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 GR9-GR11] in a session,
 /// a time or timestamp WITH TIME ZONE keeps its displacement, and one
-/// without takes the session's; a time becomes a timestamp on the
-/// session's date; a timestamp a date or time as shown.
+/// without takes the session's. A time becomes a timestamp on the
+/// session's date, and a timestamp a date or time as shown.
 #[test]
 fn casts_in_a_session() {
     let zoned = of(Moment::Timestamp, "2024-01-02 03:04:05.678+05:00");
@@ -42,12 +42,12 @@ fn casts_in_a_session() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 GR5e, GR6e, GR9-GR11,
-/// SR4; §6.1 GR6] in a session: a date is a timestamp at its midnight in
-/// the session's displacement; a string is the datetime it writes, of the
-/// instant its displacement gives; a
-/// datetime CAST to a string its literal's string; a date to a time, a
-/// number or a binary string to a datetime, is no value (SQLSTATE 22005); a
-/// year out of 0001 to 9999 is refused (22007).
+/// SR4; §6.1 GR6] in a session, a date is a timestamp at its midnight in
+/// the session's displacement. A string is the datetime it writes, of the
+/// instant its displacement gives. A datetime CAST to a string is its
+/// literal's string. A date to a time, or a number or a binary string to a
+/// datetime, is no value (SQLSTATE 22005). A year out of 0001 to 9999 is
+/// refused (22007).
 #[test]
 fn more_casts_in_a_session() {
     let date = of(Moment::Date, "2024-05-06");
@@ -88,8 +88,9 @@ fn kinds_are_named_as_written() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §5.3, §21.3.5] a datetime
 /// kind's literal, text, position and descriptor; its value's bytes read
-/// back, a displacement out of range corrupt, a record of the wrong bytes
-/// none; SqlType::cast is CAST in UTC; CURRENT_TIME is the instant's time.
+/// back, a displacement out of range or a time zone flag neither 0 nor 1
+/// corrupt, a record of the wrong bytes
+/// none. `SqlType::cast` is CAST in UTC. CURRENT_TIME is the instant's time.
 #[test]
 fn kinds_keep_their_values() {
     let t = of(Moment::Time, "01:02:03.5+04:00");
@@ -107,6 +108,11 @@ fn kinds_keep_their_values() {
     bad.put_u32(70_000);
     bad.put_u64(0);
     assert_eq!(TIME_ZONED.value(&mut Reader::new(&bad, "value")).unwrap_err().code, Code::Corrupt);
+    // A regression test: a flag of 2 was read as of no time zone.
+    let mut flagged = vec![2, 0];
+    flagged.put_u32(0);
+    flagged.put_u64(0);
+    assert_eq!(TIME_ZONED.value(&mut Reader::new(&flagged, "value")).unwrap_err().code, Code::Corrupt, "a zone flag neither 0 nor 1");
     let zoned = DataType::Time { precision: 1, zoned: true };
     assert!(TIME_ZONED.decode_record(&[0; 3], &zoned).is_none() && TIME_ZONED.decode_record(&[0; 9], &zoned).is_none());
     assert_eq!(TIME_ZONED.record_width(&zoned), Some(10));

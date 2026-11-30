@@ -11,8 +11,8 @@ fn exact(units: i128, scale: u32) -> Value {
 }
 
 /// [X3.135-1986 §5.13 GR2, §5.18] Whether `v IN (values)`, or NOT IN if
-/// `not`, is true, each constant compared with `v` in turn as values:
-/// unknown, so not true, of NOT IN with a null constant and no equal one.
+/// `not`, is true, each constant compared with `v` in turn as values. NOT
+/// IN with a null constant and no equal one is unknown, so not true.
 fn by_values(v: &Value, values: &[Value], not: bool) -> bool {
     let equal = values.iter().any(|c| compare(v, c) == Some(Ordering::Equal));
     if not { !equal && !values.iter().any(Value::is_null) } else { equal }
@@ -35,14 +35,14 @@ fn around(from: i64, to: i64) -> Vec<i64> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1295 [X3.135-1986 §5.13 GR2, §5.18]
-/// (MC/DC): a list folded to a scale is true of the units, and of those
-/// alone, whose value equals a constant, and NOT IN of the others unless
-/// a constant is null, when it is true of none: of constants out of
-/// order and twice over; of a null among them; of constants that span
-/// fewer than 64 units, exactly 63, exactly 64, and more, so found by a
-/// bit or by halving; of negative ones; of the least and the greatest an
-/// integer holds, whose span no integer holds; of one constant; and of
-/// none but a null.
+/// (MC/DC). A list folded to a scale is true of the units, and of those
+/// alone, whose value equals a constant. NOT IN is true of the others
+/// unless a constant is null, when it is true of none. The cases are
+/// constants out of order and twice over, and a null among them. They
+/// include constants that span 63 units, 64, and more, so found by a bit
+/// or by halving, and negative ones. They include the least and the
+/// greatest an integer holds, whose span no integer holds, one constant,
+/// none but a null, and none at all.
 #[test]
 fn a_list_finds_the_units_equal_to_a_constant() {
     let n = |units: i128| exact(units, 0);
@@ -60,13 +60,13 @@ fn a_list_finds_the_units_equal_to_a_constant() {
     as_values(0, &[], &around(0, 3), "none");
 }
 
-/// Verifies: [DESIGN] RULES.md D1295 [X3.135-1986 §5.11 GR4]: a constant
+/// Verifies: [DESIGN] RULES.md D1295 [X3.135-1986 §5.11 GR4]. A constant
 /// folds to the units of the vector's scale as an equality does. One of
-/// fewer fractional digits is scaled up; one of more equals the unit the
-/// scale divides it to, and no unit if it does not divide; one past 64
-/// bits equals none; and each such constant is left out without the
-/// others being lost. A list with a constant not exact, or too large to
-/// scale, is not folded.
+/// fewer fractional digits is scaled up. One of more equals the unit the
+/// scale divides it to, and no unit if it does not divide. One past 64
+/// bits equals none. Each such constant is left out without the others
+/// being lost. A list with a constant not exact, or too large to scale, is
+/// not folded.
 #[test]
 fn constants_fold_to_the_scale_or_equal_nothing() {
     as_values(0, &[exact(15, 1), exact(20, 1), exact(3000, 3)], &around(0, 4), "1.5, 2.0 and 3.000 of integers");

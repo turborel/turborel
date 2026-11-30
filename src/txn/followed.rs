@@ -1,10 +1,11 @@
 //! \[DESIGN\] The records a following database holds of a transaction not
-//! yet ended (RULES.md D38, D57; `db/standby.rs`): each as its log holds
-//! it, sealed or not, with its position, in a list that spills
-//! (`spill/list.rs`), so a long transaction of the primary is held in a
-//! work area's bytes (`settings::held_bytes`), as its undo entries are on the
-//! primary. Kept sealed, a row of an encrypted table is held, and written
-//! to a spill area, no more plainly than its log holds it.
+//! yet ended (RULES.md D38, D57, `db/standby.rs`). Each is held as its log
+//! holds it, sealed or not, with its position. They are kept in a list that
+//! spills (`spill/list.rs`). So a long transaction of the primary is held
+//! in a work area's bytes (`settings::held_bytes`), as its undo entries are
+//! on the primary. A record is kept sealed, so a row of an encrypted table
+//! is held, and written to a spill area, no more plainly than its log
+//! holds it.
 //!
 //! ```text
 //! held record: position u64 | the record's bytes, as its log holds them
@@ -15,7 +16,7 @@ use crate::error::Result;
 use crate::log::Lsn;
 use crate::spill::{ListItem, ListSpace, SpillList};
 
-/// A record a following database holds: its position, and its bytes as
+/// A record a following database holds, with its position and its bytes as
 /// its log holds them.
 pub(crate) struct Followed {
     /// Its position in the log.
@@ -43,8 +44,8 @@ impl FollowedRecords {
         FollowedRecords { list: SpillList::new(space), first: None }
     }
 
-    /// The position of the first it holds, if it holds one: where a
-    /// checkpoint of the database following has recovery read from.
+    /// The position of the first record it holds, if it holds one. A
+    /// checkpoint of the following database has recovery read from there.
     pub(crate) fn first(&self) -> Option<Lsn> {
         self.first
     }
@@ -53,7 +54,7 @@ impl FollowedRecords {
     ///
     /// # Errors
     ///
-    /// The spill area's, SQLCODE -918 if it cannot be reserved: the record
+    /// The spill area's, SQLCODE -918 if it cannot be reserved. The record
     /// is held all the same, in memory.
     pub(crate) fn push(&mut self, record: Followed) -> Result<()> {
         self.first.get_or_insert(record.at);
@@ -88,9 +89,9 @@ fn decode(bytes: &[u8]) -> Result<Followed> {
 /// (`db/standby.rs`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Following {
-    /// The position its files' checkpoint held every record before, as it
-    /// was opened: records before it given again are applied already, but
-    /// those of the transactions it then holds again.
+    /// The position before which its files' checkpoint held every record,
+    /// as it was opened. Records before it given again are applied already,
+    /// except those of the transactions it then holds again.
     pub(crate) image: Lsn,
     /// The last position it took.
     pub(crate) replayed: Lsn,

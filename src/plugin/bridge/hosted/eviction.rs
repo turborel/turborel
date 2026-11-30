@@ -26,8 +26,8 @@ const DEFAULT_EVERY_MS: u64 = 1000;
 /// The frames a report samples when the declaration writes no SAMPLE.
 const DEFAULT_SAMPLED: u64 = 256;
 
-/// A host plug-in's eviction policy: the table its evictors read, and the
-/// evictors made, for their reports.
+/// A host plug-in's eviction policy. It holds the table its evictors read
+/// and the evictors made, for their reports.
 #[derive(Debug)]
 pub struct PluginEviction {
     link: HostLink,
@@ -38,12 +38,12 @@ pub struct PluginEviction {
 }
 
 impl PluginEviction {
-    /// The policy `d` declares, the program asked its first now.
+    /// The policy `d` declares. The program is asked its first policy now.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 38T11 if the program does not answer, or answers no policy;
-    /// 38T06 if EVERY or SAMPLE is written as text.
+    /// SQLSTATE 38T11 if the program does not answer or answers no policy,
+    /// or 38T06 if EVERY or SAMPLE is written as text.
     pub fn new(d: &HostDeclared, link: HostLink) -> Result<Arc<PluginEviction>> {
         let every = Duration::from_millis(d.number("EVERY", DEFAULT_EVERY_MS)?.max(1));
         let sampled = usize::try_from(d.number("SAMPLE", DEFAULT_SAMPLED)?).unwrap_or(usize::MAX);
@@ -52,7 +52,7 @@ impl PluginEviction {
         Ok(made)
     }
 
-    /// What makes the evictor of a pool, reading its table.
+    /// What makes the evictor of a pool, which reads its table.
     pub fn maker(self: &Arc<Self>) -> MakeEviction {
         let me = Arc::clone(self);
         Arc::new(move |frames| {
@@ -66,11 +66,6 @@ impl PluginEviction {
     /// The time between its reports.
     pub fn every(&self) -> Duration {
         self.every
-    }
-
-    /// The table its evictors read.
-    pub fn table(&self) -> &Arc<Table> {
-        &self.table
     }
 
     /// Sends the program the report of every evictor alive, the first's

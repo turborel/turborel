@@ -156,7 +156,9 @@ OK
 
 `--archive TARGET` restores the backup and then recovers it through the
 archive's records, to their end, or to the point one of these options
-names.
+names. A commit's time is never before the one ahead of it. If the
+system's clock steps back, a commit is dated a microsecond after the
+last. This holds across a restart, a crash and a promotion too.
 
 | Option | Stops |
 |---|---|

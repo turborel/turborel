@@ -1,8 +1,8 @@
-//! \[DESIGN\] RULES.md D31: the built-in set functions of exact numbers
+//! \[DESIGN\] (RULES.md D31) The built-in set functions of exact numbers
 //! given as integers (`storage::Ints`), a vector at a time, no value made
-//! of each: how many are not null, their sum, and the greatest or least,
-//! each of the rows given or all, nulls left out [X3.135-1986 §5.8 GR1];
-//! sums of all and extremes on the vector kernels (RULES.md D570).
+//! of each. They give how many are not null, their sum, and the greatest or
+//! least, each of the rows given or all, nulls left out [X3.135-1986 §5.8
+//! GR1]. Sums of all and extremes run on the vector kernels (RULES.md D570).
 
 use crate::kernels::Kernels;
 use crate::storage::Ints;
@@ -19,10 +19,10 @@ pub(super) fn count(ints: &Ints, rows: Option<&[u32]>) -> usize {
 }
 
 /// `start` plus each of the rows `rows` of `ints`, or all, not null, in
-/// turn, and whether one was: none if 128 bits cannot hold the sum, as
+/// turn, and whether one was. None if 128 bits cannot hold the sum, as
 /// adding them one by one as decimals would find (`Decimal::wide_add`).
-/// No sum so far is judged against `MAX_EXACT_PRECISION`: the total
-/// alone is [ISO/IEC 9075:1992 §6.5 GR2b iv].
+/// No sum so far is judged against `MAX_EXACT_PRECISION`. Only the total
+/// is [ISO/IEC 9075:1992 §6.5 GR2b iv].
 pub(super) fn sum_from(start: i128, ints: &Ints, rows: Option<&[u32]>, kernels: &dyn Kernels) -> Option<(i128, bool)> {
     let runs = run_counts(ints, rows);
     if let (None, None) = (rows, &runs)
@@ -60,7 +60,7 @@ pub(super) fn sum_from(start: i128, ints: &Ints, rows: Option<&[u32]>, kernels: 
 }
 
 /// \[DESIGN\] Bits of a bound on a sum's magnitude below which none
-/// passes 128 bits: of `start` below 2^126 and fewer than 2^62 values,
+/// passes 128 bits. Of `start` below 2^126 and fewer than 2^62 values,
 /// each below 2^63, every partial sum is below 2^127 (RULES.md D570).
 const SAFE_BITS: u32 = 126;
 
@@ -69,8 +69,8 @@ const SAFE_BITS: u32 = 126;
 const FEW_BITS: u32 = 62;
 
 /// `start` plus every unit of `ints` not null, and whether one was, summed
-/// by `kernels`: of all the units, less those of the nulls, which `Ints`
-/// does not promise are 0. None where a partial sum could pass 128 bits,
+/// by `kernels`. It is the sum of all the units, less those of the nulls,
+/// which `Ints` does not promise are 0. None where a partial sum could pass 128 bits,
 /// so the total is what adding the values in turn makes, or its overflow
 /// raised by that.
 fn summed(start: i128, ints: &Ints, kernels: &dyn Kernels) -> Option<(i128, bool)> {
@@ -102,10 +102,9 @@ fn nulled_sum(units: &[i64], words: &[u64]) -> i128 {
 
 /// \[DESIGN\] (RULES.md D31) Of `ints` known as runs (`Ints::runs_of`),
 /// each run's unit and how many of the rows `rows`, or all, are in it and
-/// not null, so
-/// a run's are added once: of runs of one unit added one by one, each
-/// total between the run's first and last, so 128 bits hold them all if
-/// they hold the last.
+/// not null. So a run's units are added at once. Added one by one, each
+/// total within a run lies between the run's first and last, so 128 bits
+/// hold them all if they hold the last.
 fn run_counts(ints: &Ints, rows: Option<&[u32]>) -> Option<Vec<(i64, usize)>> {
     match rows {
         Some(rows) => Some(ints.runs_of(rows)?.map(|(u, these)| (u, ints.held(Some(these)))).collect()),
@@ -114,8 +113,8 @@ fn run_counts(ints: &Ints, rows: Option<&[u32]>) -> Option<Vec<(i64, usize)>> {
 }
 
 /// The greatest, if `max`, or least of the rows `rows` of `ints`, or all,
-/// not null, as an exact number of their scale: none if every one is null.
-/// Of no runs, found by `kernels`.
+/// not null, as an exact number of their scale. None if every one is null.
+/// Without runs it is found by `kernels`.
 pub(super) fn extreme(ints: &Ints, rows: Option<&[u32]>, max: bool, kernels: &dyn Kernels) -> Option<Value> {
     let best = match run_counts(ints, rows) {
         Some(runs) => {

@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §4.5.2] A decimal floating-point value: a
+//! [ISO/IEC 9075-2:2023 §4.5.2] A decimal floating-point value. It is a
 //! coefficient of decimal digits times a power of ten. A value of
 //! DECFLOAT(p) has at most p digits, and a result of arithmetic at most
 //! `MAX_DECFLOAT_PRECISION`, the precision of IV134.
@@ -10,7 +10,7 @@
 //! adjusted exponent, that of its leading digit, is outside
 //! `MIN_EXPONENT`..=`MAX_EXPONENT` (IL054), as decimal128's is.
 //!
-//! Its key orders as the values compare, and no key begins another:
+//! Its key orders as the values compare, and no key begins another.
 //!
 //! ```text
 //! key: 1 (zero) | 2 adjusted exponent biased (2 bytes) coefficient padded (16)
@@ -42,7 +42,7 @@ const ALIGN_LIMIT: i64 = 40;
 /// Digits below the larger operand of a sum at which the smaller, below
 /// the rounding digit, stands for its sign alone.
 const STICKY_PLACES: u32 = 3;
-/// A key's first byte: of a negative value, zero, a positive value.
+/// A key's first byte of a negative value.
 const NEGATIVE: u8 = 0;
 /// A key's first byte of zero.
 const ZERO_KEY: u8 = 1;
@@ -65,8 +65,9 @@ fn pow10(n: u32) -> Option<u128> {
     u128::from(RADIX).checked_pow(n)
 }
 
-/// A value not yet rounded: `magnitude` × 10^`exponent`, of the sign
-/// `negative` says, `sticky` if digits below it, all lost, were not all 0.
+/// A value not yet rounded, `magnitude` × 10^`exponent` of the sign
+/// `negative` says. It is `sticky` if digits below it, all lost, were not
+/// all 0.
 #[derive(Debug, Clone, Copy)]
 struct Unrounded {
     negative: bool,
@@ -186,8 +187,8 @@ impl DecFloat {
     }
 
     /// The value of a `<signed numeric literal>` of the sign `negative`
-    /// says, its digits `digits`, its exponent `exponent`: rounded to
-    /// `precision` digits; none if out of range.
+    /// says, of digits `digits` and exponent `exponent`, rounded to
+    /// `precision` digits. None if out of range.
     pub fn of_digits(negative: bool, digits: &str, exponent: i64, precision: u32) -> Option<DecFloat> {
         let digits = digits.trim_start_matches('0');
         let held = digits.len().min(usize::try_from(U128_DIGITS).ok()?);
@@ -342,17 +343,19 @@ impl DecFloat {
             POSITIVE => false,
             ZERO_KEY | 3..=u8::MAX => return None,
         };
-        let body: Vec<u8> = body.iter().map(|&b| if negative { !b } else { b }).collect();
-        let (biased, padded) = body.split_at(EXPONENT_BYTES);
-        let adjusted = i64::from(u16::from_be_bytes(biased.try_into().ok()?)).checked_add(MIN_EXPONENT)?;
-        let m = u128::from_be_bytes(padded.try_into().ok()?);
+        let (biased, padded) = body.split_at_checked(EXPONENT_BYTES)?;
+        let (biased, padded) = (u16::from_be_bytes(biased.try_into().ok()?), u128::from_be_bytes(padded.try_into().ok()?));
+        // A negative value's key has every octet inverted, so each field
+        // read whole is the inverse of its bits.
+        let (biased, m) = if negative { (!biased, !padded) } else { (biased, padded) };
+        let adjusted = i64::from(biased).checked_add(MIN_EXPONENT)?;
         let e = adjusted.checked_sub(i64::from(MAX_DECFLOAT_PRECISION.checked_sub(1)?))?;
         *rest = past;
         DecFloat::finite(negative, m, e)
     }
 
-    /// It as a numeral `[-]digits[.digits]`, every digit written: of a
-    /// value an `f64` holds, at most some hundreds.
+    /// It as a numeral `[-]digits[.digits]`, every digit written. Of a
+    /// value an `f64` holds, that is at most some hundreds.
     pub(crate) fn numeral(&self) -> String {
         let sign = if self.coefficient < 0 { "-" } else { "" };
         let digits = self.magnitude().to_string();
@@ -367,8 +370,8 @@ impl DecFloat {
     }
 }
 
-/// Bytes of a key after its first: the biased exponent, then the padded
-/// coefficient.
+/// Bytes of a key after its first, the biased exponent and then the
+/// padded coefficient.
 const KEY_BODY: usize = EXPONENT_BYTES + COEFFICIENT_BYTES;
 /// Bytes of a key's biased exponent.
 const EXPONENT_BYTES: usize = 2;
@@ -382,8 +385,8 @@ impl PartialOrd for DecFloat {
 }
 
 impl Ord for DecFloat {
-    /// By value [§8.2 GR3]: by sign, then of one sign by the adjusted
-    /// exponent, then by the digits.
+    /// By value [§8.2 GR2]. They compare by sign, then of one sign by the
+    /// adjusted exponent, then by the digits.
     fn cmp(&self, o: &DecFloat) -> Ordering {
         let by_sign = self.coefficient.signum().cmp(&o.coefficient.signum());
         if by_sign != Ordering::Equal || self.is_zero() {
@@ -395,9 +398,9 @@ impl Ord for DecFloat {
 }
 
 /// [§6.13 GR11c, GR12c] A `<signed numeric literal>` whose value is it
-/// (IV110): plain, as an exact numeric literal, if its leading digit's
-/// exponent is from -6 to 33, else as an approximate numeric literal, one
-/// digit before the point and E and the exponent.
+/// (IV110). It is plain, as an exact numeric literal, if its leading
+/// digit's exponent is from -6 to 33. Else it is an approximate numeric
+/// literal, of one digit before the point, then E and the exponent.
 impl fmt::Display for DecFloat {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let adjusted = self.adjusted();

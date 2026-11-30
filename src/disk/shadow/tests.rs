@@ -1,4 +1,4 @@
-//! Unit tests of shadow files: reads see writes, a commit makes them the
+//! Unit tests of shadow files. Reads see writes, a commit makes them the
 //! file's, a crash before a commit loses them and after one keeps them, a
 //! side file damaged at its end is cut, and files are made and removed at
 //! commits (RULES.md R-TEST-1, R-TEST-2, R-TEST-7).
@@ -14,8 +14,8 @@ fn hash() -> Arc<dyn HashFunction> {
     Arc::new(Crc::new(CRC32_ISCSI).unwrap())
 }
 
-/// A memory file system, standing for the disk, and a shadowing one over
-/// it; a new shadowing one over the same disk is a restart.
+/// A memory file system standing for the disk, with the directory `/d`. A
+/// new shadowing file system over the same disk is a restart.
 fn disk() -> Arc<dyn FileSystem> {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
     fs.create_dir_all(Path::new("/d")).unwrap();
@@ -38,15 +38,15 @@ fn content(fs: &dyn FileSystem) -> Vec<u8> {
 }
 
 /// Ends the side file of the batch the file at `path` sealed with `last`
-/// and a commit block, durably, and goes no further: a crash after the
-/// commit block, before the file is touched.
+/// and a commit block, durably, and goes no further. It stands for a crash
+/// after the commit block, before the file is touched.
 fn crash_after_commit_block(shadows: &ShadowFileSystem, path: &str, last: impl Fn(&file::Sealed) -> Vec<Op>) {
     let shadow = Arc::clone(lock_builtin(&shadows.files).get(Path::new(path)).unwrap());
     let sealed = read(&shadow.pending).unwrap().sealed.clone().unwrap();
     shadow.end_side(&sealed, &last(&sealed)).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files: writes across granules,
+/// Verifies: [DESIGN] RULES.md D30, shadow files. Writes across granules,
 /// unaligned, are read back as written, the file not made; growing reads
 /// zeros; shrinking forgets what is past the size, and growing again reads
 /// zeros there; a commit makes the file, holding exactly what was written.
@@ -78,7 +78,7 @@ fn a_commit_makes_writes_the_files() {
     assert_eq!(content(&*disk), grown, "nothing to commit");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files across a crash: what was
+/// Verifies: [DESIGN] RULES.md D30, shadow files across a crash. What was
 /// written and not committed is gone, the file as the last commit left
 /// it; a commit whose commit block was durable when the crash came, before
 /// the file was written, is completed on opening.
@@ -109,7 +109,7 @@ fn a_crash_keeps_the_last_commit() {
     assert_eq!(content(&*disk), [b"KEPTitted".as_slice(), &[5_u8; 100]].concat());
 }
 
-/// Verifies: [DESIGN] RULES.md D30, sealing: what is written after a seal
+/// Verifies: [DESIGN] RULES.md D30, sealing. What is written after a seal
 /// is read back at once, but not committed with the sealed batch; it is
 /// lost in a crash after that commit, and committed by the next.
 #[test]
@@ -139,7 +139,7 @@ fn writes_after_a_seal_wait_for_the_next_commit() {
     assert_eq!(content(&*disk), b"LATER!+", "a batch sealed is committed before the next is sealed");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, limits: a file cut over what a commit
+/// Verifies: [DESIGN] RULES.md D30, limits. A file cut over what a commit
 /// put in it, and grown again, reads zeros where it was cut, before and
 /// after the next commit.
 #[test]
@@ -172,11 +172,11 @@ fn recovered(disk: &Arc<dyn FileSystem>, shadows: ShadowFileSystem) -> Vec<u8> {
     content(&**disk)
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D56, limits: a granule written to the
-/// side file, then cut and not written again, is not brought back by a
-/// crash after the commit block, which copies the side file; a granule
-/// written again after the cut is. Without the stale granules the first
-/// read the bytes cut, with no error.
+/// Verifies: [DESIGN] RULES.md D30, limits. A granule written to the side
+/// file, then cut and not written again, is not brought back by a crash
+/// after the commit block, which copies the side file. A granule written
+/// again after the cut is. Without the stale granules, the case not written
+/// again would bring back the bytes cut, with no error.
 #[test]
 fn a_crash_after_the_commit_block_keeps_what_was_cut() {
     let cut = |again: Option<&[u8]>| {
@@ -195,7 +195,7 @@ fn a_crash_after_the_commit_block_keeps_what_was_cut() {
     assert_eq!(cut(None), [vec![7_u8; 5_003], vec![0_u8; 3_997]].concat(), "not written again");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D56, limits: a cut while writes are
+/// Verifies: [DESIGN] RULES.md D30, limits. A cut while writes are
 /// held makes the granules already in the side file stale, and what is
 /// held after it stands, across a crash after the commit block.
 #[test]
@@ -212,7 +212,7 @@ fn a_crash_keeps_a_cut_made_while_writes_are_held() {
     assert_eq!(cut, [vec![7_u8; 5_003], vec![0_u8; 7_994], b"end".to_vec()].concat());
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files: bytes a crash left half
+/// Verifies: [DESIGN] RULES.md D30, shadow files. Bytes a crash left half
 /// written at the end of a side file are cut, the blocks before them
 /// standing; a malformed block is refused with SQLCODE -916; a name
 /// ending as a side file's is refused with SQLCODE -910.
@@ -241,7 +241,7 @@ fn a_damaged_side_file_is_cut() {
     assert_eq!(shadows.remove(Path::new("/d/f.shadow1")).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, holding: writes held are read back at
+/// Verifies: [DESIGN] RULES.md D30, holding. Writes held are read back at
 /// once and touch neither the file nor its side file; sealed and committed,
 /// they reach the file, after what was written before them to the same
 /// granule; held writes given up go to the side file; a file opened while
@@ -278,16 +278,16 @@ fn held_writes_reach_the_file_at_the_commit() {
     assert_eq!(given_up, b"given up");
 }
 
-/// A side file of `PATH` holding a block of granule 0, then, past it,
-/// granule 2's: the bytes of the first block's content changed on `disk`,
-/// a block written over, torn by a crash, among valid blocks, once the
-/// last commit is the given one.
+/// Changes bytes of the first block's content in side file `which` of
+/// `PATH` on `disk`, which holds a block of granule 0 and then one of
+/// granule 2. It stands for a block a crash tore as it was written over,
+/// among valid blocks.
 fn tear_first_block(disk: &Arc<dyn FileSystem>, which: usize) {
     let side = disk.open(&side_path(Path::new(PATH), which), OpenMode::ReadWrite).unwrap();
     side.write_all_at(&[0xAB_u8; 64], crate::disk::block::HEADER_LEN + 128).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files: a granule written again
+/// Verifies: [DESIGN] RULES.md D30, shadow files. A granule written again
 /// takes the block it had, so the side file holds it once, and reads and
 /// a commit see the newest; written after a cut, it takes a new block,
 /// and stays the file's.
@@ -313,10 +313,10 @@ fn a_granule_written_again_takes_its_block() {
     assert_eq!(content(&*disk), [7_u8; 100]);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files: a block a crash tore as
+/// Verifies: [DESIGN] RULES.md D30, shadow files. A block a crash tore as
 /// it was written over, valid blocks after it, in a side file with no
-/// commit block, is no damage: the file opens as its last commit left it,
-/// the side file thrown away.
+/// commit block, is no damage. The file opens as its last commit left it,
+/// and the side file is thrown away.
 #[test]
 fn a_block_torn_as_it_was_written_over_loses_the_uncommitted() {
     let disk = disk();
@@ -336,11 +336,10 @@ fn a_block_torn_as_it_was_written_over_loses_the_uncommitted() {
     assert!(!disk.exists(&side_path(Path::new(PATH), 1)).unwrap(), "thrown away");
 }
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files: a side file with a
-/// commit block was synced before it, the sync counted, so a block found
-/// invalid before that commit block is damage, though a sector of it is
-/// zeros, as an interrupted write leaves: refused with SQLCODE -916, the
-/// side file kept.
+/// Verifies: [DESIGN] RULES.md D30, shadow files. A side file with a
+/// commit block was synced before it, the sync counted. So a block found
+/// invalid before that commit block is damage, and is refused with SQLCODE
+/// -916, the side file kept.
 #[test]
 fn a_block_damaged_before_a_commit_block_is_refused() {
     let disk = disk();
@@ -364,12 +363,12 @@ fn a_block_damaged_before_a_commit_block_is_refused() {
     assert!(disk.exists(&side_path(Path::new(PATH), 1)).unwrap(), "kept, for its operator");
 }
 
-// Files made and removed at commits: split for size (RULES.md R-SIZE-4).
+// Files made and removed at commits, split out for size (RULES.md R-SIZE-2).
 mod made;
-// Whole granules written as runs: split for size (RULES.md R-SIZE-4).
+// Whole granules written as runs, split out for size (RULES.md R-SIZE-2).
 mod runs;
 
-/// Verifies: [DESIGN] RULES.md D30, shadow files: a granule written in
+/// Verifies: [DESIGN] RULES.md D30, shadow files. A granule written in
 /// part after a commit keeps the rest the file holds, read from the file
 /// below its size at that commit, the last granule as the first; one past
 /// that size reads zeros.
@@ -419,18 +418,20 @@ fn a_read_takes_the_files_runs_around_what_was_written() {
     assert_eq!(part, expected[1_000..1_000 + 3 * GRANULE], "unaligned");
 }
 
-/// Verifies: [DESIGN] RULES.md D811: the granules held for a commit close
+/// Verifies: [DESIGN] RULES.md D811. The granules held for a commit close
 /// its side file as runs, those next to each other one op up to
 /// `RUN_BYTES`, not one each; a crash after the commit block, which copies
 /// the side file, and the commit itself, which writes the runs, both leave
-/// the file as written. MC/DC of `extends`, next and short: granule 1
-/// after 0 extends (both true); granule 10 after the run ending at 3 does
-/// not (next false, short true); the granule after a full run of
-/// `RUN_BYTES` does not (next true, short false). Of the write's
-/// `!run.is_empty() && !extends`: the first granule starts a run (empty),
-/// granule 1 joins one (not empty, extending), granule 10 ends one
-/// (neither empty nor extending). Of the closing's `run.as_mut()` and
-/// `extends`, the same three: no run, a run extended, a run not.
+/// the file as written.
+///
+/// MC/DC of `extends`, with conditions next and short. Granule 1 after 0
+/// extends (both true). Granule 10 after the run ending at 3 does not (next
+/// false, short true). The granule after a full run of `RUN_BYTES` does not
+/// (next true, short false). Of the write's `!run.is_empty() && !extends`,
+/// the first granule starts a run (empty), granule 1 joins one (not empty,
+/// extending), and granule 10 ends one (neither empty nor extending). Of
+/// the closing's `run.as_mut()` and `extends`, the same three cases are no
+/// run, a run extended, and a run not.
 #[test]
 fn held_granules_close_the_side_file_in_runs() {
     let granule = u64::try_from(GRANULE).unwrap();
@@ -466,4 +467,26 @@ fn held_granules_close_the_side_file_in_runs() {
     drop(crashing);
     drop(ShadowFileSystem::new(Arc::clone(&crashed), hash()).open(Path::new(PATH), OpenMode::ReadWrite).unwrap());
     assert_eq!(content(&*crashed), expected, "copied from the side file after a crash");
+}
+
+/// Verifies: [DESIGN] RULES.md D30, D162. A tree holding a file the
+/// shadowing file system keeps is neither renamed nor removed (SQLCODE
+/// -910), as a commit still writes that file at its path. A tree of none
+/// is renamed and removed in the file system it wraps. This is a
+/// regression test. Both once went to the operating system's file system,
+/// whatever was wrapped.
+#[test]
+fn a_tree_of_kept_files_is_not_moved_and_another_is_moved_within() {
+    let disk = disk();
+    let shadows = ShadowFileSystem::new(Arc::clone(&disk), hash());
+    drop(shadows.open(Path::new(PATH), OpenMode::CreateNew).unwrap());
+    assert_eq!(shadows.rename(Path::new("/d"), Path::new("/e")).unwrap_err().code, Code::Api);
+    assert_eq!(shadows.rename(Path::new("/x"), Path::new("/d")).unwrap_err().code, Code::Api, "into a tree it keeps");
+    assert_eq!(shadows.remove_tree(Path::new("/d")).unwrap_err().code, Code::Api);
+    disk.create_dir_all(Path::new("/s")).unwrap();
+    drop(disk.open(Path::new("/s/g"), OpenMode::CreateNew).unwrap());
+    shadows.rename(Path::new("/s"), Path::new("/t")).unwrap();
+    assert!(disk.exists(Path::new("/t/g")).unwrap() && !disk.exists(Path::new("/s/g")).unwrap(), "renamed on the disk it wraps");
+    shadows.remove_tree(Path::new("/t")).unwrap();
+    assert!(!disk.exists(Path::new("/t/g")).unwrap(), "removed from it");
 }

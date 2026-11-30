@@ -85,6 +85,18 @@ impl Database {
         self.0.reopening.store(false, Ordering::Release);
     }
 
+    /// \[DESIGN\] Retires it, as its replica was removed from its group
+    /// (RULES.md D57). The handle keeps that, so a try to open it again in
+    /// place that failed part way loses no retirement.
+    pub(in crate::db) fn mark_retired(&self) {
+        self.0.retired.store(true, Ordering::Release);
+    }
+
+    /// Whether its replica was removed from its group.
+    pub(in crate::db) fn marked_retired(&self) -> bool {
+        self.0.retired.load(Ordering::Acquire)
+    }
+
     /// Keeps how it was first opened from its files, unless it keeps one.
     pub(in crate::db) fn keep_opening(&self, opening: Opening) -> Result<()> {
         lock(&self.0.opening)?.get_or_insert_with(|| Arc::new(opening));

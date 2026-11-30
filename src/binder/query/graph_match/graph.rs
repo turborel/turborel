@@ -1,7 +1,7 @@
 //! \[EXTENSION\] [GS §10.1] The graph a MATCH reads, and the label of each
-//! of its variables: of the tables of the FROM clause it names, SYS_GRAPH
-//! of their schema if all are its element tables [GS §4.2], else the one
-//! graph whose element tables they all are. A variable of table T is
+//! of its variables. Of the tables of the FROM clause it names, the graph
+//! is SYS_GRAPH of their schema if all are its element tables [GS §4.2],
+//! else the one graph whose element tables they all are. A variable of table T is
 //! labeled by a label that only T's element tables carry, so it binds
 //! T's rows alone.
 
@@ -14,7 +14,7 @@ use crate::catalog::{ElementKind, GraphDesc, QualifiedName, SYS_GRAPH};
 use crate::error::{Code, Result, SqlError};
 use crate::value::DataType;
 
-/// A MATCH's variables: what each stands for, and whether it is an edge.
+/// A MATCH's variables, what each stands for, and whether it is an edge.
 pub(super) type Vars = BTreeMap<String, (Bound, bool)>;
 
 /// The kind of element table a variable of an edge, if `edge`, binds.
@@ -111,7 +111,7 @@ fn label_factors(factors: &mut [PathFactor], labels: &BTreeMap<String, String>) 
 }
 
 /// The key of graph `graph`'s element tables of table `table`, of an edge
-/// if `edge`: each column's name and type, in order.
+/// if `edge`. It is each column's name and type, in order.
 ///
 /// # Errors
 ///

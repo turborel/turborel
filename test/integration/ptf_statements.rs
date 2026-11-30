@@ -72,7 +72,8 @@ fn fetched_into_and_copied_between_descriptor_areas_20_20() {
 /// procedure, the rules refuse FETCH other than NEXT, as a PTF cursor is
 /// NO SCROLL (SQLCODE -103, 42000);
 /// a name of no PTF cursor (34000) or descriptor area (33000), a null name
-/// (34000) and a name not a character string (SQLCODE -103); targets fewer
+/// (34000), a name not a character string (SQLCODE -103) and a name that
+/// is a `<literal>` [§5.4 SR24] (SQLCODE -103); targets fewer
 /// than the cursor's columns (07002) and a descriptor area not describing them
 /// (07002); a copied item of no item of the source, or to no item of the
 /// target (07009).
@@ -84,8 +85,10 @@ fn component_statements_refused_20_20() {
     let a = db.session("A");
     let refused = |name: &str, body: &str| fulfilled(&a, name, body).unwrap_err();
     assert_eq!(refused("BACKWARD", "FETCH PRIOR FROM PTF CU INTO K, N;"), "42000");
-    assert_eq!(refused("NO_CURSOR", "FETCH NEXT FROM PTF 'NOPE' INTO K, N;"), "34000");
-    assert_eq!(refused("NO_AREA", "COPY PTF 'NOPE' TO PTF RR;"), "33000");
+    assert_eq!(refused("NO_CURSOR", "SET X = 'NOPE'; FETCH NEXT FROM PTF X INTO K, N;"), "34000");
+    assert_eq!(refused("NO_AREA", "SET X = 'NOPE'; COPY PTF X TO PTF RR;"), "33000");
+    assert_eq!(refused("LITERAL_CURSOR", "FETCH NEXT FROM PTF 'CU' INTO K, N;"), "42000");
+    assert_eq!(refused("LITERAL_AREA", "COPY PTF 'CR' TO PTF RR;"), "42000");
     assert_eq!(refused("NULL_NAME", "FETCH NEXT FROM PTF X INTO K, N;"), "34000");
     assert_eq!(refused("NUMBER_NAME", "SET V = 1; FETCH NEXT FROM PTF V INTO K, N;"), "42000");
     assert_eq!(refused("FEWER", "FETCH NEXT FROM PTF CU INTO K;"), "07002");

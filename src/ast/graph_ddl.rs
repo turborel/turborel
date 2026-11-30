@@ -1,7 +1,7 @@
 //! \[EXTENSION\] Abstract syntax of the statements that define property
-//! graphs over tables (RULES.md D140): CREATE, ALTER and DROP
+//! graphs over tables (RULES.md D140). They are CREATE, ALTER and DROP
 //! PROPERTY GRAPH, Mode A of the property graph implementation standard
-//! (§4.1), the form of SQL/PGQ, ISO/IEC 9075-16:2023.
+//! [GS §4.1], the form of SQL/PGQ, ISO/IEC 9075-16:2023.
 
 use super::{DropBehavior, TableName};
 
@@ -13,18 +13,18 @@ use super::{DropBehavior, TableName};
 pub struct GraphDefinition {
     /// The `<property graph name>`.
     pub name: TableName,
-    /// OR REPLACE was written: a graph of the name is replaced.
+    /// OR REPLACE was written. A graph of the name is replaced.
     pub replace: bool,
-    /// IF NOT EXISTS was written: a graph of the name is kept, and nothing
+    /// IF NOT EXISTS was written. A graph of the name is kept, and nothing
     /// is defined.
     pub if_not_exists: bool,
     /// The `<vertex table definition>`s, in order.
     pub vertices: Vec<ElementDefinition>,
     /// The `<edge table definition>`s, in order.
     pub edges: Vec<ElementDefinition>,
-    /// The `<graph mode>` of OPTIONS, if written: ENFORCED if not.
+    /// The `<graph mode>` of OPTIONS, if written. It is ENFORCED if not.
     pub mode: Option<GraphModeOption>,
-    /// WITH INVOKER RIGHTS was written: a query reads its element tables
+    /// WITH INVOKER RIGHTS was written. A query reads its element tables
     /// with the privileges of its user too.
     pub invoker: bool,
 }
@@ -44,7 +44,7 @@ pub enum GraphModeOption {
 /// `<source vertex table>` `<destination vertex table>` before its labels.
 #[derive(Debug, Clone)]
 pub struct ElementDefinition {
-    /// The `<element table name>`: a base table or a view.
+    /// The `<element table name>`. It names a base table or a view.
     pub table: TableName,
     /// The `<element table alias>`, if written, and where it begins.
     pub alias: Option<(String, usize)>,
@@ -57,22 +57,22 @@ pub struct ElementDefinition {
     pub source: Option<EndpointDefinition>,
     /// Of an edge, its `<destination vertex table>`.
     pub destination: Option<EndpointDefinition>,
-    /// Its `<label and properties>`, in order: none if neither a label nor
-    /// properties are written.
+    /// Its `<label and properties>`, in order. There are none if neither a
+    /// label nor properties are written.
     pub labels: Vec<LabelDefinition>,
     /// \[EXTENSION\] [GS §11.3] ( `<query expression>` ) in place of a
-    /// table's name, as written: the element table holds its rows, and
+    /// table's name, as written. The element table holds its rows, and
     /// `table` is its alias.
     pub query: Option<String>,
 }
 
 impl ElementDefinition {
-    /// Its alias: the one written, else its table's identifier.
+    /// Its alias. It is the one written, else its table's identifier.
     pub fn alias_name(&self) -> &str {
         self.alias.as_ref().map_or(&self.table.ident, |(a, _)| a)
     }
 
-    /// Where its alias begins: the alias's, else its table's.
+    /// Where its alias begins. It is the alias's, else its table's.
     pub fn alias_at(&self) -> usize {
         self.alias.as_ref().map_or(self.table.at, |(_, at)| *at)
     }
@@ -100,8 +100,8 @@ pub struct LabelDefinition {
     pub name: Option<String>,
     /// Where it begins.
     pub at: usize,
-    /// Its `<element table properties>`, if written: ARE ALL COLUMNS if
-    /// not.
+    /// Its `<element table properties>`, if written. It is ARE ALL COLUMNS
+    /// if not.
     pub properties: Option<PropertiesDefinition>,
 }
 
@@ -123,8 +123,8 @@ pub enum PropertiesDefinition {
 pub struct DerivedProperty {
     /// The `<value expression>` as written.
     pub text: String,
-    /// The `<property name>`: the one written, else the column's of a
-    /// value expression that is a column reference alone.
+    /// The `<property name>`. It is the one written, else the column's of
+    /// a value expression that is a column reference alone.
     pub name: Option<String>,
     /// Where it begins.
     pub at: usize,
@@ -143,8 +143,8 @@ pub struct AlterGraph {
 /// `<alter property graph action>`
 #[derive(Debug, Clone)]
 pub enum AlterGraphAction {
-    /// ADD VERTEX TABLES ( ... ) or ADD EDGE TABLES ( ... ): of edges if
-    /// `edges`.
+    /// ADD VERTEX TABLES ( ... ) or ADD EDGE TABLES ( ... ). It is of edges
+    /// if `edges`.
     Add {
         /// Whether they are edge tables.
         edges: bool,
@@ -158,7 +158,7 @@ pub enum AlterGraphAction {
         edges: bool,
         /// Each alias, and where it begins.
         aliases: Vec<(String, usize)>,
-        /// The `<drop behavior>`: RESTRICT if none is written.
+        /// The `<drop behavior>`. It is RESTRICT if none is written.
         behavior: DropBehavior,
     },
     /// ALTER {VERTEX | EDGE} TABLE `<alias>` `<alter element table action>`.
@@ -170,7 +170,7 @@ pub enum AlterGraphAction {
         /// What it does.
         action: ElementAction,
     },
-    /// COMPILE: the graph checked again, and valid if it holds.
+    /// COMPILE. The graph is checked again, and valid if it holds.
     Compile,
 }
 
@@ -183,7 +183,7 @@ pub enum ElementAction {
     DropLabel {
         /// The label, and where it begins.
         label: (String, usize),
-        /// The `<drop behavior>`: RESTRICT if none is written.
+        /// The `<drop behavior>`. It is RESTRICT if none is written.
         behavior: DropBehavior,
     },
     /// ALTER LABEL `<label name>` ADD PROPERTIES ( `<derived property
@@ -201,15 +201,15 @@ pub enum ElementAction {
         label: (String, usize),
         /// The properties dropped.
         names: Vec<String>,
-        /// The `<drop behavior>`: RESTRICT if none is written.
+        /// The `<drop behavior>`. It is RESTRICT if none is written.
         behavior: DropBehavior,
     },
 }
 
 /// \[EXTENSION\] [GS §13.2] CREATE ADJACENCY INDEX \[`<index name>`\] ON
 /// GRAPH `<graph name>` EDGE TABLE `<alias>` \[DIRECTION {FORWARD |
-/// REVERSE | BOTH}\] \[INCLUDE ( `<column name>` \[, ...\] )\]: an index
-/// of the adjacency method of the edge table's ends.
+/// REVERSE | BOTH}\] \[INCLUDE ( `<column name>` \[, ...\] )\]. It is an
+/// index of the adjacency method of the edge table's ends.
 #[derive(Debug, Clone)]
 pub struct AdjacencyIndex {
     /// The `<index name>`, if written, and where it begins.
@@ -225,8 +225,9 @@ pub struct AdjacencyIndex {
 }
 
 /// \[EXTENSION\] CREATE LABEL INDEX \[`<index name>`\] ON GRAPH `<graph
-/// name>` \[{VERTEX | EDGE} TABLE `<alias>`\]: an index of the labels
-/// method of an element table's key, or of each base element table's.
+/// name>` \[{VERTEX | EDGE} TABLE `<alias>`\]. It is an index of the
+/// labels method of an element table's key, or of each base element
+/// table's.
 #[derive(Debug, Clone)]
 pub struct LabelIndex {
     /// The `<index name>`, if written, and where it begins.
@@ -239,8 +240,8 @@ pub struct LabelIndex {
 }
 
 /// \[EXTENSION\] CREATE REACHABILITY INDEX \[`<index name>`\] ON GRAPH
-/// `<graph name>` EDGE TABLE `<alias>`: an index of the reachability
-/// method of the edge table's ends.
+/// `<graph name>` EDGE TABLE `<alias>`. It is an index of the
+/// reachability method of the edge table's ends.
 #[derive(Debug, Clone)]
 pub struct ReachabilityIndex {
     /// The `<index name>`, if written, and where it begins.

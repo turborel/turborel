@@ -1,6 +1,6 @@
-//! [ISO/IEC 9075-2:2023 §9.52] A `<datetime template>`: its parts read,
-//! held to the Syntax Rules for the datetime type it formats or reads,
-//! and the lengths and precision those rules define.
+//! [ISO/IEC 9075-2:2023 §9.52] A `<datetime template>`. Its parts are read
+//! and held to the Syntax Rules for the datetime type it formats or reads.
+//! This file also gives the lengths and precision those rules define.
 
 use std::mem::discriminant;
 
@@ -10,7 +10,7 @@ use crate::value::datetime::Moment;
 /// A `<datetime template field>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Field {
-    /// YYYY, YYY, YY or Y: so many of the year's last digits.
+    /// YYYY, YYY, YY or Y, so many of the year's last digits.
     Year(usize),
     /// RRRR or RR.
     RoundedYear(usize),
@@ -30,7 +30,7 @@ pub(super) enum Field {
     Second,
     /// SSSSS.
     SecondOfDay,
-    /// FF1 to FF9: so many digits of the second's fraction.
+    /// FF1 to FF9, so many digits of the second's fraction.
     Fraction(usize),
     /// A.M. or P.M.
     AmPm,
@@ -40,7 +40,7 @@ pub(super) enum Field {
     ZoneMinute,
 }
 
-/// What a field is of: the date, the time of day, or the time zone.
+/// What a field is of. It is the date, the time of day, or the time zone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Of {
     Date,
@@ -194,10 +194,11 @@ impl Template {
         Ok(())
     }
 
-    /// \[SR13\]-\[SR15\] Whether part `i` is delimited: first, or A.M. or
-    /// P.M. or TZH, or after a delimiter or A.M. or P.M.; and the last
-    /// field, or A.M. or P.M., or before a delimiter, A.M. or P.M., or
-    /// TZH.
+    /// \[SR13\]-\[SR15\] Whether part `i` is delimited. It is left-delimited
+    /// if it is first, A.M. or P.M., or TZH, or if it follows a delimiter or
+    /// A.M. or P.M. It is right-delimited if it is the last field or A.M. or
+    /// P.M., or if a delimiter, A.M. or P.M., or TZH follows it. It is
+    /// delimited if it is both.
     pub(super) fn delimited(&self, i: usize) -> bool {
         let part = self.parts.get(i);
         let am_pm = matches!(part, Some(Part::Field(Field::AmPm)));
@@ -226,8 +227,9 @@ impl Template {
         }
     }
 
-    /// \[SR18\], \[SR19\] The minimum template length: of each part
-    /// delimited 1, of TZH 2, else its maximum field length.
+    /// \[SR18\], \[SR19\] The minimum template length. A part not delimited
+    /// counts its maximum field length. A delimited TZH counts 2, and any
+    /// other delimited part counts 1.
     pub(super) fn min_length(&self) -> usize {
         let least = |(i, part): (usize, &Part)| match part {
             Part::Field(f) => {
@@ -244,7 +246,7 @@ impl Template {
         self.parts.iter().enumerate().map(least).sum()
     }
 
-    /// \[SR20\] Its fractional precision: of FFn n, else 0.
+    /// \[SR20\] Its fractional precision. It is n of FFn, else 0.
     pub(super) fn precision(&self) -> usize {
         self.fields().find_map(|f| if let Field::Fraction(n) = f { Some(n) } else { None }).unwrap_or(0)
     }
@@ -281,9 +283,9 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.52 SR2, SR16-SR20] a
-    /// template is read field by field, each the longest written; a field
-    /// delimited on both sides may be shorter than its maximum, TZH of two
-    /// characters, so the minimum template length counts it so.
+    /// template is read field by field, each the longest written. A field
+    /// delimited on both sides may be shorter than its maximum, and TZH may
+    /// be two characters. The minimum template length counts them so.
     #[test]
     fn templates_are_read_9_52() {
         let t = read("YYYY-MM-DD HH24:MI:SS.FF3 TZH:TZM").unwrap();
@@ -302,7 +304,7 @@ mod tests {
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.52 SR3-SR12] the
     /// template's fields go together as the rules say, and are fields of
-    /// the datetime type: each refusal SQLCODE -103.
+    /// the datetime type. Each refusal is SQLCODE -103.
     #[test]
     fn templates_refused_9_52() {
         let refused = [

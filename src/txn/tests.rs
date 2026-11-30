@@ -1,6 +1,6 @@
-//! Unit tests of the transaction coordinator: commit and rollback reach the
-//! storage each participant joined; snapshots and the horizon, and reading
-//! at a snapshot for each statement (RULES.md D29).
+//! Unit tests of the transaction coordinator. They test that commit and
+//! rollback reach the storage each participant joined. They test snapshots,
+//! the horizon, and reading at a snapshot for each statement (RULES.md D29).
 
 use super::*;
 use crate::catalog::MemoryCatalog;
@@ -9,9 +9,9 @@ use crate::log::{Log, Lsn};
 use crate::value::Spelled;
 
 /// Verifies: [DESIGN] commit and rollback reach the storage each
-/// participant joined, not the one its table's name finds: a row written
+/// participant joined, not the one its table's name finds. A row written
 /// in a table whose name the definitions do not have is committed there,
-/// or rolled back; ids go on, and no transaction is left open.
+/// or rolled back. Ids go on, and no transaction is left open.
 #[test]
 fn participants_end_where_they_joined() {
     let st = State::with_builtins(Box::new(MemoryCatalog::default()));
@@ -63,12 +63,13 @@ fn participants_end_where_they_joined() {
     assert_eq!(st.tx.active(), 0);
 }
 
-/// Verifies: [DESIGN] RULES.md D29, stable snapshots: while a commit is
+/// Verifies: [DESIGN] RULES.md D29, stable snapshots. While a commit is
 /// under way, transactions that begin read before its commit timestamp,
-/// however late they begin, and once it has ended they read at it; the
-/// horizon is the oldest open snapshot, counted once per transaction, ended
-/// once whether by `release` or by being dropped, and with none open the
-/// durable timestamp, a commit that syncs nothing durable as it ends.
+/// however late they begin. Once it has ended they read at it. The horizon
+/// is the oldest open snapshot. It is counted once per transaction and
+/// ended once, whether by `release` or by being dropped. With none open it
+/// is the durable timestamp, and a commit that syncs nothing is durable as
+/// it ends.
 #[test]
 fn snapshots_never_count_a_commit_under_way() {
     let shared = Arc::new(Transactions::default());
@@ -92,12 +93,12 @@ fn snapshots_never_count_a_commit_under_way() {
     assert_eq!(shared.horizon(), at, "none open: the durable timestamp");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] (RULES.md D29): a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] (RULES.md D29). A
 /// transaction reading at a snapshot for each statement takes the stable
-/// timestamp as a statement begins, while its session has no cursor open,
-/// and its old snapshot no longer holds the horizon back; one reading at
-/// one snapshot, or told a cursor is open, keeps its own; its reads are
-/// checked only while constraints are, a serializable one's always.
+/// timestamp as a statement begins, while its session has no cursor open.
+/// Its old snapshot no longer holds the horizon back. One reading at one
+/// snapshot, or told a cursor is open, keeps its own. Its reads are checked
+/// only while constraints are, and a serializable one's always are.
 #[test]
 fn a_statement_reads_at_a_snapshot_of_its_own() {
     let shared = Arc::new(Transactions::default());
@@ -167,11 +168,12 @@ impl Log for Watching {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md R-ERR-4, D470: a transaction's state is not
-/// locked while the log, a plug-in, appends its records: a change's held,
-/// written by a checkpoint, nor the record of its statement undone after.
+/// Verifies: [DESIGN] RULES.md R-ERR-4, D470. A transaction's state is not
+/// locked while the log, a plug-in, appends its records. That holds for a
+/// change's records held and then written by a checkpoint, and for the
+/// record of its statement undone after.
 /// A statement whose records are all held is undone with none written.
-/// Regression test (R-TEST-7): the state was held locked across the
+/// Regression test (R-TEST-7). The state was held locked across the
 /// append of a statement undone.
 #[test]
 fn the_log_appends_with_no_lock_held() {
@@ -193,12 +195,12 @@ fn the_log_appends_with_no_lock_held() {
     assert_eq!(lock_builtin(&log.locked).len(), 2, "held and undone: nothing written");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D44, D470: a transaction whose records
-/// a checkpoint wrote holds the log from its first until it ends, dropped;
-/// one holding them unwritten, or none, holds nothing, and its end leaves
-/// the other's held; what
-/// cancels an open transaction's statements is found by its id, whichever
-/// shard holds it, as of the thread it began on, until it ends.
+/// Verifies: [DESIGN] RULES.md D25, D44, D470. A transaction whose records
+/// a checkpoint wrote holds the log from its first until it ends, dropped.
+/// One holding them unwritten, or none, holds nothing, and its end leaves
+/// the other's held. What cancels an open transaction's statements is
+/// found by its id, whichever shard holds it, as of the thread it began on,
+/// until it ends.
 #[test]
 fn a_transactions_first_record_and_stop_last_until_it_ends() {
     let shared = Arc::new(Transactions::default());
@@ -236,8 +238,8 @@ fn deletion(row: u64) -> crate::log::record::Change {
     crate::log::record::Change::Delete { table, generation: 0, row, before: Vec::new() }
 }
 
-/// The records `log` holds, in order: of each, its transaction, and
-/// whether it is an abort record.
+/// The records `log` holds, in order, each as its transaction and whether
+/// it is an abort record.
 fn logged(log: &dyn Log) -> Vec<(TxId, bool)> {
     let types = crate::value::types::TypeRegistry::default();
     let read = |bytes: Vec<u8>| crate::log::record::Record::decode(&bytes, &types).unwrap();
@@ -247,16 +249,16 @@ fn logged(log: &dyn Log) -> Vec<(TxId, bool)> {
 
 /// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D470, D1250, a
 /// transaction rolled back and kept after, as its session keeps it until
-/// the rollback's call ends: the records it held are dropped as it rolls
-/// back, so a checkpoint's write of what open transactions hold, made
+/// the rollback's call ends. The records it held are dropped as it rolls
+/// back. So a checkpoint's write of what open transactions hold, made
 /// before the transaction is dropped, writes none of them and notes no
-/// first record the log would be kept from; one whose first record a
-/// checkpoint wrote before has its abort record as its last, the records
-/// it held since unwritten, and its first forgotten as it is dropped.
-/// Regression test (R-TEST-7): the records stayed in its buffer until it
-/// was dropped, a checkpoint between wrote them with no abort record
-/// after, and recovery, reading them as of a transaction a crash
-/// interrupted, put its rows back over what was committed there since.
+/// first record the log would be kept from. One whose first record a
+/// checkpoint wrote before has its abort record as its last. The records
+/// it held since stay unwritten, and its first is forgotten as it is
+/// dropped. Regression test (R-TEST-7). The records stayed in its buffer
+/// until it was dropped, and a checkpoint between wrote them with no abort
+/// record after. Recovery read them as of a transaction a crash
+/// interrupted, and put its rows back over what was committed there since.
 #[test]
 fn a_rollback_leaves_no_record_for_a_checkpoint_to_write() {
     let mut st = State::with_builtins(Box::new(MemoryCatalog::default()));
@@ -282,12 +284,12 @@ fn a_rollback_leaves_no_record_for_a_checkpoint_to_write() {
 
 /// Verifies: [DESIGN] RULES.md D25, D470, D1250, a transaction dropped
 /// while a checkpoint writes the records it holds, after the write took
-/// them and before it notes their first: the record is written, and no
+/// them and before it notes their first. The record is written, and no
 /// first is noted for a transaction that is over, so nothing holds the
-/// log from it. Regression test (R-TEST-7): the drop found no first
-/// noted, the write noted one after, and nothing forgot it, so every
-/// later checkpoint's image started at that record, the log was kept
-/// from it, and recovery read from it.
+/// log from it. Regression test (R-TEST-7). The drop found no first noted,
+/// the write noted one after, and nothing forgot it. So every later
+/// checkpoint's image started at that record, the log was kept from it,
+/// and recovery read from it.
 #[test]
 fn a_transaction_dropped_as_its_records_are_written_holds_no_log() {
     let shared = Arc::new(Transactions::default());
@@ -349,8 +351,8 @@ impl crate::storage::TableStorage for Ends {
 }
 
 /// A state logging to a memory log, and a transaction of it that joined
-/// `table`, holds a table's lock and one record, written to the log if
-/// `written`: the state, the log, the lock and the transaction.
+/// `table` and holds a table's lock and one record, written to the log if
+/// `written`. It returns the state, the log, the lock and the transaction.
 fn joined(table: &Arc<Ends>, written: bool) -> (State, Arc<dyn Log>, Arc<TableLock>, Txn) {
     let mut st = State::with_builtins(Box::new(MemoryCatalog::default()));
     let log: Arc<dyn Log> = Arc::new(crate::log::MemoryLog::default());
@@ -373,14 +375,15 @@ fn joined(table: &Arc<Ends>, written: bool) -> (State, Arc<dyn Log>, Arc<TableLo
 
 /// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D1259, a
 /// transaction dropped still open, neither committed nor rolled back, as
-/// a function that began one of its own leaves it on an early error: the
-/// drop rolls it back, each engine it joined told, its abort record after
-/// the record a checkpoint wrote of it, nothing left holding the log, the
-/// database taking changes still and its table not damaged; one that only
-/// read is ended in its engine too, with no record; one ended already,
-/// rolled back, is not ended again by its drop. Regression test
-/// (R-TEST-7): the drop released its locks and nothing more, so its
-/// versions stayed in the engine with no end, the engine never told.
+/// a function that began one of its own leaves it on an early error. The
+/// drop rolls it back and tells each engine it joined. Its abort record
+/// follows the record a checkpoint wrote of it, nothing is left holding
+/// the log, the database still takes changes and its table is not
+/// damaged. One that only read is ended in its engine too, with no record.
+/// One ended already, rolled back, is not ended again by its drop.
+/// Regression test (R-TEST-7). The drop released its locks and nothing
+/// more, so its versions stayed in the engine with no end, and the engine
+/// was never told.
 #[test]
 fn a_transaction_dropped_open_is_rolled_back() {
     let table = Arc::new(Ends::default());
@@ -419,12 +422,13 @@ fn stops(table: &Arc<Ends>, dropped: impl FnOnce(Txn)) -> SqlError {
 }
 
 /// Verifies: [DESIGN] RULES.md D19, D1258, D1259, a transaction dropped
-/// still open that cannot be rolled back: its engine refusing the
-/// rollback, its state's lock poisoned by a panic, dropped while a panic
-/// unwinds, or its commit under way, its participants taken and its undo
-/// entries not: the database stops taking changes (SQLCODE -915, naming
-/// the transaction dropped), the table it holds is marked damaged, and
-/// where the rollback could not be trusted the engine is asked nothing.
+/// still open that cannot be rolled back. Its engine refuses the rollback,
+/// its state's lock is poisoned by a panic, it is dropped while a panic
+/// unwinds, or its commit is under way with its participants taken and its
+/// undo entries not. The database stops taking changes (SQLCODE -915,
+/// naming the transaction dropped), and the table it holds is marked
+/// damaged. Where the rollback could not be trusted the engine is asked
+/// nothing.
 #[test]
 fn a_transaction_that_cannot_be_ended_stops_the_database() {
     stops(&Arc::new(Ends { refuses: true, ..Ends::default() }), drop);
@@ -454,12 +458,13 @@ fn a_transaction_that_cannot_be_ended_stops_the_database() {
 }
 
 /// Verifies: [DESIGN] RULES.md D19, D1259, a transaction dropped still
-/// open whose rollback fails within the drop: an engine refusing to undo
-/// one of its three changes, the others undone all the same and the
-/// engine told its end; or an engine's rollback panicking, the panic
-/// caught by the drop: the database stops taking changes (SQLCODE -915,
-/// naming the transaction dropped, and the panic) and the table it holds
-/// is marked damaged, so no checkpoint follows a transaction half ended.
+/// open whose rollback fails within the drop. In one case an engine refuses
+/// to undo one of its three changes, and the others are undone all the
+/// same and the engine told its end. In the other an engine's rollback
+/// panics and the drop catches the panic. The database stops taking
+/// changes (SQLCODE -915, naming the transaction dropped, and the panic)
+/// and the table it holds is marked damaged. So no checkpoint follows a
+/// transaction half ended.
 #[test]
 fn a_rollback_failing_in_a_drop_stops_the_database() {
     let keeping = Arc::new(Ends { keeps: Some(2), ..Ends::default() });
@@ -478,7 +483,7 @@ fn a_rollback_failing_in_a_drop_stops_the_database() {
     assert_eq!(*lock_builtin(&panicking.calls), ["rollback"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D29: maintenance is due from a table's note,
+/// Verifies: [DESIGN] RULES.md D29. Maintenance is due from a table's note,
 /// looked at without a lock, until the tables noted are taken, each once.
 #[test]
 fn maintenance_is_due_from_a_note_until_taken() {
@@ -490,4 +495,21 @@ fn maintenance_is_due_from_a_note_until_taken() {
     assert!(shared.maintenance_due());
     assert_eq!(shared.take_maintenance().len(), 1);
     assert!(!shared.maintenance_due(), "taken");
+}
+
+/// Verifies: [DESIGN] RULES.md D441, R-ERR-2, R-TEST-7. A sync of the log
+/// that fails stops the database's changes. The failure kept says that the
+/// database takes no change until it is opened again, and gives the log's
+/// own error. Regression test. The failure kept said neither, and its
+/// message began with no rule.
+#[test]
+fn a_failed_sync_is_kept_saying_what_it_stopped() {
+    let shared = Arc::new(Transactions::default());
+    let log = crate::log::MemoryLog::default();
+    let failed = shared.sync(&log, Lsn(5)).unwrap_err();
+    assert!(failed.msg.contains("no position 5"), "{}", failed.msg);
+    let kept = shared.stopped_by().unwrap();
+    assert!(kept.msg.starts_with("a sync of the log failed, so the database takes no change until it is opened again"), "{}", kept.msg);
+    assert!(kept.msg.contains("no position 5"), "{}", kept.msg);
+    assert!(shared.taking_changes().is_err(), "stopped");
 }

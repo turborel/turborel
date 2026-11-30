@@ -20,9 +20,9 @@ pub(crate) fn strings(alphabet: &[u8], longest: usize) -> Vec<Vec<u8>> {
     all
 }
 
-/// Patterns of no `_` of every shape a machine has states for: of no
-/// `%`, a first piece, a last, pieces between, a piece that begins again
-/// inside itself, and `%` alone and doubled.
+/// Patterns of no `_` of every shape a machine has states for. They are
+/// of no `%`, of a first piece, a last, pieces between, a piece that
+/// begins again inside itself, and `%` alone and doubled.
 pub(crate) const PATTERNS: [&str; 24] = [
     "", "%", "%%", "a", "ab", "ab%", "%ab", "%ab%", "a%b", "ab%ab", "%a%b%", "a%b%c", "%ab%ba%", "aba%ba", "%aab%", "%aab", "%abab%",
     "%aba", "%aa", "%a%a", "%aa%aa%", "ab%%ba", "%b%ab", "%c%",

@@ -19,41 +19,41 @@
 //! [§11.60 SR23b], and its ROUTINE_DEFINITION is its `<SQL routine body>`
 //! as written, null when longer than CHARACTER_DATA holds. A routine of an
 //! SQL-server module names it, and is no schema-level routine [ISO/IEC
-//! 9075-4:2006 draft §19.5]. NEW_SAVEPOINT_LEVEL is YES of a function and
-//! of a procedure of NEW SAVEPOINT LEVEL, NO of another procedure, as
+//! 9075-4:2006 draft §19.5]. NEW_SAVEPOINT_LEVEL is YES for a function and
+//! for a procedure of NEW SAVEPOINT LEVEL, and NO for another procedure, as
 //! Feature T272 is supported [ISO/IEC 9075-11:2006 draft §6.40
 //! Description 21].
 //!
 //! ROUTINES and PARAMETERS end with the columns ISO/IEC 9075-14:2006
-//! draft §21.2 and §21.3 append: the associated string type and XML option
-//! of an external routine's parameter or result, and the XML passing
-//! mechanism of an SQL routine's (`xml_columns`).
+//! draft §21.2 and §21.3 append (`xml_columns`). They hold the associated
+//! string type and XML option of an external routine's parameter or
+//! result, and the XML passing mechanism of an SQL routine's.
 
 use std::sync::Arc;
 
 use super::descriptors::{DESCRIBED, data_type, described, described_as};
 use super::implicit::{FUNCTION, Implicit, implicit, method_type};
-use super::privileges::PUBLIC;
 use super::triggers::stamped;
-use super::user_types::{RESULT_DTD, holders};
+use super::user_types::RESULT_DTD;
 use super::{Columns, catalog_name, defined, ids, long, number, text};
 use crate::ast::MethodKind;
 use crate::catalog::{ColumnDesc, DataAccess, GenericParameter, QualifiedName, SqlRoutineDesc, Stamps, routine_path};
 use crate::storage::Row;
-use crate::system::{Rows, Seen, SystemTable, yes};
+use crate::system::{Rows, Seen, SystemTable, holders, owned, yes};
 use crate::value::{DataType, Value};
 
 /// [ISO/IEC 9075-14:2006 draft §12.7 SR8b i, iii] The `<XML passing
 /// mechanism>` implicit of a parameter or result of an XML type, or a
-/// distinct type of an XML type, implementation-defined: BY REF, as CAST's
-/// is, for no routine copies the nodes of a value passed to it.
+/// distinct type of an XML type. It is implementation-defined. It is BY
+/// REF, as CAST's is, because no routine copies the nodes of a value passed
+/// to it.
 const IMPLICIT_PASSING: &str = "BY REF";
 
-/// How many of `xml_columns` come before the passing mechanism: the
-/// associated string type's DTD_IDENTIFIER and the XML option.
+/// How many of `xml_columns` come before the passing mechanism. They are
+/// the associated string type's DTD_IDENTIFIER and the XML option.
 const STRING_TYPE_COLUMNS: usize = 2;
 
-/// How many of `xml_columns` come after it: the associated string type's
+/// How many of `xml_columns` come after it, the associated string type's
 /// descriptor's.
 const STRING_DESCRIBED: usize = 6;
 
@@ -67,9 +67,9 @@ pub(super) fn tables() -> Vec<Arc<dyn SystemTable>> {
 }
 
 /// The objects whose descriptors ELEMENT_TYPES, FIELDS and
-/// REFERENCED_TYPES show those subordinate to, of the routines: each
-/// parameter's type and each function's result type, as
-/// `user_types::heads` gives them.
+/// REFERENCED_TYPES show those subordinate to, of the routines, as
+/// `user_types::heads` gives them. They are each parameter's type and each
+/// function's result type.
 pub(super) fn heads(seen: &Seen<'_>) -> Vec<(QualifiedName, &'static str, String, DataType)> {
     let mut heads = Vec::new();
     for r in implicit(seen) {
@@ -99,10 +99,10 @@ pub(super) fn access(a: DataAccess) -> &'static str {
     }
 }
 
-/// [ISO/IEC 9075-11:2006 draft §6.40 Description 16, 17] Of a function
-/// that is a user-defined cast function, YES and whether it is implicitly
-/// invocable; of another function, NO and null; of a procedure, null and
-/// null.
+/// [ISO/IEC 9075-11:2006 draft §6.40 Description 16, 17]
+/// IS_USER_DEFINED_CAST and IS_IMPLICITLY_INVOCABLE. A user-defined cast
+/// function has YES and whether it is implicitly invocable. Another
+/// function has NO and null. A procedure has null and null.
 fn cast_values(cast: Option<bool>, function: bool) -> [Value; 2] {
     match (cast, function) {
         (Some(assignment), _) => [yes(true), yes(assignment)],
@@ -111,14 +111,14 @@ fn cast_values(cast: Option<bool>, function: bool) -> [Value; 2] {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.10] Of the routine of specific name `specific`,
+/// [ISO/IEC 9075-2:2023 §4.13] Of the routine of specific name `specific`,
 /// whether it is the function of a user-defined cast, and if so whether
 /// the cast is AS ASSIGNMENT.
 fn cast_of(seen: &Seen<'_>, specific: &QualifiedName) -> Option<bool> {
     seen.state.catalog.casts().into_iter().find(|c| c.function == *specific).map(|c| c.assignment)
 }
 
-/// The name of the type `udt`, or nulls of none.
+/// The name of the type `udt`, or nulls if there is none.
 fn udt_ids(catalog: &Value, udt: Option<&QualifiedName>) -> Vec<Value> {
     udt.map_or_else(|| vec![Value::Null; 3], |u| ids(catalog, u).to_vec())
 }
@@ -127,8 +127,8 @@ fn udt_ids(catalog: &Value, udt: Option<&QualifiedName>) -> Vec<Value> {
 // [ISO/IEC 9075-14:2006 draft §21.2, §21.3] XML parameters and results
 // ---------------------------------------------------------------------------
 
-/// Then XML_STRING_DTD_IDENTIFIER, XML_OPTION and `mechanism`,
-/// XML_PASSING_MECHANISM or XML_RETURN_MECHANISM; then \[DESIGN\] the
+/// Then XML_STRING_DTD_IDENTIFIER, XML_OPTION and `mechanism`, which is
+/// XML_PASSING_MECHANISM or XML_RETURN_MECHANISM. Then \[DESIGN\] come the
 /// columns of the descriptor of the associated string type the views show,
 /// as each row holds those of its own type's, by the names the views give
 /// them [§20.10, §20.11]. Its character set is that of its collation.
@@ -142,7 +142,8 @@ fn xml_columns(columns: Columns, mechanism: &str) -> Columns {
 /// an external routine's has an associated string type and XML option
 /// [§12.7 SR1, SR3, SR4], so each is null. An SQL routine's of an XML
 /// type, or a distinct type of one, is passed by its implicit mechanism
-/// \[SR8b\], as none is written; another's by none [§21.2 Description 3].
+/// \[SR8b\], as none is written. Another's is passed by none [§21.2
+/// Description 3].
 fn xml_values(t: Option<&DataType>) -> Vec<Value> {
     let xml = t.is_some_and(|t| matches!(t.represented(), DataType::Xml(_)));
     let mechanism = if xml { text(IMPLICIT_PASSING) } else { Value::Null };
@@ -175,13 +176,13 @@ fn routines_columns() -> Vec<ColumnDesc> {
     xml_columns(external_columns(columns), "XML_RETURN_MECHANISM").done()
 }
 
-/// Then [ISO/IEC 9075-11:2006 draft §6.40] what a routine's descriptor
-/// holds beside: of an external routine, its name, language and parameter
-/// style; its SQL-path; its maximum number of dynamic result sets; its
-/// result's to-sql routine and locator indication; its creation and
-/// last-altered timestamps; whether it is dependent on a user-defined
-/// type; and its `<result cast>`'s data type descriptor and locator
-/// indication.
+/// Then [ISO/IEC 9075-11:2006 draft §6.40] what else a routine's
+/// descriptor holds. That is an external routine's name, language and
+/// parameter style, then the SQL-path and the maximum number of dynamic
+/// result sets. Then come the result's to-sql routine and locator
+/// indication, the creation and last-altered timestamps, and whether it is
+/// dependent on a user-defined type. Last come the `<result cast>`'s data
+/// type descriptor and locator indication.
 fn external_columns(columns: Columns) -> Columns {
     columns
         .data("EXTERNAL_NAME", false)
@@ -200,41 +201,40 @@ fn external_columns(columns: Columns) -> Columns {
 
 /// The values of `external_columns` of a routine of SQL-path `path`, its
 /// AS_LOCATOR `locator`, of timestamps `stamps` [Description 24, 25],
-/// dependent on a user-defined type if `dependent`. Each routine is an
-/// SQL routine, so its external name,
-/// language and parameter style are null [Description 12b]. It has at most
-/// 0 dynamic result sets [Description 15b, ISO/IEC 9075-2:2023 §11.60 SR9c],
-/// passes its result not AS LOCATOR, and has no `<result cast>`, which an
-/// SQL routine has none of [§11.60 SR9m i], and no to-sql routine, which
-/// only an external routine's descriptor holds [§4.35.5] [Description 19,
-/// 20, 23a].
+/// dependent on a user-defined type if `dependent`. Each routine is an SQL
+/// routine, so its external name, language and parameter style are null
+/// [Description 12b]. It has at most 0 dynamic result sets [Description
+/// 15b, ISO/IEC 9075-2:2023 §11.60 SR9c]. It passes its result not AS
+/// LOCATOR. It has no `<result cast>`, which an SQL routine has none of
+/// [§11.60 SR9m i]. It has no to-sql routine, which only an external
+/// routine's descriptor holds [§4.35.5] [Description 19, 20, 23a].
 fn external_values(path: &str, (locator, stamps): (Value, Stamps), dependent: bool) -> Vec<Value> {
     let head = vec![Value::Null, Value::Null, Value::Null, text(path), number(0)];
     let stamps = vec![stamped(stamps.created), stamped(stamps.last_altered)];
     [head, vec![Value::Null; 3], vec![locator], stamps, vec![yes(dependent), Value::Null, Value::Null]].concat()
 }
 
-/// [ISO/IEC 9075-11:2006 draft §6.40 Description 20] AS_LOCATOR of a
-/// function, NO, as an SQL routine's result is not passed AS LOCATOR; of a
-/// procedure, null.
+/// [ISO/IEC 9075-11:2006 draft §6.40 Description 20] AS_LOCATOR. It is NO
+/// for a function, as an SQL routine's result is not passed AS LOCATOR. It
+/// is null for a procedure.
 fn locator(function: bool) -> Value {
     if function { yes(false) } else { Value::Null }
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.40 Description 13a] The SQL-path of a
 /// routine, its schemas' names as a `<schema name list>` writes them, of
-/// catalog `catalog`: of a routine of an SQL-server module, its module's
-/// [ISO/IEC 9075-4:2006 draft §9.21 SR6]; else the routine's own schema
-/// alone [ISO/IEC 9075-2:2023 §11.60 GR3v].
+/// catalog `catalog`. A routine of an SQL-server module has its module's
+/// [ISO/IEC 9075-4:2006 draft §9.21 SR6]. Another has the routine's own
+/// schema alone [ISO/IEC 9075-2:2023 §11.60 GR3v].
 fn sql_path(catalog: &Value, schemas: &[String]) -> String {
     let catalog = if let Value::Char(c) = catalog { c.trim_end().to_owned() } else { catalog.to_string() };
     schemas.iter().map(|s| format!("{catalog}.{s}")).collect::<Vec<_>>().join(", ")
 }
 
-/// Each routine a type's definition makes, a schema-level SQL routine,
-/// with its result type's descriptor and the characteristics its rule
-/// gives it or leaves implicit (`definition/implicit.rs`); then each
-/// SQL-invoked routine.
+/// Each routine a type's definition makes, then each SQL-invoked routine.
+/// One a type's definition makes is a schema-level SQL routine, with its
+/// result type's descriptor and the characteristics its rule gives it or
+/// leaves implicit (`definition/implicit.rs`).
 fn routines(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows: Vec<Row> = implicit(seen).iter().map(|r| implicit_routine(&catalog, r)).collect();
@@ -259,19 +259,19 @@ fn implicit_routine(catalog: &Value, r: &Implicit<'_>) -> Row {
     [head.concat(), data_type(catalog, &r.result, None), tail.concat()].concat()
 }
 
-/// [§11.60 GR3] The row of the SQL-invoked routine `r`: of a method, its
-/// kind and type [ISO/IEC 9075-11:2006 draft §6.40 Description 4, 5].
+/// [§11.60 GR3] The row of the SQL-invoked routine `r`. A method's row has
+/// its kind and type [ISO/IEC 9075-11:2006 draft §6.40 Description 4, 5].
 fn routine(seen: &Seen<'_>, catalog: &Value, r: &SqlRoutineDesc) -> Row {
     let (kind, dtd, described, null_call) = match (&r.returns, r.function()) {
         (Some(t), _) => (FUNCTION.to_owned(), text(RESULT_DTD), data_type(catalog, t, None), yes(r.null_call)),
         // [DESIGN] A polymorphic table function returns a table of no one
-        // data type: of no data type descriptor, as the 2006 draft has
-        // none for it.
+        // data type. So it has no data type descriptor, as the 2006 draft
+        // has none for it.
         (None, true) => (FUNCTION.to_owned(), Value::Null, vec![Value::Null; DESCRIBED], yes(r.null_call)),
         (None, false) => ("PROCEDURE".to_owned(), Value::Null, vec![Value::Null; DESCRIBED], Value::Null),
     };
     let kind = r.method.as_ref().map_or(kind, |(_, k)| method_type(*k));
-    // [ISO/IEC 9075-4:2006 draft §19.5 Description 1] its module's name, if
+    // [ISO/IEC 9075-4:2006 draft §19.5 Description 1] The module's name, if
     // it is of one.
     let module = r.module_name().map_or_else(|| vec![Value::Null; 3], |m| ids(catalog, &m).to_vec());
     let udt = udt_ids(catalog, r.method.as_ref().map(|(u, _)| u));
@@ -288,10 +288,10 @@ fn routine(seen: &Seen<'_>, catalog: &Value, r: &SqlRoutineDesc) -> Row {
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.40 Description 21] Whether invoking `r`
-/// establishes a new savepoint level: YES of a function [ISO/IEC
-/// 9075-2:2023 §9.18 GR7], of a procedure whether its definition says NEW
-/// SAVEPOINT LEVEL, which its descriptor keeps in its text; null if that
-/// text no longer reads.
+/// establishes a new savepoint level. It is YES for a function [ISO/IEC
+/// 9075-2:2023 §9.18 GR7]. For a procedure it is whether its definition
+/// says NEW SAVEPOINT LEVEL, which its descriptor keeps in its text. It is
+/// null if that text no longer reads.
 fn new_savepoint_level(r: &SqlRoutineDesc) -> Value {
     if r.returns.is_some() || r.function() {
         return yes(true);
@@ -318,15 +318,15 @@ fn parameters_columns() -> Vec<ColumnDesc> {
     xml_columns(described(columns).id("DTD_IDENTIFIER", true), "XML_PASSING_MECHANISM").data("PARAMETER_DEFAULT", false).done()
 }
 
-/// [ISO/IEC 9075-11:2006 draft §6.31 Description 8, 9] A parameter's
-/// from-sql and to-sql routines: none, as only an external routine's
-/// descriptor holds them [ISO/IEC 9075-2:2023 §4.35.5], and each routine is
-/// an SQL routine.
+/// [ISO/IEC 9075-11:2006 draft §6.31 Description 8, 9] How many columns
+/// name a parameter's from-sql and to-sql routines. Each is null, as only
+/// an external routine's descriptor holds them [ISO/IEC 9075-2:2023
+/// §4.35.5], and each routine is an SQL routine.
 const TRANSFORMED: usize = 6;
 
 /// Each parameter of each routine a type's definition makes, an input
-/// parameter; then [§11.60 GR3j] each parameter of each SQL-invoked
-/// routine, with its mode, a method's SELF the RESULT parameter if the
+/// parameter. Then [§11.60 GR3j] each parameter of each SQL-invoked
+/// routine, with its mode. A method's SELF is the RESULT parameter if the
 /// method is SELF AS RESULT [§4.9.4].
 fn parameters(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
@@ -350,7 +350,7 @@ fn parameters(seen: &Seen<'_>) -> Vec<Row> {
             let described = match p.generic {
                 None => data_type(&catalog, &p.data_type, None),
                 // [EXTENSION] A generic table or descriptor parameter is of
-                // no data type: DATA_TYPE the key word of its <parameter
+                // no data type. DATA_TYPE is the key word of its <parameter
                 // type>, TABLE or DESCRIPTOR, as the 2006 draft has none.
                 Some(g) => {
                     let mut none = vec![Value::Null; DESCRIBED];
@@ -372,8 +372,8 @@ fn parameters(seen: &Seen<'_>) -> Vec<Row> {
 }
 
 /// Whether `r` is an instance or constructor method whose specification
-/// is SELF AS RESULT: a type-preserving function, of SELF its RESULT
-/// parameter [ISO/IEC 9075-2:2023 §4.9.4, §11.60 SR6e].
+/// is SELF AS RESULT. Such a method is a type-preserving function, and
+/// SELF is its RESULT parameter [ISO/IEC 9075-2:2023 §4.9.4, §11.60 SR6e].
 fn self_as_result(seen: &Seen<'_>, r: &SqlRoutineDesc) -> bool {
     let Some((udt, kind)) = &r.method else { return false };
     let instance = match kind {
@@ -398,11 +398,14 @@ const EXECUTE: &str = "EXECUTE";
 /// \[EXTENSION\] The PRIVILEGE_TYPE of DEBUG (RULES.md D1000).
 const DEBUG: &str = "DEBUG";
 
-/// [§12.3 SR4d] Each privilege on each routine, EXECUTE: of a routine a
-/// type's definition makes its owner's and each granted; of an SQL-invoked
-/// routine each it holds, its owner's the one its definition granted
-/// [§11.60 GR1]; and \[EXTENSION\] of an SQL-invoked routine each DEBUG it
-/// holds (RULES.md D1000).
+/// [§12.3 SR4d] Each privilege on each routine.
+///
+/// * EXECUTE on a routine a type's definition makes is its owner's and each
+///   granted.
+/// * EXECUTE on an SQL-invoked routine is each it holds. Its owner's is the
+///   one its definition granted [§11.60 GR1].
+/// * \[EXTENSION\] DEBUG on an SQL-invoked routine is each it holds
+///   (RULES.md D1000).
 fn routine_privileges(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
     let mut rows = Vec::new();
@@ -411,15 +414,15 @@ fn routine_privileges(seen: &Seen<'_>) -> Vec<Row> {
     };
     for r in implicit(seen) {
         let object = [ids(&catalog, &r.specific).to_vec(), ids(&catalog, &r.name).to_vec()].concat();
-        for h in holders(seen, r.schema, r.execute) {
+        for h in owned(seen, r.schema, r.execute) {
             push(&object, h, EXECUTE);
         }
     }
     for r in seen.state.catalog.routines() {
         let object = [ids(&catalog, &r.specific).to_vec(), ids(&catalog, &r.name).to_vec()].concat();
         for (kind, grants) in [(EXECUTE, &r.execute), (DEBUG, &r.debug)] {
-            for u in grants {
-                push(&object, (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC), u.grantable), kind);
+            for h in holders(None, grants) {
+                push(&object, h, kind);
             }
         }
     }

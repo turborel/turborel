@@ -1,5 +1,5 @@
-//! \[EXTENSION\] [GS §16 R16.8] The hints of a GRAPH_TABLE's OPTIONS:
-//! GRAPH_START ( `<variable>` ), GRAPH_DIRECTION ( `<variable>` , REVERSE ),
+//! \[EXTENSION\] [GS §16 R16.8] The hints of a GRAPH_TABLE's OPTIONS.
+//! They are GRAPH_START ( `<variable>` ), GRAPH_DIRECTION ( `<variable>` , REVERSE ),
 //! NO_WCOJ, USE_ADJACENCY ( `<edge table alias>` ) and PATH_ALGO (
 //! {BFS | BIBFS | DFS | DIJKSTRA | MSBFS} ), written among its limits.
 
@@ -12,7 +12,7 @@ use crate::lexer::delim;
 const GRAPH_START: &str = "GRAPH_START";
 /// GRAPH_DIRECTION, of an edge variable walked one way.
 const GRAPH_DIRECTION: &str = "GRAPH_DIRECTION";
-/// REVERSE, of GRAPH_DIRECTION: from the edge's destination.
+/// REVERSE, of GRAPH_DIRECTION, from the edge's destination.
 const REVERSE: &str = "REVERSE";
 /// NO_WCOJ, of a cyclic pattern joined pairwise.
 const NO_WCOJ: &str = "NO_WCOJ";
@@ -22,8 +22,9 @@ const USE_ADJACENCY: &str = "USE_ADJACENCY";
 const PATH_ALGO: &str = "PATH_ALGO";
 
 impl Parser {
-    /// A hint, if one not yet written is next, added to `hints`: whether
-    /// one was.
+    /// Adds the hint next to `hints`, if one is next that `hints` may still
+    /// take, and says whether one was. GRAPH_START, NO_WCOJ and PATH_ALGO
+    /// are taken once.
     ///
     /// # Errors
     ///

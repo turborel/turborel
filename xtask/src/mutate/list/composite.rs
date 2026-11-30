@@ -3,12 +3,13 @@
 //! reference and assignment, an array's maximum cardinality, ARRAY_AGG's
 //! order, the row value special case, identifier chains, UNNEST's rows,
 //! the record bytes of their parts, a host program's composite arguments
-//! and the subordinate items of a dynamic descriptor.
+//! and the subordinate items of a dynamic descriptor, and the counts of a
+//! row's values checked before its record is encoded (D30).
 
 use super::{Mutation, Package};
 
 /// The mutations of arrays and row types, in the order they run.
-pub const COMPOSITE: [Mutation; 22] = [
+pub const COMPOSITE: [Mutation; 27] = [
     Mutation {
         name: "composite-cardinality-unequal",
         package: Package::Core,
@@ -228,5 +229,62 @@ pub const COMPOSITE: [Mutation; 22] = [
         replacement: "Field { name: anonymous(i), data_type: t.clone(), unnamed: false }",
         integration: &["descriptor_nesting::field_names_described_20_9"],
         unit: &[],
+    },
+    Mutation {
+        name: "composite-parts-unsized",
+        package: Package::Core,
+        breaks: "a composite value of more parts than a stored count holds reaches its encoder, which cuts its count",
+        file: "src/value/codec/sized.rs",
+        original: "            fits_within(parts.len(), limit, \"a composite value's parts\")?;",
+        replacement: "            fits_within(0, limit, \"a composite value's parts\")?;",
+        integration: &[],
+        unit: &["value::codec::sized::tests::sizes_past_the_limit_are_refused"],
+    },
+    Mutation {
+        name: "composite-nested-unsized",
+        package: Package::Core,
+        breaks: "the parts of a composite value are not checked, so a long string within one reaches its encoder",
+        file: "src/value/codec/sized.rs",
+        original: "            nested.push(parts);
+",
+        replacement: "",
+        integration: &[],
+        unit: &["value::codec::sized::tests::sizes_past_the_limit_are_refused"],
+    },
+    Mutation {
+        name: "composite-row-unsized",
+        package: Package::Core,
+        breaks: "a row of more values than a stored count holds reaches its encoder, which cuts its count",
+        file: "src/value/codec/sized.rs",
+        original: "    fits_within(row.len(), limit, \"a row's values\")?;",
+        replacement: "    fits_within(0, limit, \"a row's values\")?;",
+        integration: &[],
+        unit: &["value::codec::sized::tests::sizes_past_the_limit_are_refused"],
+    },
+    Mutation {
+        name: "composite-json-unsized",
+        package: Package::Core,
+        breaks: "a JSON value's stored form is not checked before its record is encoded",
+        file: "src/value/codec/sized.rs",
+        original: "        Value::Json(j) => fits_within(j.bytes().len(), limit, \"a JSON value's stored form\"),",
+        replacement: "        Value::Json(_) => Ok(()),",
+        integration: &[],
+        unit: &["value::codec::sized::tests::sizes_past_the_limit_are_refused"],
+    },
+    Mutation {
+        name: "composite-image-count-unsized",
+        package: Package::Core,
+        breaks: "an image's count past a stored u32 is not refused",
+        file: "src/bytes.rs",
+        original: "    if n <= limit {
+        return Ok(());
+    }
+    Err(",
+        replacement: "    if n <= limit || n > limit {
+        return Ok(());
+    }
+    Err(",
+        integration: &[],
+        unit: &["db::image::tests::a_count_past_32_bits_is_refused"],
     },
 ];

@@ -1,5 +1,9 @@
+//! Unit tests of exact quotients, their scale and truncation, the bounds
+//! at 38 digits and the long division's steps (RULES.md R-TEST-1, D697).
+
 use super::*;
 
+/// `a` at scale `sa` divided by `b` at scale `sb`, as written.
 fn q(a: i128, sa: u32, b: i128, sb: u32) -> Result<String> {
     Decimal::new(a, sa).checked_div(Decimal::new(b, sb)).map(|d| d.to_string())
 }
@@ -7,7 +11,7 @@ fn q(a: i128, sa: u32, b: i128, sb: u32) -> Result<String> {
 /// 10^38 - 1, the greatest units of 38 digits.
 const MOST: i128 = 99_999_999_999_999_999_999_999_999_999_999_999_999;
 
-/// Verifies: [X3.135-1986 §5.9 SR4d, GR6b] RULES.md D697: a quotient is
+/// Verifies: [X3.135-1986 §5.9 SR4d, GR6b] (RULES.md D697) a quotient is
 /// at scale max(6, s1 + d2 + 1, s2), truncated toward zero, its trailing
 /// zeros dropped down to the operands' larger scale; its leading digit is
 /// never lost, however small.
@@ -28,10 +32,10 @@ fn quotients_keep_their_leading_digits() {
     assert_eq!(q(1, 0, 1, 7).unwrap(), "10000000.0000000", "scale s2");
 }
 
-/// Verifies: [X3.135-1986 §5.9 GR6b] RULES.md D697 at the bounds of 38
-/// digits: a quotient of many integer digits has as many fewer fractional
-/// ones; one whose integer part is past 38 digits is refused with SQLCODE
-/// -301.
+/// Verifies: [X3.135-1986 §5.9 GR6b] (RULES.md D697) at the bounds of 38
+/// digits, a quotient of many integer digits has as many fewer fractional
+/// ones, and one whose integer part is past 38 digits is refused with
+/// SQLCODE -301.
 #[test]
 fn quotients_at_38_digits() {
     assert_eq!(q(MOST, 0, 1, 2).unwrap_err().code, Code::Data, "an integer part of 40 digits");
@@ -45,7 +49,7 @@ fn quotients_at_38_digits() {
     assert_eq!(q(ten_to(36), 0, 3, 0).unwrap(), format!("{}.33", "3".repeat(36)), "36 digits and 2");
 }
 
-/// Verifies: [DESIGN] RULES.md D697: `quotient_bound` gives I = p1 - s1 +
+/// Verifies: [DESIGN] (RULES.md D697) `quotient_bound` gives I = p1 - s1 +
 /// s2 integer digits and scale max(6, s1 + p2 + 1), at most 38 - I.
 #[test]
 fn quotient_bounds_keep_integer_room() {

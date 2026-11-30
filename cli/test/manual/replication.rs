@@ -1,0 +1,109 @@
+//! The examples of the Operator's Guide's chapter of replication, run as
+//! printed, on a group of three members in one process. Each is a
+//! database kept in files, linked to the others over TCP in the clear.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use turborel::db::{Database, OpenOptions};
+use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::value::{Decimal, Value};
+use turborel_server::replication::{self, Replication};
+use turborel_server::settings::{self, MEMBERS, REPLICA, REPLICATION_TLS, TICK_MS};
+
+use super::{Client, Example, examples};
+use crate::common::Scratch;
+
+/// A member of the group, started.
+struct Member {
+    db: Database,
+    replica: Replication,
+}
+
+/// Ports free now, `count` of them.
+fn ports(count: usize) -> Vec<u16> {
+    let held: Vec<std::net::TcpListener> = (0..count).map(|_| std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap()).collect();
+    held.iter().map(|l| l.local_addr().unwrap().port()).collect()
+}
+
+/// Member `me` of the group at `ports`, its database in `scratch`,
+/// started on `runtime`, of a group made new.
+fn member(scratch: &Scratch, me: u32, ports: &[u16], runtime: &tokio::runtime::Runtime) -> Member {
+    let db = Database::new();
+    settings::declare_replication(&db).unwrap();
+    let text = |s: &str| Value::Char(s.into());
+    let number = |n: u32| Value::Exact(Decimal::new(i128::from(n), 0));
+    db.set_setting(REPLICATION_TLS, &text("OFF")).unwrap();
+    let members: Vec<String> = ports.iter().enumerate().map(|(n, p)| format!("{}=localhost:{p}", n + 1)).collect();
+    db.set_setting(REPLICA, &number(me)).unwrap();
+    db.set_setting(MEMBERS, &text(&members.join(","))).unwrap();
+    // Ticks slow enough that a backup under a test suite's load keeps
+    // hearing its primary.
+    db.set_setting(TICK_MS, &number(50)).unwrap();
+    let dir = scratch.path(&format!("node{me}"));
+    let prepared = replication::prepare(&db, &dir, true).unwrap().unwrap();
+    let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
+    let holds = db.open_following(&fs, &dir, &OpenOptions::default()).unwrap();
+    let replica = prepared.start(&db, runtime.handle(), holds).unwrap();
+    Member { db, replica }
+}
+
+/// How many members `db`'s node is linked to, itself among them, as
+/// INFORMATION_SCHEMA.REPLICAS shows its owner OWNER.
+fn connected(db: &Database) -> Option<usize> {
+    let session = db.session("OWNER");
+    let mut cursor = session.open_cursor("SELECT MEMBER FROM INFORMATION_SCHEMA.REPLICAS WHERE IS_CONNECTED = 'YES'").ok()?;
+    let mut count = 0;
+    while cursor.fetch().ok()?.is_some() {
+        count += 1;
+    }
+    Some(count)
+}
+
+/// Whether `done` comes true within thirty seconds.
+fn eventually(done: impl Fn() -> bool) -> bool {
+    let began = Instant::now();
+    while began.elapsed() < Duration::from_secs(30) {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+/// Verifies: [EXTENSION] RULES.md R-DOC-8, D57. The examples of the
+/// chapter of replication run as printed, by OWNER, the database's owner,
+/// on member 1 as it serves view 0, its links to the others up. The
+/// members the pages name `dbN.example.com:7423` are reached at their own
+/// ports on this machine, member 4 never started.
+#[test]
+fn the_replication_examples_run_as_printed() {
+    let scratch = Scratch::new("manual-replication");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let ports = ports(4);
+    let group: Vec<Member> = (1..=3).map(|me| member(&scratch, me, &ports[..3], &runtime)).collect();
+    let first = &group[0];
+    assert!(eventually(|| first.replica.driver().serving().is_some() && first.db.schema("CREATE SCHEMA AUTHORIZATION X").is_ok()));
+    first.db.create_user("OWNER", b"x").unwrap();
+    first.db.set_owner("OWNER").unwrap();
+    assert!(eventually(|| connected(&first.db) == Some(3)), "its links are up");
+    let mut owner = Client::of(&first.db, "OWNER");
+    let page = "operator/09-replication.md";
+    let all = examples(page);
+    for (n, example) in all.iter().enumerate() {
+        let Example::Sql { sql, shown: printed } = example else { continue };
+        let mut run = sql.clone();
+        for (k, port) in ports.iter().enumerate() {
+            run = run.replace(&format!("db{}.example.com:7423", k + 1), &format!("localhost:{port}"));
+        }
+        let shown = owner.shown(&run);
+        assert_eq!(Some(shown.as_str()), printed.as_deref(), "{page}, example {n}:\n{sql}");
+    }
+    assert_eq!(all.iter().filter(|e| matches!(e, Example::Sql { .. })).count(), 2, "it shows its examples' output");
+    drop(owner);
+    for m in group {
+        m.replica.stop(&m.db).unwrap();
+        m.db.close().unwrap();
+    }
+}

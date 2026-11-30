@@ -1,7 +1,7 @@
-//! \[EXTENSION\] The host plug-ins' declarations (RULES.md D229): the
-//! kinds of object a host plug-in serves, beneath the database and before
-//! its catalog is open, each declared `HOST <kind> <name> [ ( <option> =
-//! <value> [ , ... ] ) ]`.
+//! \[EXTENSION\] The host plug-ins' declarations (RULES.md D229). These
+//! are the kinds of object a host plug-in serves, beneath the database
+//! and before its catalog is open. Each is declared `HOST <kind> <name>
+//! [ ( <option> = <value> [ , ... ] ) ]`.
 
 use crate::error::Result;
 
@@ -71,8 +71,9 @@ impl HostKind {
         HostKind::BufferEviction,
     ];
 
-    /// The kind's code in protocol 1, after the extensions' 1 to 19.
-    pub fn code(self) -> u8 {
+    /// The kind's code in protocol 1, after the extensions' 1 to 19. The
+    /// optimizer rule's 37 and the language's 39 sit among them.
+    pub const fn code(self) -> u8 {
         match self {
             HostKind::Encoding => 20,
             HostKind::HashFunction => 21,
@@ -163,21 +164,6 @@ impl HostDeclared {
             None => Ok(default),
             Some(HostOption::Number(n)) => Ok(*n),
             Some(HostOption::Text(_)) => Err(invalid_manifest(&format!("{} {}: {option} is a number", self.kind.word(), self.name))),
-        }
-    }
-
-    /// The character string `option` gives, if it is written.
-    ///
-    /// # Errors
-    ///
-    /// SQLSTATE 38T06 if it is written as a number.
-    pub fn text(&self, option: &str) -> Result<Option<&str>> {
-        match self.option(option) {
-            None => Ok(None),
-            Some(HostOption::Text(t)) => Ok(Some(t)),
-            Some(HostOption::Number(_)) => {
-                Err(invalid_manifest(&format!("{} {}: {option} is a character string", self.kind.word(), self.name)))
-            }
         }
     }
 

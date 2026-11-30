@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §4.43.2, §17.5 GR4, §17.8 GR3d] A transaction's
-//! savepoints: places in it that ROLLBACK TO SAVEPOINT goes back to,
-//! cancelling every change made since while the transaction goes on.
+//! savepoints. They are places in it that ROLLBACK TO SAVEPOINT goes back
+//! to, cancelling every change made since while the transaction goes on.
 //!
 //! A savepoint is taken as marks are (`txn/marks.rs`), but across
 //! statements. It notes where the undo entries made after it begin, takes
@@ -62,7 +62,8 @@ impl Savepoints {
     }
 
     /// Notes `at`, the place of a change, as the first after each
-    /// savepoint that has none yet, the last ones: whether one took it.
+    /// savepoint that has none yet, which are the last ones. It returns
+    /// whether one took it.
     pub(super) fn logged_at(&mut self, at: LogPos) -> bool {
         let mut took = false;
         for savepoint in self.open.iter_mut().rev().take_while(|s| s.from.is_none()) {
@@ -77,21 +78,22 @@ impl Savepoints {
         self.open.iter_mut().map(|s| &mut s.from)
     }
 
-    /// The id the next savepoint will be given: those taken from now on
+    /// The id the next savepoint will be given. Those taken from now on
     /// have it or a later one.
     pub(super) fn next(&self) -> u64 {
         self.next
     }
 
-    /// Forgets the savepoints whose id is `from` or later: taken within a
-    /// mark undone, whose changes are cancelled with it.
+    /// Forgets the savepoints whose id is `from` or later. They were taken
+    /// within a mark undone, whose changes are cancelled with it.
     pub(super) fn cancel_from(&mut self, from: u64) {
         self.open.retain(|s| s.id < from);
     }
 }
 
 impl Txn {
-    /// [ISO/IEC 9075-2:2023 §17.5 GR4] A savepoint here: its id.
+    /// [ISO/IEC 9075-2:2023 §17.5 GR4] Takes a savepoint here and returns
+    /// its id.
     ///
     /// # Errors
     ///
@@ -99,7 +101,7 @@ impl Txn {
     pub(crate) fn savepoint(&self) -> Result<u64> {
         let joined = self.state()?.joined.clone();
         // Taken with the state unlocked, as engines are plug-ins (RULES.md
-        // R-ERR-4); only the transaction's own session touches it.
+        // R-ERR-4). Only the transaction's own session touches it.
         let engines = joined
             .into_iter()
             .filter(|j| j.storage.capabilities().undo == Undo::Native)
@@ -121,15 +123,15 @@ impl Txn {
         lock_builtin(&self.state).savepoints.open.iter().any(|s| s.id == id)
     }
 
-    /// [ISO/IEC 9075-2:2023 §17.5 GR2, §17.6 GR3] Savepoint `id`
-    /// destroyed: what was changed since it stays.
+    /// [ISO/IEC 9075-2:2023 §17.5 GR2, §17.6 GR3] Destroys savepoint `id`.
+    /// What was changed since it stays.
     pub(crate) fn forget_savepoint(&self, id: u64) {
         lock_builtin(&self.state).savepoints.open.retain(|s| s.id != id);
     }
 
-    /// Takes a savepoint of `joined`, an engine that undoes its own
-    /// changes and has just joined, for each savepoint it has: going back
-    /// to one returns the engine to where it began.
+    /// Takes a savepoint of `joined`, an engine that undoes its own changes
+    /// and has just joined, for each savepoint it has. Going back to one
+    /// returns the engine to where it began.
     pub(super) fn joined_after_savepoints(&self, joined: &Joined) {
         if lock_builtin(&self.state).savepoints.open.is_empty() {
             return;
@@ -140,10 +142,10 @@ impl Txn {
         }
     }
 
-    /// The participants whose storage is one of `storages`, made by a
-    /// change of definitions a savepoint's going back cancelled, rolled
-    /// back in their engines and no longer participants: the storage is
-    /// discarded, never published.
+    /// Rolls back in their engines the participants whose storage is one
+    /// of `storages`, and drops them as participants. A change of
+    /// definitions that a going back to a savepoint cancelled made those
+    /// storages. They are discarded and never published.
     pub(crate) fn forget_participants(&self, storages: &[std::sync::Arc<dyn TableStorage>]) {
         let gone: Vec<Joined> = {
             let mut st = lock_builtin(&self.state);
@@ -157,16 +159,16 @@ impl Txn {
         };
         for joined in gone {
             // Its rows were undone already, and nothing reads the storage
-            // again: a failure here leaves nothing to damage.
+            // again. So a failure here leaves nothing to damage.
             let _ = joined.storage.rollback(self.id);
         }
     }
 }
 
 /// What going back to a savepoint takes from the transaction's
-/// bookkeeping: the undo entries after it, its engines' savepoints, where
-/// its first change was logged, and the engines the statement running
-/// took savepoints of after it.
+/// bookkeeping. That is the undo entries after it, its engines'
+/// savepoints, where its first change was logged, and the engines the
+/// statement running took savepoints of after it.
 type Taken = (super::UndoLog, Vec<(Joined, u64)>, Option<LogPos>, Vec<Joined>);
 
 impl State {
@@ -176,8 +178,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if `tx` has no savepoint `id`; -914 if a change could
-    /// not be undone.
+    /// SQLCODE -910 if `tx` has no savepoint `id`. SQLCODE -914 if a change
+    /// could not be undone.
     pub(crate) fn undo_to_savepoint(&self, tx: &Txn, id: u64) -> Result<()> {
         // Never refused by the memory budget (RULES.md D38).
         let _undoing = Undoing::begin();
@@ -190,7 +192,7 @@ impl State {
             }
         }
         // Each engine the statement took a savepoint of after it is where
-        // it was then, or where it began: its savepoint for the statement
+        // it was then, or where it began. Its savepoint for the statement
         // is taken again there.
         let fresh: Vec<(Joined, u64)> = stale
             .into_iter()
@@ -209,8 +211,8 @@ impl State {
 }
 
 /// What going back to savepoint `id` of `tx` takes from its bookkeeping
-/// (`Taken`): the savepoints after it forgotten, its first change's place
-/// in the log forgotten, the statement running clamped to it.
+/// (`Taken`). The savepoints after it and its first change's place in the
+/// log are forgotten, and the statement running is clamped to it.
 fn taken(tx: &Txn, id: u64) -> Result<Taken> {
     let mut st = tx.state()?;
     let Some(at) = st.savepoints.open.iter().position(|s| s.id == id) else {
@@ -230,7 +232,8 @@ fn taken(tx: &Txn, id: u64) -> Result<Taken> {
     Ok((entries, engines, from, stale))
 }
 
-// Unit tests: undo to a savepoint across statements, engines joined after
-// one, the statement's bookkeeping clamped (RULES.md R-TEST-1).
+// Unit tests of undo to a savepoint across statements, of engines joined
+// after one, and of the statement's bookkeeping clamped (RULES.md
+// R-TEST-1).
 #[cfg(test)]
 mod tests;

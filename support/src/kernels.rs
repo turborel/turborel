@@ -1,9 +1,10 @@
 //! The contract every implementation of `Kernels` keeps (RULES.md D354,
-//! R-TEST-10): each primitive gives what a plain loop over the same values
-//! gives, at every length from none to past two null words, of every
-//! comparison, of nulls and selections or none, and at the extremes of
-//! each type. The core's tests run it against the portable kernels; a
-//! kernel crate's tests run it against theirs, written once here.
+//! R-TEST-10). Each primitive gives what a plain loop over the same values
+//! gives. That holds at every length from none to past two null words, of
+//! every comparison, of nulls and selections or none, and at the extremes
+//! of each type. The core's tests run it against the portable kernels, and
+//! a kernel crate's tests run it against theirs, so it is written once
+//! here.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,
@@ -30,7 +31,7 @@ use turborel::value::CompOp;
 /// Every comparison operator.
 const OPS: [CompOp; 6] = [CompOp::Eq, CompOp::Ne, CompOp::Lt, CompOp::Gt, CompOp::Le, CompOp::Ge];
 
-/// The longest vector tried: past two words of a mask.
+/// The longest vector tried, past two words of a mask.
 const LONGEST: usize = 130;
 
 /// Whether `op` holds of `ordering`, none if unordered.
@@ -64,16 +65,16 @@ fn floats(len: usize) -> Vec<f64> {
     (0..len).map(|n| if n % 5 == 0 { special[(n / 5) % special.len()] } else { ((n * 31) % 17) as f64 - 8.5 }).collect()
 }
 
-/// The ways of giving rows of a vector of `len`: none, every other null and
-/// the first of the second word (so no two words of nulls are alike), a
-/// selection of every third, both.
+/// The ways of giving rows of a vector of `len`. They are none, every other
+/// row null with the first of the second word (so no two words of nulls
+/// are alike), a selection of two rows in three, and both.
 fn givens(len: usize) -> Vec<(Option<Mask>, Option<Vec<u32>>)> {
     let nulls = Mask::from_bools(&(0..len).map(|n| n % 2 == 1 || n == 64).collect::<Vec<_>>());
     let sel: Vec<u32> = (0..len as u32).filter(|r| r % 3 != 1).collect();
     vec![(None, None), (Some(nulls.clone()), None), (None, Some(sel.clone())), (Some(nulls), Some(sel))]
 }
 
-/// The rows a plain loop keeps: of `sel` or all `len`, not null, `truth`.
+/// The rows a plain loop keeps, of `sel` or all `len`, not null, and `truth`.
 fn expected(len: usize, (nulls, sel): (Option<&Mask>, Option<&[u32]>), truth: impl Fn(usize) -> bool) -> Vec<u32> {
     let rows: Vec<u32> = sel.map_or_else(|| (0..len as u32).collect(), <[u32]>::to_vec);
     rows.into_iter().filter(|&r| !nulls.is_some_and(|m| m.get(r as usize)) && truth(r as usize)).collect()
@@ -136,9 +137,9 @@ fn pattern(len: usize, salt: u64) -> Vec<u8> {
 }
 
 /// Checks XXH3's long inputs' loops of `kernels` against the portable ones
-/// (RULES.md D460): of 0 to 40 stripes, of secrets of the least length, the
-/// default's and longer, from every accumulator state; and the hashes they
-/// make of every length to past two blocks.
+/// (RULES.md D460). It runs 0 to 40 stripes, of secrets of the least
+/// length, the default's and longer, from every accumulator state. It
+/// checks the hashes they make of every length to past two blocks.
 fn xxh3_stripes(kernels: &dyn Kernels) {
     use turborel::hash::xxhash::{self, ACC_NB, SECRET_SIZE_MIN, STRIPE_LEN, Scalar, Stripes};
     let input = pattern(40 * STRIPE_LEN, 1);
@@ -273,14 +274,15 @@ fn unpacking(kernels: &dyn Kernels) {
 }
 
 /// Checks the Bloom filter probe of `kernels` against each hash's bits
-/// read one at a time: of filters of 1, 3 and 8 blocks, every hash put in
-/// one found, and of hashes of no structure the same places as the
-/// portable probe gives, an empty filter none.
+/// read one at a time. Of filters of 1, 3 and 8 blocks, every hash put in
+/// one is found. Of hashes of no structure it gives the same places as the
+/// portable probe, and an empty filter gives none.
 fn blooms(kernels: &dyn Kernels) {
     use turborel::kernels::portable::bloom::{BLOCK_WORDS, bits_of, block_of, bloom_probe};
     for blocks in [1_usize, 3, 8] {
         let mut words = vec![0_u64; blocks * BLOCK_WORDS];
-        let hash = |n: u64| turborel::hash::murmur::fmix64(n.wrapping_add(blocks as u64));
+        let seeded = turborel::hash::xxhash::Words::new(blocks as u64);
+        let hash = |n: u64| seeded.hash(n);
         for n in 0..40 {
             let h = hash(n);
             for (w, bit) in bits_of(h) {
@@ -416,8 +418,9 @@ fn distances(kernels: &dyn Kernels) {
     }
 }
 
-/// Checks CRC-32C of `kernels`, the catalogue's check value of "123456789",
-/// and of every split of a long input the register carried across.
+/// Checks CRC-32C of `kernels` against the catalogue's check value of
+/// "123456789", and of every split of a long input with the register
+/// carried across.
 fn crc32c(kernels: &dyn Kernels) {
     assert_eq!(kernels.crc32c(u32::MAX, b"123456789") ^ u32::MAX, 0xE306_9283);
     let input = pattern(70_000, 3);
@@ -437,10 +440,10 @@ fn plainly(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// Checks the substring search of `kernels` (RULES.md D1119) against a
-/// search a place at a time: of needles of 0 to 70 bytes, a needle's first
-/// and last bytes alike, at every place of haystacks of every length to
-/// past two steps of 64, the haystack of one byte repeated, a needle
-/// found only past a near miss, and none found.
+/// search a place at a time. Needles are of 0 to 70 bytes, at every place
+/// of haystacks of every length to past two steps of 64. Among them are a
+/// needle whose first and last bytes are alike, a haystack of one byte
+/// repeated, a needle found only past a near miss, and none found.
 fn finding(kernels: &dyn Kernels) {
     let text: Vec<u8> = pattern(300, 7).iter().map(|b| b'a' + b % 4).collect();
     for len in 0..=150 {
@@ -465,18 +468,18 @@ fn finding(kernels: &dyn Kernels) {
     assert_eq!(kernels.find_bytes(&late, b"abcabd"), Some(200));
 }
 
-/// Places of two to four bytes among others: either side of a lane's and
-/// a step's edges, of the first, second and third steps.
+/// Places of two to four bytes among others. They lie either side of a
+/// lane's and a step's edges, of the first, second and third steps.
 const PLACES: [usize; 14] = [0, 1, 13, 14, 15, 16, 29, 30, 31, 32, 33, 63, 64, 95];
 
-/// Third and fourth bytes tried: either side of each range a byte of a
+/// Third and fourth bytes tried, either side of each range a byte of a
 /// character may take.
 const LATER: [u8; 10] = [0x00, 0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0, 0xFF];
 
-/// Checks that `kernels` judge `bytes` as `str::from_utf8` does, the
-/// text compared as bytes, so a text wrongly judged is never printed;
-/// and that a vector of them is made a string (RULES.md D1252) where
-/// they are judged text, of the same octets, and only there.
+/// Checks that `kernels` judge `bytes` as `str::from_utf8` does. The text
+/// is compared as bytes, so a text wrongly judged is never printed. It
+/// also checks that a vector of them is made a string (RULES.md D1252)
+/// where they are judged text, of the same octets, and only there.
 fn same(kernels: &dyn Kernels, bytes: &[u8]) {
     let ok = std::str::from_utf8(bytes).is_ok().then_some(bytes);
     assert_eq!(kernels.utf8(bytes).map(str::as_bytes), ok, "{bytes:02X?}");
@@ -505,12 +508,12 @@ fn leads(kernels: &dyn Kernels, [lead, second]: [u8; 2]) {
 
 /// Checks the UTF-8 `kernels` judge (RULES.md D1175), of bytes read in
 /// place and of a vector made a string (RULES.md D1252), against
-/// `str::from_utf8`: of text of characters of one to four bytes, from
-/// every place of a step to every length past three steps, cut within
-/// characters among them; of every pair of bytes, and every lead of three
-/// and four bytes with every second byte and a few third and fourth, at
-/// places on and across a lane's and a step's edges; of text with one
-/// byte changed at each place; and of bytes of no structure.
+/// `str::from_utf8`. It tries text of characters of one to four bytes,
+/// from every place of a step to every length past three steps, cut
+/// within characters among them. It tries every pair of bytes, and every
+/// lead of three and four bytes with every second byte and a few third and
+/// fourth, at places on and across a lane's and a step's edges. It tries
+/// text with one byte changed at each place, and bytes of no structure.
 fn utf8s(kernels: &dyn Kernels) {
     let text = "aé€😀b z\u{7FF}\u{800}\u{FFFF}\u{10000}\u{10FFFF}".repeat(8);
     let bytes = text.as_bytes();
@@ -540,8 +543,8 @@ fn utf8s(kernels: &dyn Kernels) {
     }
     for len in 0..300 {
         same(kernels, &pattern(len, 11));
-        let high: Vec<u8> = pattern(len, 3).iter().map(|b| b & 0x7F).collect();
-        same(kernels, &high);
+        let ascii: Vec<u8> = pattern(len, 3).iter().map(|b| b & 0x7F).collect();
+        same(kernels, &ascii);
     }
     assert_eq!(kernels.utf8(bytes).map(str::as_bytes), Some(bytes));
 }

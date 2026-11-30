@@ -218,11 +218,14 @@ fn a_column_of_best_strings_copies_its_live_strings_once_the_dead_pass_them() {
     assert_eq!(best.text.len(), 14 + 205);
 }
 
-/// Verifies: [DESIGN] (RULES.md D1290) A column of best strings fed a vector of
-/// values that are strings and nulls takes them as it takes texts, and so an
-/// expression's vector by the rows' places among those given; fed a vector
-/// holding anything else, or a vector of integers, it turns into accumulators,
-/// each keeping its group's best, and is fed as they are.
+/// Verifies: [DESIGN] (RULES.md D1290) a column of best strings fed a
+/// vector of values that are strings and nulls takes them as it takes
+/// texts, and so an expression's vector by the rows' places among those
+/// given. Fed a vector holding anything else, or a vector of integers, it
+/// turns into accumulators, each keeping its group's best, and is fed as
+/// they are.
+/// A call by a collation refuses the integers with SQLCODE -910, as only a
+/// character string has a collation.
 #[test]
 fn a_column_fed_other_than_strings_turns_into_accumulators() {
     let db = database();
@@ -232,7 +235,7 @@ fn a_column_fed_other_than_strings_turns_into_accumulators() {
         all[2] = extra;
         all
     };
-    for agg in calls() {
+    for (n, agg) in calls().into_iter().enumerate() {
         let wanted: Vec<String> = (0..4).map(|g| format!("{:?}", alone(&agg, g).finish())).collect();
         let mut states = States::of(&agg);
         states.grow_by(4);
@@ -250,8 +253,13 @@ fn a_column_fed_other_than_strings_turns_into_accumulators() {
         }
         let ints = batch_of(Column::Ints(Ints::new(vec![0; 10], 0, None)));
         let mut of_ints = fed(&agg, false, &runner);
-        of_ints.feed((&pending(), &agg), (&ints, &Taken::Column(0), &None), (&mut row, &runner)).unwrap();
-        assert!(matches!(of_ints, States::Boxed(_)), "{} of integers turns into accumulators", agg.label);
+        let fed_ints = of_ints.feed((&pending(), &agg), (&ints, &Taken::Column(0), &None), (&mut row, &runner));
+        if n >= 2 {
+            assert_eq!(fed_ints.unwrap_err().sqlcode(), -910_i32, "{} by a collation refuses integers", agg.label);
+        } else {
+            fed_ints.unwrap();
+            assert!(matches!(of_ints, States::Boxed(_)), "{} of integers turns into accumulators", agg.label);
+        }
     }
 }
 

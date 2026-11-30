@@ -1,43 +1,35 @@
-//! \[EXTENSION\] [ISO/IEC 9075:1992 §21] System tables: tables whose rows
-//! the database makes from its definitions when a statement reads them, not
-//! from storage, and the views over them.
+//! \[EXTENSION\] [ISO/IEC 9075:1992 §21] System tables. Their rows are made
+//! from the database's definitions when a statement reads them, not read
+//! from storage. The views over them are here too.
 //!
-//! * The Information Schema [§21.2], the schema INFORMATION_SCHEMA
-//!   (`system/information.rs`): its views, each the standard's own
-//!   definition over the Definition Schema, and its table
+//! * The Information Schema [§21.2] is the schema INFORMATION_SCHEMA
+//!   (`system/information.rs`). It holds the views, each the standard's own
+//!   definition over the Definition Schema, and the table
 //!   INFORMATION_SCHEMA_CATALOG_NAME. SELECT on them is PUBLIC's, WITH GRANT
 //!   OPTION, and no other privilege is granted, "so they cannot be
 //!   updated" \[§21.1\].
-//! * The Definition Schema [§21.3], DEFINITION_SCHEMA
-//!   (`system/definition.rs`): "An implementation need do no more than
+//! * The Definition Schema [§21.3] is DEFINITION_SCHEMA
+//!   (`system/definition.rs`). "An implementation need do no more than
 //!   simulate the existence of the Definition Schema, as viewed through the
-//!   Information Schema views" \[§21.1\]; its tables are system tables
-//!   that only those views read, as "the Definition Schema cannot be
+//!   Information Schema views" \[§21.1\]. So its tables are system tables
+//!   that only those views read, and "the Definition Schema cannot be
 //!   accessed in an SQL-statement" \[§21.1\].
-//! * Tables of this implementation's: "An implementation may define
-//!   objects that are associated with INFORMATION_SCHEMA that are not
-//!   defined in this Clause" \[§21.1\]: the settings (`SETTINGS`, RULES.md
-//!   D36, `system/settings.rs`), the users (`USERS`, D43,
-//!   `system/users.rs`), the memory budget's reservations
-//!   (`MEMORY_RESERVATIONS`, D38, `system/memory.rs`), and the jobs of
-//!   background work (`JOBS`, D55, `system/jobs.rs`), the files it
-//!   holds (`FILES`, D56, `system/files.rs`), the formats they are in
-//!   (`FILE_FORMATS`, D48, `system/formats.rs`), the totals its
-//!   assertions keep (`ASSERTION_TOTALS`, D51, `system/totals.rs`), the
-//!   statements run since it was opened (`STATEMENT_STATISTICS`, D521,
-//!   `system/statements.rs`), and what its tables hold and take and how
-//!   its indexes are used (`TABLE_STATISTICS`, `INDEX_STATISTICS`, D522,
-//!   `system/sizes.rs`), and what the planner's statistics hold of each
-//!   column (`COLUMN_STATISTICS`, D990, `system/column_stats.rs`).
+//! * "An implementation may define objects that are associated with
+//!   INFORMATION_SCHEMA that are not defined in this Clause" \[§21.1\].
+//!   This one's own tables show what the database does. Each has its own
+//!   file here and its RULES.md decision, as `SETTINGS` (D36), `USERS`
+//!   (D43), `MEMORY_RESERVATIONS` (D38), `JOBS` (D55), `FILES` (D56),
+//!   `FILE_FORMATS` (D48), `ASSERTION_TOTALS` (D51), `STATEMENT_STATISTICS`
+//!   (D521), `TABLE_STATISTICS` and `INDEX_STATISTICS` (D522) and
+//!   `COLUMN_STATISTICS` (D990). `builtin` lists them all.
 //!
-//! A system table is an extension point (`SystemTable`): a plug-in may add
+//! A system table is an extension point (`SystemTable`). A plug-in may add
 //! one (`Database::register_system_table`), an engine's statistics, say.
-//! Its rows are made as the statement runs, from the snapshot of the
-//! definitions it runs against, as its user sees them, and as its
-//! session's own settings are: a cursor over one keeps the rows of its OPEN.
-//! Made then, not as the statement is bound, binding a view never makes
-//! them: the Definition Schema's rows of a view's columns are found by
-//! binding it.
+//! Its rows are made as the statement runs. They come from the snapshot of
+//! the definitions it runs against, as its user sees them and as its
+//! session's own settings are. So a cursor over one keeps the rows of its
+//! OPEN. Binding a view never makes them, and the Definition Schema's rows
+//! of a view's columns are found by binding it.
 
 mod backups;
 mod column_stats;
@@ -63,8 +55,8 @@ mod vectors;
 
 pub use graph_runs::{GraphRun, GraphRuns, Held, Status};
 
-/// What a database keeps in memory of what ran since it was opened, shared
-/// by every snapshot: the latest runs of the graph algorithms
+/// What a database keeps in memory of what ran since it was opened. Every
+/// snapshot shares it. It holds the latest runs of the graph algorithms
 /// (`system/graph_runs.rs`), the tallies of its statements
 /// (`system/statements.rs`, RULES.md D521), and the last version 7 UUID
 /// it made (RULES.md D183).
@@ -83,14 +75,14 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-use crate::catalog::{ColumnDesc, QualifiedName, TableDesc};
+use crate::catalog::{ColumnDesc, QualifiedName, TableDesc, UsageDesc, owner_of};
 use crate::db::State;
 use crate::error::{Code, Result, SqlError};
 use crate::lexer::MAX_IDENTIFIER_LENGTH;
 use crate::settings::Own;
 use crate::storage::Row;
 use crate::value::Spelled;
-use crate::value::{CharUnits, DataType, Decimal, INTEGER_PRECISION, Value, assign};
+use crate::value::{BIGINT_PRECISION, CharUnits, DataType, Decimal, INTEGER_PRECISION, Value, assign};
 
 pub(crate) use information::views as information_views;
 pub use information::{SystemView, view};
@@ -102,8 +94,8 @@ pub use spatial::{
 };
 
 /// [ISO/IEC 9075:1992 §21.2.1] The schema of the Information Schema, and
-/// its owner: CREATE SCHEMA INFORMATION_SCHEMA AUTHORIZATION
-/// INFORMATION_SCHEMA.
+/// its owner, as `CREATE SCHEMA INFORMATION_SCHEMA AUTHORIZATION
+/// INFORMATION_SCHEMA` names them.
 pub const INFORMATION_SCHEMA: &str = "INFORMATION_SCHEMA";
 
 /// [ISO/IEC 9075:1992 §21.3.2] The schema of the Definition Schema.
@@ -114,11 +106,15 @@ pub const DEFINITION_SCHEMA: &str = "DEFINITION_SCHEMA";
 /// "_SYSTEM"."
 pub const SYSTEM_GRANTOR: &str = "_SYSTEM";
 
+/// [ISO/IEC 9075:1992 §21.3.20 Description 2] The grantee of a privilege
+/// granted to all.
+pub(crate) const PUBLIC: &str = "PUBLIC";
+
 /// \[DESIGN\] The role whose holders see what every session runs, as the
 /// database's owner does (RULES.md D520), if the owner created it.
 pub const MONITOR: &str = "MONITOR";
 
-/// What a system table's rows are made from: the snapshot of the
+/// What a system table's rows are made from. That is the snapshot of the
 /// definitions the statement runs against, its user, and its session's own
 /// settings.
 pub struct Seen<'a> {
@@ -132,24 +128,24 @@ pub struct Seen<'a> {
 
 impl Seen<'_> {
     /// \[DESIGN\] Whether the statement's user is the database's owner
-    /// (RULES.md D43): to whom a table of what the database does, as
-    /// MEMORY_RESERVATIONS, shows its rows, and to no other.
+    /// (RULES.md D43). A table of what the database does, as
+    /// MEMORY_RESERVATIONS, shows its rows to the owner and to no other.
     pub fn is_owner(&self) -> bool {
         self.state.users.owner() == Some(self.auth)
     }
 
     /// \[DESIGN\] Whether the statement's user sees what every session
-    /// runs (RULES.md D520): the database's owner, or a user for whom the
-    /// role MONITOR is applicable [ISO/IEC 9075-2:2023 §4.42.4], the role
-    /// the owner created, as GRANT MONITOR TO a user grants it. A role of
-    /// the name another user created gives nothing.
+    /// runs (RULES.md D520). The database's owner does. So does a user for
+    /// whom the role MONITOR is applicable [ISO/IEC 9075-2:2023 §4.42.4],
+    /// if the owner created that role, as `GRANT MONITOR TO` a user grants
+    /// it. A role of the name another user created gives nothing.
     pub fn may_monitor(&self) -> bool {
         may_monitor(self.state, self.auth)
     }
 }
 
-/// \[DESIGN\] RULES.md D520: whether `auth` sees what every session runs
-/// in `state`, as `Seen::may_monitor` says.
+/// \[DESIGN\] Whether `auth` sees what every session runs in `state`
+/// (RULES.md D520), as `Seen::may_monitor` says.
 pub(crate) fn may_monitor(state: &State, auth: &str) -> bool {
     let Some(owner) = state.users.owner() else { return false };
     let roles = state.catalog.roles();
@@ -158,27 +154,27 @@ pub(crate) fn may_monitor(state: &State, auth: &str) -> bool {
     owner == auth || (created && roles.applicable(&[auth]).contains(MONITOR))
 }
 
-/// \[DESIGN\] A system table: an extension point (RULES.md D37).
+/// \[DESIGN\] A system table, an extension point (RULES.md D37).
 ///
-/// Contract (RULES.md R-SAFE-3):
+/// Its contract (RULES.md R-SAFE-3) has three parts.
 /// * `schema` and `name` are `<identifier>`s, upper case, unique together
-///   among system tables, and constant; `columns` are constant, and named
+///   among system tables, and constant. `columns` are constant, and named
 ///   as `<identifier>`s.
-/// * Each row `rows` gives has a value for each column, of its type (a
-///   character string no longer than its column, which pads it): the
-///   executor checks, and refuses one that is not (SQLCODE -910).
-/// * `rows` only reads what `Seen` gives; it may be called from several
+/// * Each row `rows` gives has a value for each column, of its type. A
+///   character string is no longer than its column, which pads it. The
+///   executor checks, and refuses a row that is not so (SQLCODE -910).
+/// * `rows` only reads what `Seen` gives. It may be called from several
 ///   threads at once, and never calls back into the `Database` or its
 ///   sessions (RULES.md R-ERR-4).
 pub trait SystemTable: Send + Sync {
-    /// Its schema: INFORMATION_SCHEMA, unless it says otherwise.
+    /// Its schema, INFORMATION_SCHEMA unless it says otherwise.
     fn schema(&self) -> &'static str {
         INFORMATION_SCHEMA
     }
     /// Its name, in its schema.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -228,14 +224,14 @@ pub(crate) fn builtin() -> SystemTables {
 }
 
 /// \[EXTENSION\] Adds to `tables` the views of the backups `backups` keeps
-/// (RULES.md D166): BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS.
+/// (RULES.md D166). They are BACKUPS, ARCHIVED_SEGMENTS and RESTORE_POINTS.
 pub(crate) fn backup_tables(tables: &mut SystemTables, backups: &Arc<crate::db::backup::Backups>) {
     for table in backups::tables(backups) {
         tables.insert(name_of(&*table), table);
     }
 }
 
-/// The description of system table `table`: no constraints, no engine.
+/// The description of system table `table`, with no constraints and no engine.
 pub(crate) fn desc_of(table: &dyn SystemTable) -> TableDesc {
     TableDesc {
         periods: Vec::new(),
@@ -251,7 +247,8 @@ pub(crate) fn desc_of(table: &dyn SystemTable) -> TableDesc {
 }
 
 /// \[DESIGN\] A read of a system table, as a plan carries it to the
-/// executor: the table, and the user and settings its rows are made for.
+/// executor. It holds the table, and the user and settings its rows are
+/// made for.
 #[derive(Clone)]
 pub struct SystemRead {
     /// The table.
@@ -297,7 +294,7 @@ impl SystemRead {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if one is not: the table breaks its contract.
+/// SQLCODE -910 if one is not, because the table breaks its contract.
 fn checked(desc: &TableDesc, rows: Vec<Row>) -> Result<Vec<Row>> {
     let broken = |what: &str| SqlError::new(Code::Api, format!("[DESIGN] system table {} {what}", desc.name));
     rows.into_iter()
@@ -336,14 +333,14 @@ pub(crate) fn text_column((name, length): (&str, u32), not_null: bool) -> Column
     }
 }
 
-/// [ISO/IEC 9075:1992 §21.2.27] A column of SQL_IDENTIFIER, CHARACTER
-/// VARYING(L), L the longest `<identifier>`.
+/// [ISO/IEC 9075:1992 §21.2.27] A column of SQL_IDENTIFIER. That is
+/// CHARACTER VARYING(L), where L is the length of the longest `<identifier>`.
 pub(crate) fn identifier(name: &str, not_null: bool) -> ColumnDesc {
     text_column((name, u32::try_from(MAX_IDENTIFIER_LENGTH).unwrap_or(u32::MAX)), not_null)
 }
 
-/// [ISO/IEC 9075:1992 §21.2.29] A column of CARDINAL_NUMBER: INTEGER, not
-/// negative.
+/// [ISO/IEC 9075:1992 §21.2.29] A column of CARDINAL_NUMBER, an INTEGER
+/// that is not negative.
 pub(crate) fn cardinal(name: &str, not_null: bool) -> ColumnDesc {
     ColumnDesc {
         name: name.to_owned(),
@@ -356,9 +353,54 @@ pub(crate) fn cardinal(name: &str, not_null: bool) -> ColumnDesc {
     }
 }
 
+/// A column of counts, named `name`, NOT NULL if `not_null`. It is
+/// NUMERIC of `BIGINT_PRECISION` digits, a BIGINT's. A count that may pass
+/// them is shown by `sizes::maybe`.
+pub(crate) fn counted(name: &str, not_null: bool) -> ColumnDesc {
+    ColumnDesc {
+        data_type: DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric },
+        ..cardinal(name, not_null)
+    }
+}
+
+/// A count's value.
+pub(crate) fn count(n: impl Into<i128>) -> Value {
+    Value::Exact(Decimal::new(n.into(), 0))
+}
+
 /// A character string value.
 pub(crate) fn text(s: &str) -> Value {
     Value::Char(s.into())
+}
+
+/// The text `s`, cut at `length` characters, the length of its column.
+pub(crate) fn cut_at(s: &str, length: u32) -> Value {
+    text(&s.chars().take(usize::try_from(length).unwrap_or(usize::MAX)).collect::<String>())
+}
+
+/// The grantee of `u`, PUBLIC where it names none.
+pub(crate) fn grantee(u: &UsageDesc) -> &str {
+    u.grantee.as_deref().unwrap_or(PUBLIC)
+}
+
+/// Who holds a privilege on an object, each as its grantor, grantee and
+/// whether grantably. First comes the owner's of "_SYSTEM", where there
+/// is one, as `owner` gives it. Then come those of `granted`, in order.
+pub(crate) fn holders<'a>(owner: Option<(&'a str, bool)>, granted: &'a [UsageDesc]) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+    let first = owner.map(|(owner, grantable)| (SYSTEM_GRANTOR, owner, grantable));
+    first.into_iter().chain(granted.iter().map(|u| (u.grantor.as_str(), grantee(u), u.grantable)))
+}
+
+/// Who holds a privilege on an object of schema `schema` (`holders`). The
+/// schema's owner's comes first, grantable, then each of `granted`.
+pub(crate) fn owned<'a>(seen: &'a Seen<'_>, schema: &'a str, granted: &'a [UsageDesc]) -> impl Iterator<Item = (&'a str, &'a str, bool)> {
+    holders(Some((owner_of(&*seen.state.catalog, schema), true)), granted)
+}
+
+/// The holder of a privilege on a built-in object, PUBLIC alone, of
+/// "_SYSTEM", grantably if `grantable` (`holders`).
+pub(crate) fn public(grantable: bool) -> impl Iterator<Item = (&'static str, &'static str, bool)> {
+    std::iter::once((SYSTEM_GRANTOR, PUBLIC, grantable))
 }
 
 /// A whole number value, of a CARDINAL_NUMBER column.
@@ -371,14 +413,14 @@ pub(crate) fn yes(is: bool) -> Value {
     text(if is { "YES" } else { "NO" })
 }
 
-/// [ISO/IEC 9075:1992 §21.2.2] The name of the catalog: the setting
-/// CATALOG.NAME's.
+/// [ISO/IEC 9075:1992 §21.2.2] The name of the catalog, which is the value
+/// of the setting CATALOG.NAME.
 pub(crate) fn catalog_name(seen: &Seen<'_>) -> Value {
     seen.state.settings.get(crate::settings::CATALOG_NAME).clone()
 }
 
-/// A system table its functions define: of `schema`, named `name`, with
-/// the columns `columns` gives and the rows `rows` makes.
+/// A system table its functions define. It is of `schema` and named
+/// `name`, with the columns `columns` gives and the rows `rows` makes.
 pub(crate) struct Defined {
     pub(crate) schema: &'static str,
     pub(crate) name: &'static str,

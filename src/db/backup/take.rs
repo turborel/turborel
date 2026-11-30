@@ -273,7 +273,7 @@ impl Copying<'_> {
         };
         // The last look before the manifest makes it a backup.
         self.check()?;
-        write_one(self.target, &format!("{}{MANIFEST}", self.prefix), self.writing, &manifest.encode())?;
+        write_one(self.target, &format!("{}{MANIFEST}", self.prefix), self.writing, &manifest.encode()?)?;
         let report =
             BackupReport { id: self.id.clone(), kind: entry.kind, stop, bytes: self.bytes, chunks: self.chunks, written: self.written };
         Ok((manifest, report))

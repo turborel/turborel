@@ -1,14 +1,17 @@
 //! [ISO/IEC 9075-14:2006 draft §21.4 to §21.7] The Definition Schema's
-//! tables of registered XML Schemas: XML_SCHEMAS, one row of each;
-//! XML_SCHEMA_NAMESPACES, one of each namespace of each; and
-//! XML_SCHEMA_ELEMENTS, one of each global element declaration of each;
-//! and the rows of USAGE_PRIVILEGES of OBJECT_TYPE XML SCHEMA [§21.4].
+//! tables of registered XML Schemas, and the rows of USAGE_PRIVILEGES of
+//! OBJECT_TYPE XML SCHEMA [§21.4].
+//!
+//! * XML_SCHEMAS has one row of each.
+//! * XML_SCHEMA_NAMESPACES has one of each namespace of each.
+//! * XML_SCHEMA_ELEMENTS has one of each global element declaration of
+//!   each.
 //!
 //! Each describes the permanently registered XML Schemas of Table 1
 //! [§4.2.6] (`catalog::xml_schemas::PERMANENT`), then those of the
 //! catalog (`catalog::XmlSchemaDesc`), from the schema read from each
-//! one's document. A namespace is its URI, the zero-length string of
-//! absent, as NO NAMESPACE names it [§11.6 SR2a i], since
+//! one's document. A namespace is its URI. The absent namespace is the
+//! zero-length string, as NO NAMESPACE names it [§11.6 SR2a i], since
 //! XML_SCHEMA_NAMESPACE is in each table's primary key [§21.5, §21.6]. A
 //! schema's target namespace is always one of its namespaces [§4.2.6], as
 //! XML_SCHEMAS' foreign key to XML_SCHEMA_NAMESPACES asks [§21.7].
@@ -16,12 +19,12 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::privileges::PUBLIC;
+use super::privileges::privilege_rows;
 use super::{Columns, catalog_name, defined, ids, text, yes};
 use crate::catalog::xml_schemas::{PERMANENT, Permanent};
-use crate::catalog::{ColumnDesc, QualifiedName, XmlSchemaDesc, owner_of};
+use crate::catalog::{ColumnDesc, QualifiedName, XmlSchemaDesc};
 use crate::storage::Row;
-use crate::system::{Rows, SYSTEM_GRANTOR, Seen, SystemTable};
+use crate::system::{Rows, Seen, SystemTable, owned, public};
 
 /// [ISO/IEC 9075-14:2006 draft §21.4] The OBJECT_TYPE of USAGE on a
 /// registered XML Schema.
@@ -48,19 +51,20 @@ struct Described {
     permanent: bool,
     /// Each of its namespaces, and whether it is deterministic.
     namespaces: BTreeMap<String, bool>,
-    /// Each of its global element declarations: its namespace, its local
+    /// Each of its global element declarations, as its namespace, its local
     /// name, and whether it is deterministic.
     elements: Vec<(String, String, bool)>,
 }
 
 impl Described {
-    /// [§4.2.6] Whether it is deterministic: no namespace of it is not.
+    /// [§4.2.6] Whether it is deterministic. It is if each of its
+    /// namespaces is.
     fn deterministic(&self) -> bool {
         self.namespaces.values().all(|d| *d)
     }
 }
 
-/// `desc`, from the schema read from its document; of one not read, its
+/// `desc`, from the schema read from its document. One not read has its
 /// target namespace alone, deterministic, as nothing it holds is known.
 fn held(desc: &XmlSchemaDesc) -> Described {
     let mut namespaces = BTreeMap::new();
@@ -87,8 +91,8 @@ fn permanent(p: &Permanent) -> Described {
     Described { name: p.qualified(), target, location, permanent: true, namespaces, elements: elements.collect() }
 }
 
-/// Every registered XML Schema: the permanently registered, then those of
-/// the catalog, in order.
+/// Every registered XML Schema. The permanently registered come first,
+/// then those of the catalog, in order.
 fn described(seen: &Seen<'_>) -> Vec<Described> {
     PERMANENT.iter().map(permanent).chain(seen.state.catalog.xml_schemas().into_iter().map(held)).collect()
 }
@@ -154,20 +158,16 @@ fn elements(seen: &Seen<'_>) -> Vec<Row> {
 // [§21.4] USAGE_PRIVILEGES
 // ---------------------------------------------------------------------------
 
-/// [§21.4] The rows of USAGE_PRIVILEGES of registered XML Schemas: on each
-/// permanently registered one, PUBLIC's, of the grantor "_SYSTEM", not
-/// grantable; on each the catalog holds, its schema's owner's, of
+/// [§21.4] The rows of USAGE_PRIVILEGES of registered XML Schemas. USAGE on
+/// each permanently registered one is PUBLIC's, of the grantor "_SYSTEM",
+/// not grantable. On each the catalog holds it is its schema's owner's, of
 /// "_SYSTEM", grantable, and each granted.
 pub(super) fn usage(seen: &Seen<'_>) -> Vec<Row> {
     let catalog = catalog_name(seen);
-    let row = |name: &QualifiedName, (grantor, grantee): (&str, &str), grantable: bool| -> Row {
-        let kind = [text(XML_SCHEMA_OBJECT), yes(grantable)];
-        [vec![text(grantor), text(grantee)], ids(&catalog, name).to_vec(), kind.to_vec()].concat()
-    };
-    let mut rows: Vec<Row> = PERMANENT.iter().map(|p| row(&p.qualified(), (SYSTEM_GRANTOR, PUBLIC), false)).collect();
+    let mut rows: Vec<Row> =
+        PERMANENT.iter().flat_map(|p| privilege_rows(&catalog, (&p.qualified(), XML_SCHEMA_OBJECT), public(false))).collect();
     for x in seen.state.catalog.xml_schemas() {
-        rows.push(row(&x.name, (SYSTEM_GRANTOR, owner_of(&*seen.state.catalog, &x.name.auth)), true));
-        rows.extend(x.usage.iter().map(|u| row(&x.name, (&u.grantor, u.grantee.as_deref().unwrap_or(PUBLIC)), u.grantable)));
+        rows.extend(privilege_rows(&catalog, (&x.name, XML_SCHEMA_OBJECT), owned(seen, &x.name.auth, &x.usage)));
     }
     rows
 }

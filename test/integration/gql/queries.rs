@@ -1,6 +1,6 @@
 //! GQL's clauses over graph BANK (Mode A).
 
-use super::{bank, direct, gql};
+use super::{bank, direct, failed, gql};
 
 /// Verifies: [EXTENSION] graph standard §9 R9.1. MATCH of a fixed path
 /// and RETURN of properties, ordered.
@@ -50,6 +50,16 @@ fn for_each_element_9() {
     assert_eq!(gql(&s, "FOR x IN [10, 20] WITH OFFSET i RETURN x, i ORDER BY i DESC"), ["20,1", "10,0"]);
 }
 
+/// Verifies: [EXTENSION] graph standard §9. A list literal is read after
+/// THEN and AND as it is after IN. It is a regression test, since a "["
+/// after THEN or AND was left as written and failed as SQL.
+#[test]
+fn a_list_after_any_operator_9() {
+    let (_db, s) = bank();
+    assert_eq!(gql(&s, "RETURN CARDINALITY(CASE WHEN TRUE THEN [1, 2, 3] END) AS n"), ["3"]);
+    assert_eq!(gql(&s, "FOR x IN [10, 20] FILTER x > 10 AND [x] IS NOT NULL RETURN x"), ["20"]);
+}
+
 /// Verifies: [EXTENSION] graph standard §9. RETURN groups by its items
 /// that call no aggregate, with GROUP BY or without, and DISTINCT, ORDER
 /// BY, OFFSET and LIMIT page the result.
@@ -63,6 +73,21 @@ fn return_groups_and_pages_9() {
     assert_eq!(distinct, ["Bob"]);
     let paged = gql(&s, "MATCH (a:ACCOUNT) ORDER BY a.owner DESC LIMIT 2 RETURN a.owner AS o ORDER BY o");
     assert_eq!(paged, ["Cy", "Dee"]);
+}
+
+/// Verifies: [EXTENSION] graph standard §9. Each name of RETURN's GROUP
+/// BY names a returned item that calls no aggregate, else it is refused
+/// (SQLCODE -103). It is a regression test, since the names were read
+/// and then ignored, so a name of nothing or of an aggregate passed.
+#[test]
+fn group_by_names_a_grouping_item_9() {
+    let (_db, s) = bank();
+    for name in ["NOSUCH", "n"] {
+        let text = format!("MATCH (a:ACCOUNT)-[:TRANSFER]->() RETURN a.owner AS o, COUNT(*) AS n GROUP BY {name}");
+        let (code, msg) = failed(&s, &format!("EXECUTE GQL ON GRAPH BANK '{text}'"));
+        assert_eq!(code, -103, "{msg}");
+        assert!(msg.contains("no returned item"), "{msg}");
+    }
 }
 
 /// Verifies: [EXTENSION] graph standard §9, §6. A quantified edge, its
@@ -138,10 +163,10 @@ fn identities_labels_and_unknowns_5() {
         gql(&s, "MATCH (c:CITY {city_name: 'Rome'}) RETURN ELEMENT_ID(c) AS i, LABELS(c) AS l"),
         [r#"{"table":"CITY","key":[2]},|CITY|PLACE|"#]
     );
-    let (code, msg) = super::failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (x:NOPE) RETURN x'");
+    let (code, msg) = failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (x:NOPE) RETURN x'");
     assert_eq!(code, -103);
     assert!(msg.contains("GRF-0012"), "{msg}");
-    let (code, msg) = super::failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (c:CITY) RETURN c.owner'");
+    let (code, msg) = failed(&s, "EXECUTE GQL ON GRAPH BANK 'MATCH (c:CITY) RETURN c.owner'");
     assert_eq!(code, -103);
     assert!(msg.contains("GRF-0012"), "{msg}");
 }
@@ -162,7 +187,7 @@ fn a_gql_session_9() {
     assert_eq!(direct(&s, "MATCH (c:CITY {city_name: 'Oslo'}) RETURN c.city_name AS n"), ["Oslo"]);
     direct(&s, "COMMIT");
     direct(&s, "SESSION RESET GRAPH");
-    let (code, msg) = super::failed(&s, "MATCH (c:CITY) RETURN c");
+    let (code, msg) = failed(&s, "MATCH (c:CITY) RETURN c");
     assert_eq!(code, -103, "{msg}");
     direct(&s, "SET SESSION.LANGUAGE = 'SQL'");
     assert_eq!(direct(&s, "SELECT COUNT(*) FROM CITY"), ["2"]);

@@ -298,6 +298,9 @@ impl State {
 
     /// Logs `rows` of `table`, of the ids `ids`, as one record.
     fn log_rows(&self, tx: &Txn, table: &QualifiedName, ids: &[RowId], rows: &[Row]) -> Result<()> {
+        // Checked before the record is encoded, as `Record::sized` checks.
+        crate::bytes::fits(rows.len(), "a record's rows")?;
+        rows.iter().try_for_each(|row| crate::value::codec::sized(row))?;
         let record = insert_rows_record(tx.id, (table, self.generation_of(table)), ids, rows);
         tx.log_encoded(&record, u64::try_from(ids.len()).unwrap_or(u64::MAX))
     }

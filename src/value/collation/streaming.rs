@@ -1,26 +1,29 @@
 //! \[EXTENSION\] Equality of character large objects under a collation,
-//! read a piece at a time (RULES.md D60, D79). A sort key holds all of a
-//! string's weights, level after level, so the keys of a large object's
-//! pieces are not pieces of its key. Each level's weights are: of a string
-//! cut where its collation says it may be (`Collation::safe_cut`), the
-//! weights of its pieces, joined. So each value is read in windows, each
-//! window cut at its last safe place, the rest kept for the next, and each
-//! level's weights of the two compared as they come, what they share let
-//! go: two large objects are equal exactly when every level's weights are.
-//! Under PAD SPACE trailing spaces are left off first, as every built-in
-//! collation's sort key leaves them off.
+//! read a piece at a time (RULES.md D60, D79).
+//!
+//! A sort key holds all of a string's weights, level after level, so the
+//! keys of a large object's pieces are not pieces of its key. But a string
+//! cut where its collation allows (`Collation::safe_cut`) has at each level
+//! the weights of its pieces, joined. So each value is read in windows, and
+//! each window is cut at its last safe place, the rest kept for the next.
+//! The two values' weights are compared level by level as they come, and
+//! what they share is let go. Two large objects are equal exactly when
+//! every level's weights are. Under PAD SPACE trailing spaces are left off
+//! first, as every built-in collation's sort key leaves them off.
 
 use super::{CollationRef, Pad};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::value::lob::{CHUNK_OCTETS, Lob, LobReader, broken};
 
 /// \[DESIGN\] The most octets a window grows to, looking for a place a
-/// collation may cut a value at, before the comparison is refused: four
-/// chunks, which no text of natural language goes without such a place.
+/// collation may cut a value at, before the comparison is refused. It is
+/// four chunks, and no text of natural language goes so long without such
+/// a place.
 const MOST_WINDOW: usize = 4 * CHUNK_OCTETS;
 
-/// One value's side of a comparison: where it is read to, the text read
-/// and not yet weighed, and each level's weights not yet compared.
+/// One value's side of a comparison. It holds where it is read to, the
+/// text read and not yet weighed, and each level's weights not yet
+/// compared.
 struct Side<'l> {
     reader: LobReader<'l>,
     at: u64,
@@ -51,11 +54,14 @@ impl<'l> Side<'l> {
             let whole = self.at >= self.end;
             let text = utf8_prefix(&self.pending);
             let cut = if whole && text.len() == self.pending.len() { Some(text.len()) } else { c.collation.safe_cut(text) };
-            match cut.filter(|&n| n > 0 || whole) {
-                Some(n) => return self.weigh(c, n),
-                None if self.pending.len() >= MOST_WINDOW => return Err(no_cut(c)),
-                None if whole => return Err(broken("a character large object's octets are not UTF-8")),
-                None => {}
+            if let Some(n) = cut.filter(|&n| n > 0 || whole) {
+                return self.weigh(c, n);
+            }
+            if self.pending.len() >= MOST_WINDOW {
+                return Err(no_cut(c));
+            }
+            if whole {
+                return Err(broken("a character large object's octets are not UTF-8"));
             }
         }
     }
@@ -108,8 +114,9 @@ fn without_trailing_spaces(lob: &Lob) -> Result<u64> {
     Ok(end)
 }
 
-/// Drops what the two sides' weights share, at each level; whether they
-/// still agree: neither holds a weight the other differs at.
+/// Drops what the two sides' weights share, at each level, and says
+/// whether they still agree. They agree while neither holds a weight the
+/// other differs at.
 fn settle(a: &mut Side<'_>, b: &mut Side<'_>) -> bool {
     for (x, y) in a.weights.iter_mut().zip(b.weights.iter_mut()) {
         let shared = x.iter().zip(y.iter()).take_while(|(p, q)| p == q).count();
@@ -157,6 +164,7 @@ pub fn lob_equal(a: &Lob, b: &Lob, c: &CollationRef) -> Result<bool> {
     }
 }
 
-// Unit tests: level weights and cuts against sort keys, and `lob_equal`.
+// The unit tests hold level weights and cuts to sort keys, and test
+// `lob_equal`.
 #[cfg(test)]
 mod tests;

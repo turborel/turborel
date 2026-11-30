@@ -84,6 +84,26 @@ fn the_large_object_types_6_1() {
     a.commit().unwrap();
 }
 
+/// Verifies: [ISO/IEC 9075-2:2023 §6.1] a `<character large object type>`
+/// may be followed by one CHARACTER SET, and a `<national character large
+/// object type>` by none (SQLCODE -102). It is the regression test of a
+/// CHARACTER LARGE OBJECT that took the clause twice and a national one
+/// that took it.
+#[test]
+fn a_large_objects_character_set_6_1() {
+    let db = lobs();
+    let a = db.session("A");
+    a.run("CREATE TABLE U (A CLOB CHARACTER SET SQL_TEXT, B CHARACTER LARGE OBJECT(10) CHARACTER SET SQL_TEXT)").unwrap();
+    for column in [
+        "CHARACTER LARGE OBJECT CHARACTER SET SQL_TEXT CHARACTER SET SQL_TEXT",
+        "NCLOB CHARACTER SET SQL_TEXT",
+        "NCHAR LARGE OBJECT CHARACTER SET SQL_TEXT",
+        "NATIONAL CHARACTER LARGE OBJECT(5) CHARACTER SET SQL_TEXT",
+    ] {
+        assert_eq!(exec(&a, &format!("CREATE TABLE W (A {column})")).err(), Some(Code::Syntax), "{column}");
+    }
+}
+
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3, §4.4; §6.30, §6.31] values
 /// of a CLOB and a BLOB inserted and read back. They are short ones, and
 /// ones of many chunks with characters of each width crossing chunks'
