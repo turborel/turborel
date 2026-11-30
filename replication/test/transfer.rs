@@ -142,7 +142,7 @@ impl StateSource for Owned {
         &self.files
     }
     fn read(&mut self, file: usize, at: u64, into: &mut [u8]) -> Result<usize> {
-        let byte = u8::try_from(file).unwrap();
+        let byte = u8::try_from(file).unwrap_or(u8::MAX);
         let Some(first) = into.first_mut().filter(|_| at == 0) else { return Ok(0) };
         *first = byte;
         Ok(1)
