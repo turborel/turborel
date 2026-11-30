@@ -93,15 +93,14 @@ impl PhysicalPlanner<'_> {
         let beside = (!supplied.is_empty()).then(|| Box::new(Fields(supplied)));
         let outer_rows = self.rows_of(outer);
         let rows = cost_of(self.db.storage_of(read.table).ok()?.row_count());
+        // A probe's share affects cost only, never the residual.
+        let share = self.probe_share((outer, &read), &binding);
         let mut best: Option<Choice> = None;
         // [EXTENSION] a global index is probed by equalities alone (RULES.md D157).
         for ix in self.db.catalog.indexes(read.table).into_iter().filter(|ix| !crate::catalog::is_global_index(&ix.name)) {
             let Some(predicate) = self.geometry_key(&read, ix, &binding) else { continue };
             let probe = JoinProbe::Predicate { predicate, outer: binding.outer, beside: beside.clone() };
-            // A probe's share is the range estimate in two dimensions. It
-            // affects cost only, never the residual.
-            let range = self.weights().range_selectivity;
-            let mut choice = self.join_cost(&read, ix, probe, (outer_rows, range * range))?;
+            let mut choice = self.join_cost(&read, ix, probe, (outer_rows, share))?;
             (choice.spatial, choice.preserve) = (proved, preserve);
             if best.as_ref().is_none_or(|b| choice.total < b.total) {
                 best = Some(choice);
@@ -112,6 +111,28 @@ impl PhysicalPlanner<'_> {
         // Probes dearer than the product are no plan, but a traversal,
         // which compares each entry once, costs less than the product.
         (best.paired.is_some() || best.total < outer_rows * rows).then_some(best)
+    }
+
+    /// The share of `read`'s rows a probe by one of `outer`'s rows finds.
+    /// Of a relationship true only of meeting operands, with no distance
+    /// beside, it is the share of the inner values an outer value meets on
+    /// average, by both columns' envelope statistics (RULES.md D138), of
+    /// those not null. Else it is the range estimate in two dimensions.
+    fn probe_share(&self, (outer, read): (&LogicalPlan, &Read<'_>), binding: &Binding) -> f64 {
+        let range = self.weights().range_selectivity;
+        let column = |read: &Read<'_>, at: usize| read.through.as_ref().map_or(Some(at), |(columns, _)| columns.get(at).copied());
+        let joined = || {
+            let meets = matches!(binding.function.0.spatial_operation(), Some(SpatialOperation::Intersects | SpatialOperation::Meets));
+            if !meets || !matches!(binding.beside, Besides::Nothing) {
+                return None;
+            }
+            let outer_read = read_table(outer)?;
+            let (from, to) = (column(&outer_read, binding.outer)?, column(read, binding.inner)?);
+            let (outer_stats, inner_stats) = (self.statistics(outer_read.table)?, self.statistics(read.table)?);
+            let present = 1.0_f64 - inner_stats.nulls(to).unwrap_or(0.0_f64);
+            Some(present * outer_stats.envelopes(from)?.joined(inner_stats.envelopes(to)?))
+        };
+        joined().unwrap_or(range * range)
     }
 
     /// The values a window reads beside the geometry. A unit's scale, of

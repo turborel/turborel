@@ -151,3 +151,40 @@ fn many_vertices_turn_a_scan_into_a_probe() {
     assert_eq!(rows(&a, &format!("SELECT ID FROM SQUARES WHERE {window}")).unwrap().len(), 900);
     assert_eq!(rows(&a, &format!("SELECT ID FROM ROUNDS WHERE {window}")).unwrap().len(), 900);
 }
+
+/// The rows EXPLAIN estimates each probe of `plan` finds.
+fn each_probe(plan: &str) -> f64 {
+    let after = plan.split("est. rows each=").nth(1).unwrap_or_else(|| panic!("no probe in {plan}"));
+    after.split([',', ')']).next().unwrap().parse().unwrap()
+}
+
+/// Verifies: [DESIGN] D137, D138. A probe of an indexed table by the rows
+/// of another is estimated to find the share of its geometries an outer
+/// geometry meets, by both columns' envelope statistics, so the estimate
+/// follows them. Squares over the lattice meet a point each, and the same
+/// squares far from it meet none. The range guess would be thousands.
+#[test]
+fn a_join_probe_is_estimated_from_both_tables_envelopes() {
+    let db = schema();
+    let points: Vec<_> = (0..20_000_u32).map(|id| (id, format!("ST_POINT({}, {})", id % 200, id.div_euclid(200)))).collect();
+    loaded(&db, "GRID", &points);
+    let a = db.session("A");
+    for (name, from) in [("NEAR", 0_u32), ("FAR", 5_000)] {
+        a.run(&format!("CREATE TABLE {name} (ID INTEGER, G GEOMETRY(0))")).unwrap();
+        let square = |n: u32| {
+            let (low, high) = (f64::from(from + n * 10) - 0.5_f64, f64::from(from + n * 10) + 0.5_f64);
+            format!("({n}, ST_MAKEENVELOPE({low}, {low}, {high}, {high}))")
+        };
+        let squares: Vec<_> = (0..10_u32).map(square).collect();
+        a.run(&format!("INSERT INTO {name} VALUES {}", squares.join(","))).unwrap();
+        a.commit().unwrap();
+        db.analyze(&format!("A.{name}")).unwrap();
+    }
+    let probe = |outer: &str| {
+        let sql = format!("SELECT O.ID, P.ID FROM {outer} O JOIN GRID P ON ST_INTERSECTS(P.G, O.G) = 1");
+        each_probe(&a.physical_plan(&sql, &Params::new()).unwrap())
+    };
+    let (near, far) = (probe("NEAR"), probe("FAR"));
+    assert!(near < 10.0_f64, "a square meets a point or none, estimated {near}");
+    assert!(far < 1.0_f64 && far <= near, "squares away from the lattice meet none, estimated {far}");
+}
