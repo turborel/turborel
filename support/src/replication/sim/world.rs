@@ -534,7 +534,6 @@ impl World {
         }
     }
 
-
     /// Makes replica `index` again. It gives what its journal holds and the
     /// parts its driver is made of. Its link links its node's setting of
     /// the members.
