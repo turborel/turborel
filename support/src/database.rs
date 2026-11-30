@@ -225,6 +225,18 @@ pub fn after_crash() -> Arc<dyn FileSystem> {
     }
 }
 
+/// The file system a test first opens a database through when it opens
+/// the database again later through `after_crash`. With
+/// `TURBOREL_TEST_STORE` set it is a process of the tests' store, so the
+/// later process finds there what this one made. Else it is the operating
+/// system's.
+pub fn files() -> Arc<dyn FileSystem> {
+    match test_store() {
+        Some(_) => after_crash(),
+        None => os(),
+    }
+}
+
 /// The variable that runs the tests' files on a store (`after_crash`).
 pub const TEST_STORE: &str = "TURBOREL_TEST_STORE";
 
@@ -288,6 +300,16 @@ pub fn files_at(dir: &Path) -> (Arc<dyn FileSystem>, Option<FileLock>) {
         }
         None => (Arc::new(OsFileSystem), None),
     }
+}
+
+/// The paths in directory `path` of database directory `dir`, sorted, as
+/// a process opening the database after a crash finds them: in the tests'
+/// store when there is one, else on the disk.
+pub fn listed(dir: &Path, path: &Path) -> Vec<PathBuf> {
+    let (fs, held) = files_at(dir);
+    let found = fs.read_dir(path).unwrap();
+    drop(held);
+    found
 }
 
 /// The lock file of a database's directory, as the database names it.

@@ -115,9 +115,16 @@ fn got(host: &Host, name: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The content of the file at `path` on the disk, if it is there.
-fn on_disk(path: &Path) -> Option<Vec<u8>> {
-    std::fs::read(path).ok()
+/// The content of the file at `path` as the database's file system `fs`
+/// holds it, under any shadow the plug-in writes, if it is there. Over the
+/// tests' store that is the store's file system the database holds open.
+fn on_disk(fs: &dyn FileSystem, path: &Path) -> Option<Vec<u8>> {
+    let file = fs.open(path, OpenMode::ReadOnly).ok()?;
+    let mut out = vec![0_u8; usize::try_from(file.size().unwrap()).unwrap()];
+    if !out.is_empty() {
+        file.read_exact_at(&mut out, 0).unwrap();
+    }
+    Some(out)
 }
 
 /// Verifies: [DESIGN] RULES.md D56, D30 (a plug-in's shadowed directory).
@@ -134,12 +141,13 @@ fn a_crash_leaves_a_shadowed_directory_as_the_last_checkpoint() {
     let scratch = Scratch::new("plugin-shadowed");
     let dir = scratch.path("db");
     let mine = dir.join("plugins").join(NAME);
-    let (db, host, _) = opened(&after_crash(), &dir);
+    let first = after_crash();
+    let (db, host, _) = opened(&first, &dir);
     put(&host, "kept", b"before");
     put(&host, "removed", b"there");
     db.set_setting(DEPTH, &whole(3)).unwrap();
     db.checkpoint().unwrap();
-    let state = on_disk(&mine.join("state")).unwrap();
+    let state = on_disk(&*first, &mine.join("state")).unwrap();
     assert_eq!(state[8..], 3_i64.to_be_bytes(), "its setting's value, as it was told");
     put(&host, "kept", b"AFTER!");
     put(&host, "made", b"new");
@@ -149,11 +157,11 @@ fn a_crash_leaves_a_shadowed_directory_as_the_last_checkpoint() {
         (got(&host, "kept").unwrap(), got(&host, "made").unwrap(), got(&host, "removed")),
         (b"AFTER!".to_vec(), b"new".to_vec(), None)
     );
-    assert_eq!(on_disk(&mine.join("kept")).unwrap(), b"before", "not yet on the disk");
-    assert!(on_disk(&mine.join("made")).is_none() && on_disk(&mine.join("removed")).is_some());
+    assert_eq!(on_disk(&*first, &mine.join("kept")).unwrap(), b"before", "not yet on the disk");
+    assert!(on_disk(&*first, &mine.join("made")).is_none() && on_disk(&*first, &mine.join("removed")).is_some());
     let (written, place) = host.files.directory("written").unwrap();
     written.open(&place.join("file"), OpenMode::CreateNew).unwrap().write_all_at(b"at once", 0).unwrap();
-    assert_eq!(on_disk(&place.join("file")).unwrap(), b"at once", "as written");
+    assert_eq!(on_disk(&*first, &place.join("file")).unwrap(), b"at once", "as written");
     let exported: Vec<String> = db.export_manifest().unwrap().iter().map(|f| f.path.display().to_string()).collect();
     assert!(exported.iter().any(|p| p.ends_with("kept")) && !exported.iter().any(|p| p.contains(".shadow")), "{exported:?}");
     db.create_user("OWNER", b"x").unwrap();
@@ -166,17 +174,18 @@ fn a_crash_leaves_a_shadowed_directory_as_the_last_checkpoint() {
     assert_eq!(shown, ["SHADOW,DURABLE AT COMMIT"]);
     drop(db);
 
-    let (db, host, noted) = opened(&after_crash(), &dir);
+    let second = after_crash();
+    let (db, host, noted) = opened(&second, &dir);
     assert_eq!(noted.told(), 3, "its setting replayed as it opened");
     assert_eq!(got(&host, "kept").unwrap(), b"before", "the write after the checkpoint lost");
     assert_eq!((got(&host, "made"), got(&host, "removed").unwrap()), (None, b"there".to_vec()), "made lost, removed back");
     assert_eq!(got(&host, "state").unwrap(), state, "as the plug-in's checkpoint wrote it");
-    assert_eq!(on_disk(&place.join("file")).unwrap(), b"at once");
-    let left: Vec<PathBuf> = std::fs::read_dir(&mine).unwrap().map(|e| e.unwrap().path()).collect();
+    assert_eq!(on_disk(&*second, &place.join("file")).unwrap(), b"at once");
+    let left: Vec<PathBuf> = second.read_dir(&mine).unwrap();
     assert!(!left.iter().any(|p| p.to_string_lossy().contains(".shadow")), "side files thrown away: {left:?}");
     put(&host, "kept", b"closed");
     db.close().unwrap();
-    assert_eq!(on_disk(&mine.join("kept")).unwrap(), b"closed", "a close is a checkpoint");
+    assert_eq!(crate::database::read_file(&dir, &mine.join("kept")), b"closed", "a close is a checkpoint");
 }
 
 /// Verifies: [DESIGN] RULES.md D56, D30, a plug-in's capture that fails
@@ -204,7 +213,7 @@ fn a_crash_between_seal_and_commit() {
     assert_eq!(db.checkpoint().err().map(|e| e.code), Some(Code::Io), "sealed, not committed");
     faults.clear();
     let mine = dir.join("plugins").join(NAME);
-    assert_eq!(on_disk(&mine.join("file")).unwrap(), b"one");
+    assert_eq!(on_disk(&*fs, &mine.join("file")).unwrap(), b"one");
     drop(db);
     // The crash loses what no sync covered, the commit block among it.
     for side in ["file.shadow0", "file.shadow1"].map(|name| mine.join(name)).iter().filter(|p| p.exists()) {
@@ -219,7 +228,7 @@ fn a_crash_between_seal_and_commit() {
     faults.inject(Rule::fail(Op::SetSize).on("shadowing/file"));
     assert_eq!(db.checkpoint().err().map(|e| e.code), Some(Code::Io), "the copy fails");
     faults.clear();
-    assert_eq!(on_disk(&dir.join("plugins").join(NAME).join("file")).unwrap(), b"one", "not yet copied");
+    assert_eq!(on_disk(&*fs, &dir.join("plugins").join(NAME).join("file")).unwrap(), b"one", "not yet copied");
     drop(db);
     let (_, host, _) = opened(&after_crash(), &dir);
     assert_eq!(got(&host, "file").unwrap(), b"four", "the copy made again as it opened");

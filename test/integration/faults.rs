@@ -15,6 +15,9 @@
 //! store's, a process of its own (RULES.md D1544), so the tests of failure
 //! paths reach their files through the store. A process that opens the
 //! store after loses what no sync made durable, so a file is not cut back.
+//! A test of a part alone, a log, a pager or a block file outside any
+//! database's directory, keeps its files on the disk whatever the variable
+//! says (`FaultyFs::local`), as a store keeps only databases' directories.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -131,13 +134,12 @@ pub struct Faults {
     unsynced: Mutex<HashMap<PathBuf, Overwritten>>,
     /// Each sync of a file done, in order, with its path and durability.
     syncs: Mutex<Vec<(PathBuf, Durability)>>,
+    /// Whether the files are a store's, which holds nothing no sync made
+    /// durable.
+    stored: bool,
 }
 
 impl Faults {
-    pub fn new() -> Arc<Faults> {
-        Arc::new(Faults::default())
-    }
-
     /// Adds `rule`.
     pub fn inject(&self, rule: Rule) {
         self.rules.lock().unwrap().push(rule);
@@ -163,7 +165,7 @@ impl Faults {
     /// did, as a failure of the system leaves a file appended to. What no sync
     /// covered is lost.
     pub fn cut_to_synced(&self, path: &Path) {
-        if crate::database::test_store().is_some() {
+        if self.stored {
             return;
         }
         let size = self.synced.lock().unwrap().get(path).copied().unwrap_or(0);
@@ -230,9 +232,22 @@ pub struct FaultyFs {
 impl FaultyFs {
     /// A faulty file system and its faults, to inject into.
     pub fn with_faults() -> (Arc<dyn FileSystem>, Arc<Faults>) {
-        let faults = Faults::new();
-        let inner: Arc<dyn FileSystem> =
-            if crate::database::test_store().is_some() { crate::database::after_crash() } else { Arc::new(OsFileSystem) };
+        match crate::database::test_store() {
+            Some(_) => Self::over(crate::database::after_crash(), true),
+            None => Self::local(),
+        }
+    }
+
+    /// A faulty file system of the disk's files and its faults, whatever
+    /// TURBOREL_TEST_STORE says, for a test of a part alone, outside any
+    /// database's directory.
+    pub fn local() -> (Arc<dyn FileSystem>, Arc<Faults>) {
+        Self::over(Arc::new(OsFileSystem), false)
+    }
+
+    /// `inner` with faults, its files a store's if `stored`.
+    fn over(inner: Arc<dyn FileSystem>, stored: bool) -> (Arc<dyn FileSystem>, Arc<Faults>) {
+        let faults = Arc::new(Faults { stored, ..Faults::default() });
         (Arc::new(FaultyFs { faults: Arc::clone(&faults), inner }), faults)
     }
 

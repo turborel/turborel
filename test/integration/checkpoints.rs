@@ -511,7 +511,10 @@ fn a_failed_log_sync_stops_checkpoints_until_reopened() {
     assert!(matches!(opened, Opened::Recovered(_)), "{opened:?}");
     assert!(db.log_failure().is_none());
     let s = db.session("APP");
-    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE V = 'kept'"), Ok(vec!["10".into()]), "the log held it");
+    // A store holds no write a sync did not make durable, so there the
+    // commit in doubt is lost with its process (RULES.md D1544).
+    let held = if crate::database::test_store().is_some() { "0" } else { "10" };
+    assert_eq!(rows(&s, "SELECT COUNT(*) FROM T WHERE V = 'kept'"), Ok(vec![held.into()]), "the log held it");
     s.run("UPDATE T SET V = 'again' WHERE K = 0").unwrap();
     s.commit().unwrap();
     db.checkpoint().unwrap();

@@ -27,7 +27,7 @@ use turborel::value::Value;
 
 // Written once in `support/`, for the suites every log passes too.
 pub use crate::database::{
-    LOCKING, LockingEngine, MemoryTable, after_crash, contents, count, crc32c, number, os, rows, setup, small_pool, sorted,
+    LOCKING, LockingEngine, MemoryTable, after_crash, contents, count, crc32c, files, listed, number, os, rows, setup, small_pool, sorted,
 };
 pub use crate::logs::Watched;
 pub use altered::{alter_failed, committed_each, query, reopened_after_crash, schema_a};

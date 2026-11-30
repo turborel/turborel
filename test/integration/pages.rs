@@ -311,7 +311,7 @@ fn an_unchanged_free_list_is_not_recorded_again() {
 fn a_torn_meta_slot_falls_back_to_the_other() {
     let scratch = Scratch::new("pages-meta");
     let path = scratch.path("p");
-    let (fs, faults) = FaultyFs::with_faults();
+    let (fs, faults) = FaultyFs::local();
     let pager = Pager::create(&*fs, &path, crc32c(), Pipeline::none(), PAGE).unwrap();
     pager.allocate(10);
     pager.write(PageId(9), b"last").unwrap();

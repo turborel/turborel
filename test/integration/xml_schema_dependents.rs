@@ -5,9 +5,9 @@
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions, Session};
-use turborel::disk::io::{FileSystem, OsFileSystem};
+use turborel::disk::io::FileSystem;
 
-use crate::common::{Scratch, after_crash, rows};
+use crate::common::{Scratch, after_crash, files, rows};
 use crate::xml_validate::{ORDERS, one, refused, registered};
 
 /// A schema document of target namespace urn:o whose `order` holds a `qty`
@@ -80,7 +80,7 @@ fn definitions_depend_on_what_they_name_4_2_6() {
 #[test]
 fn a_view_keeps_the_schema_it_named_4_2_6() {
     let scratch = Scratch::new("xml-schema-pinned");
-    let (fs, dir): (Arc<dyn FileSystem>, _) = (Arc::new(OsFileSystem), scratch.path("db"));
+    let (fs, dir): (Arc<dyn FileSystem>, _) = (files(), scratch.path("db"));
     let crashed = Database::new();
     crashed.open_files(&fs, &dir, &OpenOptions::default()).unwrap();
     crashed.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
