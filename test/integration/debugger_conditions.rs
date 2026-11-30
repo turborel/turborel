@@ -130,7 +130,7 @@ fn a_condition_reads_the_frame_where_it_is_hit() {
     for _ in 0..4 {
         let p = paused(&debugger);
         let f = top(&p);
-        let name = f.origin.as_ref().map(|o| o.name.ident.clone()).unwrap_or_default();
+        let name = f.origin.as_ref().map(|o| o.shown.ident.clone()).unwrap_or_default();
         heard.push((name, f.line.map(|l| l.0), p.failed.is_some()));
         resumed(&debugger, Action::Continue);
     }
@@ -155,6 +155,7 @@ fn a_condition_runs_what_it_invokes_undebugged() {
     debugger.break_at(&a, (Kind::Procedure, &named("Q")), 3, Some("F (Z) > 1000")).unwrap();
     go.send(()).unwrap();
     let p = paused(&debugger);
+    assert_eq!(p.failed, None, "the condition was judged");
     assert_eq!((p.number, value(top(&p), "V")), (1, "2".to_owned()), "F of the INSERT, not of the condition");
     resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
