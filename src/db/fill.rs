@@ -115,8 +115,13 @@ impl Drop for Back {
 }
 
 /// `run`, the fills on this thread asked as `asked` says, what was asked
-/// before put back after, as it is if `run` panics.
+/// before put back after, as it is if `run` panics. A statement run by
+/// another, as CREATE LABEL INDEX runs a CREATE INDEX of each table, is
+/// asked as the outer one is.
 pub(in crate::db) fn asking<T>(asked: Asked, run: impl FnOnce() -> T) -> T {
+    if ASKED.try_with(|a| a.borrow().is_some()).unwrap_or(false) {
+        return run();
+    }
     let before = ASKED.try_with(|a| a.replace(Some(asked))).ok().flatten();
     let _back = Back(before);
     run()

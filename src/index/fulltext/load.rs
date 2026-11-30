@@ -113,7 +113,7 @@ impl FullTextIndex {
         let (key, row) = entry;
         let made = single(key).and_then(|value| {
             self.note_language_in_memory(value)?;
-            Ok(read(value, &self.reading, self.most_term, work)?)
+            read(value, &self.reading, self.most_term, work)
         });
         let (head, runs) = match made {
             Ok(Some(read)) => {
