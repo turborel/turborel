@@ -630,3 +630,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
+04-execution	decision	D1520		
+06-tables	decision	D1520		
+06-tables	decision	D1521		
+06-tables	decision	D1522		
+06-tables	decision	D1523		
+06-tables	decision	D1524		
+06-tables	decision	D1525		
+06-tables	decision	D1526		
+06-tables	decision	D1527		
+06-tables	decision	D1528		

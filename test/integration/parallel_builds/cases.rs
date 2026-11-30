@@ -138,12 +138,12 @@ fn document(n: u64) -> String {
     )
 }
 
-/// Queries of T's documents, the first two by an item's price, then by an
-/// order's number.
-fn orders(method: &str) -> Vec<(String, String)> {
+/// Queries of T's documents, by an item's price, its plan showing `price`,
+/// then by an order's number, showing `number`.
+fn orders((price, number): (&str, &str)) -> Vec<(String, String)> {
     vec![
-        ("SELECT N FROM T WHERE XMLEXISTS('//item[@price > 90]' PASSING BY REF X) ORDER BY N".to_owned(), method.to_owned()),
-        ("SELECT N FROM T WHERE XMLEXISTS('/order[@id = \"79\"]/item/name' PASSING BY REF X) ORDER BY N".to_owned(), method.to_owned()),
+        ("SELECT N FROM T WHERE XMLEXISTS('//item[@price > 90]' PASSING BY REF X) ORDER BY N".to_owned(), price.to_owned()),
+        ("SELECT N FROM T WHERE XMLEXISTS('/order[@id = \"79\"]/item/name' PASSING BY REF X) ORDER BY N".to_owned(), number.to_owned()),
     ]
 }
 
@@ -289,10 +289,10 @@ pub fn cases() -> Vec<Case> {
         });
     }
     for (method, shown) in [
-        ("xml_path", "using I [xml_path]"),
-        ("xml_value", "using I [xml_value]"),
-        ("xml_property", ""),
-        ("xml_primary", "using I [xml_primary]"),
+        ("xml_path", ("using I [xml_path]", "using I [xml_path]")),
+        ("xml_value", ("using I [xml_value]", "using I [xml_value]")),
+        ("xml_property", ("", "")),
+        ("xml_primary", ("", "using I [xml_primary]")),
     ] {
         cases.push(Case {
             method,
