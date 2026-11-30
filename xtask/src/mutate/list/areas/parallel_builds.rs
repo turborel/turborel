@@ -1,8 +1,9 @@
 //! The mutations of an index filled in parallel (RULES.md R-TEST-9, D1520
-//! to D1528) cover the split of a table's versions, a b-tree's sorted load
+//! to D1529) cover the split of a table's versions, a b-tree's sorted load
 //! beside writers, the first part to fail, the statement's cancel, a
 //! global index's partitions, the degree, the event telling a build, an
-//! ordered part's spill and a document read ahead of its add.
+//! ordered part's spill, a document read ahead of its add, and the
+//! invariants a test reads of each approximate index's structure.
 
 use super::super::{Mutation, Package};
 
@@ -12,7 +13,7 @@ const EACH: &str = "parallel_builds::each_method_builds_on_many_threads_the_inde
 const BESIDE: &str = "parallel_builds::beside::writers_beside_a_build_in_parallel_lose_no_entry";
 
 /// Mechanisms of a parallel fill whose removal must fail its tests.
-pub const PARALLEL_BUILDS: [Mutation; 11] = [
+pub const PARALLEL_BUILDS: [Mutation; 14] = [
     Mutation {
         name: "parallel-builds-pending",
         package: Package::Core,
@@ -125,5 +126,35 @@ pub const PARALLEL_BUILDS: [Mutation; 11] = [
         replacement: "Ok(Ready { doc: None, read: Some(read), key })",
         integration: &[EACH, BESIDE],
         unit: &[],
+    },
+    Mutation {
+        name: "parallel-builds-hnsw-layer",
+        package: Package::Core,
+        breaks: "an HNSW list linking to a node not on its layer is not found broken (D1529)",
+        file: "src/engine/hnsw/held.rs",
+        original: "if *reaches < level {",
+        replacement: "if *reaches < 0 {",
+        integration: &[],
+        unit: &["engine::hnsw::held::tests::a_graph_s_broken_invariants_are_each_found"],
+    },
+    Mutation {
+        name: "parallel-builds-diskann-bound",
+        package: Package::Core,
+        breaks: "a DiskANN node past the degree bound is not found broken (D1529)",
+        file: "src/engine/diskann/held.rs",
+        original: "if edges.len() > degree {",
+        replacement: "if edges.len() > usize::MAX {",
+        integration: &[],
+        unit: &["engine::diskann::held::tests::a_graph_s_broken_invariants_are_each_found"],
+    },
+    Mutation {
+        name: "parallel-builds-ivf-list",
+        package: Package::Core,
+        breaks: "an IVF entry in a list not its centroid's is not found broken (D1529)",
+        file: "src/engine/ivf/held.rs",
+        original: "if list != assigned {",
+        replacement: "if list == usize::MAX {",
+        integration: &[],
+        unit: &["engine::ivf::held::tests::lists_broken_invariants_are_each_found"],
     },
 ];

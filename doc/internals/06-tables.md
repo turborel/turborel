@@ -404,7 +404,9 @@ Any other method is handed its entries in the order one thread reads
 them, each morsel's made by a worker and held until its turn, and a
 method whose add first reads its document has that reading done there
 too (D1527, D1528). The index is the one a fill on one thread makes,
-whatever the degree. The fill is bounded by the statement's degree and
+whatever the degree. Tests show it by a read built for them alone of
+everything each index holds, an approximate one's rows and vectors and
+its structure's invariants (D1529). The fill is bounded by the statement's degree and
 cancel and by its work area (D1523, D1525), and each is told as an
 event (D1526).
 
@@ -418,7 +420,7 @@ id changes. A load adds the entries of its new rows, a group at a time
   D49, D55, D72, D79, D85, D86, D87, D91, D93, D94, D95, D99, D100,
   D106, D134, D138, D141, D149, D150, D224, D226, D227, D290, D443,
   D500, D532, D533, D1092, D1142, D1146, D1147, D1158, D1235 and D1520
-  to D1528 in RULES.md, and rule R-ERR-4.
+  to D1529 in RULES.md, and rule R-ERR-4.
 - The contracts `StorageEngine`, `TableStorage`, `IndexMethod` and
   `Index`.
 - The modules `src/storage`, `src/engine`, `src/engine/rows`,

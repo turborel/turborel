@@ -10,6 +10,7 @@
 //! and the invariants of its structure that it finds broken. Any other
 //! gives the entries of its own search of every entry.
 
+use std::fmt::Write;
 use std::ops::Bound;
 
 use super::Entries;
@@ -45,7 +46,11 @@ impl Contents {
 
 /// The bytes `bytes` as hexadecimal digits.
 pub(crate) fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    bytes.iter().fold(String::new(), |mut out, b| {
+        // Writing to a `String` cannot fail.
+        let _ = write!(out, "{b:02x}");
+        out
+    })
 }
 
 /// Every record of `tree`, its key's bytes and its value's.

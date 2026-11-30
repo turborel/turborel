@@ -8,7 +8,8 @@
 use std::collections::BTreeMap;
 
 use super::write::floats_of;
-use super::{Ivf, lists};
+use super::{Ivf, Shape, lists};
+use crate::disk::pager::PageId;
 use crate::engine::hnsw::Held;
 use crate::error::Result;
 
@@ -25,25 +26,42 @@ impl Ivf {
     /// The buffer pool's; SQLCODE -916 for a malformed page.
     pub fn held(&self) -> Result<Held> {
         let shape = self.snapshot()?;
-        let (mut held, mut listed, mut page) = (Vec::new(), Vec::new(), Vec::new());
+        let mut read = (Vec::new(), Vec::new());
         for (list, head) in shape.heads.iter().enumerate() {
-            let mut next = Some(*head);
-            while let Some(at) = next {
-                next = lists::read_page(&self.inner.pool, self.inner.file, at, &mut page)?;
-                for entry in page.chunks_exact(shape.layout.width) {
-                    let Some((row, 1.., hash)) = lists::fields(entry) else { continue };
-                    let mut stored = vec![0.0_f32; self.inner.dims];
-                    let payload = entry.get(lists::ENTRY_HEAD..).unwrap_or_default();
-                    match &shape.codec {
-                        Some(codec) => codec.decode(payload, &mut stored),
-                        None => floats_of(payload, &mut stored),
-                    }
-                    listed.push((list, row, hash, shape.assign(&self.inner.metric, &stored)));
-                    held.push((row, stored));
+            self.read_list(&shape, (list, *head), &mut read)?;
+        }
+        let (held, listed) = read;
+        Ok((held, once(&listed)))
+    }
+
+    /// Adds each live entry of list `list`, its first page `head`, to
+    /// `held` and `listed`.
+    ///
+    /// # Errors
+    ///
+    /// The buffer pool's; SQLCODE -916 for a malformed page.
+    fn read_list(
+        &self,
+        shape: &Shape,
+        (list, head): (usize, PageId),
+        (held, listed): &mut (Vec<(u64, Vec<f32>)>, Vec<Listed>),
+    ) -> Result<()> {
+        let (mut next, mut page) = (Some(head), Vec::new());
+        while let Some(at) = next {
+            next = lists::read_page(&self.inner.pool, self.inner.file, at, &mut page)?;
+            let live = page.chunks_exact(shape.layout.width).filter_map(|entry| Some((lists::fields(entry)?, entry)));
+            for ((row, _, hash), entry) in live.filter(|((_, count, _), _)| *count > 0) {
+                let mut stored = vec![0.0_f32; self.inner.dims];
+                let payload = entry.get(lists::ENTRY_HEAD..).unwrap_or_default();
+                match &shape.codec {
+                    Some(codec) => codec.decode(payload, &mut stored),
+                    None => floats_of(payload, &mut stored),
                 }
+                listed.push((list, row, hash, shape.assign(&self.inner.metric, &stored)));
+                held.push((row, stored));
             }
         }
-        Ok((held, once(&listed)))
+        Ok(())
     }
 }
 

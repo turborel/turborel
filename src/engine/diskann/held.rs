@@ -31,9 +31,8 @@ impl DiskAnn {
         for id in 0..allocated {
             let mut node = Node::default();
             self.read_node(id, &mut node)?;
-            match (node.live(), node.count) {
-                (true, 1..) => held.push((node.row, node.vector.clone())),
-                (true, 0) | (false, _) => {}
+            if let (true, 1..) = (node.live(), node.count) {
+                held.push((node.row, node.vector.clone()));
             }
             nodes.push((id, node.free(), node.neighbours));
         }
