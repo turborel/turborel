@@ -142,6 +142,19 @@ impl Transactions {
     /// As `sync`.
     pub(super) fn sync_reaching(&self, log: &dyn Log, lsn: Lsn) -> Result<Lsn> {
         self.taking_changes()?;
+        self.sync_appended(log, lsn)
+    }
+
+    /// \[EXTENSION\] As `sync_reaching`, of the record at `lsn` appended
+    /// while the database took changes, whatever holds them since. A
+    /// reconfiguration's record is the last of its group's epoch, and the
+    /// database is deposed once the group commits it, which may be before
+    /// this sync begins (RULES.md D57).
+    ///
+    /// # Errors
+    ///
+    /// The log's.
+    pub(crate) fn sync_appended(&self, log: &dyn Log, lsn: Lsn) -> Result<Lsn> {
         let reached = log.sync_reached(lsn).inspect_err(|e| self.stop_changes(&sync_failed(e)))?;
         // Every record before `reached` is durable, the unsynced commits
         // among them too (RULES.md D410).
