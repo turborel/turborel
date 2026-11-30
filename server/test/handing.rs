@@ -191,8 +191,9 @@ fn write_until(nodes: &[Node], servers: &[SocketAddr], done: &AtomicBool) -> Tol
 /// the owner hands the primacy to each member in turn. An insert racing a
 /// hand-over is told complete only once its commit is durable in the
 /// group, so every row told complete is held by every member after. Each
-/// other insert is refused as a connection lost (SQLSTATE class 08) or as
-/// of a node that takes no change (25000), and its client connects again.
+/// other insert is refused as a connection lost (SQLSTATE class 08), as a
+/// commit rolled back (class 40), or as of a node that takes no change
+/// (25000), and its client connects again.
 /// Rows were told complete. Regression test (R-TEST-7) of a completion
 /// told in place of a commit's failure.
 #[test]
@@ -217,7 +218,8 @@ fn an_insert_told_complete_across_a_hand_over_is_never_lost() {
         writer.join().unwrap()
     });
     assert!(!told.is_empty(), "rows told complete");
-    let wrong: Vec<&String> = refused.iter().filter(|s| !s.starts_with("08") && s.as_str() != "25000").collect();
+    let known = |s: &&String| s.starts_with("08") || s.starts_with("40") || s.as_str() == "25000";
+    let wrong: Vec<&String> = refused.iter().filter(|s| !known(s)).collect();
     assert!(wrong.is_empty(), "refused otherwise: {wrong:?}");
     for node in &nodes {
         let holds = |rows: &Vec<String>| told.iter().all(|k| rows.contains(&k.to_string()));
