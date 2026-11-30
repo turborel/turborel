@@ -538,6 +538,11 @@ impl TableStorage for RowTable {
         self.note_read(tx, || Read::Region(region.clone()))
     }
 
+    /// As a scan of `columns` where `conjunction` notes its read as it begins (`scan_rows`).
+    fn read_by_conjunction(&self, tx: TxId, columns: &[usize], conjunction: &Conjunction) -> Result<()> {
+        self.note_read(tx, || Read::scan(Some(conjunction), columns))
+    }
+
     fn newest(&self, tx: TxId, id: RowId) -> Result<Newest> {
         self.newest_of(tx, id)
     }

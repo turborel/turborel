@@ -11,9 +11,13 @@
 
 use super::SqlState;
 
-/// [§22 Table 16] Each condition of SQL/MM Spatial, with its SQLSTATE and
-/// its subcondition as the table writes it.
-pub const SPATIAL_STATES: [(SqlState, &str); 98] = [
+/// [§22 Table 16] Each condition of SQL/MM Spatial Turborel can raise, with
+/// its SQLSTATE and its subcondition as the table writes it. That is all
+/// but 01F26, disconnected points not included in result, which §5.1.15
+/// and §5.1.16 Description 2e iii raise only where ST_GeomCollection is
+/// not instantiable. Here it is, so 2e ii returns those points in the
+/// collection instead (RULES.md D132).
+pub const SPATIAL_STATES: [(SqlState, &str); 97] = [
     (SqlState::SPATIAL_INVALID_POSITION, "invalid position"),
     (SqlState::SPATIAL_INVALID_ARGUMENT, "invalid argument"),
     (SqlState::SPATIAL_NULL_ARGUMENT, "null argument"),
@@ -39,7 +43,6 @@ pub const SPATIAL_STATES: [(SqlState, &str); 98] = [
     (SqlState::SPATIAL_INVALID_WKB, "invalid well-known binary representation"),
     (SqlState::SPATIAL_INVALID_GML, "invalid GML representation"),
     (SqlState::SPATIAL_MIXED_COORDINATE_DIMENSIONS, "mixed coordinate dimensions"),
-    (SqlState::SPATIAL_DISCONNECTED_POINTS_NOT_INCLUDED, "disconnected points not included in result"),
     (SqlState::SPATIAL_COINCIDENT_EDGE, "coincident edge"),
     (SqlState::SPATIAL_COINCIDENT_NODE, "coincident node"),
     (SqlState::SPATIAL_CURVE_NOT_SIMPLE, "curve not simple"),
@@ -165,8 +168,6 @@ impl SqlState {
     pub const SPATIAL_INVALID_GML: SqlState = SqlState::of_bytes(*b"2FF24");
     /// [§22 Table 16] SQL/MM Spatial exception: mixed coordinate dimensions.
     pub const SPATIAL_MIXED_COORDINATE_DIMENSIONS: SqlState = SqlState::of_bytes(*b"2FF25");
-    /// [§22 Table 16] SQL/MM Spatial warning: disconnected points not included in result.
-    pub const SPATIAL_DISCONNECTED_POINTS_NOT_INCLUDED: SqlState = SqlState::of_bytes(*b"01F26");
     /// [§22 Table 16] SQL/MM Spatial exception: coincident edge.
     pub const SPATIAL_COINCIDENT_EDGE: SqlState = SqlState::of_bytes(*b"2FF27");
     /// [§22 Table 16] SQL/MM Spatial exception: coincident node.

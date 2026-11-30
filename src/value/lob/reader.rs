@@ -48,14 +48,14 @@ impl<'a> LobReader<'a> {
     ///
     /// As reading a chunk fails, or `f` does; SQLCODE -910 of a locator,
     /// whose value a client reads from its server.
-    pub fn each(&mut self, from: u64, count: u64, f: &mut dyn FnMut(&[u8]) -> Result<bool>) -> Result<bool> {
+    pub fn each(&mut self, from: u64, count: u64, f: &mut (impl FnMut(&[u8]) -> Result<bool> + ?Sized)) -> Result<bool> {
         let end = from.saturating_add(count).min(self.lob.octets());
         let mut at = 0_u64;
         let parts = Arc::clone(&self.lob.parts);
         for p in parts.iter() {
             let size = part_octets(p);
             let (lo, hi) = (from.max(at), end.min(at.saturating_add(size)));
-            if lo < hi && !self.each_in_part(p, lo.saturating_sub(at), hi.saturating_sub(lo), f)? {
+            if lo < hi && !self.each_in_part(p, lo.saturating_sub(at), hi.saturating_sub(lo), &mut *f)? {
                 return Ok(false);
             }
             at = at.saturating_add(size);
@@ -67,7 +67,7 @@ impl<'a> LobReader<'a> {
     }
 
     /// `each` within part `p`, its octets from `from`, `count` of them.
-    fn each_in_part(&mut self, p: &Part, from: u64, count: u64, f: &mut dyn FnMut(&[u8]) -> Result<bool>) -> Result<bool> {
+    fn each_in_part(&mut self, p: &Part, from: u64, count: u64, f: &mut (impl FnMut(&[u8]) -> Result<bool> + ?Sized)) -> Result<bool> {
         match p {
             Part::Inline(bytes, _) => f(cut_bytes(bytes, from, count)),
             Part::Slice(s) => {

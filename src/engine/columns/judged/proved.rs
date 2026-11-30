@@ -63,7 +63,7 @@ pub(super) fn proved(group: &Group, (pred, t): (&Pred, &DataType), (from, to): (
 
 /// Whether `holds` is true of every part of the chunks `zones` that the
 /// run `from` to `to` lies in, and the chunks cover the run whole.
-pub(super) fn every_part(zones: &[Zone], (from, to): (u32, u32), holds: &dyn Fn(&Part) -> bool) -> bool {
+pub(super) fn every_part(zones: &[Zone], (from, to): (u32, u32), holds: &impl Fn(&Part) -> bool) -> bool {
     let first = zones.partition_point(|zone| zone.run.first.saturating_add(zone.run.rows) <= from);
     let mut at = from;
     for zone in zones.iter().skip(first) {

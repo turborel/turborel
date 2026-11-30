@@ -139,10 +139,11 @@ pub fn json_value(common: &CommonSyntax<'_>, returning: &DataType, on_empty: &Va
 /// [§9.48 GR4c iii, GR5d] Which result JSON_VALUE takes. It is the value
 /// its rules give, or the DEFAULT of ON EMPTY or of ON ERROR, whose value
 /// is evaluated only then.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Taken {
-    /// The value `json_value` gives, a behavior's NULL among them.
-    Value,
+    /// The value `json_value` gives, a behavior's NULL among them, and the
+    /// warning its cast raised, if any.
+    Value(Warned),
     /// DEFAULT ON EMPTY: the sequence is empty \[GR4c iii\].
     EmptyDefault,
     /// DEFAULT ON ERROR: an exception condition was raised \[GR5d\].
@@ -151,8 +152,9 @@ pub enum Taken {
 
 /// [§6.28 GR] Which result JSON_VALUE takes of `common`, `returning`,
 /// `on_empty` and `on_error`, as `json_value` takes them, without taking
-/// the DEFAULT of either. A `ValueBehavior::Default`'s value is not read.
-/// So the SQL layer evaluates a DEFAULT's `<value expression>` only when
+/// the DEFAULT of either, and the value if it takes neither, so the path
+/// is evaluated once. A `ValueBehavior::Default`'s value is not read. So
+/// the SQL layer evaluates a DEFAULT's `<value expression>` only when
 /// its behavior is taken, as §9.48 evaluates it \[GR4c iii, GR5d\].
 ///
 /// # Errors
@@ -164,17 +166,17 @@ pub fn json_value_taken(
     on_empty: &ValueBehavior,
     on_error: &ValueBehavior,
 ) -> Result<Taken> {
-    let Some(kind) = target(returning) else { return json_value(common, returning, on_empty, on_error).map(|_| Taken::Value) };
-    let Some(status) = process(common).transpose() else { return Ok(Taken::Value) };
+    let Some(kind) = target(returning) else { return json_value(common, returning, on_empty, on_error).map(Taken::Value) };
+    let Some(status) = process(common).transpose() else { return Ok(Taken::Value((Value::Null, None))) };
     let temp = status.and_then(|seq| {
         if seq.is_empty() && matches!(on_empty, ValueBehavior::Default(_)) {
             return Ok(Taken::EmptyDefault);
         }
-        cast_items(seq, on_empty, (returning, kind)).map(|_| Taken::Value)
+        cast_items(seq, on_empty, (returning, kind)).map(Taken::Value)
     });
     caught(temp, |error| match on_error {
         ValueBehavior::Error => Err(error),
-        ValueBehavior::Null => Ok(Taken::Value),
+        ValueBehavior::Null => Ok(Taken::Value((Value::Null, None))),
         ValueBehavior::Default(_) => Ok(Taken::ErrorDefault),
     })
 }

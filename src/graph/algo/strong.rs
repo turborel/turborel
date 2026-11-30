@@ -7,16 +7,16 @@
 //! search kept on a stack of frames of its own rather than the call
 //! stack, so no graph is too deep for it (RULES.md R-CF-6).
 //!
-//! On more it is the colouring algorithm (Orzan, "On distributed
+//! On more it is the coloring algorithm (Orzan, "On distributed
 //! verification and verified distribution", 2004, §4; Slota, Rajamanickam
 //! and Madduri, "BFS and coloring-based parallel algorithms for strongly
 //! connected components", IPDPS 2014). The vertices of no edge in or out
 //! among those left are trimmed, each its own component. Then each vertex
 //! left takes the least number of the vertices that reach it, spread
-//! along edges until nothing changes. A vertex whose colour is its own is
+//! along edges until nothing changes. A vertex whose color is its own is
 //! the least of its component. That component is the vertices of its
-//! colour that reach it, found by a search back along edges. Those are
-//! taken out and the rest coloured again. Each component's label is its least
+//! color that reach it, found by a search back along edges. Those are
+//! taken out and the rest colored again. Each component's label is its least
 //! vertex either way, so both give the same labels.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -41,7 +41,7 @@ const TARJAN_ARRAYS: usize = 5;
 ///
 /// SQLCODE -918 past the budget; the cancel's.
 pub fn scc<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Vertex>> {
-    if control.threads() <= 1 { tarjan(g, control) } else { coloured(g, control) }
+    if control.threads() <= 1 { tarjan(g, control) } else { colored(g, control) }
 }
 
 /// The state of Tarjan's search.
@@ -150,12 +150,12 @@ fn tarjan<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Vert
     Ok(t.labels)
 }
 
-/// The colouring algorithm on `g`.
-fn coloured<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Vertex>> {
+/// The coloring algorithm on `g`.
+fn colored<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Vertex>> {
     let n = g.vertices();
-    let _charge = control.memory.items::<Vertex>(n.saturating_mul(TARJAN_ARRAYS), "SCC's colours")?;
+    let _charge = control.memory.items::<Vertex>(n.saturating_mul(TARJAN_ARRAYS), "SCC's colors")?;
     let labels: Vec<AtomicU32> = (0..n).map(|_| AtomicU32::new(UNSET)).collect();
-    let colours: Vec<AtomicU32> = (0..n).map(|_| AtomicU32::new(UNSET)).collect();
+    let colors: Vec<AtomicU32> = (0..n).map(|_| AtomicU32::new(UNSET)).collect();
     // Each round labels at least the least vertex left.
     for _ in 0..=n {
         trim(g, &labels);
@@ -163,17 +163,17 @@ fn coloured<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Ve
         if left.is_empty() {
             break;
         }
-        colour(g, (&left, &labels, &colours), control)?;
-        let roots: Vec<Vertex> = left.iter().copied().filter(|&v| load(&colours, v) == v).collect();
+        color(g, (&left, &labels, &colors), control)?;
+        let roots: Vec<Vertex> = left.iter().copied().filter(|&v| load(&colors, v) == v).collect();
         morsels(control, (roots.len(), 1), |r| {
             for &root in roots.get(r).unwrap_or_default() {
-                back(g, root, &labels, &colours);
+                back(g, root, &labels, &colors);
             }
             Ok(())
         })?;
     }
     if (0..n).map(vertex).any(|v| unlabelled(&labels, v)) {
-        return Err(unsettled("SCC's colouring"));
+        return Err(unsettled("SCC's coloring"));
     }
     Ok(labels.into_iter().map(AtomicU32::into_inner).collect())
 }
@@ -213,26 +213,26 @@ fn trim(g: &Graph<'_>, labels: &[AtomicU32]) {
 
 /// Gives each vertex of `left` the least vertex of `left` that reaches
 /// it. Each starts with its own number and then takes the least of its
-/// in-neighbours' colours, spread until no colour changes.
-fn colour<C: Cancel>(
+/// in-neighbours' colors, spread until no color changes.
+fn color<C: Cancel>(
     g: &Graph<'_>,
-    (left, labels, colours): (&[Vertex], &[AtomicU32], &[AtomicU32]),
+    (left, labels, colors): (&[Vertex], &[AtomicU32], &[AtomicU32]),
     control: &Control<'_, C>,
 ) -> Result<()> {
     for &v in left {
-        store(colours, v, v);
+        store(colors, v, v);
     }
     let changed = AtomicBool::new(true);
-    // A colour moves one edge a round at least, so settles within as
+    // A color moves one edge a round at least, so settles within as
     // many rounds as vertices.
     let mut rounds = left.len().saturating_add(1);
     while changed.load(Ordering::Acquire) {
-        rounds = rounds.checked_sub(1).ok_or_else(|| unsettled("SCC's colours"))?;
+        rounds = rounds.checked_sub(1).ok_or_else(|| unsettled("SCC's colors"))?;
         changed.store(false, Ordering::Release);
         morsels(control, (left.len(), MORSEL), |r| {
             for &v in left.get(r).unwrap_or_default() {
-                let mine = load(colours, v);
-                let lowered = g.out(v).iter().filter(|&&w| unlabelled(labels, w) && lower(colours, w, mine)).count();
+                let mine = load(colors, v);
+                let lowered = g.out(v).iter().filter(|&&w| unlabelled(labels, w) && lower(colors, w, mine)).count();
                 if lowered > 0 {
                     changed.store(true, Ordering::Release);
                 }
@@ -243,23 +243,23 @@ fn colour<C: Cancel>(
     Ok(())
 }
 
-/// Lowers `w`'s colour to `to`, and says whether it was higher.
-fn lower(colours: &[AtomicU32], w: Vertex, to: Vertex) -> bool {
-    colours.get(ix(w)).is_some_and(|c| c.fetch_min(to, Ordering::AcqRel) > to)
+/// Lowers `w`'s color to `to`, and says whether it was higher.
+fn lower(colors: &[AtomicU32], w: Vertex, to: Vertex) -> bool {
+    colors.get(ix(w)).is_some_and(|c| c.fetch_min(to, Ordering::AcqRel) > to)
 }
 
-/// Labels `root` the vertices of its colour that reach it, which are its
+/// Labels `root` the vertices of its color that reach it, which are its
 /// component. A vertex is labelled as it is found, so the label marks it
 /// seen. No other root's walk reads it, since each walk reads only the
-/// vertices of its own colour.
-fn back(g: &Graph<'_>, root: Vertex, labels: &[AtomicU32], colours: &[AtomicU32]) {
+/// vertices of its own color.
+fn back(g: &Graph<'_>, root: Vertex, labels: &[AtomicU32], colors: &[AtomicU32]) {
     store(labels, root, root);
     let mut members = vec![root];
     let mut k = 0;
     while let Some(&v) = members.get(k) {
         k = k.saturating_add(1);
         for &u in g.ins(v) {
-            if load(colours, u) == root && unlabelled(labels, u) {
+            if load(colors, u) == root && unlabelled(labels, u) {
                 store(labels, u, root);
                 members.push(u);
             }

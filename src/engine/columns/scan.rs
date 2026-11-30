@@ -203,7 +203,7 @@ fn kept_of(group: &Group, condition: &Conjunct, (column, mut bounds): (usize, Ve
 /// The runs of positions of the parts of the chunks `zones` that `may`
 /// says may hold a row wanted, each part given with its rows' first
 /// position and the one past its last, parts one after another joined.
-fn parts_kept(zones: &[Zone], may: &mut dyn FnMut(&Part, (u32, u32)) -> bool) -> Vec<(u32, u32)> {
+fn parts_kept(zones: &[Zone], may: &mut impl FnMut(&Part, (u32, u32)) -> bool) -> Vec<(u32, u32)> {
     let mut runs: Vec<(u32, u32)> = Vec::new();
     let parts = zones.iter().flat_map(|zone| {
         let end = zone.run.first.saturating_add(zone.run.rows);

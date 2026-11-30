@@ -84,7 +84,8 @@ fn square_roots_6_31() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 GR15, GR16] FLOOR and CEILING of
 /// exact numbers, negative and positive, whole and not. Of doubles too, and
-/// of DECFLOATs, whole, of digits below the point, and all below it.
+/// of DECFLOATs, whole, of digits below the point, all below it, and zero
+/// written with digits below it.
 #[test]
 fn floor_and_ceiling_6_31() {
     let both = |v: Value| (shown(Numeric::Floor, std::slice::from_ref(&v)), shown(Numeric::Ceiling, &[v]));
@@ -98,6 +99,7 @@ fn floor_and_ceiling_6_31() {
     assert_eq!(both(decimal(5, 3)), pair("5000", "5000"));
     assert_eq!(both(decimal(1, -50)), pair("0", "1"));
     assert_eq!(both(decimal(-1, -50)), pair("-1", "0"));
+    assert_eq!(both(decimal(0, -50)), pair("0", "0"));
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §6.31 SR16 to SR20] the result types.

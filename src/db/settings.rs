@@ -215,6 +215,19 @@ impl Database {
         self.apply_settings()
     }
 
+    /// Sets `name` to `value` again, as `set_setting` does, but tells no
+    /// change, as the value given before the database opened was told
+    /// then and is set again over its definitions' (`db/files.rs`).
+    ///
+    /// # Errors
+    ///
+    /// As `set_setting`.
+    pub(super) fn set_again(&self, name: &str, value: &Value) -> Result<()> {
+        self.change(|st| st.define_setting(name, Some(value)))?;
+        self.apply_job_policy();
+        self.apply_settings()
+    }
+
     /// Gives the settings as they are now published to what reads them
     /// held. The memory budget takes MEMORY.BUDGET_BYTES, the files their
     /// limit, and the log LOG.DURABILITY (`Log::set_durability`). The pages

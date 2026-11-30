@@ -93,6 +93,11 @@ impl EnvelopeStats {
         (share * (1.0_f64 - self.empty)).clamp(0.0, 1.0)
     }
 
+    /// The share of the column's non-null values that are empty.
+    pub fn empty(&self) -> f64 {
+        self.empty
+    }
+
     /// The coordinates a non-null value holds, on average.
     pub fn vertices(&self) -> f64 {
         self.vertices

@@ -36,7 +36,7 @@ use turborel::bytes::{Put, Reader};
 use turborel::db::{ExportedFile, StateSource};
 use turborel::disk::io::{DiskFile, Durability, FileSystem, OpenMode};
 use turborel::error::{Code, Result, SqlError};
-use turborel::files::FileOwner;
+use turborel::plugin::payload::replication::{file_owner_name, file_owner_of};
 
 pub use self::pages::{BLOCK, PageDifferences};
 use crate::ReplicaId;
@@ -120,7 +120,7 @@ fn put_manifest(out: &mut Vec<u8>, source: &dyn StateSource) {
     for listed in source.files() {
         out.put_str(&listed.within.to_string_lossy().replace('\\', "/"));
         out.put_u64(listed.length);
-        out.put_str(&owner_name(&listed.owner));
+        out.put_str(&file_owner_name(&listed.owner));
     }
 }
 
@@ -131,8 +131,7 @@ fn manifest_read(r: &mut Reader<'_>, staging: &Path) -> Result<(Vec<u8>, Vec<Exp
     let count = r.u32()?;
     let mut files = Vec::new();
     for n in 0..count {
-        let (within, length, owner) = (within(&r.str()?)?, r.u64()?, r.str()?);
-        let owner = if owner.is_empty() { FileOwner::Database } else { FileOwner::Plugin(owner) };
+        let (within, length, owner) = (within(&r.str()?)?, r.u64()?, file_owner_of(&r.str()?)?);
         files.push(ExportedFile { path: staging.join(n.to_string()), within, length, owner });
     }
     r.finish()?;
@@ -271,14 +270,6 @@ impl StateTransfer for WholeFiles {
             _ => return Ok(None),
         }
         Ok(Some(out))
-    }
-}
-
-/// A plug-in's name, as an owner is carried, and empty for the database's own.
-pub(crate) fn owner_name(owner: &FileOwner) -> String {
-    match owner {
-        FileOwner::Plugin(name) => name.clone(),
-        FileOwner::Database | FileOwner::Log | FileOwner::Spill | FileOwner::Server | FileOwner::Unknown => String::new(),
     }
 }
 

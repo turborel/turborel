@@ -45,7 +45,9 @@
 pub mod consensus;
 
 use crate::bytes::{Put, Reader};
-use crate::error::Result;
+use crate::error::{Code, Result, SqlError};
+use crate::files::FileOwner;
+use crate::files::plugins::PLUGINS;
 
 use super::count;
 
@@ -128,8 +130,8 @@ pub struct Held {
 }
 
 /// An export's manifest. It holds its image, and each file's path within
-/// the database's directory, length and owner. The owner is empty for the
-/// database's own files.
+/// the database's directory, length and owner, the owner as `file_owner_name`
+/// writes it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Manifest {
     /// The image.
@@ -317,6 +319,45 @@ pub fn manifest(r: &mut Reader<'_>) -> Result<Manifest> {
     let image = r.bytes()?.to_vec();
     let files = (0..r.u32()?).map(|_| Ok((r.str()?, r.u64()?, r.str()?))).collect::<Result<Vec<_>>>()?;
     Ok(Manifest { image, files })
+}
+
+/// \[EXTENSION\] A file's owner, as a manifest carries it (RULES.md D57).
+/// The database's own is empty, the log's `log`, a spill area's `spill`, a
+/// server's `server` and one of no known owner `unknown`. A plug-in's is
+/// `plugins/` and its name, as its directory is, so no plug-in's name is
+/// taken for another kind.
+pub fn file_owner_name(owner: &FileOwner) -> String {
+    match owner {
+        FileOwner::Database => String::new(),
+        FileOwner::Log => "log".to_owned(),
+        FileOwner::Spill => "spill".to_owned(),
+        FileOwner::Server => "server".to_owned(),
+        FileOwner::Unknown => "unknown".to_owned(),
+        FileOwner::Plugin(name) => format!("{PLUGINS}/{name}"),
+    }
+}
+
+/// The owner a manifest names as `file_owner_name` writes it.
+///
+/// # Errors
+///
+/// SQLCODE -919 if it names none, as a malformed message.
+pub fn file_owner_of(name: &str) -> Result<FileOwner> {
+    let kind = match name {
+        "" => FileOwner::Database,
+        "log" => FileOwner::Log,
+        "spill" => FileOwner::Spill,
+        "server" => FileOwner::Server,
+        "unknown" => FileOwner::Unknown,
+        named => {
+            let plugin = named.strip_prefix(PLUGINS).and_then(|rest| rest.strip_prefix('/')).filter(|p| !p.is_empty());
+            let Some(plugin) = plugin else {
+                return Err(SqlError::new(Code::Connection, format!("[EXTENSION] RULES.md D57: the manifest names {named}, no owner")));
+            };
+            FileOwner::Plugin(plugin.to_owned())
+        }
+    };
+    Ok(kind)
 }
 
 /// A piece given SERVE, by its file, where, and its bytes.

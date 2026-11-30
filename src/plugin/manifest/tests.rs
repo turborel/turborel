@@ -150,7 +150,7 @@ fn wrong_settings_are_refused() {
     }
     let host = Manifest::parse("NAME h; PROTOCOL 1; EXECUTABLE 'h'; HOST CLOCK C; SETTING E TYPE INTEGER SCOPE SESSION;");
     assert_eq!(state_of(host), "38T06");
-    for bad in ["SETTING A TYPE COLOUR;", "SETTING A TYPE INTEGER SCOPE WORLD;", "SETTING A TYPE INTEGER DEFAULT TRUE;"] {
+    for bad in ["SETTING A TYPE COLOR;", "SETTING A TYPE INTEGER SCOPE WORLD;", "SETTING A TYPE INTEGER DEFAULT TRUE;"] {
         assert_eq!(of(bad).err().map(|e| e.code), Some(Code::Syntax), "{bad}");
     }
 }

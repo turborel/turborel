@@ -103,7 +103,7 @@ impl Inner {
         state: &Shape,
         (q, at): (Probe<'_>, usize),
         b: &mut Buffers,
-        (filter, sink): (&mut Option<Filter<'_>>, &mut dyn FnMut(Near)),
+        (filter, sink): (&mut Option<Filter<'_>>, &mut impl FnMut(Near)),
     ) -> Result<(u64, u64)> {
         let Buffers { page, vector, .. } = b;
         vector.resize(self.dims, 0.0);

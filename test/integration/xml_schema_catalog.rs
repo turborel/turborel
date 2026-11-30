@@ -165,7 +165,7 @@ fn usage_granted_to_a_role_is_held_through_it() {
 /// word here, names a table where SCHEMA does not follow it, so ON XML
 /// grants on the table.
 #[test]
-fn a_table_named_xml_is_granted_on_as_before() {
+fn on_xml_without_schema_grants_on_the_table_named_xml() {
     let db = database();
     let a = db.session("A");
     a.run("CREATE TABLE XML (K INTEGER)").unwrap();

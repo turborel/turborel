@@ -226,3 +226,25 @@ fn nesting_is_bounded() {
     let within = (0..MAX_NESTING).fold(Item::Null, |inner, _| Item::Object(vec![Member { key: "k".to_owned(), value: inner }]));
     assert!(decode(&encode(&within).unwrap()).unwrap().equivalent(&within).unwrap());
 }
+
+/// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR10] documents compared node by
+/// node order as their keys do. Every pair of a set of documents, of each
+/// kind, of numbers of one exponent and of several, of strings one a
+/// prefix of another or with a 0, of arrays one a prefix of another, and
+/// of objects of keys out of order, one key twice and members that differ
+/// only in a value, compares as its keys compare.
+#[test]
+fn documents_compare_node_by_node_as_their_keys() {
+    let texts: Vec<&str> = r#"null false true 0 -0.5 -12 12 123 1.25 1E+300 -1E+300 "" "a" "ab" "a\u0000" "b" [] [1] [1,2] [1,2,3]
+        [2] [[1],2] [[1,2]] ["a",null] {} {"a":1} {"a":2} {"b":1,"a":1} {"a":1,"b":1} {"a":1,"a":0} {"a":[1],"b":{"c":null}}
+        {"ab":1} {"a":{"b":[1,{"c":true}]}} {"a":{"b":[1,{"c":false}]}}"#
+        .split_whitespace()
+        .collect();
+    let documents: Vec<Vec<u8>> = texts.iter().map(|t| stored(t)).collect();
+    for (a, x) in texts.iter().zip(&documents) {
+        for (b, y) in texts.iter().zip(&documents) {
+            let by_keys = document_key(x).unwrap().cmp(&document_key(y).unwrap());
+            assert_eq!(compare_documents(x, y).unwrap(), by_keys, "{a} and {b}");
+        }
+    }
+}

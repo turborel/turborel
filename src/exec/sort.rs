@@ -71,8 +71,11 @@ pub(super) fn first(keys: &[SortKey], input: RowIter, most: Most, db: &State, tx
 /// \[DESIGN\] (RULES.md D379) A sort of its input's first rows reads the
 /// columns its keys do not late once it keeps fewer than one in this many
 /// of the rows estimated, as a column decoded of most of its rows costs
-/// more than one decoded whole.
-const LATE_SHARE: usize = 4;
+/// more than one decoded whole. Three is the crossover the sweep of
+/// `bench/sweeps/late.rs` measures. A sort that keeps more than half of
+/// its input is faster with its columns read whole, one that keeps a half
+/// to a third is level, and one that keeps fewer is faster read late.
+const LATE_SHARE: usize = 3;
 
 /// Of a sort by `keys` of the first `most` rows of an input of `est` rows
 /// estimated, if known, whether the columns its keys do not read are read

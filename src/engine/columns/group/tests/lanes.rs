@@ -67,7 +67,7 @@ fn a_varchar_column_has_a_lane_of_its_lengths() {
 /// lane names no column of the table is refused with SQLCODE -916.
 /// Robustness.
 #[test]
-fn a_group_with_no_lane_is_read_as_before() {
+fn a_header_with_no_lane_is_read_as_a_group_without_lanes() {
     let (pool, file) = file();
     let hybrid = written(&pages(&pool, file, true), (100, 1), 900);
     assert!((0..TYPES.len()).all(|c| hybrid.lane(c).is_none()), "none in the hybrid layout");

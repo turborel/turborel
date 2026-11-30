@@ -321,7 +321,7 @@ pub const UNREAD_TEXTS: [Mutation; 38] = [
         original: "        if padding(t) != Some(None) {\n            lanes.push(None);",
         replacement: "        if padding(t).is_none() {\n            lanes.push(None);",
         integration: &[],
-        unit: &["engine::columns::group::tests::lanes::a_group_with_no_lane_is_read_as_before"],
+        unit: &["engine::columns::group::tests::lanes::a_header_with_no_lane_is_read_as_a_group_without_lanes"],
     },
     Mutation {
         name: "lane-length-of-the-end",
@@ -341,7 +341,7 @@ pub const UNREAD_TEXTS: [Mutation; 38] = [
         original: "let lanes = if pages.pax {",
         replacement: "let lanes = if pages.pax && types.is_empty() {",
         integration: &[],
-        unit: &["engine::columns::group::tests::lanes::a_group_with_no_lane_is_read_as_before"],
+        unit: &["engine::columns::group::tests::lanes::a_header_with_no_lane_is_read_as_a_group_without_lanes"],
     },
     Mutation {
         name: "lane-section-not-read",
@@ -421,6 +421,6 @@ pub const UNREAD_TEXTS: [Mutation; 38] = [
         original: "        (false, true) => LANED,",
         replacement: "        (false, true) => 0,",
         integration: &[],
-        unit: &["engine::columns::group::tests::lanes::a_group_with_no_lane_is_read_as_before"],
+        unit: &["engine::columns::group::tests::lanes::a_header_with_no_lane_is_read_as_a_group_without_lanes"],
     },
 ];

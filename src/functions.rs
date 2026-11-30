@@ -87,8 +87,8 @@ pub use json::{
     Construction, IsJsonCall, JSON_ARRAY, JSON_ARRAYAGG, JSON_EXISTS, JSON_OBJECT, JSON_OBJECTAGG, JSON_QUERY, JSON_VALUE,
     JsonArrayAggregate, JsonCall, JsonConstruct, JsonObjectAggregate, JsonOperation, ValueSlot,
 };
+pub(crate) use json::{Defaulted, JsonCastFails, JsonValueOnce, JsonValueTaken, OPERANDS_PER_MEMBER, TAKEN_EMPTY, TAKEN_VALUE};
 pub use json::{JSON_CONTAINS, JsonContains, JsonOperator, JsonProbe, OnError};
-pub(crate) use json::{JsonCastFails, JsonValueTaken, OPERANDS_PER_MEMBER, TAKEN_EMPTY, TAKEN_VALUE};
 pub(crate) use json::{input_type, json_text, name_type, output_type};
 mod regex;
 mod registry;
@@ -138,18 +138,15 @@ pub use xml::{IDENTIFIER_TO_XMLNAME, IDENTIFIER_TO_XMLNAME_FULLY, XMLNAME_TO_IDE
 /// \[EXTENSION\] A function callable with the opt-in call syntax.
 ///
 /// Its contract (RULES.md R-SAFE-3) follows.
-/// * `name` is in upper case and not an aggregate's. One the call syntax
-///   names is an `<identifier>`. A built-in function bound from the
-///   standard's own syntax may be named by its key words, as `IS DOCUMENT`
-///   and `IS VALID` are, which no call names.
-/// * `return_type` is given the type of each argument. That is the type
-///   `argument_type` declares for it, if it declares one, else the
-///   argument's own.
-/// * `call` is given each argument as `return_type` was told its type. An
-///   argument of a type `argument_type` declares is assigned to it first.
-/// * `call` returns null or a value of the type `return_type` gave. So a
-///   CHARACTER is no longer than its length, and a number is within its
-///   precision and scale. A longer string is a data exception when stored.
+/// * `name` is in upper case and not an aggregate's. One the call syntax names is an `<identifier>`. A built-in
+///   function bound from the standard's own syntax may be named by its key words, as `IS DOCUMENT` and `IS VALID`
+///   are, which no call names.
+/// * `return_type` is given the type of each argument. That is the type `argument_type` declares for it, if it
+///   declares one, else the argument's own.
+/// * `call` is given each argument as `return_type` was told its type. An argument of a type `argument_type`
+///   declares is assigned to it first.
+/// * `call` returns null or a value of the type `return_type` gave. So a CHARACTER is no longer than its length,
+///   and a number is within its precision and scale. A longer string is a data exception when stored.
 /// * `deterministic` is true only if equal arguments always give equal results.
 /// * `eval_batch`, if it gives a vector, gives each row the value `call`
 ///   gives of that row's arguments, of the kind any vector may be; it

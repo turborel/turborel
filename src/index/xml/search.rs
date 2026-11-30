@@ -8,7 +8,7 @@
 //! the rows of a value that is not one document node, of which a caller's
 //! query may raise an error its entries do not show (`documents.rs`).
 //!
-//! A row is given once (`Index::xml_rows`). The set of those given spills
+//! A row is given once (`XmlSearch::rows`). The set of those given spills
 //! to a work area past `ONCE_BYTES` (RULES.md D38). A probe of several
 //! lookups (`XmlProbe`) gives the rows any of them gives, each once, or the
 //! rows each of them gives. For the latter the rows of the first are kept

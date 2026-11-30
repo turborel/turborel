@@ -111,7 +111,7 @@ fn invalid_orders_name_the_rule_broken() {
         ("<order><shipTo><name>A</name><zip>one</zip></shipTo><item/></order>", "cvc-type.3.1.3"),
         (r#"<order orderDate="17 Nov"><shipTo><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-attribute.3"),
         (r#"<order><shipTo country="UK"><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-au"),
-        (r#"<order colour="red"><shipTo><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-complex-type.3.2.1"),
+        (r#"<order color="red"><shipTo><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-complex-type.3.2.1"),
         ("<order><shipTo>text<name>A</name><zip>1</zip></shipTo><item/></order>", "cvc-complex-type.2.3"),
         ("<order><shipTo><name>A<b/></name><zip>1</zip></shipTo><item/></order>", "cvc-type.3.1.2"),
     ];

@@ -234,6 +234,16 @@ pub trait TableStorage: Send + Sync {
     fn read_by_condition(&self, _tx: TxId, _condition: &Condition) -> Result<()> {
         Ok(())
     }
+    /// \[DESIGN\] As `read_by_condition`, of the rows `conjunction` matches, as `scan_where` of them reads them, consuming
+    /// `columns` and the conjunction's own, though no row is read here. A caller that needs only the read noted, not the rows,
+    /// tells it so (RULES.md D1465). The default does nothing, as that of `read_by_condition`.
+    ///
+    /// # Errors
+    ///
+    /// As `read_by_condition`.
+    fn read_by_conjunction(&self, _tx: TxId, _columns: &[usize], _conjunction: &Conjunction) -> Result<()> {
+        Ok(())
+    }
     /// \[DESIGN\] As `read_by_condition`, of the rows a spatial index chose by their envelopes (RULES.md D134). The default
     /// notes a read of the whole table, which is never narrower than the region.
     ///

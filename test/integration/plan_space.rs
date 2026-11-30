@@ -115,7 +115,7 @@ fn tried(s: &Session, sql: &str, given: Injected) -> (String, Result<Vec<String>
 #[test]
 fn every_plan_the_workload_may_take_gives_its_rows() {
     let db = films::load(TITLES);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let mut changed = 0;
     for (name, sql) in films::queries() {
         let names: Vec<String> = films::relations(sql).iter().map(|(_, alias)| alias.to_uppercase()).collect();
@@ -142,7 +142,7 @@ fn every_plan_the_workload_may_take_gives_its_rows() {
 #[test]
 fn small_joins_give_their_rows_under_any_cardinalities() {
     let db = films::load(TITLES);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let queries = [
         (
             "SELECT t.id, mk.keyword_id FROM title AS t, movie_keyword AS mk, keyword AS k\n\
@@ -205,7 +205,7 @@ const IMPLIED: &str = "SELECT akt.id, mi.id FROM aka_title AS akt, movie_info AS
 #[test]
 fn relations_of_one_class_join_by_its_implied_key() {
     let db = films::load(TITLES);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let (_, rows) = under(&s, IMPLIED, Injected::new());
     assert_ne!(rows, Vec::<String>::new());
     let given = Injected::new().with(&["T"], 1.0e7_f64).with(&["AKT", "MI"], 1.0_f64);

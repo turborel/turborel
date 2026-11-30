@@ -439,8 +439,7 @@ impl super::super::State {
             self.tx.note_fold(table);
         }
         if let Some(condition) = register.condition(at) {
-            // Once begun, the scan has recorded its read.
-            drop(Arc::clone(&storage).scan_where(tx.id, &[FORM], &condition));
+            storage.read_by_conjunction(tx.id, &[FORM], &condition)?;
         }
         read
     }

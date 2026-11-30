@@ -29,7 +29,7 @@ pub use aggregate::{JsonArrayAggregate, JsonObjectAggregate};
 pub(crate) use construct::OPERANDS_PER_MEMBER;
 pub use construct::{Construction, IsJsonCall, JSON_ARRAY, JSON_ARRAYAGG, JSON_OBJECT, JSON_OBJECTAGG, JsonConstruct};
 pub use contains::{JSON_CONTAINS, JsonContains};
-pub(crate) use lazy::{JsonCastFails, JsonValueTaken, TAKEN_EMPTY, TAKEN_VALUE};
+pub(crate) use lazy::{Defaulted, JsonCastFails, JsonValueOnce, JsonValueTaken, TAKEN_EMPTY, TAKEN_VALUE};
 pub(crate) use operands::{input_type, json_text, name_type, output_type};
 pub use probe::{JsonOperator, JsonProbe, OnError};
 

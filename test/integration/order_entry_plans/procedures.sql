@@ -1,5 +1,5 @@
--- The five TPC-C transactions as procedures, as the HammerDB driver
--- defines them, one after another.
+-- The five transactions of an order-entry workload as procedures, as its
+-- driver defines them, one after another.
 
 CREATE PROCEDURE NEWORD (
     IN NO_W_ID INTEGER,

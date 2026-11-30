@@ -46,7 +46,7 @@ fn schema_documents_validate_by_the_schema_for_schemas() {
     );
     assert_eq!(validated(XS_NAMESPACE, &valid), VALID);
     for invalid in [
-        format!(r#"<xs:schema {xs}><xs:element name="a" colour="red"/></xs:schema>"#),
+        format!(r#"<xs:schema {xs}><xs:element name="a" color="red"/></xs:schema>"#),
         format!(r#"<xs:schema {xs}><xs:element name="a" minOccurs="0"/></xs:schema>"#),
         format!(r#"<xs:schema {xs}><xs:element name="a"/><xs:import namespace="urn:x"/></xs:schema>"#),
         format!(r#"<xs:schema {xs} elementFormDefault="sometimes"/>"#),

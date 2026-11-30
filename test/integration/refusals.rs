@@ -169,7 +169,7 @@ fn refused_constructs_written_wrong_are_syntax_errors() {
         "DESCRIBE S1",
         "ALLOCATE CURSOR FOR X",
         "FETCH GLOBAL",
-        "SET DESCRIPTOR 'D1' VALUE 1 COLOUR = 1",
+        "SET DESCRIPTOR 'D1' VALUE 1 COLOR = 1",
         "SET DESCRIPTOR 'D1' COUNT 2",
         "DESCRIBE S1 USING :X",
         "EXECUTE S1 USING SQL D1",

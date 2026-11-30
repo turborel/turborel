@@ -14,8 +14,8 @@
 //! value, by its path's id from the index's dictionary (`dictionary.rs`),
 //! its value as a string and as a number (`keys.rs`), and its ORDPATH. The
 //! values held, and how their entries are taken back unread, are
-//! `documents.rs`'s. Lookups (`Index::xml_rows`, `xml_cost`) are
-//! `search.rs`'s, the primary's answers (`Index::xml_answers`)
+//! `documents.rs`'s. Lookups (`XmlSearch::rows`, `XmlSearch::cost`) are
+//! `search.rs`'s, the primary's answers (`XmlSearch::answers`)
 //! `primary.rs`'s, and a value's own answer, which a lookup's rows are
 //! checked by, `check.rs`'s.
 //!
@@ -334,8 +334,29 @@ impl Index for XmlIndex {
         Some(Arc::new(DerivedKeys))
     }
 
-    fn xml_rows(self: Arc<Self>, lookup: &XmlLookup) -> Option<RowIds> {
-        Some(self.lookup_rows(lookup))
+    fn xml(self: Arc<Self>) -> Option<Arc<dyn XmlSearch>> {
+        Some(self)
+    }
+}
+
+/// \[EXTENSION\] (RULES.md D106) What an index of XML values answers,
+/// reached by `Index::xml`.
+pub trait XmlSearch: Send + Sync {
+    /// The rows whose XML value may hold a node `lookup` selects, each once, as they are taken. They are a superset, each
+    /// row's visible value checked again by the caller (`XmlLookup::matches`), as a function lookup's are (D34). It holds the
+    /// index, as `Index::search` does.
+    fn xml_rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds;
+    /// Of an index that holds a row's nodes, the rows `query` holds of, or may, from its entries alone, each once. One that
+    /// may is checked (`XmlQuery::matches`), and one not given does not hold. It holds the index. None of an index whose rows
+    /// are each checked.
+    fn xml_answers(self: Arc<Self>, query: &XmlQuery) -> Option<XmlAnswers>;
+    /// (D35) What `xml_rows` of `lookup` costs. It is only a statistic.
+    fn xml_cost(self: Arc<Self>, lookup: &XmlLookup) -> XmlCost;
+}
+
+impl XmlSearch for XmlIndex {
+    fn xml_rows(self: Arc<Self>, lookup: &XmlLookup) -> RowIds {
+        self.lookup_rows(lookup)
     }
 
     /// Of the primary, the rows it answers of from its entries alone. A
@@ -344,8 +365,8 @@ impl Index for XmlIndex {
         (self.method == Method::Primary).then(|| self.primary_answers(query))
     }
 
-    fn xml_cost(self: Arc<Self>, lookup: &XmlLookup) -> Option<XmlCost> {
-        Some(self.lookup_cost(lookup))
+    fn xml_cost(self: Arc<Self>, lookup: &XmlLookup) -> XmlCost {
+        self.lookup_cost(lookup)
     }
 }
 

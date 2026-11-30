@@ -24,7 +24,7 @@ const MERGE_FILE: &str = "src/exec/join/merge.rs";
 /// The rule factoring disjunctions.
 const DISJUNCTIONS_FILE: &str = "src/optimizer/disjunctions.rs";
 /// The integration test of an OR whose operands repeat a join's equality.
-const SHAPED_OR: &str = "benchmark_shapes::an_equality_each_disjunct_repeats_joins";
+const SHAPED_OR: &str = "workload_shapes::an_equality_each_disjunct_repeats_joins";
 /// The merge join's integration test.
 const MERGED: &str = "join_enumeration::merge_joins_pair_runs_of_equal_keys";
 
@@ -157,7 +157,7 @@ pub const JOINS: [Mutation; 16] = [
         file: "src/physical/access.rs",
         original: "let guessed = || by_keys().unwrap_or(share).max(floor);",
         replacement: "let guessed = || by_keys().unwrap_or(share).max(0.0_f64);",
-        integration: &["benchmark_shapes::a_longer_equal_prefix_is_read"],
+        integration: &["workload_shapes::a_longer_equal_prefix_is_read"],
         unit: &[],
     },
     Mutation {

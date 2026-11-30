@@ -13,13 +13,13 @@
 //! * `checked` answers each value by the lookup's own check
 //!   (`XmlLookup::matches`), one pass over its events.
 //! * `rows found` gives the rows an `xml_path` and an `xml_value` index
-//!   give for it (`Index::xml_rows`), of an index of the first of those
+//!   give for it (`XmlSearch::xml_rows`), of an index of the first of those
 //!   documents, about 200,000 items'.
 //! * `looked up` takes those rows and checks each row's value
 //!   (`XmlLookup::matches`), and `looked up and decoded` decodes and
 //!   walks each instead.
 //! * `answered` gives the primary's answer from its entries alone
-//!   (`Index::xml_answers`), of the one row that holds, asked of it, and
+//!   (`XmlSearch::xml_answers`), of the one row that holds, asked of it, and
 //!   of every row. It also answers the same filtered by its order's number,
 //!   `/order[@no = 0]/item[. = "thing N"]`, and the item's following
 //!   quantity, `.../following-sibling::qty`, by their ORDPATHs, beside the
@@ -101,17 +101,17 @@ fn main() {
         for method in [Method::Path, Method::Value] {
             let index = indexed(method, indexed_values);
             bench.measure(Case::new(format!("rows found, {}, {items} items", method.name()), "lookups"), || {
-                assert_eq!(Arc::clone(&index).xml_rows(&lookup).unwrap().count(), 1);
+                assert_eq!(Arc::clone(&index).xml().unwrap().xml_rows(&lookup).count(), 1);
                 1
             });
             bench.measure(Case::new(format!("looked up, {}, {items} items", method.name()), "lookups"), || {
-                let rows: Vec<u64> = Arc::clone(&index).xml_rows(&lookup).unwrap().map(Result::unwrap).collect();
+                let rows: Vec<u64> = Arc::clone(&index).xml().unwrap().xml_rows(&lookup).map(Result::unwrap).collect();
                 let held = rows.iter().filter(|&&r| lookup.matches(&xml(&values[r as usize])).unwrap()).count();
                 assert_eq!(held, 1);
                 1
             });
             bench.measure(Case::new(format!("looked up and decoded, {}, {items} items", method.name()), "lookups"), || {
-                let rows: Vec<u64> = Arc::clone(&index).xml_rows(&lookup).unwrap().map(Result::unwrap).collect();
+                let rows: Vec<u64> = Arc::clone(&index).xml().unwrap().xml_rows(&lookup).map(Result::unwrap).collect();
                 let wanted = format!("thing {}", items / 2);
                 let held = rows.iter().filter(|&&r| decoded(&values[r as usize], &wanted)).count();
                 assert_eq!(held, 1);
@@ -147,12 +147,12 @@ fn primary(bench: &Bench, items: usize, (values, indexed_values): (&[Vec<u8>], &
     for (case, asked) in [("", &alone), ("filtered, ", &filtered), ("related, ", &related)] {
         let one = XmlQuery { lookup: XmlLookup { row: Some(0), ..asked.lookup.clone() }, ..asked.clone() };
         bench.measure(Case::new(format!("answered, {case}one row, xml_primary, {items} items"), "lookups"), || {
-            let answers: Vec<(u64, XmlAnswer)> = Arc::clone(&index).xml_answers(&one).unwrap().map(Result::unwrap).collect();
+            let answers: Vec<(u64, XmlAnswer)> = Arc::clone(&index).xml().unwrap().xml_answers(&one).unwrap().map(Result::unwrap).collect();
             assert_eq!(answers, [(0, XmlAnswer::Holds)]);
             1
         });
         bench.measure(Case::new(format!("answered, {case}every row, xml_primary, {items} items"), "lookups"), || {
-            assert_eq!(Arc::clone(&index).xml_answers(asked).unwrap().count(), 1);
+            assert_eq!(Arc::clone(&index).xml().unwrap().xml_answers(asked).unwrap().count(), 1);
             1
         });
     }

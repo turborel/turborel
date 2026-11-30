@@ -104,10 +104,11 @@ pub(super) fn rounded(d: DecFloat, up: bool) -> Option<DecFloat> {
     let c = d.coefficient();
     let whole = if places > I128_DIGITS {
         // Its 34 digits all lie below the point, so it is between -1 and 1.
-        match (c < 0, up) {
-            (true, false) => -1,
-            (false, true) => 1,
-            (true, true) | (false, false) => 0,
+        // A zero is 0 either way, whatever its exponent.
+        match (c.signum(), up) {
+            (-1, false) => -1,
+            (1, true) => 1,
+            _ => 0,
         }
     } else {
         let unit = pow10(places)?;

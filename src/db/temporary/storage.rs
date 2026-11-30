@@ -44,8 +44,7 @@ pub(super) struct Rows_ {
     pub(super) open: Mutex<Vec<TxId>>,
     /// The transactions of `open` that wrote its rows.
     writers: Mutex<Vec<TxId>>,
-    /// When the last transaction that wrote its rows committed; 0 if none
-    /// did.
+    /// When the last transaction that wrote its rows committed, or 0 if none did.
     written_at: AtomicU64,
     indexes: Mutex<HashMap<String, Arc<Entries>>>,
     /// Last, so dropped after the rows and entries made in them.
@@ -53,8 +52,7 @@ pub(super) struct Rows_ {
 }
 
 impl Rows_ {
-    /// None yet of `desc`, its pages made at `place`, written as `uses`
-    /// lets.
+    /// None yet of `desc`, its pages made at `place`, written as `uses` lets.
     pub(super) fn new(desc: &TableDesc, place: &Place, uses: &Arc<Uses>) -> Rows_ {
         Rows_ {
             desc: desc.clone(),
@@ -68,8 +66,7 @@ impl Rows_ {
         }
     }
 
-    /// Sizes its pages' pool to `bytes`, if it is made after this
-    /// (`Pages::resize`).
+    /// Sizes its pages' pool to `bytes`, if it is made after this (`Pages::resize`).
     pub(super) fn resize_pages(&self, bytes: usize) {
         self.pages.resize(bytes);
     }
@@ -324,6 +321,9 @@ impl TableStorage for Rows_ {
     }
     fn read_by_region(&self, tx: TxId, region: &Region) -> Result<()> {
         self.made().map_or(Ok(()), |rows| rows.read_by_region(tx, region))
+    }
+    fn read_by_conjunction(&self, tx: TxId, columns: &[usize], conjunction: &Conjunction) -> Result<()> {
+        self.made().map_or(Ok(()), |rows| rows.read_by_conjunction(tx, columns, conjunction))
     }
     fn newest(&self, tx: TxId, id: RowId) -> Result<Newest> {
         self.made().map_or(Ok(Newest::of(None)), |rows| rows.newest(tx, id))

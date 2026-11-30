@@ -80,7 +80,7 @@ fn expanded_aligned_and_tuples_are_toggled() {
 #[test]
 fn format_options_are_listed_shown_and_refused() {
     let (_db, server) = served();
-    let ran = script(&server, &[], "\\format\n\\format border\n\\format colour\n\\format border 9\n");
+    let ran = script(&server, &[], "\\format\n\\format border\n\\format color\n\\format border 9\n");
     assert_eq!(ran.outcome, Outcome::Failed);
     let lines: Vec<&str> = ran.out.lines().collect();
     assert_eq!(lines.first(), Some(&"style aligned"), "{}", ran.out);
@@ -88,7 +88,7 @@ fn format_options_are_listed_shown_and_refused() {
     assert_eq!(lines.last(), Some(&"border 1"), "{}", ran.out);
     let told: Vec<&str> = ran.err.lines().collect();
     assert_eq!(told.len(), 2, "{}", ran.err);
-    assert!(told[0].starts_with("turborel: colour is no option of \\format: style, "), "{}", ran.err);
+    assert!(told[0].starts_with("turborel: color is no option of \\format: style, "), "{}", ran.err);
     assert!(told[1].starts_with("turborel: "), "{}", ran.err);
 }
 

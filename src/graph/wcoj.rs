@@ -51,7 +51,7 @@ impl<'a> Rigid<'a> {
     /// `patterns`, if each is a concatenation of element patterns from a
     /// node to a node; `global` numbers a path's variable across them,
     /// below `globals`, and an element pattern of none is numbered after.
-    pub fn new(patterns: &'a [PathPattern], (global, globals): (&dyn Fn(usize, VarId) -> Option<usize>, usize)) -> Option<Rigid<'a>> {
+    pub fn new(patterns: &'a [PathPattern], (global, globals): (&impl Fn(usize, VarId) -> Option<usize>, usize)) -> Option<Rigid<'a>> {
         let mut r = Rigid { patterns, paths: Vec::new(), ties: Vec::new(), edges: vec![false; globals], of_path: Vec::new() };
         for (n, pattern) in patterns.iter().enumerate() {
             let mut places = Vec::new();
@@ -176,7 +176,7 @@ fn ties(path: &[Place<'_>]) -> Option<Vec<Tie>> {
 
 /// Of tie `t` and its node `node`, the other node, if `bound` holds it,
 /// and the orientation of walking from it to `node`; none of a self-loop.
-fn tie_of(t: &Tie, node: usize, bound: &dyn Fn(usize) -> bool) -> Option<(usize, Orientation)> {
+fn tie_of(t: &Tie, node: usize, bound: &impl Fn(usize) -> bool) -> Option<(usize, Orientation)> {
     if t.before == t.after {
         return None;
     }

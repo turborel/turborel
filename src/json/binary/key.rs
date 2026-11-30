@@ -124,8 +124,11 @@ pub fn document_key(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// [§8.2 GR10] How the document `a` compares with the document `b`, by
-/// their keys.
+/// [§8.2 GR10] How the document `a` compares with the document `b`, as
+/// their keys compare. They are compared node by node, so neither key is
+/// built whole. Each node's key ends itself, its scalars' by their length
+/// or their `END` and its arrays' and objects' by `END`, so the keys of
+/// two sequences of nodes compare as their first nodes that differ do.
 ///
 /// # Errors
 ///
@@ -134,7 +137,93 @@ pub fn compare_documents(a: &[u8], b: &[u8]) -> Result<Ordering> {
     if a == b {
         return Ok(Ordering::Equal);
     }
-    Ok(document_key(a)?.cmp(&document_key(b)?))
+    compare_nodes(root(a)?, root(b)?, 0)
+}
+
+/// How the key of `a` compares with the key of `b`, `depth` arrays and
+/// objects in. Their tags first, then the scalars' keys, the arrays'
+/// elements in order or the objects' members sorted, a list that is a
+/// prefix of the other first, as its `END` is before `MORE`.
+fn compare_nodes(a: Node<'_>, b: Node<'_>, depth: usize) -> Result<Ordering> {
+    within(depth)?;
+    let (kind, other) = (a.kind()?, b.kind()?);
+    let by_tag = tag(kind).cmp(&tag(other));
+    if by_tag != Ordering::Equal {
+        return Ok(by_tag);
+    }
+    let deeper = depth.saturating_add(1);
+    match kind {
+        NodeKind::Null => Ok(Ordering::Equal),
+        NodeKind::Array => {
+            let (left, right) = (a.elements()?.unwrap_or_default(), b.elements()?.unwrap_or_default());
+            let lengths = (left.len(), right.len());
+            compare_lists(left.into_iter().zip(right), |(x, y)| compare_nodes(x, y, deeper), lengths)
+        }
+        NodeKind::Object => {
+            let (left, right) = (sorted_members(&a, deeper)?, sorted_members(&b, deeper)?);
+            let lengths = (left.len(), right.len());
+            compare_lists(left.into_iter().zip(right), |(x, y)| compare_members(x, y, deeper), lengths)
+        }
+        NodeKind::Boolean | NodeKind::Number | NodeKind::String | NodeKind::Datetime => {
+            let (mut left, mut right) = (Vec::new(), Vec::new());
+            scalar_key(&a.scalar()?.ok_or_else(|| malformed("a scalar has no value"))?, &mut left)?;
+            scalar_key(&b.scalar()?.ok_or_else(|| malformed("a scalar has no value"))?, &mut right)?;
+            Ok(left.cmp(&right))
+        }
+    }
+}
+
+/// The first of `pairs` that `compare` finds unequal, or else the list
+/// of fewer of `lengths` first.
+fn compare_lists<T>(
+    pairs: impl Iterator<Item = T>,
+    mut compare: impl FnMut(T) -> Result<Ordering>,
+    lengths: (usize, usize),
+) -> Result<Ordering> {
+    for pair in pairs {
+        let ordering = compare(pair)?;
+        if ordering != Ordering::Equal {
+            return Ok(ordering);
+        }
+    }
+    Ok(lengths.0.cmp(&lengths.1))
+}
+
+/// A key's tag of a node of `kind`.
+fn tag(kind: NodeKind) -> u8 {
+    match kind {
+        NodeKind::Null => NULL_KEY,
+        NodeKind::Number => NUMBER_KEY,
+        NodeKind::String => STRING_KEY,
+        NodeKind::Boolean => BOOLEAN_KEY,
+        NodeKind::Datetime => DATETIME_KEY,
+        NodeKind::Array => ARRAY_KEY,
+        NodeKind::Object => OBJECT_KEY,
+    }
+}
+
+/// How the member `a` compares with `b`, by key and then by value. A
+/// key's key is its octets with each 0 escaped, ended by two, so keys
+/// compare as their octets do.
+fn compare_members(a: (&str, Node<'_>), b: (&str, Node<'_>), depth: usize) -> Result<Ordering> {
+    match a.0.as_bytes().cmp(b.0.as_bytes()) {
+        Ordering::Equal => compare_nodes(a.1, b.1, depth),
+        unequal @ (Ordering::Less | Ordering::Greater) => Ok(unequal),
+    }
+}
+
+/// The members of the object `node` sorted as its key sorts them, its
+/// values `depth` arrays and objects in.
+fn sorted_members<'a>(node: &Node<'a>, depth: usize) -> Result<Vec<(&'a str, Node<'a>)>> {
+    let mut members = node.members()?.unwrap_or_default();
+    let mut failed = None;
+    members.sort_by(|x, y| {
+        compare_members(*x, *y, depth).unwrap_or_else(|e| {
+            failed.get_or_insert(e);
+            Ordering::Equal
+        })
+    });
+    failed.map_or(Ok(members), Err)
 }
 
 /// Appends the key of `node`, `depth` arrays and objects in, to `out`.

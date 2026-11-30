@@ -11,7 +11,7 @@ use crate::common::{exec, sorted};
 
 // The benchmark's database and queries, the plan-space test's too
 // (`plan_space.rs`).
-#[path = "../../bench/joins/imdb.rs"]
+#[path = "../../bench/joins/movies.rs"]
 pub(super) mod films;
 
 /// Titles of the small database.
@@ -29,7 +29,7 @@ fn planned(s: &Session, word: &str, sql: &str) -> Vec<String> {
 #[test]
 fn every_query_agrees_with_the_greedy_order() {
     let db = films::load(TITLES);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let queries = films::queries();
     assert_eq!(queries.len(), 100);
     let mut found = 0;
@@ -56,7 +56,7 @@ fn reduced(s: &Session, word: &str, sql: &str) -> Vec<String> {
 #[test]
 fn every_query_agrees_reduced_to_semi_joins() {
     let db = films::load(TITLES);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let mut reduced_some = 0;
     for (name, sql) in films::queries() {
         for word in ["ADAPTIVE", "GREEDY"] {
@@ -81,7 +81,7 @@ fn every_query_agrees_reduced_to_semi_joins() {
 #[test]
 fn only_duplicate_blind_set_functions_are_reduced() {
     let db = films::load(TITLES);
-    let s = db.session("IMDB");
+    let s = db.session("MOVIES");
     let applied = |sql: &str| s.physical_plan(sql, &turborel::params::Params::new()).unwrap().contains("Semi");
     let from = "FROM title AS t, movie_keyword AS mk, keyword AS k WHERE mk.movie_id = t.id AND mk.keyword_id = k.id";
     assert!(applied(&format!("SELECT MIN(t.title) {from}")));

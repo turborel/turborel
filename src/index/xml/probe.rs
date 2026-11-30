@@ -1,7 +1,7 @@
 //! \[EXTENSION\] An XML index asked by the planner (`Probe::Xml`, RULES.md
 //! D106). Of queries' lookups it gives the rows they give, each fetched
 //! and checked by the condition it was made of. An index that answers of a
-//! row from its entries alone (`Index::xml_answers`) gives the rows it
+//! row from its entries alone (`XmlSearch::answers`) gives the rows it
 //! answers instead. Only those it may hold of are checked, by the query's
 //! own check (`XmlQuery::matches`).
 
@@ -21,7 +21,7 @@ pub struct XmlProbe {
     /// The queries, conjuncts of a table's filter, each holding of its
     /// rows. A probe answered has one.
     pub queries: Vec<XmlQuery>,
-    /// Whether the index answers its one query (`Index::xml_answers`). If
+    /// Whether the index answers its one query (`XmlSearch::answers`). If
     /// so, the query is the whole condition, and a row it holds of is kept
     /// unchecked.
     pub answered: bool,

@@ -245,7 +245,7 @@ impl<'a> Chunk<'a> {
     pub(super) fn kept_of_runs(
         &self,
         (from, to): (usize, usize),
-        keeps: &dyn Fn(i64) -> bool,
+        keeps: &impl Fn(i64) -> bool,
         (kept, base): (&mut Vec<u32>, u32),
         unpacked: &mut runs::Unpacked,
     ) -> Option<bool> {

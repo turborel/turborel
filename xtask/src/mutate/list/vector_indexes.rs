@@ -255,7 +255,7 @@ pub const VECTOR_INDEXES: [Mutation; 49] = [
         file: "src/value/types/registry.rs",
         original: ".chain(crate::vector::types())",
         replacement: ".chain(Vec::new())",
-        integration: &["vector_indexes::served::vector_is_built_in_d88"],
+        integration: &["vector_indexes::served::vector_is_built_in_d93"],
         unit: &[],
     },
     Mutation {

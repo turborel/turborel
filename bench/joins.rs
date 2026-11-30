@@ -8,13 +8,14 @@
 //! lengths are judged one after another or by a set (`logical/sets.rs`). A
 //! correlated scalar subquery is probed by key against its build
 //! (`joins/probed.rs`). The 100 queries of a join-order workload over a
-//! generated movie database (`bench/joins/imdb.rs`, RULES.md D308) are
+//! generated movie database (`bench/joins/movies.rs`, RULES.md D308) are
 //! planned alone and planned and run, their joins enumerated and ordered
 //! greedily (PLANNER.JOIN_ENUMERATION). Run with `cargo xtask bench`, on
 //! the harness (RULES.md R-BENCH-1). Given `estimates` or
 //! `true-cardinalities` as an argument, it reports the workload's q-errors
 //! instead (`bench/joins/qerror.rs`). Given `probed`, it runs the probe and
-//! build sweep alone.
+//! build sweep alone, and given `listed` the IN list sweep
+//! (`bench/joins/listed.rs`).
 
 #![allow(
     clippy::unwrap_used,
@@ -28,8 +29,10 @@
 )]
 
 mod harness;
-#[path = "joins/imdb.rs"]
-mod imdb;
+#[path = "joins/listed.rs"]
+mod listed;
+#[path = "joins/movies.rs"]
+mod movies;
 #[path = "joins/probed.rs"]
 mod probed;
 #[path = "joins/qerror.rs"]
@@ -52,6 +55,11 @@ fn main() {
     // Given `probed`, the sweep behind PROBE_ROWS alone (RULES.md D791).
     if std::env::args().any(|a| a == "probed") {
         probed::sweep(&Bench::new("joins-probed"));
+        return;
+    }
+    // Given `listed`, the sweep behind IN_SET_LEAST alone (RULES.md D1067).
+    if std::env::args().any(|a| a == "listed") {
+        listed::sweep(&Bench::new("joins-listed"));
         return;
     }
     let bench = Bench::new("joins");
@@ -97,9 +105,9 @@ fn main() {
 /// The join-order workload's queries over its database of `TITLES`
 /// titles, planned, then planned and run, by each join enumeration.
 fn workload(bench: &Bench) {
-    let db = imdb::load(TITLES);
-    let s = db.session("IMDB");
-    let queries = imdb::queries();
+    let db = movies::load(TITLES);
+    let s = db.session("MOVIES");
+    let queries = movies::queries();
     for word in ["ADAPTIVE", "GREEDY"] {
         s.execute(&format!("SET PLANNER.JOIN_ENUMERATION = '{word}'"), &mut Params::new()).unwrap();
         bench.measure(Case::new(format!("join-order workload, 100 queries planned, {word}"), "queries"), || {

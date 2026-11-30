@@ -34,7 +34,7 @@ pub(super) fn text_order(text: &str, constant: Against<'_>) -> Ordering {
 /// constant's order against it as `order` gives it, as `matches_key`
 /// judges it of the text's value (`value::compare` of two strings is
 /// `compare_strings`). None if a constant is neither a string nor a null.
-pub(super) fn text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
+pub(super) fn text_keeps(conjunct: &Conjunct, order: &impl Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
     match conjunct {
         // Each operand of one column, never itself an OR (`judged_conjunct`).
         Conjunct::Any(each) => each.iter().try_fold(false, |any, c| Some(any | leaf_text_keeps(c, order)?)),
@@ -48,13 +48,14 @@ pub(super) fn text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Opt
 }
 
 /// As `text_keeps`, of a conjunct not an OR.
-fn leaf_text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
-    // A string gives its comparison, a null never holds, and another value is not known.
-    let of = |v: &Value, truth: &dyn Fn(Option<Ordering>) -> bool| {
-        if let Value::Char(c) = v { Some(truth(order(Against::Padded(c)))) } else { v.is_null().then_some(false) }
+fn leaf_text_keeps(conjunct: &Conjunct, order: &impl Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
+    // A string is equal or apart as it compares, a null never holds, and another value is not known.
+    let of = |v: &Value, apart: bool| {
+        let Value::Char(c) = v else { return v.is_null().then_some(false) };
+        Some(order(Against::Padded(c)).is_some_and(|o| o.is_ne() == apart))
     };
-    let equal = |v: &Value| of(v, &|o| o == Some(Ordering::Equal));
-    let apart = |v: &Value| of(v, &|o| o.is_some_and(Ordering::is_ne));
+    let equal = |v: &Value| of(v, false);
+    let apart = |v: &Value| of(v, true);
     match conjunct {
         Conjunct::Null { not, .. } => Some(*not),
         Conjunct::Condition(Condition { probe: Probe::Compare { op, value: Value::Char(c) }, .. }) => {

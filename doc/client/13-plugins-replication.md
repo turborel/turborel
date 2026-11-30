@@ -153,6 +153,12 @@ file is staged and made durable, and a program that ends mid-chunk stops
 the node. The replica started again clears `transfer/` and fetches
 anew, so nothing half fetched is ever installed.
 
+A manifest's owner says whose each file is. It is empty for the
+database's own, `log`, `spill`, `server` or `unknown` for those kinds,
+and `plugins/` and the name for a plug-in's, as its directory is named.
+A program passes the manifest back as it was told, and an owner of none
+of these is refused as malformed.
+
 The example's SHIPPED keeps each fetch in a directory of its own,
 `shipped/` of its working directory, cleared as the fetch begins. Its
 request names a file and an offset, or asks for the manifest, and its

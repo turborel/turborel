@@ -355,7 +355,7 @@ fn representations_follow_the_schema_for_schemas() {
         )
         .contains("p-props-correct.2")
     );
-    assert!(refused(r#"<xs:element name="e" colour="red"/>"#).contains("no attribute colour"));
+    assert!(refused(r#"<xs:element name="e" color="red"/>"#).contains("no attribute color"));
     assert!(refused(r#"<xs:complexType name="t"><xs:attribute name="a"/><xs:sequence/></xs:complexType>"#).contains("no <sequence> here"));
     assert!(refused(r#"<xs:element name="e" minOccurs="1"/>"#).contains("no attribute minOccurs"));
 }

@@ -18,15 +18,15 @@ use super::{Cond, Expr, Truth, in_list};
 use crate::error::Result;
 use crate::value::{Bucket, CompOp, Value, any_lob, bucket, compare, compare_checked};
 
-/// \[DESIGN\] The fewest constants of an IN list judged by a set (RULES.md
-/// D1067). A lookup makes the value's bucket, a copy of a character
-/// string's, hashes it with the map's SipHash and then still compares it
-/// with the constants of its bucket. The OR makes nothing and compares the
-/// value with every constant, as it evaluates each operand (D15). So the
-/// set adds a bucket and a hash and saves the comparisons but one, and of
-/// fewer than eight constants those saved cost less than what it adds. The planner and
+/// \[DESIGN\] The fewest constants of an IN list judged by a set. It is
+/// the measured crossover (RULES.md D1067). The sweep (`bench/joins/listed.rs`)
+/// filters a table by lists of 2 to 32 integer and of text constants, once
+/// with every list a set and once with every list an OR, three times in
+/// alternating order, and compares the geometric means of the rows each
+/// filters a second. Below seven the OR is faster of both types, from seven
+/// the set is as fast or faster, so one value serves both. The planner and
 /// EXPLAIN keep the OR the binder wrote.
-pub const IN_SET_LEAST: usize = 8;
+pub const IN_SET_LEAST: usize = 7;
 
 /// \[DESIGN\] The constants of an IN list, as a set if there are
 /// `IN_SET_LEAST` of them or more.
@@ -365,7 +365,7 @@ mod tests {
         let both = Cond::And(Box::new(long.clone()), Box::new(Cond::Is(Box::new(long.clone()), Truth::True, false)));
         let shown = render_cond(&judged_by_sets(both), &names);
         assert_eq!(shown.matches(" IN (").count(), 2, "{shown}");
-        let short = in_list_of(&values[..7]);
+        let short = in_list_of(&values[..IN_SET_LEAST.saturating_sub(1)]);
         assert!(matches!(judged_by_sets(short), Cond::Or(..)));
         let other = Cond::Compare(Expr::Column(1), CompOp::Eq, Expr::Const(int(9)));
         let two = Cond::Or(Box::new(long), Box::new(other));

@@ -7,6 +7,7 @@ use crate::catalog::TableDesc;
 use crate::geometry::{SpatialOperation, fixed_srid};
 use crate::logical::{Cond, Expr};
 use crate::physical::estimate::{self, Known};
+use crate::stats::EnvelopeStats;
 use crate::value::{CompOp, Value};
 use crate::vector::{Element, Layout, fixed_shape, is_built_in, shape_of};
 
@@ -82,8 +83,9 @@ pub(super) fn condition(cond: &Cond, table: &TableDesc) -> bool {
     }
 }
 
-/// The share of rows `cond` keeps. Emptiness is guessed as a range
-/// predicate, and its negation as the complementary share, excluding
+/// The share of rows `cond` keeps. Emptiness is the share of empty values
+/// the column's envelope statistics count, or without them guessed as a
+/// range predicate, and its negation the complementary share, excluding
 /// NULLs. The generic estimate of an equality is unsuitable here.
 pub(super) fn selectivity(cond: &Cond, known: Known<'_>) -> f64 {
     match cond {
@@ -117,11 +119,17 @@ fn emptiness(call: &Expr, value: &Expr, known: Known<'_>) -> Option<f64> {
     if function.0.spatial_operation() != Some(SpatialOperation::IsEmpty) || !function.0.deterministic() || value.scale != 0 {
         return None;
     }
+    // The share of empty values the envelope statistics count, else the
+    // range guess (RULES.md D137).
+    let empty = known.stats.and_then(|s| s.envelopes(*column)).map_or(known.cost.range_selectivity, EnvelopeStats::empty);
     let fraction = match value.units {
-        0 => 1.0_f64 - known.cost.range_selectivity,
-        1 => known.cost.range_selectivity,
+        0 => 1.0_f64 - empty,
+        1 => empty,
         _ => return Some(0.0_f64),
     };
     let nulls = known.stats.and_then(|s| s.nulls(*column)).unwrap_or(known.cost.null_fraction);
     Some(fraction * (1.0_f64 - nulls))
 }
+
+#[cfg(test)]
+mod tests;

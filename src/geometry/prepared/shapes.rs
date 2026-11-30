@@ -33,7 +33,7 @@ impl FiledEdges {
     /// Whether `other`, a line or polygon or a multi-part one of them,
     /// meets the prepared polygon `shape`, placing points in it by
     /// `locate`. None for another kind or where the grid declines.
-    pub(super) fn meets(&self, shape: &Shape, other: &Shape, locate: &dyn Fn(Point) -> Location) -> Option<bool> {
+    pub(super) fn meets(&self, shape: &Shape, other: &Shape, locate: &impl Fn(Point) -> Location) -> Option<bool> {
         match other {
             Shape::Line(line) => {
                 let crossed = self.filed.crosses(&[line.as_slice()])?;
@@ -58,7 +58,7 @@ impl FiledEdges {
     /// A polygon meets the prepared one if their edges meet, its first
     /// vertex is not outside the prepared polygon, or a first vertex of
     /// one of the prepared parts is not outside it.
-    fn polygon(&self, shape: &Shape, polygon: &[Vec<Point>], locate: &dyn Fn(Point) -> Location) -> Option<bool> {
+    fn polygon(&self, shape: &Shape, polygon: &[Vec<Point>], locate: &impl Fn(Point) -> Location) -> Option<bool> {
         let chains: Vec<&[Point]> = polygon.iter().map(Vec::as_slice).collect();
         if self.filed.crosses(&chains)? {
             return Some(true);

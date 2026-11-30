@@ -54,7 +54,7 @@ impl<'p> Lent<'p> {
     /// # Errors
     ///
     /// As the plan's, run by the executor, or `each`'s.
-    pub(crate) fn rows(&self, db: &Db, tx: TxId, each: &mut dyn FnMut(Row) -> Result<()>) -> Result<()> {
+    pub(crate) fn rows(&self, db: &Db, tx: TxId, each: &mut impl FnMut(Row) -> Result<()>) -> Result<()> {
         let runner = Runner::new(db, tx);
         runner.interrupted()?;
         let made = unnest::of_row(self.unnest, Row::new(), &runner)?;

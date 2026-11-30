@@ -1,8 +1,8 @@
 //! \[EXTENSION\] What an XML index is asked, by the XQuery evaluator or the
 //! planner (RULES.md D106). It is asked the rows whose value may hold a
 //! node of a simple path [XQuery §3.2], optionally of a value a general
-//! comparison with a literal selects [XQuery §3.5.2] (`Index::xml_rows`),
-//! and what finding them costs (`Index::xml_cost`).
+//! comparison with a literal selects [XQuery §3.5.2] (`XmlSearch::rows`),
+//! and what finding them costs (`XmlSearch::cost`).
 //!
 //! A path is a chain of steps from each item of a row's value, the
 //! context node of its first step. Each is a child step, `/name`, or a
@@ -106,7 +106,7 @@ pub struct XmlLookup {
 
 /// \[EXTENSION\] A lookup and filters of the nodes of its steps (RULES.md
 /// D106). An index answers it of a row from its entries alone
-/// (`Index::xml_answers`), and a value's own check answers it
+/// (`XmlSearch::answers`), and a value's own check answers it
 /// (`XmlQuery::matches`). It holds of a value of which its lookup selects
 /// a node whose every filter holds of its anchor, and to which an element
 /// stands in its relation, if it has one. Of an index that only
@@ -158,7 +158,7 @@ pub enum Anchored {
 }
 
 /// \[EXTENSION\] What an index knows of a row's value from its entries
-/// alone (`Index::xml_answers`, RULES.md D106).
+/// alone (`XmlSearch::answers`, RULES.md D106).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum XmlAnswer {
     /// The lookup holds of it.

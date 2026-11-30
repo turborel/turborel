@@ -947,6 +947,7 @@ as the core of its verification approach (§8).
 | D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
 | D1463 | A morsel split into partitions that outgrows the grant is read on from where its thread stopped, never again |
 | D1464 | A table whose last pass of statistics saw no row is due for one once a row is written |
+| D1465 | A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped |
 
 ### The project
 
@@ -6922,7 +6923,7 @@ ORDPATH), as the PROPERTY index keys the primary's rows (§3.2.2), so a
 row's nodes of a path and a value are found by a seek.
 
 The primary answers a query of a row from its entries alone
-(`Index::xml_answers`). The query holds, or it may hold and is checked,
+(`XmlSearch::xml_answers`). The query holds, or it may hold and is checked,
 or it does not hold, and then the row is not given. The nodes of the path
 are found by path and value, then taken in ORDPATH order, which is
 document order.
@@ -6963,7 +6964,7 @@ The primary exists since reading a large value's nodes from the stored
 form, even in one pass, reads all of the value, so a query of a few of
 its nodes would cost the whole value. The primary reads the nodes asked
 for and their anchors' subtrees. Small values are cheaper checked, and
-the planner weighs `xml_cost` against `XmlCost::of_check` of the value's
+the planner weighs `XmlSearch::xml_cost` against `XmlCost::of_check` of the value's
 octets.
 
 An index is given a row's value whole, but may not be able to read it as
@@ -6983,7 +6984,7 @@ the value's identity.
   with it as its context item may raise an error, or start from no
   document, where its entries alone would not show it [§6.18 GR1a ii 2].
 
-A lookup (`Index::xml_rows`, `xml_cost`) is given a path and comparisons.
+A lookup (`XmlSearch::xml_rows`, `XmlSearch::xml_cost`) is given a path and comparisons.
 The path is of child and descendant steps over expanded names or any
 name, ending at an element or an attribute. The comparisons are with
 string, `xdt:untypedAtomic` or number literals. The lookup gives the rows
@@ -7091,7 +7092,7 @@ conjunct and checks each row fetched, so an index changes no result.
 
 With `xml_primary`, a query that is exactly XMLEXISTS's test, with every
 comparison kept and none raising, and each filter's anchor fixed, is
-answered (`Index::xml_answers`). The conjunct is no filter's. A row that
+answered (`XmlSearch::xml_answers`). The conjunct is no filter's. A row that
 the index holds of is kept as its visible version is fetched, and one it
 may hold of is checked by `XmlQuery::matches` (`exec/answered.rs`). That
 holds for a SELECT's rows and for an UPDATE's or DELETE's alike.
@@ -7107,7 +7108,7 @@ comparison is. One that may raise is moved onto its operand over a guard,
 below which the index is read (D15).
 
 A probe is priced by the entries that its index counts for each lookup
-(`Index::xml_cost`).
+(`XmlSearch::xml_cost`).
 
 - Its rows are those of the cheapest of every lookup, each a share of the
   table's as if apart, or the entries of every lookup of any.
@@ -7784,11 +7785,15 @@ subclasses 2FF01 to 2FF03 with different meanings. A routine of a part
 raises only that part's conditions. The text of the message says which
 part the error comes from.
 
-`error/spatial.rs` lists all 98 conditions of [ISO/IEC 13249-3:2016
-(DIS, SC32 N2593) §22 Table 16] in `SPATIAL_STATES`, each a
-`SqlState::SPATIAL_*`. They are 95 exceptions of class 2F and the
-warnings 01F01, 01F26 and 01F82. The routines of D85 raise SQLSTATE
-22000, as D85 says.
+`error/spatial.rs` lists 97 of the 98 conditions of [ISO/IEC
+13249-3:2016 (DIS, SC32 N2593) §22 Table 16] in `SPATIAL_STATES`, each
+a `SqlState::SPATIAL_*`. They are 95 exceptions of class 2F and the
+warnings 01F01 and 01F82. The one left out is 01F26, disconnected points
+not included in result. §5.1.15 and §5.1.16 Description 2e iii raise it
+only where ST_GeomCollection is not instantiable, and here it is, so
+ST_LocateBetween returns runs and points apart in one collection (2e ii
+3) and never raises it. The routines of D85 raise SQLSTATE 22000, as D85
+says.
 
 #### D133. A registered function's own word decides whether it is deterministic, and constraints call only deterministic ones
 
@@ -12820,9 +12825,14 @@ only its keys' columns are read before it keeps its rows
 (`Deferred::topped`). The scan gives the other columns late (D361), and
 the top-N decodes them of the rows it gives alone, batch by batch, or of
 the rows it holds once it sorts them whole (`exec/sort/top/batched.rs`).
-It does so when it asks for less than a quarter of the input's estimated
+It does so when it asks for less than a third of the input's estimated
 rows (`LATE_SHARE`, `exec/sort.rs`), or when there is no estimate, as
 decoding a column at most of its rows costs more than decoding it whole.
+A third is the crossover the late sweep measures (`bench/sweeps/late.rs`).
+Of a column store table sorted on one thread, a sort that keeps more than
+half of its input is faster with its columns read whole, one that keeps
+a half to a third is level, and one that keeps fewer is faster with them
+read late.
 
 When the first key's nulls sort last, the top-N also tells the scan a
 bound of that key (`storage::Threshold`), a conjunct of its own kind
@@ -17476,6 +17486,16 @@ first leaf, only the rows dropped past those a filter of the other leaf
 as planned would drop are counted, as its scan is told the runtime
 filters of the builds joined with it already (D369).
 
+The transfer sweep measures both costs (`bench/sweeps/transfer.rs`). It
+runs chains of three tables of four sizes, from a few hundred rows to
+over a million, with a filter that keeps one, ten or fifty percent of
+the last, under each pair of values swept and with a phase forced on
+and forced off. No pair runs the chains faster than a tenth and 200
+rows. A phase forced on is level with none in the larger chains, whose
+scans the runtime filters of the joins already narrow (D369), and
+slower in the chain of a few hundred rows, which 200 rows keeps from
+planning one.
+
 #### D668. A phase holds its leaves within its work area, reads a leaf past it again with its filters, and stops a filter that keeps most rows
 
 The executor takes the chain's leaves out of it and takes the steps in
@@ -19652,10 +19672,12 @@ are written as sorted runs (D38).
 A grouping by a column, and a sort that keeps its first rows alone,
 take the rows read and then group or sort them by the executor's own
 functions. So their order and their groups are the executor's. They
-hold 1024 rows at most (`MOST_HELD`), about 100 KiB of rows of a
-hundred bytes. A range of more reads nothing direct and is run by
-the executor, whose operators hold their rows in work areas. So is
-every later run of that plan.
+hold eight rows at most (`MOST_HELD`), the crossover the held sweep
+measures (`bench/sweeps/held.rs`). A range of eight rows or fewer is
+faster read direct, and one of sixteen or more is faster run by the
+executor, a grouping more so the longer its range. A range of more
+reads nothing direct and is run by the executor, whose operators hold
+their rows in work areas. So is every later run of that plan.
 
 A leaf of a kept program whose plan is kept and is such a read runs it
 (`kept/leaves.rs`), compiled or interpreted. A compiled SELECT INTO
@@ -21184,12 +21206,14 @@ comes in order, compared row by row (D550), is read row by row.
 An `<in predicate>` of constants is bound as an OR of equalities
 (`binder/predicates.rs`). The planner reads it as such, as a probe of
 each value of an index or a scan told the list. A filter that judges it
-row by row judges an OR of eight or more equalities of one column
+row by row judges an OR of seven or more equalities of one column
 (`IN_SET_LEAST`) by a set of its values' buckets (`logical/sets.rs`,
 `value::bucket`), made once as the plan is made. A row's value is
 looked for in its bucket, not compared with every value. Of fewer the
-OR stays, as comparing a column with each constant costs no more than
-finding its bucket.
+OR stays, as comparing a column with each constant is then faster than
+finding its bucket. Seven is the crossover the IN list sweep of the
+joins bench measures (`bench/joins/listed.rs`), of integer and of text
+constants alike.
 
 A row's judgment is that of the OR [X3.135-1986 §5.13 GR2, §5.18 GR2].
 It is true if the value equals one of the constants, as SQL compares
@@ -30837,6 +30861,28 @@ An integration test loads 25 rows of a CHAR(25) column, of each store,
 has a plan read their statistics and the maintenance run, and holds that
 EXPLAIN estimates an equality with one of them, short or padded, at one
 row.
+
+#### D1465. A read that needs no rows is told to its table's engine by `read_by_conjunction`, never by a scan begun and dropped
+
+An assertion keeping totals (D51) reads the totals of every form
+of the table, and its result depends only on the rows of one form, or
+of one form moving one way. Under SERIALIZABLE that is the read the
+engine must check at commit, so a writer of another form does not
+conflict. The read was noted by a scan where those rows match, begun
+and dropped before it read a row, as a scan of the row store notes its
+read as it begins. That leaned on when a scan notes its read, which no
+contract states, and an error noting it was lost with the scan.
+
+`TableStorage::read_by_conjunction` now tells the engine that the
+transaction reads the rows a conjunction matches, of the columns
+named, as such a scan would note it, and reads no row. An error noting
+it fails the statement. Its default does nothing, as that of
+`read_by_condition`, for an engine whose isolation is the
+coordinator's. The row store notes the read as its scan does, a
+temporary table's instance tells its rows, and a partitioned table
+tells each partition. The unit tests check that a read so noted makes
+a writer of a matching row conflict at commit, and a writer of another
+row not.
 
 ## 2. Project layout
 

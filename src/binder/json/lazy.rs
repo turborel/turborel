@@ -7,8 +7,13 @@
 //! of each row whatever is taken [§6.14 GR1a], and is in no CASE [§6.14 SR2].
 //!
 //! A call evaluates every argument first, so such a VE is no argument.
-//! The operator is bound as a CASE of which behavior it takes
-//! (`JsonValueTaken`, `functions/json/lazy.rs`):
+//! The operator is bound as one call that evaluates its path once of each
+//! row and a DEFAULT's VE only when its behavior is taken
+//! (`JsonValueOnce`, `functions/json/lazy.rs`). VE's columns, outer
+//! references and dynamic parameters are its arguments past the
+//! operator's. A VE that has a subquery or invokes a routine is planned
+//! and run by its statement, so that operator is bound as a CASE of which
+//! behavior it takes (`JsonValueTaken`):
 //!
 //! ```text
 //! CASE WHEN taken = 0 THEN JSON_VALUE (... ERROR ON EMPTY ERROR ON ERROR)
@@ -26,17 +31,19 @@
 //! it is. A CASE catches nothing, and §9.48 replaces what "this `<cast
 //! specification>`" raises, read as the cast's own.
 //!
-//! The operator's path is evaluated twice of a row that takes no DEFAULT,
-//! so a DEFAULT that can neither raise nor draw is still an argument
-//! (`binder/json.rs`), as no row could tell when it is evaluated.
+//! Of the CASE, the operator's path is evaluated twice of a row that takes
+//! no DEFAULT. A DEFAULT that can neither raise nor draw is still an
+//! argument (`binder/json.rs`), as no row could tell when it is evaluated.
 
 use std::sync::Arc;
 
 use super::super::Binder;
 use crate::error::Result;
-use crate::functions::{JsonCall, JsonCastFails, JsonOperation, JsonValueTaken, ScalarRef, TAKEN_EMPTY, TAKEN_VALUE, ValueSlot};
+use crate::functions::{
+    Defaulted, JsonCall, JsonCastFails, JsonOperation, JsonValueOnce, JsonValueTaken, ScalarRef, TAKEN_EMPTY, TAKEN_VALUE, ValueSlot,
+};
 use crate::json::Path;
-use crate::logical::{Cond, Expr};
+use crate::logical::{Cond, Expr, render_expr};
 use crate::value::{CompOp, DataType, Decimal, Value};
 
 /// A JSON_VALUE as `binder/json.rs` bound it. It holds its path's text and parse,
@@ -70,6 +77,9 @@ impl Binder<'_> {
         if defaults.iter().any(Expr::draws) || !defaults.iter().any(Expr::can_raise) {
             return Ok(None);
         }
+        if let Some(once) = self.once(bound, operands, (defaults, default_types))? {
+            return Ok(Some(once));
+        }
         let mut written = Vec::with_capacity(defaults.len());
         for (e, t) in defaults.iter().zip(default_types) {
             let (cast, _) = self.cast_bound((e.clone(), t.clone()), returning.clone())?;
@@ -90,6 +100,72 @@ impl Binder<'_> {
         };
         Ok(Some(Expr::Case(vec![(is(&taken, TAKEN_VALUE), value)].into(), Box::new(otherwise))))
     }
+}
+
+impl Binder<'_> {
+    /// The JSON_VALUE `bound`, of its operands `operands` and its DEFAULTs
+    /// `defaults` of their types, as one call that evaluates its path once
+    /// of each row (`JsonValueOnce`). Each DEFAULT's columns, outer
+    /// references and dynamic parameters are its arguments past the
+    /// operands. None if a DEFAULT, or its cast, has a subquery or invokes
+    /// a routine, as the statement plans and runs those, so the CASE is
+    /// bound.
+    ///
+    /// # Errors
+    ///
+    /// As a DEFAULT's cast to the returned type is bound.
+    fn once(&self, bound: &Bound<'_>, operands: &[Expr], (defaults, types): (&[Expr], &[DataType])) -> Result<Option<Expr>> {
+        let JsonOperation::Value { returning, on_empty, on_error } = bound.operation else { return Ok(None) };
+        let (mut read, mut written, mut shown) = (Vec::new(), Vec::new(), Vec::new());
+        for (e, t) in defaults.iter().zip(types) {
+            let (cast, _) = self.cast_bound((Expr::Column(0), t.clone()), returning.clone())?;
+            if !evaluable(e) || !evaluable(&cast) {
+                return Ok(None);
+            }
+            let value = lifted(e.clone(), &mut read);
+            shown.push(render_expr(&value, &[]));
+            written.push(Defaulted { value, cast });
+        }
+        let deterministic = defaults.iter().all(fixed);
+        let mut written = written.into_iter();
+        let empty = (*on_empty == ValueSlot::Default).then(|| written.next()).flatten();
+        let error = (*on_error == ValueSlot::Default).then(|| written.next()).flatten();
+        let call = JsonCall::new(bound.text, bound.path.clone(), bound.passing.to_vec(), bound.operation.clone());
+        let once = JsonValueOnce::new(call, (empty, error), &shown.join(", "), deterministic);
+        Ok(Some(Expr::Call(ScalarRef(Arc::new(once)), operands.iter().cloned().chain(read).collect())))
+    }
+}
+
+/// `e` with each column, outer reference and dynamic parameter it reads
+/// pushed to `read` and read as the column of its place there.
+fn lifted(e: Expr, read: &mut Vec<Expr>) -> Expr {
+    if matches!(e, Expr::Column(_) | Expr::Outer(..) | Expr::Dynamic(_)) {
+        let at = read.len();
+        read.push(e);
+        return Expr::Column(at);
+    }
+    e.map_children(&mut |child| lifted(child, read))
+}
+
+/// Whether `e` has no subquery, of an expression or a condition, and
+/// invokes no routine nor draws a value, so a call evaluates it alone.
+fn evaluable(e: &Expr) -> bool {
+    let mut alone = !matches!(e, Expr::Subquery(..) | Expr::Invoked(_) | Expr::NextValue(_));
+    if let Expr::Case(whens, _) = e {
+        alone = alone && whens.iter().all(|(c, _)| c.subqueries().is_empty());
+    }
+    if let Expr::Truth(c) = e {
+        alone = alone && c.subqueries().is_empty();
+    }
+    e.for_each_child(&mut |child| alone = alone && evaluable(child));
+    alone
+}
+
+/// Whether each function `e` calls is deterministic.
+fn fixed(e: &Expr) -> bool {
+    let mut fixed_here = if let Expr::Call(f, _) = e { f.0.deterministic() } else { true };
+    e.for_each_child(&mut |child| fixed_here = fixed_here && fixed(child));
+    fixed_here
 }
 
 /// The slot `slot`, ERROR if DEFAULT, as the call that gives the value is

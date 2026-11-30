@@ -205,7 +205,7 @@ fn a_small_tables_conjunction_is_counted_on_its_sample() {
 /// equality's few rows.
 #[test]
 fn a_prefix_the_sample_holds_enough_of_is_estimated_by_its_share() {
-    // Words of colours, as generated part names begin.
+    // Words of colors, as generated part names begin.
     let words: Vec<&str> = concat!(
         "almond antique aquamarine azure beige bisque black blanched blue blush brown burlywood burnished ",
         "chartreuse chiffon chocolate coral cornflower cornsilk cream cyan dark deep dim dodger drab ",

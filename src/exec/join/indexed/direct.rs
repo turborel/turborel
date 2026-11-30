@@ -241,7 +241,7 @@ impl Probed {
 
 /// Gives `each` the row of each entry `index` finds for `probe`, until it
 /// wants no more.
-fn searched(index: &Arc<dyn Index>, probe: &Probe, each: &mut dyn FnMut(RowId) -> Result<bool>) -> Result<()> {
+fn searched(index: &Arc<dyn Index>, probe: &Probe, each: &mut impl FnMut(RowId) -> Result<bool>) -> Result<()> {
     for entry in Arc::clone(index).search(probe, KeyOrder::Ascending) {
         if !each(entry?.1)? {
             break;

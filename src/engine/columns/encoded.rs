@@ -437,7 +437,7 @@ impl Body<'_> {
     pub(super) fn kept_ending(
         &self,
         (from, to): (usize, usize),
-        keeps: &dyn Fn(i64) -> bool,
+        keeps: &impl Fn(i64) -> bool,
         (kept, base): (&mut Vec<u32>, u32),
         unpacked: &mut Unpacked,
     ) -> Option<bool> {
