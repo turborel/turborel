@@ -17,6 +17,12 @@ use crate::log::Lsn;
 use crate::memory::Undoing;
 use crate::sync::lock_builtin;
 
+/// A commit under way, its record's position if it wrote one, and the
+/// time it took (`State::commit_appended`).
+type Appended<'a> = (Committing<'a>, (Option<Lsn>, i64));
+/// A commit refused, and the commit timestamp it took, 0 for none.
+type Refused = (SqlError, Timestamp);
+
 impl State {
     /// [X3.135-1986 §8.2 GR1, GR3] Terminates the transaction and commits
     /// its changes, two-phase across the participants at one commit
@@ -154,11 +160,7 @@ impl State {
     /// one, and the time it took. A refusal keeps the timestamp taken, which
     /// ends as the commit under way goes, before the rollback's abort record
     /// names it (RULES.md D1501).
-    fn commit_appended(
-        &self,
-        tx: &Txn,
-        joined: &[Joined],
-    ) -> std::result::Result<(Committing<'_>, (Option<Lsn>, i64)), (SqlError, Timestamp)> {
+    fn commit_appended(&self, tx: &Txn, joined: &[Joined]) -> std::result::Result<Appended<'_>, Refused> {
         let mut committing = self.tx.commit_timestamp();
         let at = committing.at;
         let appended = Self::validate_participants(tx, joined, at).and_then(|()| {
