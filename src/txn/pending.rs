@@ -111,6 +111,10 @@ struct Held {
     /// (`Txn::forget_held`). A write of its records still in flight then
     /// notes no first record, which nothing would forget.
     over: bool,
+    /// Whether a statement of it may add to what the database's files hold,
+    /// so its writes to the log are admitted by STORAGE.MAX_BYTES (RULES.md
+    /// D1482).
+    grows: bool,
 }
 
 impl Held {
@@ -295,7 +299,7 @@ impl Txn {
     /// As `hold`.
     pub(super) fn hold_written(&self, log: &Arc<dyn Log>, write: impl FnOnce(&mut Vec<u8>)) -> Result<()> {
         let tx_log = self.tx_log(log);
-        let full = {
+        let (full, grown) = {
             let mut st = self.state()?;
             let mut held = lock_builtin(&tx_log.held);
             let n = held.base.saturating_add(held.count());
@@ -306,9 +310,13 @@ impl Txn {
             if st.logged_at(LogPos::Held(n)) {
                 held.wanted.push(n);
             }
-            end > HELD_BYTES || st.forced
+            (end > HELD_BYTES || st.forced, held.grows.then_some(end))
         };
         if full {
+            // [DESIGN] RULES.md D1482. A run written before its commit is admitted as the commit is.
+            if let (Some(bytes), Some(room)) = (grown, self.origin.room()) {
+                room.admit(u64::try_from(bytes).unwrap_or(u64::MAX))?;
+            }
             let _gate = self.origin.shared.gate.enter();
             tx_log.write(&self.origin.shared, self.id, None)?;
         }
@@ -404,6 +412,30 @@ impl Txn {
     pub(super) fn write_with(&self, log: &Arc<dyn Log>, last: &Record) -> Result<Lsn> {
         let written = self.tx_log(log).write(&self.origin.shared, self.id, Some(last))?;
         written.ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] the log gave no position for the commit record"))
+    }
+
+    /// \[DESIGN\] Notes that a statement of it may add to what its
+    /// database's files hold, as an INSERT or an UPDATE may, so its writes
+    /// to the log are admitted by STORAGE.MAX_BYTES (RULES.md D1482). It is
+    /// noted once a statement, and not of a transaction with no log.
+    pub(crate) fn mark_growing(&self) {
+        if let Some(log) = &self.origin.log {
+            lock_builtin(&self.tx_log(log).held).grows = true;
+        }
+    }
+
+    /// \[DESIGN\] Of a transaction noted growing (`mark_growing`), the
+    /// bytes of the records it holds still to be written, which its commit
+    /// writes; none of one not (RULES.md D1482).
+    pub(crate) fn growing_bytes(&self) -> Option<u64> {
+        let tx_log = self.pending.get()?;
+        let held = lock_builtin(&tx_log.held);
+        held.grows.then(|| u64::try_from(held.bytes.len()).unwrap_or(u64::MAX))
+    }
+
+    /// Whether it wrote a change to the log, or holds one to write.
+    pub(crate) fn logged(&self) -> bool {
+        self.state().is_ok_and(|st| st.logged)
     }
 
     /// Whether a record of it may have reached the log, so its end is

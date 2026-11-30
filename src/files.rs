@@ -36,6 +36,7 @@ use std::time::Duration;
 use crate::disk::io::{DiskFile, Durability, FileLock, FileSystem, Holding, OpenMode};
 use crate::error::{Code, Result, SqlError};
 use crate::sync::Signal;
+use meter::Moved;
 
 /// \[DESIGN\] The default of FILES.MAX_OPEN. It is half the 1024 most
 /// systems allow a process by default. The other half is left for the
@@ -71,6 +72,10 @@ pub struct Registry {
     noted: Mutex<HashMap<u64, Weak<noted::Entry>>>,
     /// What it tells, and where (`told.rs`).
     teller: told::Teller,
+    /// The bytes its files hold (`meter.rs`), and the room left them
+    /// (`room.rs`, RULES.md D1480, D1482).
+    meter: meter::Meter,
+    room: room::Room,
 }
 
 /// \[DESIGN\] A file, as INFORMATION_SCHEMA.FILES shows it.
@@ -124,6 +129,8 @@ struct Handle {
     /// The failure of a sync as it was to be closed, which no caller has
     /// seen. Its next sync returns it.
     lost: Mutex<Option<SqlError>>,
+    /// Its length as the count of bytes holds it (`meter.rs`), if counted.
+    cell: Option<Arc<meter::Cell>>,
 }
 
 /// What came of closing a handle's descriptor.
@@ -443,14 +450,15 @@ impl DiskFile for Managed {
     }
     fn write_all_at(&self, data: &[u8], offset: u64) -> Result<()> {
         self.handle.registry.fenced(&self.handle.path)?;
-        self.handle.write(self.id, |f| f.write_all_at(data, offset))
+        let end = Moved::Reached(offset.saturating_add(u64::try_from(data.len()).unwrap_or(u64::MAX)));
+        self.handle.write(self.id, |f| self.handle.counted(f, f.write_all_at(data, offset), &end))
     }
     fn size(&self) -> Result<u64> {
         self.handle.with(self.id, Use::Read, |f| f.size())
     }
     fn set_size(&self, size: u64) -> Result<()> {
         self.handle.registry.fenced(&self.handle.path)?;
-        self.handle.write(self.id, |f| f.set_size(size))
+        self.handle.write(self.id, |f| self.handle.counted(f, f.set_size(size), &Moved::Sized(size)))
     }
     fn sync(&self, durability: Durability) -> Result<()> {
         self.handle.registry.fenced(&self.handle.path)?;
@@ -500,6 +508,7 @@ impl FileSystem for FileManager {
         let file = file.inspect_err(|_| {
             self.registry.open.fetch_sub(1, Ordering::AcqRel);
         })?;
+        let cell = self.registry.meter.cell(path, mode, &*file);
         let reopen = match mode {
             OpenMode::CreateNew | OpenMode::ReadWrite => OpenMode::ReadWrite,
             OpenMode::ReadOnly => OpenMode::ReadOnly,
@@ -514,18 +523,20 @@ impl FileSystem for FileManager {
             registry: Arc::clone(&self.registry),
             dirty: AtomicBool::new(false),
             lost: Mutex::new(None),
+            cell,
         });
         self.registry.locked().insert(id, Arc::downgrade(&handle));
         Ok(Box::new(Managed { id, handle }))
     }
     fn remove(&self, path: &Path) -> Result<()> {
         self.registry.fenced(path)?;
-        self.inner.remove(path)
+        self.inner.remove(path).inspect(|()| self.registry.meter.removed(path))
     }
     /// A failure told to the database's sink, as no caller tells it.
     fn discard(&self, path: &Path) {
-        if let Err(e) = self.registry.fenced(path).and_then(|()| self.inner.remove(path)) {
-            self.registry.tell_failed(&e);
+        match self.registry.fenced(path).and_then(|()| self.inner.remove(path)) {
+            Ok(()) => self.registry.meter.removed(path),
+            Err(e) => self.registry.tell_failed(&e),
         }
     }
     fn exists(&self, path: &Path) -> Result<bool> {
@@ -535,12 +546,12 @@ impl FileSystem for FileManager {
     fn rename(&self, from: &Path, to: &Path) -> Result<()> {
         self.registry.fenced(from)?;
         self.registry.fenced(to)?;
-        self.inner.rename(from, to)
+        self.inner.rename(from, to).inspect(|()| self.registry.meter.renamed(from, to))
     }
     /// Fenced as a removal is.
     fn remove_tree(&self, path: &Path) -> Result<()> {
         self.registry.fenced(path)?;
-        self.inner.remove_tree(path)
+        self.inner.remove_tree(path).inspect(|()| self.registry.meter.removed(path))
     }
     fn create_dir_all(&self, path: &Path) -> Result<()> {
         self.inner.create_dir_all(path)
@@ -563,8 +574,10 @@ impl FileSystem for FileManager {
 
 mod classes;
 mod fence;
+mod meter;
 mod noted;
 pub mod plugins;
+mod room;
 mod spent;
 mod told;
 

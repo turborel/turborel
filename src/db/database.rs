@@ -186,7 +186,11 @@ impl Database {
 
     /// Keeps `files` as those it was opened from.
     pub(super) fn attach_files(&self, files: DatabaseFiles) -> Result<()> {
-        self.snapshot()?.rekey.attach(files.data.clone(), Arc::clone(&files.catalog));
+        let st = self.snapshot()?;
+        st.rekey.attach(files.data.clone(), Arc::clone(&files.catalog));
+        // [DESIGN] RULES.md D1482. Its free pages are taken from what it holds.
+        st.files.hold_data(files.data.clone());
+        drop(st);
         *lock(&self.0.files)? = Some(Arc::new(files));
         // Written in the formats its settings say, restored or given.
         self.tell_formats()
