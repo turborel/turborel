@@ -144,7 +144,7 @@ sent, a block of its own that only the thread holding its wire writes.
 As a connection's row goes, its bytes are added to the sum of those
 closed. The database's own counts, of rows, pages and the log, are kept
 where their work is, and are summed through a handle that keeps the
-database no longer than a read. So no statement and no reply takes a
+database alive only through a read. So no statement and no reply takes a
 lock to be counted, and the sums are made as the server's table of
 counts is read.
 
