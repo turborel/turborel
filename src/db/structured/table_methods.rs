@@ -1,9 +1,10 @@
 //! Table/method privileges [ISO/IEC 9075-2:2023 §4.42.2, §12.2, §12.3,
-//! §12.7, §11.57 GR3] (Feature S024): the methods a `<privilege method
-//! list>` names, each a method of the table's type the grantor or revoker
-//! holds EXECUTE on, and those an overriding method takes over (RULES.md
-//! D81). Those SELECT on a typed table grants with it are found as they
-//! are read (`catalog::privileges::granted`).
+//! §12.7, §11.57 GR3] (Feature S024). These are the methods a `<privilege
+//! method list>` names. Each is a method of the table's type that the
+//! grantor or revoker holds EXECUTE on. An overriding method takes over the
+//! privileges on the method it overrides (RULES.md D81). The methods that
+//! SELECT on a typed table grants with it are found as privileges are read
+//! (`catalog::privileges::granted`).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -53,8 +54,8 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §12.3 SR6, §10.6] The specific name of the
-    /// method of `of` the designator `d` names: an observer's or a
-    /// mutator's by its specific name, an SQL-invoked method's as §10.6
+    /// method of `of` the designator `d` names. An observer or a mutator is
+    /// named by its specific name, and an SQL-invoked method as §10.6
     /// designates it.
     fn method_of_list(&self, (auth, schema): (&str, &str), d: &RoutineDesignator, of: &BTreeSet<QualifiedName>) -> Result<QualifiedName> {
         let named = qualify(&d.name, schema);
@@ -70,7 +71,7 @@ impl State {
     }
 
     /// Whether `auth` holds EXECUTE on the method of specific name
-    /// `specific`: as the owner of its schema, or as granted on its
+    /// `specific`, as the owner of its schema or by a grant on its
     /// SQL-invoked method, observer or mutator.
     fn executes_method(&self, auth: &str, specific: &QualifiedName) -> bool {
         let catalog = &*self.catalog;

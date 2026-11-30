@@ -2,21 +2,24 @@
 //! [XQuery §3.7.3.1], as XMLELEMENT and XMLFOREST evaluate it [ISO/IEC
 //! 9075-14:2006 draft §10.13 GR4c viii].
 //!
-//! \[DESIGN\] RULES.md D106: the content is read once into pieces, its
-//! attributes, text and nodes to copy, and the element built from them
-//! with `Builder`, each node copied by the tree's links, so nothing
-//! recurses.
+//! \[DESIGN\] The content is read once into pieces, its attributes, text
+//! and nodes to copy. The element is built from them with `Builder`, each
+//! node copied by the tree's links, so nothing recurses (RULES.md D106).
+
+use std::collections::HashSet;
 
 use super::sequence::{Item, Node, Sequence};
-use super::tree::{Annotation, Binding, Builder, ElementStart, Kind, NodeId, QName, Specified, Tree, XML_PREFIX};
+use super::tree::{
+    Annotation, Binding, Builder, Copying, ElementStart, Kind, NodeId, QName, Specified, Tree, XML_PREFIX, copied_attribute,
+};
 use crate::error::{Code, Result, SqlError, SqlState};
 
 /// The one separator XQuery puts between adjacent atomic values made a
 /// text node [XQuery §3.7.1.3].
 const SEPARATOR: &str = " ";
 
-/// \[DESIGN\] What a prefix XQuery makes of its own is [XQuery §3.7.4]:
-/// this, then a number.
+/// \[DESIGN\] The stem of a prefix XQuery makes of its own [XQuery
+/// §3.7.4]. A number follows it.
 const MADE_PREFIX: &str = "ns";
 
 /// A part of an element's content sequence [XQuery §3.7.1.3].
@@ -25,7 +28,7 @@ enum Piece<'a> {
     Attribute(Specified),
     /// Text, adjacent text and atomic values joined.
     Text(String),
-    /// A node of a tree to copy: an element, comment or processing
+    /// A node of a tree to copy, an element, comment or processing
     /// instruction.
     Copy(&'a Tree, NodeId),
 }
@@ -37,14 +40,7 @@ fn xquery_error(what: &str, code: &str) -> SqlError {
         .with_state(SqlState::XQUERY_ERROR)
 }
 
-/// Attribute `id` of `tree`, copied as construction mode preserve keeps
-/// it [XQuery §3.7.1.3].
-fn copied_attribute(tree: &Tree, id: NodeId) -> Specified {
-    let name = tree.name(id).cloned().unwrap_or_else(|| QName::local(""));
-    Specified { name, value: tree.content(id).to_owned(), is_id: tree.is_id(id), is_idrefs: tree.is_idrefs(id) }
-}
-
-/// `piece` added after `out`'s pieces: text to text before it.
+/// `piece` added after `out`'s pieces, text joined to text before it.
 fn push<'a>(out: &mut Vec<Piece<'a>>, piece: Piece<'a>) {
     if let (Some(Piece::Text(before)), Piece::Text(more)) = (out.last_mut(), &piece) {
         before.push_str(more);
@@ -53,25 +49,36 @@ fn push<'a>(out: &mut Vec<Piece<'a>>, piece: Piece<'a>) {
     out.push(piece);
 }
 
-/// The pieces of node `node`: a document node's children, else itself.
-fn node_pieces<'a>(out: &mut Vec<Piece<'a>>, node: &'a Node) {
+/// The pieces of node `node`, a document node's children, else itself.
+/// An attribute is copied as construction mode preserve keeps it [XQuery
+/// §3.7.1.3].
+///
+/// # Errors
+///
+/// SQLCODE -900 of an attribute of no name, which no tree has.
+fn node_pieces<'a>(out: &mut Vec<Piece<'a>>, node: &'a Node) -> Result<()> {
     let tree = node.tree();
     let ids: Vec<NodeId> = if node.kind() == Some(Kind::Document) { tree.children(node.id()).collect() } else { vec![node.id()] };
     for id in ids {
         let piece = match tree.kind(id) {
-            Some(Kind::Attribute) => Piece::Attribute(copied_attribute(tree, id)),
+            Some(Kind::Attribute) => Piece::Attribute(copied_attribute(tree, id, Copying::PRESERVE)?),
             Some(Kind::Text) => Piece::Text(tree.content(id).to_owned()),
             Some(Kind::Element | Kind::Comment | Kind::ProcessingInstruction | Kind::Document) | None => Piece::Copy(tree, id),
         };
         push(out, piece);
     }
+    Ok(())
 }
 
-/// The pieces of `content`, in order: each run of adjacent atomic values
-/// a text of their lexical forms a space apart; a document node its
-/// children; a text node its text; adjacent text one, and none empty
-/// [XQuery §3.7.1.3].
-fn pieces<'a>(content: &[&'a Sequence]) -> Vec<Piece<'a>> {
+/// The pieces of `content`, in order [XQuery §3.7.1.3]. Each run of
+/// adjacent atomic values is a text of their lexical forms a space apart.
+/// A document node gives its children, and a text node its text. Adjacent
+/// text is one piece, and none is empty.
+///
+/// # Errors
+///
+/// As `node_pieces`.
+fn pieces<'a>(content: &[&'a Sequence]) -> Result<Vec<Piece<'a>>> {
     let mut out: Vec<Piece<'a>> = Vec::new();
     let mut run: Vec<&str> = Vec::new();
     for item in content.iter().flat_map(|s| s.items()) {
@@ -82,7 +89,7 @@ fn pieces<'a>(content: &[&'a Sequence]) -> Vec<Piece<'a>> {
                     push(&mut out, Piece::Text(run.join(SEPARATOR)));
                     run.clear();
                 }
-                node_pieces(&mut out, node);
+                node_pieces(&mut out, node)?;
             }
         }
     }
@@ -90,10 +97,10 @@ fn pieces<'a>(content: &[&'a Sequence]) -> Vec<Piece<'a>> {
         push(&mut out, Piece::Text(run.join(SEPARATOR)));
     }
     out.retain(|p| if let Piece::Text(t) = p { !t.is_empty() } else { true });
-    out
+    Ok(out)
 }
 
-/// A child of the element made: text, or a node of a tree to copy.
+/// A child of the element made, text or a node of a tree to copy.
 enum Child<'a> {
     /// Text.
     Text(String),
@@ -116,12 +123,12 @@ fn made_prefix(bindings: &[Binding], like: Option<&str>) -> Box<str> {
     }
 }
 
-/// `name` bound in `bindings` [XQuery §3.7.4]: a binding added for its
-/// prefix, or the default namespace if it has none and is an element's,
-/// unless one binds it to its URI; its prefix changed to one made if a
-/// binding names another URI, or it is an attribute's in a namespace
-/// with none. A name in no namespace has no prefix; one of `xml` is
-/// bound already.
+/// `name` bound in `bindings` [XQuery §3.7.4]. A binding is added for its
+/// prefix, or for the default namespace if it is an element's with no
+/// prefix, unless one binds it to its URI already. Its prefix is changed
+/// to one made if a binding gives it another URI, or if it is an
+/// attribute's name in a namespace with no prefix. A name in no namespace
+/// has no prefix, and a name of `xml` is bound already.
 fn bind(bindings: &mut Vec<Binding>, name: &mut QName, attribute: bool) {
     let Some(uri) = name.uri.clone().filter(|u| !u.is_empty()) else {
         name.prefix = None;
@@ -145,10 +152,10 @@ fn bind(bindings: &mut Vec<Binding>, name: &mut QName, attribute: bool) {
 
 /// [§10.13 GR4c iv to ix] The element `element { $QNAME } { $SEQ }` makes
 /// [XQuery §3.7.3.1], $QNAME `name` and $SEQ `attributes` then the items
-/// of `content`, standing alone: its attributes those of $SEQ, before any
-/// other node of it; its children copies of the other nodes and text of
-/// the atomic values [XQuery §3.7.1.3]; its bindings those its names need
-/// [XQuery §3.7.4].
+/// of `content`, standing alone. Its attributes are those of $SEQ, which
+/// come before any other node of it. Its children are copies of the other
+/// nodes, and text of the atomic values [XQuery §3.7.1.3]. Its bindings
+/// are those its names need [XQuery §3.7.4].
 ///
 /// # Errors
 ///
@@ -157,7 +164,7 @@ fn bind(bindings: &mut Vec<Binding>, name: &mut QName, attribute: bool) {
 /// SQLCODE -900 if the tree would be beyond turborel's limits.
 pub fn element(mut name: QName, mut attributes: Vec<Specified>, content: &[&Sequence]) -> Result<Sequence> {
     let mut children = Vec::new();
-    for piece in pieces(content) {
+    for piece in pieces(content)? {
         match piece {
             Piece::Attribute(a) => {
                 if !children.is_empty() {
@@ -169,8 +176,10 @@ pub fn element(mut name: QName, mut attributes: Vec<Specified>, content: &[&Sequ
             Piece::Copy(tree, id) => children.push(Child::Copy(tree, id)),
         }
     }
-    for (i, a) in attributes.iter().enumerate() {
-        if attributes.iter().skip(i.saturating_add(1)).any(|b| b.name.same(&a.name)) {
+    // One pass, each expanded name kept once, as `QName::same` compares.
+    let mut seen = HashSet::with_capacity(attributes.len());
+    for a in &attributes {
+        if !seen.insert((a.name.uri.as_deref(), &*a.name.local)) {
             return Err(xquery_error(&format!("two attributes are named {}", a.name.local), "err:XQDY0025"));
         }
     }

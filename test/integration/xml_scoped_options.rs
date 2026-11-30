@@ -1,5 +1,5 @@
 //! SQL/XML's `<XML lexically scoped options>` [ISO/IEC 9075-14:2006 draft
-//! §11.3]: XMLNAMESPACES and XMLBINARY of a `<with clause>` [§7.2], of
+//! §11.3]. XMLNAMESPACES and XMLBINARY of a `<with clause>` [§7.2], of
 //! DELETE, INSERT, MERGE and UPDATE [§14.3 to §14.7], of a generation
 //! expression, a CHECK and an assertion [§12.1, §12.2, §12.4], and of a
 //! compound statement [§15.1], each in scope of what it is written in.
@@ -15,7 +15,7 @@ const BASE64: &str = "D7c=";
 /// XMLELEMENT "p" of PHOTO, serialized.
 const ELEMENT: &str = "XMLSERIALIZE(CONTENT XMLELEMENT(NAME \"p\", PHOTO) AS VARCHAR(100))";
 
-/// The DDL of schema A: table E of an INTEGER ID and a VARBINARY(4)
+/// The DDL of schema A, with table E of an INTEGER ID and a VARBINARY(4)
 /// PHOTO, and table X of an INTEGER ID and a VARCHAR(100) V.
 const SCHEMA: &str = "CREATE SCHEMA AUTHORIZATION A \
      CREATE TABLE E (ID INTEGER, PHOTO VARBINARY(4)) CREATE TABLE X (ID INTEGER, V VARCHAR(100))";
@@ -49,7 +49,7 @@ fn p(encoding: &str) -> String {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.2 SR3, §11.3, §6.14 GR1, GR2,
 /// §6.15 GR1, GR2, §6.6 SR1, SR2, GR3, GR4k iii, §9.5 GR8b ii] [XQueryFO
-/// §17.1.7] XMLBINARY of a query: XMLELEMENT, XMLFOREST and XMLCAST
+/// §17.1.7] XMLBINARY of a query. XMLELEMENT, XMLFOREST and XMLCAST
 /// write a binary string in base64 of BASE64, USING or not, in hex of
 /// HEX; outside any scope, in hex [§6.6 SR1b]; XMLCAST to XML(SEQUENCE)
 /// gives an `xs:base64Binary`, and of XML to a binary string reads
@@ -89,7 +89,7 @@ fn query_level_binary_encoding_7_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.2 SR2, §10.12 SR2, §6.14 SR1]
-/// XMLNAMESPACES of a query: a prefix and the default namespace it
+/// XMLNAMESPACES of a query. A prefix and the default namespace it
 /// declares name XMLELEMENT's and XMLFOREST's elements and attributes; an
 /// XMLELEMENT's own declaration is more inner, NO DEFAULT too; XMLQUERY's
 /// statically known namespaces and default element namespace are those
@@ -116,7 +116,7 @@ fn query_level_namespaces_7_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.2 SR2, SR3, CR3] (X135) the
-/// scope of a query's options is its whole `<query expression>`: its
+/// scope of a query's options is its whole `<query expression>`, its
 /// subqueries, derived tables, `<with list element>`s and the operands
 /// of its set operations; a `<with clause>` within is more inner, so its
 /// options are searched first, and a nested XMLELEMENT's declaration
@@ -155,10 +155,10 @@ fn scope_is_the_query_expression_7_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §7.2 SR1, SR4, §11.3 SR1 to SR7]
-/// the rules of a `<with clause>`'s options, each broken one SQLCODE
-/// -103: options, a list or both; a comma between both and none else; at
-/// most one declaration and one encoding; the rules of a declaration.
-/// Text that is no option, SQLCODE -104.
+/// the rules of a `<with clause>`'s options, each broken one SQLCODE -103.
+/// They are options, a list or both; a comma between both and none else; at
+/// most one declaration and one encoding; the rules of a declaration. Text
+/// that is no option is SQLCODE -102.
 #[test]
 fn option_rules_7_2_11_3() {
     let db = photos();
@@ -205,7 +205,7 @@ fn option_rules_7_2_11_3() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §14.3 to §14.7 SR1, SR2] WITH's
 /// options of DELETE, INSERT, MERGE and UPDATE, searched and positioned,
-/// in scope of the whole statement: its query, its SET values and its
+/// in scope of the whole statement, its query, its SET values and its
 /// conditions; prepared too; none beyond it.
 #[test]
 fn statement_options_14_3_to_14_7() {
@@ -239,7 +239,7 @@ fn statement_options_14_3_to_14_7() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §15.1 SR1, SR2] DECLARE's
-/// options of a compound statement in scope of what it holds: its
+/// options of a compound statement in scope of what it holds, its
 /// statements and values, a compound statement within, whose own are more
 /// inner, and a statement's own WITH more inner still; of a procedure's
 /// body and a trigger's action too.
@@ -274,7 +274,7 @@ fn compound_statement_options_15_1() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §12.1 SR1, SR2, §12.2 SR1, SR2,
 /// §12.4 SR1, SR2, §7.2 SR3] [ISO/IEC 9075-11:2006 draft §6.14
-/// Description 2a] [DESIGN] RULES.md D106: a generation expression's, a
+/// Description 2a] [DESIGN] RULES.md D106. A generation expression's, a
 /// CHECK's and an assertion's options, and a view's and a routine's, are
 /// kept with the text the catalog keeps, so they bind the same when it
 /// is read again, after the database is opened again too, as are a

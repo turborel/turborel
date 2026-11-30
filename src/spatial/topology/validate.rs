@@ -1,13 +1,13 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19] ST_ValidateTopoGeo:
-//! the topological inconsistencies of a topology, one row each, in the
-//! order of the text's checks.
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.19] ST_ValidateTopoGeo.
+//! It gives the topological inconsistencies of a topology, one row each,
+//! in the order of the text's checks.
 //!
-//! Readings. Each unordered pair of coincident nodes and of crossing edges
-//! is given once, the lesser identifier first, as is each pair of
-//! overlapping faces; "face within face" is given of each ordered pair.
-//! ST_Crosses of a curve and a point is not defined [§5.1.51], so an edge
-//! "crosses" a node it passes through between its ends, and two edges
-//! cross where they meet anywhere but at a node both end at. The universal
+//! Each unordered pair of coincident nodes, of crossing edges and of
+//! overlapping faces is given once, the lesser identifier first. "Face
+//! within face" is given of each ordered pair. ST_Crosses of a curve and a
+//! point is the null value [§5.1.51]. So an edge is taken to cross a node
+//! it passes through between its ends, and two edges cross where they
+//! meet anywhere but at a node both end at. The universal
 //! face has no edges when the topology has only isolated nodes, so it is
 //! not reported as a face without edges. A face's geometry is the polygon
 //! of ST_GetFaceGeometry.
@@ -58,7 +58,7 @@ fn problem(error: &'static str, first: Option<i32>, second: Option<i32>) -> Prob
     Problem { error, primitive1: first, primitive2: second }
 }
 
-/// [§11.3.19] ST_ValidateTopoGeo: the inconsistencies of `topo`.
+/// [§11.3.19] ST_ValidateTopoGeo, the inconsistencies of `topo`.
 ///
 /// # Errors
 ///
@@ -137,13 +137,15 @@ fn mismatches(topo: &Topology, out: &mut Vec<Problem>) -> Result<()> {
     let mut ends = Vec::new();
     for (id, e) in &topo.edges {
         let line = line_of(&e.geometry)?;
-        for (node, at) in [(e.start, line.first()), (e.end, line.last())] {
+        // Which end is checked is carried, not read back from the node,
+        // because a closed edge starts and ends at one node.
+        for (node, at, is_end) in [(e.start, line.first(), false), (e.end, line.last(), true)] {
             let fits = match topo.nodes.get(&node) {
                 Some(n) => at.is_some_and(|p| point_of(&n.geometry).is_ok_and(|q| same(*p, q))),
                 None => false,
             };
             if !fits {
-                ends.push((*id, node, at.is_some() && node == e.end));
+                ends.push((*id, node, is_end));
             }
         }
     }

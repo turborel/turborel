@@ -113,11 +113,25 @@ fn invalid_orders_name_the_rule_broken() {
         (r#"<order><shipTo country="UK"><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-au"),
         (r#"<order colour="red"><shipTo><name>A</name><zip>1</zip></shipTo><item/></order>"#, "cvc-complex-type.3.2.1"),
         ("<order><shipTo>text<name>A</name><zip>1</zip></shipTo><item/></order>", "cvc-complex-type.2.3"),
-        ("<order><shipTo><name>A<b/></name><zip>1</zip></shipTo><item/></order>", "cvc-complex-type.2.2"),
+        ("<order><shipTo><name>A<b/></name><zip>1</zip></shipTo><item/></order>", "cvc-type.3.1.2"),
     ];
     for (text, rule) in cases {
         assert!(broken(ORDER, text).contains(rule), "{text}");
     }
+}
+
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4
+/// cvc-type.3.1.2, §3.4.4 cvc-complex-type.2.2] an element child of an
+/// element of a simple type breaks cvc-type.3.1.2, and of one of a complex
+/// type of simple content cvc-complex-type.2.2. Regression: both cited the
+/// latter.
+#[test]
+fn element_children_of_simple_content_cite_their_rule() {
+    let simple = broken(r#"<xs:element name="n" type="xs:int"/>"#, "<n>1<b/></n>");
+    assert!(simple.contains("cvc-type.3.1.2") && !simple.contains("cvc-complex-type"), "{simple}");
+    let body = r#"<xs:complexType name="c"><xs:simpleContent><xs:extension base="xs:int"/></xs:simpleContent></xs:complexType>
+        <xs:element name="n" type="c"/>"#;
+    assert!(broken(body, "<n>1<b/></n>").contains("cvc-complex-type.2.2"));
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [XQuery §3.13] strict validation of an element with no
@@ -151,9 +165,9 @@ fn operands_are_documents_or_elements() {
     assert_eq!(validate(&s, &text, Mode::Strict).unwrap().unwrap_err().code, NOT_A_NODE);
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4 cvc-elt.3] [XQueryDM §6.2.4] xsi:nil: of a
-/// nillable declaration, true, the element is nilled, empty, with no
-/// typed value; with content, or of a declaration not nillable, invalid.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4 cvc-elt.3] [XQueryDM §6.2.4] an xsi:nil of
+/// true nils an element of a nillable declaration, so it is empty with no
+/// typed value. With content, or of a declaration not nillable, it is invalid.
 #[test]
 fn xsi_nil_nils_elements_declared_nillable() {
     let body = r#"<xs:element name="r"><xs:complexType><xs:sequence>
@@ -209,9 +223,9 @@ fn substitution_groups_stand_for_their_head() {
     assert!(broken(body, "<r><shape/></r>").contains("cvc-complex-type.2.4"));
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.10.4] [Schema1 §3.10.1] wildcards: strict needs a
-/// declaration, lax validates by one if there is one, skip validates
-/// nothing; a namespace not allowed is not matched.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.10.4] [Schema1 §3.10.1] a strict wildcard needs a
+/// declaration, a lax one validates by one if there is one, and skip
+/// validates nothing. A namespace not allowed is not matched.
 #[test]
 fn wildcards_process_contents() {
     let body = |process: &str| {
@@ -240,9 +254,9 @@ fn all_groups_take_any_order() {
     assert!(broken(body, "<r><a/><a/></r>").contains("cvc-complex-type.2.4"));
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.11.4 cvc-identity-constraint] [XQuery §3.13] keys
-/// and keyrefs of a document: a key's values unique and present, a
-/// keyref's found among its key's; not checked of an element node.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.11.4 cvc-identity-constraint] [XQuery §3.13] a
+/// key's values in a document are unique and present, and a keyref's are
+/// found among its key's. They are not checked of an element node.
 #[test]
 fn identity_constraints_hold_in_documents() {
     let body = r#"<xs:element name="r"><xs:complexType><xs:sequence>
@@ -261,9 +275,9 @@ fn identity_constraints_hold_in_documents() {
     assert!(validate(&s, &root, Mode::Strict).unwrap().is_ok());
 }
 
-/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4 cvc-id] [XQueryDM §6.3.4] the ID/IDREF table:
-/// an IDREF to no ID, and an ID given twice, are invalid; IDs and IDREFS
-/// are marked is-id and is-idrefs, an IDREFS's typed value a list.
+/// Verifies: [ISO/IEC 9075-14:2006 draft §10.22] [Schema1 §3.3.4 cvc-id] [XQueryDM §6.3.4] by the ID/IDREF
+/// table an IDREF to no ID, and an ID given twice, are invalid. IDs and
+/// IDREFS are marked is-id and is-idrefs, an IDREFS's typed value a list.
 #[test]
 fn ids_and_idrefs() {
     let body = r#"<xs:element name="r"><xs:complexType><xs:sequence>

@@ -8,11 +8,11 @@ use turborel::error::Code;
 use super::{agree, change, compacted, graph, probed};
 use crate::common::{exec, expected, rows};
 
-/// Verifies: [EXTENSION] RULES.md D38, D41: of ADJACENCY.CSR_BYTES too
-/// small for a compacted adjacency, 0 or a few bytes, maintenance builds
-/// none, and lookups read the tree alone, still the scan's; set in place
-/// by ALTER INDEX, a compacted adjacency built is dropped, and lookups
-/// stay the scan's.
+/// Verifies: [EXTENSION] RULES.md D38, D41. Of ADJACENCY.CSR_BYTES too
+/// small for a compacted adjacency, 0 or 4,096 bytes, maintenance builds
+/// none, and lookups read the tree alone, still the scan's. Set in place
+/// by ALTER INDEX, it drops a compacted adjacency built, lookups stay the
+/// scan's, and INDEX_OPTIONS shows the change made in place.
 #[test]
 fn a_budget_too_small_reads_the_tree() {
     for bytes in ["0", "4096"] {
@@ -38,7 +38,7 @@ fn a_budget_too_small_reads_the_tree() {
     assert_eq!(rows(&s, set), expected(&["0,IN PLACE"]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: an index of DIRECTION OUT or IN,
+/// Verifies: [EXTENSION] RULES.md D41. An index of DIRECTION OUT or IN,
 /// or of two source columns, finds what a scan finds; ALTER INDEX of its
 /// layout makes it anew; options out of range, or a layout with no
 /// destination column, are refused.
@@ -71,8 +71,11 @@ fn layouts_find_alike() {
 }
 
 /// Verifies: [EXTENSION] an included column must be NOT NULL, as a row
-/// with a null in its key has no entry; a column with a collation, indexed
-/// by its sort key, is refused, as a step gives a vertex's own key.
+/// with a null in its key has no entry. A column with a collation, indexed
+/// by its sort key, is refused, as a step gives a vertex's own key. An
+/// index of nullable columns that includes none is made, and a lookup of
+/// a source still finds its rows of a null destination or a null third
+/// column.
 #[test]
 fn indexes_it_cannot_keep_are_refused() {
     let db = Database::new();
@@ -82,14 +85,15 @@ fn indexes_it_cannot_keep_are_refused() {
     )
     .unwrap();
     let s = db.session("G");
-    assert!(exec(&s, "CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)").is_err());
-    assert!(exec(&s, "CREATE INDEX E_ADJ ON E (NAME, DST) USING adjacency").is_err());
+    let included = "CREATE INDEX E_ADJ ON E (SRC, DST, AMOUNT) USING adjacency WITH (ADJACENCY.INCLUDE = 1)";
+    assert_eq!(exec(&s, included).err(), Some(Code::Unsupported), "a nullable column included");
+    assert_eq!(exec(&s, "CREATE INDEX E_ADJ ON E (NAME, DST) USING adjacency").err(), Some(Code::Unsupported), "a collated column");
     exec(&s, "CREATE INDEX E_ADJ ON E (SRC, DST) USING adjacency").unwrap();
     exec(&s, "INSERT INTO E VALUES (1, NULL, 1, 'a'), (1, 2, NULL, 'b')").unwrap();
     assert_eq!(rows(&s, "SELECT AMOUNT FROM E WHERE SRC = 1 ORDER BY AMOUNT"), expected(&["1", "NULL"]), "a null endpoint, read");
 }
 
-/// Verifies: [EXTENSION] RULES.md D49: a temporary table's adjacency
+/// Verifies: [EXTENSION] RULES.md D49. A temporary table's adjacency
 /// index holds each session's own rows, and its lookups find them alone.
 #[test]
 fn a_temporary_table_has_an_adjacency_index_of_its_own_rows() {
@@ -108,7 +112,7 @@ fn a_temporary_table_has_an_adjacency_index_of_its_own_rows() {
     assert_eq!(rows(&one, "SELECT DST FROM T WHERE SRC = 5"), expected(&["7"]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D35: the planner looks each row of a
+/// Verifies: [EXTENSION] RULES.md D35. The planner looks each row of a
 /// selective table up in the adjacency index for a join equating its
 /// column with the source, the rows those of the scan's join.
 #[test]

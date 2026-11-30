@@ -4,9 +4,9 @@
 //! (`functions/sum.rs`). A statement reads fewer than 2^63 rows, the bound
 //! COUNT rests on (RULES.md D552), which is fewer than 10^`ROW_DIGITS`. So
 //! the sum of exact values of precision p has at most p + `ROW_DIGITS`
-//! digits, at their scale, and while those are within
-//! `MAX_EXACT_PRECISION` it raises nothing, on the way or finished: 10^38
-//! is less than 2^127. AVG keeps the same sum, and its mean is within its
+//! digits, at their scale. While those are within `MAX_EXACT_PRECISION`
+//! it raises nothing, on the way or finished, because 10^38 is less than
+//! 2^127. AVG keeps the same sum, and its mean is within its
 //! values' digits before the point with `AVG_EXTRA_SCALE` more after it
 //! [X3.135-1986 §5.8 SR9c], so it raises nothing either. COUNT, MAX and
 //! MIN raise nothing of their own.
@@ -28,7 +28,7 @@ fn argument(a: &AggCall, types: Types<'_>, depth: usize) -> Option<(u32, u32)> {
 
 /// Whether `a`, a SUM or an AVG, is of exact values whose sum is always
 /// within `MAX_EXACT_PRECISION` digits, so the function itself raises
-/// nothing, whatever rows it is given; `types` gives the declared types
+/// nothing, whatever rows it is given. `types` gives the declared types
 /// of its input's columns. Its argument and filter are judged apart.
 pub fn total_fits(a: &AggCall, types: Types<'_>) -> bool {
     argument(a, types, 0).is_some_and(|(p, _)| p.saturating_add(ROW_DIGITS) <= MAX_EXACT_PRECISION)
@@ -41,9 +41,9 @@ pub fn set_function_type(a: &AggCall, types: Types<'_>) -> Option<DataType> {
     result_type(a, types, 0)
 }
 
-/// The type the values of `a` are within, if known: of SUM and AVG of
-/// bounded exact values, as the module says, capped at the result's; of
-/// MAX and MIN, their argument's; of COUNT, its result's.
+/// The type the values of `a` are within, if known. For SUM and AVG of
+/// bounded exact values it is as the module says, capped at the result's.
+/// For MAX and MIN it is their argument's, and for COUNT its result's.
 pub(super) fn result_type(a: &AggCall, types: Types<'_>, depth: usize) -> Option<DataType> {
     let exact = |(precision, scale): (u32, u32)| {
         let fits = precision <= MAX_EXACT_PRECISION && scale <= precision;
@@ -66,7 +66,7 @@ pub(super) fn result_type(a: &AggCall, types: Types<'_>, depth: usize) -> Option
     }
 }
 
-// Unit tests: the sums that fit, and a grouping's columns' types (RULES.md
-// R-TEST-1).
+// Unit tests of the sums that fit, and of a grouping's columns' types
+// (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

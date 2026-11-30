@@ -1,17 +1,19 @@
-//! The `<JSON predicate>` IS JSON [ISO/IEC 9075-2:2023 §8.22]: whether a
+//! The `<JSON predicate>` IS JSON [ISO/IEC 9075-2:2023 §8.22], whether a
 //! string is a JSON text, of the item kind its `<JSON predicate type
-//! constraint>` names, under its `<JSON key uniqueness constraint>`; and
-//! IS NOT JSON, its negation \[SR4\].
+//! constraint>` names, under its `<JSON key uniqueness constraint>`. IS
+//! NOT JSON is its negation \[SR4\].
 //!
-//! \[DESIGN\] turborel has no JSON type (Feature T801), so the
-//! `<JSON predicate input>` is a `<string value expression>`, FORMAT JSON
-//! explicit or implicit \[SR1\], and \[GR2c\] applies: the string is parsed
-//! [§9.42]. A failed parse is False \[GR3a\] only if its STATUS is an
-//! exception condition of §9.42's, SQLSTATE 22032 or 22037. A limit of
-//! turborel's reached is no answer the rules give and is raised: a text
-//! nested deeper than `MAX_NESTING` (SQLCODE -900, RULES.md D18), or a
-//! number no number of turborel's holds exactly (SQLSTATE 22003), which
-//! is still of RFC 8259's grammar, so still a JSON text.
+//! The `<JSON predicate input>` is a value of the JSON type (Feature T801)
+//! or a string, FORMAT JSON explicit or implicit \[SR1\]. A value of the
+//! JSON type is its item \[GR2b\]. A string is parsed \[GR2c\] [§9.42]. A
+//! failed parse is False \[GR3a\] only if its STATUS is an exception
+//! condition of §9.42's, SQLSTATE 22032 or 22037.
+//!
+//! \[DESIGN\] A limit of turborel's reached is no answer the rules give, so
+//! it is raised. That is a text nested deeper than `MAX_NESTING` (SQLCODE
+//! -900, RULES.md D18), or a number no number of turborel's holds exactly
+//! (SQLSTATE 22003). Such a number is still of RFC 8259's grammar, so its
+//! text is still a JSON text.
 
 use super::binary::NodeKind;
 use super::query::json_text;
@@ -19,7 +21,7 @@ use super::{Item, Keys, parse};
 use crate::error::{Result, SqlError, SqlState};
 use crate::value::Value;
 
-/// [§8.22] A `<JSON predicate type constraint>`: the kind of SQL/JSON item
+/// [§8.22] A `<JSON predicate type constraint>`, the kind of SQL/JSON item
 /// the text is to be. \[SR2\] Without one, VALUE is implicit,
 /// `JsonType::Value`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,11 +44,11 @@ const INPUT_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is
 /// [§8.22 GR] `value IS JSON kind keys`, of the value `value` of the
 /// `<JSON predicate input>`, its `<JSON predicate type constraint>` `kind`
 /// and its `<JSON key uniqueness constraint>` `keys` (\[SR3\] without one,
-/// WITHOUT UNIQUE KEYS, `Keys::Any`): Unknown, the null value, if `value`
-/// is the null value \[GR2a\]; False if it is no JSON text \[GR3a\], has
-/// two members of one key in an object under `Keys::Unique` \[GR3a\], or
-/// is not of `kind` \[GR3b to GR3d\]; else True \[GR3e\]. A character
-/// large object is read whole.
+/// WITHOUT UNIQUE KEYS, `Keys::Any`). It is Unknown, the null value, if
+/// `value` is the null value \[GR2a\]. It is False if `value` is no JSON
+/// text \[GR3a\], has two members of one key in an object under
+/// `Keys::Unique` \[GR3a\], or is not of `kind` \[GR3b to GR3d\]. Else it
+/// is True \[GR3e\]. A character large object is read whole.
 ///
 /// # Errors
 ///
@@ -55,8 +57,8 @@ const INPUT_RULE: &str = "[ISO/IEC 9075-2:2023 §8.22 F] the input of IS JSON is
 /// object longer than one chunk, or a text beyond turborel's limits, as
 /// the module's documentation says.
 pub fn is_json(value: &Value, kind: JsonType, keys: Keys) -> Result<Value> {
-    // [§8.22 GR2b] A value of the JSON type is no text to parse: its
-    // kind alone is judged, its keys unique or not.
+    // [§8.22 GR2b] A value of the JSON type is no text to parse. Its
+    // kind alone is judged, whether its keys are unique or not.
     if let Value::Json(j) = value {
         let node = j.root()?.kind()?;
         return Ok(Value::Bool(node_is_of(node, kind)));
@@ -78,7 +80,7 @@ fn not_json(error: &SqlError) -> bool {
 }
 
 /// [§8.22 SR4] `value IS NOT JSON kind keys`, which is `NOT (value IS JSON
-/// kind keys)`: the negation of `is_json`, Unknown of Unknown.
+/// kind keys)`. It is the negation of `is_json`, and Unknown of Unknown.
 ///
 /// # Errors
 ///

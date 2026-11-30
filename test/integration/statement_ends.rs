@@ -1,5 +1,5 @@
 //! \[DESIGN\] What a statement's end checks, found once for the catalog's
-//! tables (RULES.md D415): no table's foreign keys or reading CHECKs
+//! tables (RULES.md D415). No table's foreign keys or reading CHECKs
 //! looked for where none has one, and each row read once for all its
 //! checks.
 
@@ -9,7 +9,7 @@ use turborel::error::Code;
 use crate::common::exec;
 
 /// Verifies: [ISO/IEC 9075:1992 §10.6 GR3, §11.8, §11.6 GR3]; [DESIGN]
-/// RULES.md D415: statements ended where no table had a foreign key or a
+/// RULES.md D415. Statements ended where no table had a foreign key or a
 /// CHECK that reads tables, a FOREIGN KEY then added by ALTER TABLE, a
 /// table made with one, and a CHECK reading another table added by ALTER
 /// TABLE are each checked at the next statement's end.
@@ -44,9 +44,9 @@ fn constraints_added_after_statements_ended_without_any_are_checked() {
 }
 
 /// Verifies: [X3.135-1986 §6.3 GR1]; [ISO/IEC 9075:1992 §11.6 GR3];
-/// [DESIGN] RULES.md D415: of rows inserted together, each row's NOT NULL
-/// and CHECK constraints are checked of that row, read once for them all:
-/// a null or a false CHECK in a later row refuses the statement.
+/// [DESIGN] RULES.md D415. Of rows inserted together, each row's NOT NULL
+/// and CHECK constraints are checked of that row, read once for them all.
+/// A null or a false CHECK in a later row refuses the statement.
 #[test]
 fn each_row_is_checked_of_its_own_values() {
     let db = Database::new();
@@ -59,7 +59,7 @@ fn each_row_is_checked_of_its_own_values() {
 }
 
 /// Verifies: [ISO/IEC 9075:1992 §10.6 GR3, §4.10.1]; [DESIGN] RULES.md
-/// D421: a row's constraint that cannot be deferred is checked at the
+/// D421. A row's constraint that cannot be deferred is checked at the
 /// statement's end, before, between and after a deferred one held, and a
 /// deferred one waits for the commit.
 #[test]

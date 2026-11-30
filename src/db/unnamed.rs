@@ -1,6 +1,6 @@
-//! \[DESIGN\] Unnamed cursors: a `<cursor specification>` read in one
-//! call, `Session::open_cursor`, as direct SQL's queries are, and a
-//! prepared query's (`Session::open_prepared`), its rows read as they are
+//! \[DESIGN\] Unnamed cursors. One is a `<cursor specification>` read in one
+//! call, `Session::open_cursor`, as direct SQL's queries are, or a prepared
+//! query's (`Session::open_prepared`). Its rows are read as they are
 //! fetched (`db/stream.rs`).
 
 use std::sync::{Arc, Mutex};
@@ -15,18 +15,18 @@ use crate::params::Params;
 use crate::txn::Txn;
 
 impl Session {
-    /// \[DESIGN\] Read a `<cursor specification>` [X3.135-1986 §8.3] in one call: an
-    /// unnamed cursor's rows, as FETCH would return them but without assigning
-    /// them to parameters. It runs in the session's transaction, and is
-    /// closed when that transaction ends.
+    /// \[DESIGN\] Reads a `<cursor specification>` [X3.135-1986 §8.3] in one
+    /// call. It gives an unnamed cursor's rows, as FETCH would return them
+    /// but without assigning them to parameters. It runs in the session's
+    /// transaction, and is closed when that transaction ends.
     ///
     /// # Errors
     ///
     /// Any error of the cursor specification or of reading its rows.
     pub fn open_cursor(&self, sql: &str) -> Result<Cursor> {
         self.wait_if_hinted(sql)?;
-        // [ISO/IEC 9075:1992 §18.1 Table 22] a <direct select statement:
-        // multiple rows>.
+        // [ISO/IEC 9075:1992 §18.1 Table 22] It is a <direct select
+        // statement: multiple rows>.
         self.open_with((commands::SELECT_ROWS, commands::UNRECOGNIZED), |call| self.open_in(call, sql, &Params::new()))
     }
 
@@ -37,13 +37,13 @@ impl Session {
     }
 
     /// An unnamed cursor `open` opens in a call, as `open_cursor` opens
-    /// one: the diagnostics area naming it as `command` says.
+    /// one. The diagnostics area names it as `command` says.
     pub(super) fn open_with(&self, command: (Command, Command), open: impl FnOnce(&super::Call<'_>) -> Result<Cursor>) -> Result<Cursor> {
         let call = self.enter()?;
         self.emptied(command);
         let opened = open(&call);
-        // [ISO/IEC 9075:1992 §3.3.4.1] with a warning its rows raised as it
-        // opened (`Session::warning`).
+        // [ISO/IEC 9075:1992 §3.3.4.1] It completes with any warning its
+        // rows raised as it opened (`Session::warning`).
         let warned = Completion::Success.warned(self.raised());
         self.diagnosed(opened, |_| warned.sqlstate())
     }
@@ -61,7 +61,7 @@ impl Session {
     }
 
     /// Refuses `spec`, the specification of an unnamed cursor, if it is
-    /// FOR UPDATE: no positioned statement names an unnamed cursor.
+    /// FOR UPDATE, because no positioned statement names an unnamed cursor.
     ///
     /// # Errors
     ///
@@ -90,10 +90,10 @@ impl Session {
         let _compiling = self.compiling(st, tx.id);
         let (columns, rows) = rows(st, &tx).map_err(|e| st.fail_statement(&tx, &e).err().unwrap_or(e))?;
         let rows = Arc::new(Mutex::new(Some(rows)));
-        // The cursors closed since are forgotten first: a transaction that
-        // runs many statements, as one reading at a snapshot for each does
-        // under autocommit, holds the open ones alone, and every statement
-        // that looks at them looks at no more (`cursors_open`).
+        // The cursors closed since are forgotten first. So a transaction
+        // that runs many statements, as one reading at a snapshot for each
+        // does under autocommit, holds the open ones alone, and every
+        // statement that looks at them looks at no more (`cursors_open`).
         let mut inner = self.inner.borrow_mut();
         inner.anonymous.retain(|open| open.strong_count() > 0);
         inner.anonymous.push(Arc::downgrade(&rows));
@@ -106,6 +106,6 @@ impl Session {
     }
 }
 
-// Unit tests: the open cursors a session keeps track of (RULES.md R-TEST-1).
+// Unit tests of the open cursors a session keeps track of (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

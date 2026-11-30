@@ -1,5 +1,5 @@
 //! \[DESIGN\] The 3D boundary, closedness and simplicity of ISO/IEC
-//! 13249-3:2016 (DIS, SC32 N2593) §5.1.17, §5.1.18, §7.1.7, §8.1.11 and
+//! 13249-3:2016 (DIS, SC32 N2593) §5.1.9, §5.1.18, §7.1.7, §8.1.11 and
 //! §8.1.12. A curve's boundary is its ends unless they meet in space, a
 //! multicurve's the ends an odd number of its curves have. A polygon's is
 //! its rings; a patch surface's the edges exactly one patch ring uses; a
@@ -23,8 +23,8 @@ use crate::spatial::curves::patches::boundary as patch_boundary;
 use crate::spatial::curves::piece::Metric;
 use crate::spatial::curves::types::Coord;
 
-/// §5.1.18 ST_3DBoundary: the closure of `g`'s boundary in space; None
-/// for an empty value.
+/// §5.1.18 ST_3DBoundary, the closure of `g`'s boundary in space, or
+/// None for an empty value.
 ///
 /// # Errors
 ///
@@ -42,13 +42,13 @@ pub fn boundary(g: &Geom) -> Result<Option<Geom>> {
     Geom::new(g.srid, dims, made).map(Some)
 }
 
-/// A boundary: a body of the value's dimensions, or edges in space.
+/// A boundary, a body of the value's dimensions or edges in space.
 enum Bound {
     Body(Body),
     Edges(Vec<[P3; 2]>),
 }
 
-/// The dimensions of edges taken in space: x, y and z if `dims` has z.
+/// The dimensions of edges taken in space, x, y and z if `dims` has z.
 fn flat_dims(dims: Dims) -> Dims {
     if dims.z_at().is_some() { Dims::Xyz } else { Dims::Xy }
 }
@@ -167,19 +167,19 @@ fn coords_of(c: Coord, dims: Dims) -> Vec<f64> {
     out
 }
 
-/// §8.1.11 ST_3DIsClosed of a surface: not empty, and no edge used by
-/// exactly one patch ring.
+/// §8.1.11 ST_3DIsClosed of a surface. It is not empty, and no edge is
+/// used by exactly one patch ring.
 pub fn surface_is_closed(g: &Geom) -> bool {
     let Body::Surface(s) = &g.body else { return false };
     !g.is_empty() && edges(std::iter::once(s), g.dims).is_empty()
 }
 
-/// §5.1.17 ST_3DIsSimple of the patches of surfaces and solids: no two
+/// §5.1.9 ST_3DIsSimple of the patches of surfaces and solids. No two
 /// patches meet but along both their boundaries.
 ///
 /// # Errors
 ///
-/// As [`Pieces`]' triangulation.
+/// As [`Cells::of_patch`].
 pub fn patches_simple(surfaces: &[&Surface], dims: Dims) -> Result<bool> {
     let all: Vec<Vec<Vec<P3>>> = surfaces.iter().flat_map(|s| patches(s, dims)).collect();
     let numbers = all.iter().flatten().flatten().flatten().copied();

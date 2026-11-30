@@ -34,6 +34,7 @@ mod backup;
 mod config_file;
 mod geometry;
 mod keys;
+mod password_file;
 mod program;
 mod replication;
 mod subcommands;

@@ -1,21 +1,22 @@
-//! \[DESIGN\] A document's postings (RULES.md D86): for each term, its
-//! frequency and where its words are, each place (word ordinal, sentence,
+//! \[DESIGN\] A document's postings (RULES.md D86). For each term they hold
+//! its frequency and where its words are, each place (word ordinal, sentence,
 //! paragraph and character offset) [ISO/IEC 13249-2:2002 (CD, SC32
 //! N0640) §5.1.5] kept as its difference from the place before, a
 //! variable-length integer each. A term's places in one document are
-//! kept in its block (`block.rs`) while they are few; past that, in chunks
-//! of their own (`Q` entries), so no entry is longer than the tree takes,
-//! each chunk's differences beginning from nothing, so it reads alone.
+//! kept in its block (`block.rs`) while they are few. Past that they are
+//! kept in chunks of their own (`Q` entries), so no entry is longer than
+//! the tree takes. Each chunk's differences begin from nothing, so it
+//! reads alone.
 //!
 //! Stop words are not posted, but count among the ordinals, so the places
 //! of the words around them stay right [§4.4.2].
 //!
 //! A document is never held whole, as it may be a large object of
-//! gigabytes (RULES.md D38): its tokens are read once, each place a record
+//! gigabytes (RULES.md D38). Its tokens are read once, each place a record
 //! of its term and place sorted in a spill area (`spill::sorted_records`),
 //! which holds what fits its bytes in memory and spills the rest. The
 //! sorted records give each term's places in order, a run of the term,
-//! read as it is taken (`Runs`): a run holds its places while they would
+//! read as it is taken (`Runs`). A run holds its places while they would
 //! stay in a block, then gives them a chunk at a time.
 
 use std::collections::VecDeque;
@@ -32,13 +33,15 @@ use crate::value::Value;
 const PLACES: usize = 4;
 /// Bytes of a place in a sorted record.
 const PLACE_BYTES: usize = 4;
-/// Bytes of a sorted record after its term: the 0 ending it, then four
+/// Bytes of a sorted record after its term, the 0 ending it and then four
 /// places.
 const RECORD_SUFFIX: usize = 1 + PLACES * PLACE_BYTES;
 /// The most bytes one position takes.
 pub(super) const MOST_POSITION: usize = PLACES * VARINT_MOST;
+/// Bytes of the stem's length that ends a record `stemmed` made.
+const STEM_LENGTH_BYTES: usize = 4;
 
-/// Where a word is: its ordinal among the document's words, stop words
+/// Where a word is, as its ordinal among the document's words, stop words
 /// counted, its sentence, its paragraph, and its first character's offset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Position {
@@ -59,7 +62,7 @@ impl Position {
     }
 }
 
-/// A document read: its hash, its length in words that are not stop
+/// A document read, with its hash, its length in words that are not stop
 /// words, and its places, sorted by term, then place.
 pub(super) struct Read {
     /// The hash of its tokens (`document.rs`).
@@ -68,10 +71,12 @@ pub(super) struct Read {
     pub length: u32,
     /// Its places' records, sorted.
     pub places: Records,
+    /// Whether each record ends with its term's stem (`stemmed`).
+    pub stems: bool,
 }
 
-/// The sorted record of `position` of `term`: the term, its end, then its
-/// places, big-endian, so a term's sort in document order.
+/// The sorted record of `position` of `term`. It is the term, its end, and
+/// then its places, big-endian, so a term's records sort in document order.
 fn record(term: &[u8], position: Position) -> Vec<u8> {
     let mut out = Vec::with_capacity(term.len().saturating_add(RECORD_SUFFIX));
     out.extend_from_slice(term);
@@ -125,18 +130,61 @@ pub(super) fn read(value: &Value, reading: &Reading, most: usize, (work, area): 
         }
     });
     let places = sorted_records(work, area, &mut records)?;
-    Ok(Some(Read { hash: hasher.finish(), length, places }))
+    Ok(Some(Read { hash: hasher.finish(), length, places, stems: false }))
+}
+
+/// `read` with each record's term's stem, as `stem` gives it, after its
+/// places, and then the stem's length. Each term is stemmed once, as the
+/// records come in term order. The records are sorted again in an area of
+/// `work`, so a document is still never held whole (RULES.md D38). They
+/// keep their order, as a term's stem follows its places.
+///
+/// # Errors
+///
+/// The records'; `stem`'s; the spill area's.
+pub(super) fn stemmed(read: Read, stem: &dyn Fn(&[u8]) -> Result<Vec<u8>>, (work, area): (&WorkAreas, Area)) -> Result<Read> {
+    let Read { hash, length, places, .. } = read;
+    let mut last: Option<(Vec<u8>, Vec<u8>)> = None;
+    let mut records = places.map(|record| {
+        let mut record = record?;
+        let (term, _) = parse(&record)?;
+        if last.as_ref().is_none_or(|(of, _)| of.as_slice() != term) {
+            last = Some((term.to_vec(), stem(term)?));
+        }
+        let held = last.as_ref().map(|(_, of)| of.as_slice()).unwrap_or_default();
+        let bytes = u32::try_from(held.len()).map_err(|_| corrupt())?;
+        record.extend_from_slice(held);
+        record.extend_from_slice(&bytes.to_be_bytes());
+        Ok(record)
+    });
+    let sorted = sorted_records(work, area, &mut records)?;
+    Ok(Read { hash, length, places: sorted, stems: true })
+}
+
+/// The record `stemmed` added a stem to, and the stem.
+///
+/// # Errors
+///
+/// SQLCODE -916 if it is malformed.
+fn unstemmed(record: &[u8]) -> Result<(&[u8], &[u8])> {
+    let at = record.len().checked_sub(STEM_LENGTH_BYTES).ok_or_else(corrupt)?;
+    let (rest, bytes) = record.split_at_checked(at).ok_or_else(corrupt)?;
+    let bytes: [u8; STEM_LENGTH_BYTES] = bytes.try_into().map_err(|_| corrupt())?;
+    let held = usize::try_from(u32::from_be_bytes(bytes)).map_err(|_| corrupt())?;
+    let stem_at = rest.len().checked_sub(held).ok_or_else(corrupt)?;
+    rest.split_at_checked(stem_at).ok_or_else(corrupt)
 }
 
 /// What reading a document's runs gives.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Event {
-    /// A chunk of a term's places kept past its block: the term, the
-    /// chunk's number and its bytes; before the run's end.
+    /// A chunk of a term's places kept past its block, as the term, the
+    /// chunk's number and its bytes. It comes before the run's end.
     Overflow(Vec<u8>, u16, Vec<u8>),
-    /// The end of a term's run: the term, its frequency, and its places'
-    /// bytes, or none if they were given in chunks.
-    End(Vec<u8>, u32, Option<Vec<u8>>),
+    /// The end of a term's run, as the term, its frequency, its places'
+    /// bytes, or none if they were given in chunks, and its stem, if the
+    /// document was read `stemmed`.
+    End(Vec<u8>, u32, Option<Vec<u8>>, Option<Vec<u8>>),
 }
 
 /// The run of one term being read.
@@ -153,11 +201,15 @@ struct Run {
     room: usize,
     last: Position,
     frequency: u32,
+    /// The term's stem, if its records hold it.
+    stem: Option<Vec<u8>>,
 }
 
 /// Each term's run of sorted places, in term order.
 pub(super) struct Runs {
     places: Peekable<Records>,
+    /// Whether each record ends with its term's stem (`stemmed`).
+    stems: bool,
     /// The most bytes of an entry of the tree.
     max_entry: usize,
     run: Option<Run>,
@@ -165,15 +217,22 @@ pub(super) struct Runs {
 }
 
 impl Runs {
-    /// The runs of `places`, for a tree whose entries take at most
+    /// The runs of `read`'s places, for a tree whose entries take at most
     /// `max_entry` bytes.
-    pub fn new(places: Records, max_entry: usize) -> Runs {
-        Runs { places: places.peekable(), max_entry, run: None, ready: VecDeque::new() }
+    pub fn new(read: Read, max_entry: usize) -> Runs {
+        Runs { places: read.places.peekable(), stems: read.stems, max_entry, run: None, ready: VecDeque::new() }
+    }
+
+    /// Adds the term and position of `record`, and its stem if it holds one.
+    fn add_record(&mut self, record: &[u8]) -> Result<()> {
+        let (record, stem) = if self.stems { unstemmed(record).map(|(rest, of)| (rest, Some(of)))? } else { (record, None) };
+        let (term, position) = parse(record)?;
+        self.add(term, position, stem)
     }
 
     /// Adds `position` of `term` to its run, ending the run before if it
-    /// is another term's.
-    fn add(&mut self, term: &[u8], position: Position) -> Result<()> {
+    /// is another term's. `stem` is the term's stem, if its records hold it.
+    fn add(&mut self, term: &[u8], position: Position, stem: Option<&[u8]>) -> Result<()> {
         if self.run.as_ref().is_some_and(|run| run.term != term) {
             self.end();
         }
@@ -187,6 +246,7 @@ impl Runs {
             room: max_entry.saturating_sub(term.len().saturating_add(OVERFLOW_OVERHEAD)),
             last: Position::default(),
             frequency: 0,
+            stem: stem.map(<[u8]>::to_vec),
         });
         let wanted = run.current.len().saturating_add(MOST_POSITION);
         run.overflow |= wanted > run.inline;
@@ -205,8 +265,8 @@ impl Runs {
         Ok(())
     }
 
-    /// Ends the run under way: its last chunk, if it overflowed, then its
-    /// end.
+    /// Ends the run under way. It gives its last chunk, if it overflowed,
+    /// and then its end.
     fn end(&mut self) {
         let Some(run) = self.run.take() else { return };
         let inline = if run.overflow {
@@ -215,7 +275,7 @@ impl Runs {
         } else {
             Some(run.current)
         };
-        self.ready.push_back(Event::End(run.term, run.frequency, inline));
+        self.ready.push_back(Event::End(run.term, run.frequency, inline, run.stem));
     }
 }
 
@@ -232,7 +292,7 @@ impl Iterator for Runs {
                 self.end();
                 continue;
             };
-            let added = record.and_then(|record| parse(&record).and_then(|(term, position)| self.add(term, position)));
+            let added = record.and_then(|record| self.add_record(&record));
             if let Err(e) = added {
                 self.run = None;
                 return Some(Err(e));
@@ -241,7 +301,7 @@ impl Iterator for Runs {
     }
 }
 
-/// The places in `value`: a document's in its block, or one chunk's.
+/// The places in `value`, a document's in its block or one chunk's.
 ///
 /// # Errors
 ///

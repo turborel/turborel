@@ -76,6 +76,8 @@ mod morsel_memory;
 mod narrow_totals;
 mod narrowed_windows;
 mod oltp;
+mod order_entry;
+mod order_entry_allocs;
 mod orders;
 mod outer_steps;
 mod own_copies;
@@ -99,6 +101,7 @@ mod set_types;
 mod shared_chunks;
 mod shared_lines;
 mod shared_work;
+mod similar;
 mod skipping;
 mod sorts;
 mod spilled_joins;
@@ -108,8 +111,6 @@ mod steady;
 mod sub_part_order;
 mod subquery_plans;
 mod text_lanes;
-mod tpcc;
-mod tpcc_allocs;
 mod transfer;
 mod tree_path;
 mod txn_layer;
@@ -125,7 +126,7 @@ mod xxhash;
 use super::Mutation;
 
 /// The core's mutations, then those of the mechanisms beside it.
-pub fn core() -> [&'static [Mutation]; 36] {
+pub fn core() -> [&'static [Mutation]; 37] {
     [
         &super::MUTATIONS,
         &super::assertions::ASSERTIONS,
@@ -135,6 +136,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::READERS,
         &super::READS,
         &super::COLLATIONS,
+        &super::character_sets::CHARACTER_SETS,
         &super::TAILORINGS,
         &super::sql2023::SQL2023,
         &super::regex::REGEX,
@@ -142,7 +144,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &super::SHADOW,
         &super::backup::BACKUP,
         &oltp::OLTP,
-        &tpcc::TPCC,
+        &order_entry::ORDER_ENTRY,
         &txn_layer::TXN_LAYER,
         &checkpoint::CHECKPOINT,
         &io_path::IO_PATH,
@@ -152,7 +154,7 @@ pub fn core() -> [&'static [Mutation]; 36] {
         &bulk::BULK,
         &steady::STEADY_PLANS,
         &alloc::ALLOC,
-        &tpcc_allocs::TPCC_ALLOCS,
+        &order_entry_allocs::ORDER_ENTRY_ALLOCS,
         &char_strings::CHAR_STRINGS,
         &commit_path::COMMIT_PATH,
         &dirty_frames::DIRTY_FRAMES,
@@ -288,13 +290,14 @@ fn planner() -> [&'static [Mutation]; 18] {
 /// the graphs' come first, then XML's, the plug-ins', and the lists of
 /// `last`, `closing` and `grouping`.
 pub fn late() -> impl Iterator<Item = &'static [Mutation]> {
-    let json: [&'static [Mutation]; 16] = [
+    let json: [&'static [Mutation]; 17] = [
         &super::projection::PROJECTION,
         &super::json::JSON,
         &super::json_path::JSON_PATH,
         &super::json_type::JSON_TYPE,
         &super::json_index::JSON_INDEX,
         &super::expression_index::EXPRESSION_INDEX,
+        &super::case_folding::CASE_FOLDING,
         &super::json_table::JSON_TABLE,
         &super::fulltext::FULLTEXT,
         &super::fulltext_languages::FULLTEXT_LANGUAGES,
@@ -382,7 +385,7 @@ fn closing() -> [&'static [Mutation]; 45] {
 
 /// The newest areas, in order, in a list of their own as `closing` holds
 /// no more.
-fn grouping() -> [&'static [Mutation]; 13] {
+fn grouping() -> [&'static [Mutation]; 14] {
     [
         &wide_parts::WIDE_PARTS,
         &lane_runs::LANE_RUNS,
@@ -397,6 +400,7 @@ fn grouping() -> [&'static [Mutation]; 13] {
         &reopened::REOPENED,
         &liveness::LIVENESS,
         &logins::LOGINS,
+        &similar::SIMILAR,
     ]
 }
 

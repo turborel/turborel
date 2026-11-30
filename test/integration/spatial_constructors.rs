@@ -1,38 +1,20 @@
 //! The constructor methods of the geometry types through SQL [ISO/IEC
 //! 13249-3:2016 (DIS, SC32 N2593) §6.1.2, §7.2.2 to §7.10.2, §8.2.2 to
-//! §8.6.2, §10.1.2 to §10.6.2]: each type's representation forms and the
+//! §8.6.2, §10.1.2 to §10.6.2]. Each type's representation forms and the
 //! forms of its parts, `NEW ST_X(...)` (RULES.md D120).
 
-use turborel::db::{Database, Session};
-use turborel::value::Value;
-
+use crate::common::made::calling_one as session;
 use crate::common::state;
-
-fn session() -> (Database, Session) {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE ONE (X INTEGER)").unwrap();
-    let a = db.session("A");
-    a.run("INSERT INTO ONE VALUES (1)").unwrap();
-    (db, a)
-}
-
-/// The one row `sql` selects, its values as text.
-fn one(a: &Session, sql: &str) -> String {
-    let query = format!("SELECT {sql} FROM ONE");
-    let mut c = a.open_cursor(&query).unwrap_or_else(|e| panic!("{sql}: {e}"));
-    let row = c.fetch().unwrap_or_else(|e| panic!("{sql}: {e}")).unwrap_or_default();
-    row.iter().map(ToString::to_string).collect::<Vec<_>>().join(",")
-}
+use crate::common::texts::selected_one as one;
 
 const NULL_DOUBLE: &str = "CAST(NULL AS DOUBLE PRECISION)";
 const PLACED: &str = "NEW ST_AFFINEPLACEMENT(ST_POINT(0, 0), ARRAY[NEW ST_VECTOR(1E0, 0E0), NEW ST_VECTOR(0E0, 1E0)])";
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §6.1.2] ST_Point of
-/// x, y, z and m with an SRID last: z and m add their dimensions, null x
+/// x, y, z and m with an SRID last. Z and m add their dimensions, null x
 /// and y the empty point, a null z then 2FF16, one of x and y null 2FF03,
-/// as a null z of the form without m;
-/// the forms without an SRID are null-call; ST_Point(1, 2, 3) is x, y and
+/// as a null z of the form without m; the forms without an SRID are
+/// null-call; ST_Point(1, 2, 3) is x, y and
 /// the SRID 3.
 #[test]
 fn point_constructors_take_each_dimension() {
@@ -52,7 +34,7 @@ fn point_constructors_take_each_dimension() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.2.2, §8.6.2,
-/// §10.6.2] The representation forms of each type: text, binary or GML
+/// §10.6.2] The representation forms of each type, text, binary or GML
 /// with an SRID, 0 if not given.
 #[test]
 fn representation_forms_read_their_type() {
@@ -65,9 +47,11 @@ fn representation_forms_read_their_type() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.2.2, §7.3.2,
-/// §7.4.2, §7.5.2, §7.10.2] The curves of points: an arc's points, of a
+/// §7.4.2, §7.5.2, §7.10.2] The curves of points, an arc's points, of a
 /// center, radius and angles or of bulges and their normals; a circle's
 /// three or of a center, radius and normal; checked as ST_Points checks.
+/// A center with z is refused [§7.3.1 Description 14]. Regression test:
+/// the center's z was kept.
 #[test]
 fn curve_constructors_of_points() {
     let (_db, a) = session();
@@ -78,6 +62,8 @@ fn curve_constructors_of_points() {
     assert_eq!(one(&a, &format!("{bulged}.ST_NUMPOINTS()")), "3");
     let centered = "NEW ST_CIRCULARSTRING(ST_POINT(0, 0), 1E0, NEW ST_ANGLE(0E0), NEW ST_ANGLE(1.5707963267948966E0))";
     assert_eq!(one(&a, &format!("ST_ASTEXT({centered}.ST_STARTPOINT()), {centered}.ST_NUMPOINTS()")), "POINT (1 0),3");
+    let raised = "NEW ST_CIRCULARSTRING(NEW ST_POINT('POINT Z (0 0 1)'), 1E0, NEW ST_ANGLE(0E0), NEW ST_ANGLE(1E0))";
+    assert_eq!(state(&a, &format!("VALUES {raised}")), "2FF02");
     assert_eq!(one(&a, "ST_ASTEXT(NEW ST_CIRCLE(ARRAY[ST_POINT(1, 0), ST_POINT(0, 1), ST_POINT(-1, 0)]))"), "CIRCLE (1 0, 0 1, -1 0)");
     assert_eq!(one(&a, "ST_ASTEXT(NEW ST_CIRCLE(ST_POINT(0, 0), 1E0, NEW ST_VECTOR(0E0, 0E0, 1E0)).ST_STARTPOINT())"), "POINT (0 1)");
     assert_eq!(state(&a, &format!("VALUES NEW ST_CIRCLE({three}, 0).ST_POINTS(ARRAY[ST_POINT(0, 0), ST_POINT(1, 1)])")), "2FF77");
@@ -88,8 +74,8 @@ fn curve_constructors_of_points() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6.2, §7.7.2,
 /// §7.8.2, §7.9.2] The curves of parameters with measures, a unit and an
-/// SRID: lengths converted from the unit; one measure without the other
-/// 2FF84; a null parameter 2FF03 of the defining form, null of another.
+/// SRID. Lengths are converted from the unit; one measure without the other
+/// raises 2FF84, and a null parameter 2FF03 of the defining form, null of another.
 #[test]
 fn parametric_constructors_take_units_and_measures() {
     let (_db, a) = session();
@@ -109,7 +95,7 @@ fn parametric_constructors_take_units_and_measures() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.2.2 to §8.5.2,
 /// §10.1.2 to §10.6.2] The surfaces of rings and patches and the
-/// collections of elements: a collection of one geometry takes its SRID,
+/// collections of elements. A collection of one geometry takes its SRID,
 /// a multipoint of an array the SRID 0 unless given.
 #[test]
 fn surface_and_collection_constructors() {

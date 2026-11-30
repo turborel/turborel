@@ -2,9 +2,9 @@
 //! of a function whose body returns one value is that value's expression,
 //! each parameter its argument stored in the parameter's type, the result
 //! stored in the result type [ISO/IEC 9075-2:2023 §9.18 GR4a ii, GR8b ix
-//! 2, GR10a iii; §16.2 GR1]. A correlated subquery of the body, which ran
-//! for each invocation (RULES.md D73), is then a subquery of the invoking
-//! plan, which `UnnestSubqueries` unnests.
+//! 2, GR10a iii; §16.2 GR1]. A correlated subquery of the body, which runs
+//! for each invocation when the body runs (RULES.md D73), is then a
+//! subquery of the invoking plan, which `UnnestSubqueries` unnests.
 //!
 //! The body is a `<return statement>` of one value, or an SQL control
 //! statement (ISO/IEC 9075-4:2006 draft §11.2) that is that statement
@@ -14,9 +14,9 @@
 //! is invoked has the effect running its body has. Its arguments are
 //! deterministic, as each is evaluated where its parameter is read, and
 //! every parameter is read where nothing may leave it unread, so each
-//! argument's error is raised as the invocation raised it before its body
-//! ran [§9.18 GR4]. A body that runs where an SQL-session runs, or any
-//! other, is invoked as before.
+//! argument's error is raised as the invocation raises it before its body
+//! runs [§9.18 GR4]. A procedure written in Rust, or any other body, is
+//! invoked, not inlined.
 
 use std::sync::Arc;
 

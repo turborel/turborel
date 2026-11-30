@@ -1,7 +1,7 @@
-//! \[DESIGN\] A node of a stored document (`json/binary.rs`) read in place:
-//! its kind, its scalar, its elements and members, a member of a key by a
-//! binary search of the key directory, all without allocating; and the
-//! item a node is, made only when asked for.
+//! \[DESIGN\] A node of a stored document (`json/binary.rs`) read in place.
+//! Its kind, its scalar, an element, and a member of a key by a binary
+//! search of the key directory are read without allocating. Its lists of
+//! elements and members, and the item it is, are made only when asked for.
 
 use std::cmp::Ordering;
 
@@ -15,7 +15,7 @@ use crate::json::{Item, Member, Scalar};
 use crate::value::datetime::Moment;
 use crate::value::{Datetime, DecFloat, Decimal, MAX_DECFLOAT_PRECISION, Value};
 
-/// A node of a document: the octets from its tag to the document's end.
+/// A node of a document, the octets from its tag to the document's end.
 #[derive(Debug, Clone, Copy)]
 pub struct Node<'a> {
     bytes: &'a [u8],
@@ -139,13 +139,19 @@ impl<'a> Node<'a> {
         if self.tag()? != ARRAY || i >= word_at(self.body(), 0)? {
             return Ok(None);
         }
-        let (at, first) = self.offset(i)?;
-        let from = first.checked_add(at).ok_or_else(|| corrupt("an offset is past its document"))?;
-        let bytes = self.body().get(from..).filter(|b| !b.is_empty()).ok_or_else(|| corrupt("an offset is past its document"))?;
-        Ok(Some(Node::at(bytes)))
+        self.element_at(i, self.first()?).map(Some)
     }
 
-    /// The member its key directory has `i`th, from 0, of an object: its
+    /// The `i`th element of an array whose first element begins at `first`
+    /// of its body, which its caller has read once for every element.
+    fn element_at(&self, i: usize, first: usize) -> Result<Node<'a>> {
+        let at = word_at(self.body(), CONTAINER_HEAD.saturating_add(i.saturating_mul(WORD)))?;
+        let from = first.checked_add(at).ok_or_else(|| corrupt("an offset is past its document"))?;
+        let bytes = self.body().get(from..).filter(|b| !b.is_empty()).ok_or_else(|| corrupt("an offset is past its document"))?;
+        Ok(Node::at(bytes))
+    }
+
+    /// The member its key directory has `i`th, from 0, of an object, as its
     /// key and its value.
     fn entry(&self, i: usize) -> Result<(&'a str, Node<'a>)> {
         let (at, first) = self.offset(i)?;
@@ -154,8 +160,8 @@ impl<'a> Node<'a> {
     }
 
     /// The value of its first member of the key `key`, as written, if it
-    /// is an object with one (UA075): found by a binary search of its key
-    /// directory.
+    /// is an object with one (UA075). It is found by a binary search of its
+    /// key directory.
     ///
     /// # Errors
     ///
@@ -165,7 +171,7 @@ impl<'a> Node<'a> {
             return Ok(None);
         }
         let (mut low, mut high) = (0_usize, word_at(self.body(), 0)?);
-        // The first entry whose key is not less than `key`: of one key, the
+        // The first entry whose key is not less than `key`. Of one key, the
         // directory keeps the order written.
         while low < high {
             let middle = low.saturating_add(high.saturating_sub(low) >> 1);
@@ -188,8 +194,11 @@ impl<'a> Node<'a> {
     ///
     /// SQLCODE -916 if its octets are damaged.
     pub fn elements(&self) -> Result<Option<Vec<Node<'a>>>> {
-        let Some(count) = self.len()?.filter(|_| self.tag().is_ok_and(|t| t == ARRAY)) else { return Ok(None) };
-        (0..count).map(|i| self.element(i)?.ok_or_else(|| corrupt("an element is missing"))).collect::<Result<Vec<_>>>().map(Some)
+        if self.tag()? != ARRAY {
+            return Ok(None);
+        }
+        let (count, first) = (word_at(self.body(), 0)?, self.first()?);
+        (0..count).map(|i| self.element_at(i, first)).collect::<Result<Vec<_>>>().map(Some)
     }
 
     /// Its members, each its key and value, in the order written, if it
@@ -239,9 +248,9 @@ impl<'a> Node<'a> {
         Ok(body.saturating_add(1))
     }
 
-    /// The SQL value of the scalar it is: a character string, a number, a
-    /// truth value or a datetime; none if it is the SQL/JSON null, an array
-    /// or an object.
+    /// The SQL value of the scalar it is, a character string, a number, a
+    /// truth value or a datetime. It is none if the node is the SQL/JSON
+    /// null, an array or an object.
     ///
     /// # Errors
     ///
@@ -256,9 +265,9 @@ impl<'a> Node<'a> {
             DECIMAL => {
                 let units = i128::from(i64::from_le_bytes(array_at(body, 0)?));
                 let [scale] = array_at::<1>(body, LONG)?;
-                Value::Exact(Decimal::new(units, u32::from(scale)))
+                exact(units, u32::from(scale))?
             }
-            WIDE => Value::Exact(Decimal::new(i128::from_le_bytes(array_at(body, 0)?), u32::from_le_bytes(array_at(body, WIDE_WORD)?))),
+            WIDE => exact(i128::from_le_bytes(array_at(body, 0)?), u32::from_le_bytes(array_at(body, WIDE_WORD)?))?,
             DECFLOAT => {
                 let coefficient = i128::from_le_bytes(array_at(body, 0)?);
                 let exponent = i64::from(i32::from_le_bytes(array_at(body, WIDE_WORD)?));
@@ -303,8 +312,8 @@ impl<'a> Node<'a> {
         }
     }
 
-    /// That it is whole within its document, `depth` arrays and objects in:
-    /// its length, checked.
+    /// That it is whole within its document, `depth` arrays and objects in.
+    /// It gives its length, checked.
     pub(super) fn check(&self, depth: usize) -> Result<usize> {
         within(depth)?;
         let length = self.length()?;
@@ -316,7 +325,7 @@ impl<'a> Node<'a> {
             DATETIME => {
                 datetime_at(self.body())?;
             }
-            DECFLOAT => {
+            DECIMAL | WIDE | DECFLOAT => {
                 self.scalar()?;
             }
             ARRAY => self.check_elements(depth)?,
@@ -332,11 +341,11 @@ impl<'a> Node<'a> {
         let count = word_at(self.body(), 0)?;
         let mut expected = 0_usize;
         for i in 0..count {
-            let (at, _) = self.offset(i)?;
+            let (at, first) = self.offset(i)?;
             if at != expected {
                 return Err(corrupt("an element's offset is not where it is"));
             }
-            let element = self.element(i)?.ok_or_else(|| corrupt("an element is missing"))?;
+            let element = self.element_at(i, first)?;
             expected = expected.saturating_add(element.check(depth.saturating_add(1))?);
         }
         if expected != word_at(self.body(), WORD)? {
@@ -360,17 +369,25 @@ impl<'a> Node<'a> {
         if at != word_at(self.body(), WORD)? {
             return Err(corrupt("an object's size is not its members'"));
         }
+        // The starts ascend, so a binary search finds each offset.
         let mut previous: Option<(&str, usize)> = None;
         for i in 0..count {
             let (offset, _) = self.offset(i)?;
             let (key, _) = self.entry(i)?;
-            if !starts.contains(&offset) || previous.is_some_and(|(k, o)| (k.as_bytes(), o) >= (key.as_bytes(), offset)) {
+            if starts.binary_search(&offset).is_err() || previous.is_some_and(|(k, o)| (k.as_bytes(), o) >= (key.as_bytes(), offset)) {
                 return Err(corrupt("an object's key directory is not sorted"));
             }
             previous = Some((key, offset));
         }
         Ok(())
     }
+}
+
+/// The exact number of `units` and `scale` read from a node. Every exact
+/// number written holds at most `MAX_EXACT_PRECISION` digits and scale
+/// (`Decimal::checked`), so one past them is of damaged octets.
+fn exact(units: i128, scale: u32) -> Result<Value> {
+    Decimal::new(units, scale).checked().map(Value::Exact).map_err(|_| corrupt("an exact number is out of range"))
 }
 
 /// The string whose length is at `at` of `body`, and the octets it takes.
@@ -381,7 +398,7 @@ fn string_at(body: &[u8], at: usize) -> Result<(&str, usize)> {
     Ok((s, WORD.saturating_add(length)))
 }
 
-/// The member at `at` of an object's body: its key and its value.
+/// The member at `at` of an object's body, its key and its value.
 fn member_at(body: &[u8], at: usize) -> Result<(&str, Node<'_>)> {
     let (key, taken) = string_at(body, at)?;
     let value = body.get(at.saturating_add(taken)..).filter(|b| !b.is_empty()).ok_or_else(|| corrupt("a member has no value"))?;

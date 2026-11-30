@@ -30,13 +30,13 @@ fn stale(table: &RowTable) -> usize {
     table.zones.stale.load(Ordering::Acquire)
 }
 
-/// Verifies: [DESIGN] RULES.md D1212: a table opened whose zones are not
+/// Verifies: [DESIGN] RULES.md D1212. A table opened whose zones are not
 /// known, none asked for, has no maintenance due, and a call of the
-/// maintenance thread sums up none of them; the first scan told a
+/// maintenance thread sums up none of them. The first scan told a
 /// condition of a column kept asks, and they are due and summed up. MC/DC
-/// of the zones wanted (R-TEST-8): zones due, none asked for, and one
-/// asked for. A regression test (R-TEST-7): it fails if a table opened is
-/// summed up before a zone of it is asked for.
+/// of the zones wanted (R-TEST-8) covers zones due with none asked for, and
+/// one asked for. A regression test (R-TEST-7), it fails if a table opened
+/// is summed up before a zone of it is asked for.
 #[test]
 fn an_opened_tables_zones_wait_until_one_is_asked_for() {
     let files = files();
@@ -55,11 +55,11 @@ fn an_opened_tables_zones_wait_until_one_is_asked_for() {
     assert!(!reads(&table, &equal(0, 5), ids[2999]), "known: skipped");
 }
 
-/// Verifies: [DESIGN] RULES.md D1212: each of what asks a zone makes the
-/// zones of a table opened wanted: a read asking whether a row is visible
-/// to every reader, a count of the rows settled, and a plan weighing an
-/// index-only read; a scan told a condition of a column not kept, and the
-/// planner's question of the share a scan reads, ask none.
+/// Verifies: [DESIGN] RULES.md D1212. Each ask of a zone makes the zones
+/// of a table opened wanted. The asks are a read asking whether a row is
+/// visible to every reader, a count of the rows settled, and a plan
+/// weighing an index-only read. A scan told a condition of a column not
+/// kept, and the planner's question of the share a scan reads, ask none.
 #[test]
 fn each_ask_of_a_zone_makes_an_opened_tables_wanted() {
     let files = files();
@@ -77,10 +77,10 @@ fn each_ask_of_a_zone_makes_an_opened_tables_wanted() {
     assert!(weighed.settled_share() == Some(1.0_f64) && weighed.maintenance_due(), "an index-only read weighed");
 }
 
-/// Verifies: [DESIGN] RULES.md D1212, D31: the zones summed up before a
+/// Verifies: [DESIGN] RULES.md D1212, D31. The zones summed up before a
 /// table is closed are saved, so opened again it has only the others to
-/// sum up, once one is asked for; and a table made warm in this session
-/// has its zones wanted as it is written, none asked for.
+/// sum up, once one is asked for. A table made warm in this session has
+/// its zones wanted as it is written, none asked for.
 #[test]
 fn a_sum_up_saved_is_resumed_once_asked_again() {
     let files = files();
@@ -107,14 +107,14 @@ fn a_sum_up_saved_is_resumed_once_asked_again() {
     assert!(made.zones.asked() && made.maintenance_due(), "made warm: wanted as written");
 }
 
-/// Verifies: [DESIGN] RULES.md D1212: the first ask of the zones of a
-/// table opened is told to the work areas its store is attached to,
-/// once: a table opened none of whose zones was asked for tells nothing,
-/// the first ask leaves a note, and an ask after it none; a table made
-/// in this session tells nothing as it is warmed. A regression test
-/// (R-TEST-7): it fails if a read of a table made in the session asks
-/// for the maintenance job, whose pass then changed the plans made
-/// beside it from one run to the next.
+/// Verifies: [DESIGN] RULES.md D1212. The first ask of the zones of a
+/// table opened is told once to the work areas its store is attached to.
+/// A table opened none of whose zones was asked for tells nothing, the
+/// first ask leaves a note, and an ask after it none. A table made in this
+/// session tells nothing as it is warmed. A regression test (R-TEST-7), it
+/// fails if a read of a table made in the session asks for the maintenance
+/// job, whose pass would then change the plans made beside it from one run
+/// to the next.
 #[test]
 fn the_first_ask_is_told_to_the_work_areas_once() {
     let files = files();

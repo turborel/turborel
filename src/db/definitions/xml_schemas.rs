@@ -1,16 +1,17 @@
 //! \[EXTENSION\] Registered XML Schemas [ISO/IEC 9075-14:2006 draft
 //! §4.2.6], which Part 14 lets the implementation register as it chooses
-//! (RULES.md D106): CREATE XML SCHEMA, DROP XML SCHEMA and what depends on
-//! a registered XML Schema. How the document is evaluated and logged is in
-//! `xml_schemas/document.rs`. The permanently registered XML Schemas of
-//! Table 1 are constants (`catalog::xml_schemas::PERMANENT`): none is
-//! registered again or dropped.
+//! (RULES.md D106). This module holds CREATE XML SCHEMA, DROP XML SCHEMA
+//! and what depends on a registered XML Schema. How the document is
+//! evaluated and logged is in `xml_schemas/document.rs`. The permanently
+//! registered XML Schemas of Table 1 are constants
+//! (`catalog::xml_schemas::PERMANENT`), and none is registered again or
+//! dropped.
 //!
 //! A registered XML Schema is read from one document. Its `<include>`,
 //! `<redefine>` and `<import>` find documents among the registered XML
 //! Schemas alone, those the owner of its schema may use
 //! (`catalog::xml_schemas::may_use`), as a registered XML Schema an
-//! SQL-schema statement names needs [§11.6 AR1a]; nothing is fetched.
+//! SQL-schema statement names needs \[§11.6 AR1a\]. Nothing is fetched.
 //! Those it read are recorded and are what it depends on.
 
 mod according;
@@ -49,14 +50,15 @@ pub(in crate::db) struct XmlSchemaDependents {
 }
 
 impl XmlSchemaDependents {
-    /// [EXTENSION] That registered XML Schema `qn` may be dropped, with
-    /// `cascade` or not, or have its USAGE revoked, its dependents these.
+    /// \[EXTENSION\] Checks that registered XML Schema `qn`, whose
+    /// dependents these are, may be dropped, with `cascade` or not, or have
+    /// its USAGE revoked.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if a column or domain is of an XML type of it, even
-    /// with CASCADE, as no column's values are changed by a drop; else,
-    /// without `cascade`, if anything depends on it.
+    /// with CASCADE, as a drop changes no column's values. Otherwise,
+    /// without `cascade`, SQLCODE -103 if anything depends on it.
     fn refuse(&self, qn: &QualifiedName, cascade: bool) -> Result<()> {
         if let Some(t) = self.typed.first() {
             return Err(rule(format!(
@@ -75,17 +77,17 @@ impl XmlSchemaDependents {
 impl State {
     /// \[EXTENSION\] CREATE XML SCHEMA `x`, its name in schema `schema` if
     /// it names none, its document a literal, as the session writes it
-    /// (`xml_schemas/document.rs`): registered, with the registered XML
-    /// Schemas its schema's owner may use as its library [Schema1 §4.2],
-    /// and depending on those it read.
+    /// (`xml_schemas/document.rs`). It is registered with the registered
+    /// XML Schemas its schema's owner may use as its library \[Schema1
+    /// §4.2\], and depends on those it read.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if its schema is not there (SQLSTATE 3F000), or a
     /// registered XML Schema of its name is [ISO/IEC 9075-14:2006 draft
-    /// §4.2.6]; SQLSTATE 2200M if its document is no well-formed XML
-    /// document, 22000 if it is no schema document or makes no valid
-    /// schema (`xml::schema::read`).
+    /// §4.2.6]. SQLSTATE 2200M if its document is no well-formed XML
+    /// document. SQLSTATE 22000 if it is no schema document or makes no
+    /// valid schema (`xml::schema::read`).
     pub(in crate::db) fn create_xml_schema(&mut self, schema: &str, x: &XmlSchemaDefinition) -> Result<Defined> {
         let qn = qualify(&x.name, schema);
         if !self.catalog.schema_exists(&qn.auth) {
@@ -113,9 +115,10 @@ impl State {
         Ok(Defined { locks, ..Defined::default() })
     }
 
-    /// \[EXTENSION\] DROP XML SCHEMA `qn`: with `cascade`, with what depends
-    /// on it (`xml_schema_dependents`), the registered XML Schemas that
-    /// use it dropped as it is, and the privileges on all of them.
+    /// \[EXTENSION\] DROP XML SCHEMA `qn`. With `cascade`, what depends on
+    /// it (`xml_schema_dependents`) is dropped too. The registered XML
+    /// Schemas that use it are dropped as it is, with the privileges on all
+    /// of them.
     ///
     /// # Errors
     ///
@@ -135,8 +138,8 @@ impl State {
         self.drop_with_dependents(qn, &dependents)
     }
 
-    /// Drops registered XML Schema `qn` and `dependents`: what they
-    /// abandon, then the registered XML Schemas that use it, then it.
+    /// Drops registered XML Schema `qn` and `dependents`. First goes what
+    /// they abandon, then the registered XML Schemas that use it, then it.
     fn drop_with_dependents(&mut self, qn: &QualifiedName, dependents: &XmlSchemaDependents) -> Result<Dropped> {
         let (mut dropped, _) = self.destroy(Arc::clone(&self.catalog), &dependents.abandoned)?;
         let mut catalog = self.catalog.duplicate();
@@ -149,23 +152,24 @@ impl State {
     }
 
     /// What depends on registered XML Schema `qn`, of the schemas `within`
-    /// takes: the registered XML Schemas of them that use it, and those
-    /// that use one of those, of any schema; and what holds an XML type of
-    /// XMLSCHEMA of any of these (`xml_schemas/dependents.rs`): columns,
-    /// domains and user-defined types, which nothing drops, and routines
-    /// of such a parameter or result, with what invokes them; and the
-    /// registered XQuery modules that import any of these, with what
-    /// depends on them (`State::xquery_module_dependents`). The one
-    /// place what depends on one is found: for DROP, and for a REVOKE of
-    /// USAGE, the schemas of owners it leaves without USAGE as `within`.
+    /// takes. That is the registered XML Schemas of them that use it, and
+    /// those of any schema that use one of those. It is also what holds an
+    /// XML type of XMLSCHEMA of any of these (`xml_schemas/dependents.rs`).
+    /// Columns, domains and user-defined types are kept, as nothing drops
+    /// them. Routines of such a parameter or result go, with what invokes
+    /// them. So do the registered XQuery modules that import any of these,
+    /// with what depends on them (`State::xquery_module_dependents`). This
+    /// is the one place what depends on one is found. DROP takes every
+    /// schema, and a REVOKE of USAGE takes as `within` the schemas of the
+    /// owners it leaves without USAGE.
     pub(in crate::db) fn xml_schema_dependents(&self, qn: &QualifiedName, within: &dyn Fn(&str) -> bool) -> XmlSchemaDependents {
         let all = self.catalog.xml_schemas();
         let mut schemas: Vec<QualifiedName> =
             all.iter().filter(|d| within(&d.name.auth) && d.uses.contains(qn)).map(|d| d.name.clone()).collect();
         // A schema's uses hold every one whose document it read, through
-        // others too, so of all schemas the first step finds every user;
-        // but of some, those of others that use one found go with it.
-        // Each found once, so the walk ends with the catalog's schemas.
+        // others too. So over all schemas the first step finds every user.
+        // Over some schemas, the users in other schemas of one found go
+        // with it too. Each is found once, so the walk ends.
         let mut next = 0_usize;
         while let Some(used) = schemas.get(next).cloned() {
             let users = all.iter().filter(|d| d.uses.contains(&used) && d.name != *qn && !schemas.contains(&d.name));
@@ -176,10 +180,10 @@ impl State {
         let gone: Vec<QualifiedName> = std::iter::once(qn.clone()).chain(schemas.iter().cloned()).collect();
         let mut typed = self.typed_by_xml_schemas(&gone, within);
         let mut abandoned = self.naming_xml_schemas(&gone, within);
-        // A generated column is no definition a drop takes away alone: its
+        // A generated column is no definition a drop takes away alone. Its
         // table keeps it, as it keeps a column of such a type.
         let generated = std::mem::take(&mut abandoned.columns).into_iter().map(|(table, _)| table);
-        typed.extend(generated.collect::<Vec<_>>());
+        typed.extend(generated);
         // The registered XQuery modules that import one, and what depends
         // on them, go with it as a definition naming one does.
         let importing: Vec<QualifiedName> = (self.catalog.xquery_modules().into_iter())
@@ -195,9 +199,9 @@ impl State {
         XmlSchemaDependents { schemas, abandoned, typed }
     }
 
-    /// [ISO/IEC 9075:1992 §11.2 GR5] The registered XML Schemas of schema
-    /// `auth`, which is being dropped, each as DROP XML SCHEMA with
-    /// CASCADE drops it, but those a drop before took.
+    /// [ISO/IEC 9075:1992 §11.2 GR5] Drops the registered XML Schemas of
+    /// schema `auth`, which is being dropped, each as DROP XML SCHEMA with
+    /// CASCADE drops it, skipping those an earlier drop took.
     ///
     /// # Errors
     ///
@@ -218,8 +222,8 @@ impl State {
     }
 }
 
-/// The document of a CREATE XML SCHEMA as the session wrote it, and the
-/// log keeps it (`xml_schemas/document.rs`): a binary string literal of
+/// The document of a CREATE XML SCHEMA as the session wrote it and the log
+/// keeps it (`xml_schemas/document.rs`). It is a binary string literal of
 /// its text's UTF-8 octets, read back as that text, octet for octet.
 ///
 /// # Errors

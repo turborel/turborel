@@ -1,5 +1,5 @@
 //! \[EXTENSION\] What a session does of CREATE and ALTER EXTENSION before
-//! the statement is made (RULES.md D168, D171, D173):
+//! the statement is made (RULES.md D168, D171, D173).
 //!
 //! * Only the database's owner, or anyone of a database with none, loads
 //!   an extension, as a program of its runs with the server's rights.
@@ -31,6 +31,10 @@ use crate::plugin::{MANIFEST_FILE, Manifest};
 
 /// What a package file's name ends with.
 const PACKAGE_SUFFIX: &str = ".tbx";
+/// The verb of the statement CREATE EXTENSION logs.
+const CREATE: &str = "CREATE";
+/// The verb of the statement ALTER EXTENSION logs, which updates it.
+const ALTER: &str = "ALTER";
 
 /// One extension to create or update, as found.
 struct Found {
@@ -67,8 +71,8 @@ impl Session {
         }
     }
 
-    /// That the session may load an extension: its user owns the database,
-    /// or none does.
+    /// Checks that the session may load an extension. Its user must own
+    /// the database, or none does.
     pub(in crate::db) fn loading_allowed(&self) -> Result<()> {
         let Some(owner) = self.db.owner()?.filter(|o| *o != *self.auth()) else { return Ok(()) };
         let msg = format!("[EXTENSION] only the database's owner {owner} loads an extension, and {} is not it", self.auth());
@@ -84,8 +88,8 @@ impl Session {
         self.loading_allowed().or_at(at).map(|()| DropTarget::Extension(super::extension_lock(name)))
     }
 
-    /// CREATE EXTENSION `d`: the extensions it requires that are not
-    /// created, then it.
+    /// CREATE EXTENSION `d`. The extensions it requires that are not
+    /// created come first, then it.
     fn create_found(&self, cx: StatementContext<'_>, d: &ExtensionDefinition) -> Result<Completion> {
         if cx.st.extensions.contains_key(&d.name) {
             return Err(refused(format!("there is an extension {} already", d.name)).or_at(d.at));
@@ -93,7 +97,7 @@ impl Session {
         let found = Self::found(cx.st, d)?;
         let mut completion = Completion::Success;
         for f in found.iter().filter(|f| !cx.st.extensions.contains_key(&f.name)) {
-            completion = self.made(cx, "CREATE", f)?;
+            completion = self.made(cx, CREATE, f)?;
         }
         Ok(completion)
     }
@@ -107,7 +111,7 @@ impl Session {
             None => Self::newest(cx.st, d, &from)?,
         };
         let f = Found { name: d.name.clone(), directory, dependency: false };
-        self.made(cx, "ALTER", &f)?;
+        self.made(cx, ALTER, &f)?;
         let manifest = Manifest::parse(&read_manifest(&f.directory)?)?;
         for script in upgrade_scripts(&manifest, &from)? {
             self.run_script(cx, &f.directory.join(&script))?;
@@ -158,8 +162,8 @@ impl Session {
         Ok(found)
     }
 
-    /// The directory of FROM's `path`: a package file installed, or a
-    /// directory allowed.
+    /// The directory of FROM's `path`. That is a package file installed,
+    /// or a directory allowed.
     fn placed(st: &State, path: &str) -> Result<PathBuf> {
         let host = &st.extension_host;
         let dirs = host.limits.directories();
@@ -177,8 +181,9 @@ impl Session {
         let manifest = read_manifest(&directory)?;
         let digest = host.crypto().ok().filter(|_| signer.is_some() || directory.join(crate::plugin::package::DIGESTS_FILE).exists());
         let digest = digest.map(|c| hex(&c.sha256(manifest.as_bytes())));
-        let update = if verb == "ALTER" { " UPDATE" } else { "" };
+        let update = if verb == ALTER { " UPDATE" } else { "" };
         let mut text = format!("{verb} EXTENSION \"{}\"{update}", f.name.replace('"', "\"\""));
+        // Writing to a String cannot fail.
         let _ = write!(text, " MANIFEST X'{}' DIRECTORY {}", hex(manifest.as_bytes()), quoted(&directory.display().to_string()));
         for (word, value) in [("SIGNER", &signer), ("DIGEST", &digest)] {
             if let Some(v) = value {

@@ -1,5 +1,5 @@
 //! [OGC 06-104r4 §7.2] The routines of Simple feature access by the names
-//! it writes them with, where they differ from SQL/MM's: GeometryType,
+//! it writes them with, where they differ from SQL/MM's, such as GeometryType,
 //! AsText and AsBinary, PolyhedSurface's, and the forms of OGC 06-103r4.
 
 use turborel::error::Code;
@@ -20,7 +20,7 @@ fn one(sql: &str) -> Vec<String> {
 
 /// Verifies: [OGC 06-104r4 §7.2.2.2 Note, §7.2.8 to §7.2.13] Each routine
 /// of a value, and each constructor, is called by its name without ST_ as
-/// SQL/MM's of the name with it: Z, M, CoordDim, Is3D, IsMeasured,
+/// SQL/MM's of the name with it. They are Z, M, CoordDim, Is3D, IsMeasured,
 /// LocateAlong, LocateBetween, NumPatches and PatchN, the constructors of
 /// text and binary, of each type, of polygons from boundaries, and
 /// WKTToSQL and WKBToSQL.

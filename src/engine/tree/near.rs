@@ -6,29 +6,29 @@
 //!
 //! The leaf is trusted only if it cannot have left the tree. A leaf leaves
 //! by being retired (`reclaim.rs`), which moves the tree's stamp first. A
-//! read enters its epoch, then loads the stamp: unchanged, nothing retired
-//! before that load has been freed behind it, and whatever is retired after
-//! it stays unfreed until the read leaves its epoch. A changed stamp costs
-//! one descent.
+//! read enters its epoch, then loads the stamp. If the stamp is unchanged,
+//! nothing retired before that load has been freed behind it. Whatever is
+//! retired after it stays unfreed until the read leaves its epoch. A
+//! changed stamp costs one descent.
 //!
-//! A leaf holds no keys below its lowest, so one in the tree whose range
+//! A leaf holds no keys below its lowest. So a leaf in the tree whose range
 //! covers a key at or above its first entry is the leaf for that key, split
 //! or not, the key present or not. A key past the leaf's range is looked
 //! for in its right neighbour, as a descent moves right (Lehman and Yao
-//! 1981, §4): a link read from a leaf in the tree names no page freed, as
+//! 1981, §4). A link read from a leaf in the tree names no page freed, as
 //! a leaf is unlinked before it is retired.
 //!
 //! A read of a table's row with no leaf to start from tries the leaf noted
 //! for the row (`hints.rs`, RULES.md D500), the hint its index entry
-//! carried. It is trusted as the remembered leaf is, but for the stamp,
-//! as it may come from anywhere: only if a frame holds it now, so no
-//! page is read that may be free, and it is a leaf of this tree, not
-//! deleted, whose first key is at or below the key. A page reused by
-//! another tree names that tree; one freed has left the pool, its frame
-//! emptied (`BufferPool::free`); and a leaf of this tree not deleted holds
-//! no key below its range. Past its high key, the key moved right with a
-//! split, and the read follows the right links a few leaves, as a descent
-//! would. Any other read descends.
+//! carried. The stamp does not cover it, as it may come from anywhere. So
+//! it is trusted only if a frame holds it now, and it is a leaf of this
+//! tree, not deleted, whose first key is at or below the key. No page that
+//! may be free is then read. A page reused by another tree names that
+//! tree. A page freed has left the pool and its frame is emptied
+//! (`BufferPool::free`). A leaf of this tree not deleted holds no key below
+//! its range. Past its high key, the key moved right with a split, and the
+//! read follows the right links a few leaves, as a descent would. Any other
+//! read descends.
 
 use std::cmp::Ordering;
 
@@ -38,20 +38,22 @@ use crate::disk::buffer::Stamp;
 use crate::error::Result;
 use crate::storage::Near;
 
-/// \[DESIGN\] The misses in a row after which a scan stops trying its leaf:
-/// its keys are not side by side, and each try costs a page read. Only a
-/// read the leaf remembered answers ends the row, so what keeps a `Near`
-/// across reads of rows far apart stops trying for good.
+/// \[DESIGN\] The misses in a row after which a scan stops trying its leaf.
+/// Its keys are then not side by side, and each try costs a page read. Only
+/// a read the remembered leaf answers ends the row. So a `Near` kept across
+/// reads of rows far apart stops trying for good.
 const MOST_MISSES: u8 = 8;
-/// \[DESIGN\] The leaves a read tries before it descends: the one it knows
-/// and its right neighbour, where a scan's next key goes when it leaves one.
+/// \[DESIGN\] The leaves a read tries before it descends. They are the one
+/// it knows and its right neighbour, where a scan's next key goes when it
+/// leaves one.
 const LEAVES_TRIED: usize = 2;
 /// \[DESIGN\] The right links a read from a noted leaf follows before it
-/// descends: splits since the note, each moving keys only right.
+/// descends. Each stands for a split since the note, which moved keys only
+/// right.
 const HOPS: usize = 4;
 
-/// A reader shown a value once: what `get_near_with` was given, until one
-/// of the places a read looks in has the key.
+/// A reader shown a value once. It holds what `get_near_with` was given,
+/// until one of the places a read looks in has the key.
 struct Reader<F>(Option<F>);
 
 impl<F> Reader<F> {
@@ -66,7 +68,7 @@ impl<F> Reader<F> {
 
 /// What came of looking for a key in one of the places a read looks in.
 enum Tried<R> {
-    /// Nothing: the place does not answer for the key.
+    /// Nothing, as the place does not answer for the key.
     Elsewhere,
     /// What the reader made of the key's value, none if the key is not in
     /// the tree.
@@ -74,7 +76,7 @@ enum Tried<R> {
 }
 
 impl BLinkTree {
-    /// Whether `key` is in the tree; its value left in `near`, which is
+    /// Whether `key` is in the tree. Its value is left in `near`, which is
     /// kept from read to read of one scan.
     ///
     /// # Errors
@@ -92,18 +94,18 @@ impl BLinkTree {
         Ok(found?.is_some())
     }
 
-    /// \[DESIGN\] As `get_near`, the value of `key` shown to `f` where it
-    /// lies, not copied (RULES.md D863): under its leaf's latch, or over a
-    /// copy of the leaf, `near`'s or the thread's. What `f` makes of it,
-    /// or none if `key` is not in the tree, `f` then not called. The leaf
-    /// remembered, the leaf noted and the descent are tried in `get_near`'s
-    /// order, and `near` is left for the next read as `get_near` leaves
-    /// it, but for its bytes, which are not touched. `f` must not use the
-    /// tree nor wait.
+    /// \[DESIGN\] As `get_near`, but the value of `key` is shown to `f`
+    /// where it lies, not copied (RULES.md D863). It lies under its leaf's
+    /// latch, or in a copy of the leaf, `near`'s or the thread's. It returns
+    /// what `f` makes of it, or none if `key` is not in the tree, and `f` is
+    /// then not called. The leaf remembered, the leaf noted and the descent
+    /// are tried in `get_near`'s order. `near` is left for the next read as
+    /// `get_near` leaves it, but for its bytes, which are not touched. `f`
+    /// must not use the tree nor wait.
     ///
     /// # Errors
     ///
-    /// `f`'s errors; as `get`.
+    /// `f`'s errors, and as `get`.
     pub fn get_near_with<R>(&self, key: &[u8], near: &mut Near, f: impl FnOnce(&[u8]) -> Result<R>) -> Result<Option<R>> {
         let op = self.epochs.guard();
         // The stamp loaded in the epoch, with the proof of being in it.
@@ -125,14 +127,15 @@ impl BLinkTree {
         Ok(found)
     }
 
-    /// \[DESIGN\] (RULES.md D955) What the reader makes of `key`'s value,
-    /// none if it is not in the tree, if the thread's copies of the inner
-    /// nodes lead to `key`'s leaf (`inner.rs`) and the leaf, read with no
-    /// node made of it (`node/lean.rs`), is one of the tree, in it, whose
-    /// range ends at or after `key`. The copies say its range begins
-    /// before `key`, so a key it does not hold is not in the tree.
-    /// Elsewhere if any of that fails; the caller then descends as before. `near`
-    /// is left as a descent leaves it, and the lookup is tallied as one.
+    /// \[DESIGN\] What the reader makes of `key`'s value, none if it is not
+    /// in the tree, found through the thread's copies of the inner nodes
+    /// (`inner.rs`, RULES.md D955). The copies must lead to `key`'s leaf, and
+    /// the leaf, read with no node made of it (`node/lean.rs`), must be one
+    /// of the tree, in it, whose range ends at or after `key`. The copies
+    /// say its range begins before `key`, so a key it does not hold is not
+    /// in the tree. If any of that fails it returns `Elsewhere`, and the
+    /// caller descends. `near` is left as a descent leaves it, and the
+    /// lookup is tallied as one.
     fn down_copies<R, F>(&self, key: &[u8], (within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Tried<R>>
     where
         F: FnOnce(&[u8]) -> Result<R>,
@@ -250,20 +253,21 @@ impl BLinkTree {
         }
         let at = &mut near.at;
         let Some((leaf, found)) = self.at_noted(within, key, |node| located(node, key, at, reader))? else { return Ok(Tried::Elsewhere) };
-        // The misses stay as they are: the leaf remembered did not answer,
+        // The misses stay as they are. The leaf remembered did not answer,
         // so the reads are not side by side, and a hint that answers says
-        // nothing else. Cleared here, reads of rows far apart kept trying
-        // the leaf of the last and its neighbour before every hint.
+        // nothing else. Were they cleared here, reads of rows far apart
+        // would keep trying the leaf of the last and its neighbour before
+        // every hint.
         near.leaf = Some((leaf, stamp));
         Ok(Tried::Answered(found))
     }
 
-    /// \[DESIGN\] (RULES.md D950) What the reader makes of `key`'s value
-    /// if the leaf noted for `key`'s row holds `key`, read with no node
-    /// made of it (`node/lean.rs`): the leaf need only be one of this
-    /// tree, in it, as it then holds no key but of its range, so neither
-    /// its first key nor its high key is read. None of a leaf without
-    /// the key, and of no leaf noted or held by a frame; the caller then
+    /// \[DESIGN\] What the reader makes of `key`'s value if the leaf noted
+    /// for `key`'s row holds `key`, read with no node made of it
+    /// (`node/lean.rs`, RULES.md D950). The leaf need only be one of this
+    /// tree, in it, as it then holds no key but of its range. So neither its
+    /// first key nor its high key is read. It is none for a leaf without the
+    /// key, and when no leaf is noted or a frame holds none. The caller then
     /// reads as `at_noted` does. `near` is left as `hinted` leaves it.
     fn in_noted<R, F>(&self, key: &[u8], (_within, stamp): (Within<'_>, u64), near: &mut Near, reader: &mut Reader<F>) -> Result<Option<R>>
     where
@@ -280,16 +284,17 @@ impl BLinkTree {
     }
 
     /// What `at` finds in the leaf for `key`, and that leaf, if the leaf
-    /// noted for `key`'s row is it, or leads to it within `HOPS` links;
-    /// none if the tree is no table's, no leaf is noted, or the one noted
-    /// may not be trusted. The caller is in its epoch.
+    /// noted for `key`'s row is it, or leads to it within `HOPS` links. It
+    /// is none if the tree is no table's, no leaf is noted, or the one
+    /// noted may not be trusted. The caller is in its epoch.
     pub(super) fn at_noted<R>(&self, _within: Within<'_>, key: &[u8], at: impl FnOnce(&Node<'_>) -> Result<R>) -> Result<Option<(u64, R)>> {
         let Some(mut id) = self.row_of(key).and_then(hints::leaf_of) else { return Ok(None) };
         // From the thread's copy of the leaf, if it keeps one (`leaves.rs`).
         let Some(mut page) = leaves::read_resident(&self.pool, (self.file, id))? else { return Ok(None) };
         for hop in 0..=HOPS {
             let right = {
-                // Of no use, rather than malformed: it may be any page.
+                // The page may be any page by now, so one that is no node is
+                // of no use rather than malformed.
                 let Ok(node) = page.node() else { return Ok(None) };
                 if hop == 0 && !trusted(&node, self.meta.0, key)? {
                     return Ok(None);
@@ -312,8 +317,8 @@ impl BLinkTree {
 }
 
 /// Whether `node`, a page noted, may be trusted as a leaf of the tree
-/// whose meta page is `tree`, for `key`: one not deleted, its first key at
-/// or below `key`.
+/// whose meta page is `tree`, for `key`. It must be a leaf of that tree, not
+/// deleted, its first key at or below `key`.
 pub(super) fn trusted(node: &Node<'_>, tree: u64, key: &[u8]) -> Result<bool> {
     if node.tree != tree || node.level != 0 || node.deleted || node.len() == 0 {
         return Ok(false);
@@ -327,18 +332,22 @@ fn answers(node: &Node<'_>, key: &[u8]) -> Result<bool> {
 }
 
 /// What the reader makes of `key`'s value in `leaf`, shown where it lies,
-/// none if `leaf` does not hold `key`; its place left in `at`. The entry
+/// none if `leaf` does not hold `key`. Its place is left in `at`. The entry
 /// after the one at `at` is tried first, as a scan through an index asks
-/// for the rows of a range in order; its key is compared, so a place left
+/// for the rows of a range in order. Its key is compared, so a place left
 /// by another leaf costs one comparison.
 fn located<R, F>(leaf: &Node<'_>, key: &[u8], at: &mut Option<usize>, reader: &mut Reader<F>) -> Result<Option<R>>
 where
     F: FnOnce(&[u8]) -> Result<R>,
 {
     let next = at.and_then(|at| at.checked_add(1)).filter(|&next| next < leaf.len());
-    let found = match next {
-        Some(next) if leaf.key(next)?.is(key) => Ok(next),
-        _ => leaf.search(key)?,
+    let hit = match next {
+        Some(next) => leaf.key(next)?.is(key).then_some(next),
+        None => None,
+    };
+    let found = match hit {
+        Some(place) => Ok(place),
+        None => leaf.search(key)?,
     };
     *at = found.ok();
     match found {

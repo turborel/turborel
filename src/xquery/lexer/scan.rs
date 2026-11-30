@@ -9,7 +9,7 @@ use crate::xquery::ast::QName;
 
 /// [XML §4.1 \[66\]] The base of a hexadecimal character reference.
 const HEX: u32 = 16;
-/// The base of a decimal one.
+/// The base of a decimal character reference.
 const DECIMAL: u32 = 10;
 
 impl Lexer {
@@ -38,8 +38,8 @@ impl Lexer {
         Some(name)
     }
 
-    /// Reads a `QName` [XQuery Appendix A.2.1 \[154\]], if one is next: an
-    /// `NCName`, then a colon and an `NCName` if they are next, with no
+    /// Reads a `QName` [XQuery Appendix A.2.1 \[154\]], if one is next. It is
+    /// an `NCName`, then a colon and an `NCName` if they are next, with no
     /// whitespace between.
     pub(in crate::xquery) fn qname(&mut self) -> Option<QName> {
         let first = self.ncname()?;
@@ -61,7 +61,7 @@ impl Lexer {
 
     /// Reads a numeric literal [XQuery Appendix A.2.1 \[141\] to \[143\]],
     /// which is next. A name or another numeric literal right after it
-    /// is a syntax error: two non-delimiting terminals need a separator
+    /// is a syntax error. Two non-delimiting terminals need a separator
     /// between them [Appendix A.2.2], as `10div 3` shows [Appendix
     /// A.2.4.1].
     pub(super) fn numeric(&mut self) -> Result<Tok> {
@@ -98,9 +98,9 @@ impl Lexer {
         })
     }
 
-    /// Reads a string literal [XQuery Appendix A.2.1 \[144\]], which is next:
-    /// its value, each doubled delimiter one, each reference the character
-    /// it stands for [XQuery §3.1.1].
+    /// Reads a string literal [XQuery Appendix A.2.1 \[144\]], which is next,
+    /// and gives its value. Each doubled delimiter is one delimiter, and each
+    /// reference is the character it stands for [XQuery §3.1.1].
     pub(super) fn string_literal(&mut self) -> Result<String> {
         let start = self.at;
         let quote = self.bump().unwrap_or_default();

@@ -1,4 +1,4 @@
-//! \[DESIGN\] A spilled operator's order (RULES.md D357, D38): its
+//! \[DESIGN\] A spilled operator's order (RULES.md D357, D38). Its
 //! partitioners draw their seeds of the database's seed, each its own,
 //! so two runs of a statement alike in one database give their rows in
 //! the same order, partitioned once or again.
@@ -9,7 +9,7 @@ use crate::common::rows;
 use crate::spilling::{SMALL, bytes, filled};
 
 /// Statements whose operators spill and give their rows in no order the
-/// statement asks: a grouping over a hash join, the join itself, a
+/// statement asks. They are a grouping over a hash join, the join itself, a
 /// grouping, DISTINCT, an outer join and a set operation.
 const QUERIES: [&str; 6] = [
     "SELECT T.G, COUNT(*), MIN(U.K) FROM T, U WHERE T.G = U.G GROUP BY T.G",
@@ -20,7 +20,7 @@ const QUERIES: [&str; 6] = [
     "SELECT G FROM T INTERSECT SELECT G FROM U",
 ];
 
-/// Verifies: [DESIGN] RULES.md D357: with MEMORY.WORK_BYTES at its
+/// Verifies: [DESIGN] RULES.md D357. With MEMORY.WORK_BYTES at its
 /// least, each of `QUERIES` gives the same rows in the same order on two
 /// runs, of SPILL.PARTITIONS at its default and of 2 partitioned again.
 #[test]

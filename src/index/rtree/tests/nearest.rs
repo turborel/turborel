@@ -37,9 +37,9 @@ impl ScalarFunction for Unstable {
     }
 }
 
-/// Verifies: [DESIGN] D85: a distance capability needs a single fixed-SRID
-/// geometry key and complete deterministic distance semantics. MC/DC:
-/// each function declaration, key/call position and column type can refuse
+/// Verifies: [DESIGN] D85. A distance capability needs a single fixed-SRID
+/// geometry key and complete deterministic distance semantics. MC/DC: each
+/// function declaration, key/call position and column type can refuse
 /// support independently; ordinary index methods default to unsupported.
 #[test]
 fn nearest_capability_requires_the_complete_distance_contract() {
@@ -62,9 +62,9 @@ fn nearest_capability_requires_the_complete_distance_contract() {
     assert_eq!(crate::index::BTreeMethod::in_memory().supports_nearest(&request, &types), NearestSupport::No);
 }
 
-/// Verifies: [DESIGN] D15, D85: malformed, NULL, empty, mixed-reference
-/// and out-of-range requests decline before yielding, leaving runtime
-/// scalar evaluation to the scan. Out-of-range stored data also declines.
+/// Verifies: [DESIGN] D15, D85. Malformed, NULL, empty, mixed-reference and
+/// out-of-range requests decline before yielding, leaving runtime scalar
+/// evaluation to the scan. Out-of-range stored data also declines.
 #[test]
 fn uncertified_distances_fall_back_without_eager_scalar_errors() {
     let method = RTreeMethod::in_memory();
@@ -87,10 +87,10 @@ fn uncertified_distances_fall_back_without_eager_scalar_errors() {
     assert!(numeric.nearest(&request, &budget).unwrap().is_none());
 }
 
-/// Verifies: [DESIGN] D38, D85: nearest candidates keep their projected
-/// key and index alive, include each counted pair once, and expose bounds
-/// rather than claiming a polygon hole has distance zero. The frontier
-/// is budgeted and released; exhausting it reports SQLCODE -918.
+/// Verifies: [DESIGN] D38, D85. Nearest candidates keep their projected key
+/// and index alive, include each counted pair once, and expose bounds
+/// rather than claiming a polygon hole has distance zero. The frontier is
+/// budgeted and released; exhausting it reports SQLCODE -918.
 #[test]
 fn nearest_candidates_preserve_projection_counts_budget_and_lifetime() {
     let method = RTreeMethod::in_memory();

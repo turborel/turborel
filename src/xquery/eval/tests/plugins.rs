@@ -1,6 +1,6 @@
-//! Tests of the functions a plug-in registers [XQuery §3.1.5, §4.15]: the
-//! dynamic context a call reads, the conversion of its arguments, its own
-//! errors; and of a plan as its evaluation reads it.
+//! Tests of the functions a plug-in registers [XQuery §3.1.5, §4.15]. They
+//! test the dynamic context a call reads, the conversion of its arguments
+//! and its own errors. They also test a plan as its evaluation reads it.
 
 use std::sync::Arc;
 
@@ -99,10 +99,10 @@ fn outcome(text: &str) -> std::result::Result<String, String> {
 const PROLOG: &str = "declare namespace t = \"urn:test\";";
 
 /// Verifies: [EXTENSION] [XQuery §2.1.2, §4.4, §4.5, §4.7, §4.8] [DESIGN]
-/// RULES.md D44, D106: a plug-in's function reads its dynamic context: the
-/// focus of its call, the implicit timezone and current dateTime of the
-/// evaluation, the default collation and base URI the prolog declares,
-/// the collations known; ordering and empty order settings are taken.
+/// RULES.md D44, D106 a plug-in's function reads its dynamic context. That
+/// is the focus of its call, the implicit timezone and current dateTime of
+/// the evaluation, the default collation and base URI the prolog declares,
+/// and the collations known. Ordering and empty order settings are taken.
 #[test]
 fn a_function_reads_its_dynamic_context() {
     let setters = "declare base-uri \"urn:base\"; declare ordering unordered; declare default order empty greatest;";
@@ -116,7 +116,7 @@ fn a_function_reads_its_dynamic_context() {
 }
 
 /// Verifies: [EXTENSION] [XQuery §3.1.5] [XQueryFO §1.4] a parameter of the
-/// type `numeric` an argument converts to: an untyped value cast to
+/// type `numeric` an argument converts to. An untyped value is cast to
 /// xs:double, a number kept as it is, another value err:XPTY0004; a call
 /// of no function of its arity err:XPST0017; a function's own error code
 /// raised as it gives it.
@@ -129,7 +129,7 @@ fn a_function_converts_its_arguments() {
     assert!(same("t:fail()").unwrap_err().contains("err:TEST0001"));
 }
 
-/// Verifies: [DESIGN] RULES.md R-SAFE-3, D106: a compiled query shows its
+/// Verifies: [DESIGN] RULES.md R-SAFE-3, D106 a compiled query shows its
 /// plan, its declared, external and library functions named; a plan that
 /// names a variable or function it does not have fails with SQLCODE -910,
 /// not a panic.

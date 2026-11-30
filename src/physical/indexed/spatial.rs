@@ -98,8 +98,8 @@ impl PhysicalPlanner<'_> {
         for ix in self.db.catalog.indexes(read.table).into_iter().filter(|ix| !crate::catalog::is_global_index(&ix.name)) {
             let Some(predicate) = self.geometry_key(&read, ix, &binding) else { continue };
             let probe = JoinProbe::Predicate { predicate, outer: binding.outer, beside: beside.clone() };
-            // Until geometry statistics exist, use the two-dimensional
-            // range estimate. It affects cost only, never the residual.
+            // A probe's share is the range estimate in two dimensions. It
+            // affects cost only, never the residual.
             let range = self.weights().range_selectivity;
             let mut choice = self.join_cost(&read, ix, probe, (outer_rows, range * range))?;
             (choice.spatial, choice.preserve) = (proved, preserve);
@@ -114,9 +114,9 @@ impl PhysicalPlanner<'_> {
         (best.paired.is_some() || best.total < outer_rows * rows).then_some(best)
     }
 
-    /// The values a window reads beside the geometry: a unit's scale, of
-    /// the indexed column's SRID, only if it converts, as the unit form
-    /// would raise of every pair otherwise.
+    /// The values a window reads beside the geometry. A unit's scale, of
+    /// the indexed column's SRID, is given only if it converts, as the unit
+    /// form would raise of every pair otherwise.
     fn supplied(&self, beside: &Besides, srid: i32) -> Option<Box<[Supplied]>> {
         match beside {
             Besides::Nothing => Some(Box::new([])),

@@ -1,36 +1,36 @@
 //! [ISO/IEC 9075-2:2023 §7.17 GR2c ii] How the rows of a recursive stratum
 //! of a `<with list>` are found, of logical plans and of physical ones
-//! alike: the iteration the General Rules give, or one over only the rows
-//! each iteration adds, where that gives the same rows.
+//! alike. It is the iteration the General Rules give, or one over only the
+//! rows each iteration adds, where that gives the same rows.
 
 /// [ISO/IEC 9075-2:2023 §7.17 GR2c ii] How the rows of the members of a
 /// recursive stratum are found, of plans `P`. The plans read the rows each
 /// member had after the last iteration as work tables (`WorkTable`).
 #[derive(Debug, Clone)]
 pub enum Fixpoint<P> {
-    /// As the General Rules say: each member's query, one for each member
-    /// in order, evaluated over every row of the last iteration, until no
+    /// As the General Rules say. Each member's query, one for each member
+    /// in order, is evaluated over every row of the last iteration, until no
     /// member's result has more rows than that iteration gave it.
     Whole(Vec<P>),
     /// The stratum's one member, whose query is the UNION of `anchor`, its
     /// non-recursive operand, and `step`, its recursive one, which
-    /// distributes over UNION ALL: `anchor` evaluated once, then `step`
-    /// over only the rows the last iteration added, until it adds none; of
-    /// UNION DISTINCT, `distinct`, a row added before not added again. It
-    /// gives the rows `Whole` gives, with fewer evaluated.
+    /// distributes over UNION ALL. `anchor` is evaluated once, then `step`
+    /// over only the rows the last iteration added, until it adds none. Of
+    /// UNION DISTINCT, `distinct`, a row added before is not added again.
+    /// It gives the rows `Whole` gives, with fewer evaluated.
     Delta {
         /// The non-recursive operand.
         anchor: Box<P>,
         /// The recursive operand.
         step: Box<P>,
-        /// UNION DISTINCT: no row twice.
+        /// UNION DISTINCT, so no row is given twice.
         distinct: bool,
     },
 }
 
 impl<P> Fixpoint<P> {
-    /// Its plans, in order: each member's query, or the anchor and the
-    /// step.
+    /// Its plans, in order. They are each member's query, or the anchor and
+    /// the step.
     pub fn plans(&self) -> (Option<&P>, Option<&P>, &[P]) {
         match self {
             Fixpoint::Whole(plans) => (None, None, plans),

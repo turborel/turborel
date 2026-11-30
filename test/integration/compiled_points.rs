@@ -1,20 +1,20 @@
 //! \[DESIGN\] A compiled program's values read where the frame holds them
 //! and its point changes written with their probe placed once (RULES.md
-//! D910 to D914): each body here runs compiled and interpreted, as
+//! D910 to D914). Each body here runs compiled and interpreted, as
 //! `compiled_procedures` runs them, and gives the same of each. An array
 //! held in a parameter or variable is read an element at a time, by a
-//! probe, a SET value and a condition; `SET A = A || ARRAY[x]` appends in
-//! place while the array has room and is assigned as bound once it is
-//! null or full, or its source is of another shape; a probe whose value
+//! probe, a SET value and a condition. `SET A = A || ARRAY[x]` appends in
+//! place while the array has room. It is assigned as bound once the array
+//! is null or full, or its source is of another shape. A probe whose value
 //! raises sends its change to the general path, which raises it.
 
 use crate::compiled_procedures::{called, database, outcome, rows, same};
 
 /// A procedure that grows arrays an element at a time, each shape the
-/// in-place append takes and each it leaves to the assignment as bound:
-/// a CHAR element padded, an element reading the array itself, an element
-/// cast to the element type, the array second, another target, and an
-/// element of a wider type.
+/// in-place append takes and each it leaves to the assignment as bound.
+/// They are a CHAR element padded, an element reading the array itself, an
+/// element cast to the element type, the array second, another target, and
+/// an element of a wider type.
 const GROW: &str = "CREATE PROCEDURE GROW (IN N INTEGER, IN X VARCHAR(5), IN START_NULL INTEGER,
      OUT TEXTS CHAR(3) ARRAY[4], OUT SUMS INTEGER ARRAY[4], OUT PRICES DECIMAL(4,1) ARRAY[4],
      OUT FRONT CHAR(3) ARRAY[4], OUT OTHER CHAR(3) ARRAY[5], OUT WIDE CHAR(3) ARRAY[4])
@@ -43,11 +43,11 @@ const GROW: &str = "CREATE PROCEDURE GROW (IN N INTEGER, IN X VARCHAR(5), IN STA
 
 /// Verifies: [DESIGN] RULES.md D914, D913. `SET A = A || ARRAY[x]`
 /// appended in place gives the array the assignment as bound gives
-/// [ISO/IEC 9075-2:2023 §6.47 GR2, §9.2 GR3b xxii]: each element padded
-/// or cast to the element type, an element reading the array read before
-/// it grows, a null array left null, a null element past the maximum
-/// cardinality dropped, any other raising SQLSTATE 2202F, and an element
-/// its type takes not raising as it does as bound.
+/// [ISO/IEC 9075-2:2023 §6.47 GR2, §9.2 GR3b xxii]. Each element is padded
+/// or cast to the element type. An element reading the array reads it
+/// before it grows. A null array is left null. A null element past the
+/// maximum cardinality is dropped, and any other raises SQLSTATE 2202F. An
+/// element its type takes does not raise, as it does not as bound.
 #[test]
 fn an_array_grows_in_place_as_it_does_as_bound() {
     let script = [
@@ -90,7 +90,7 @@ const FILL: &str = "CREATE PROCEDURE FILL (IN N INTEGER, IN X INTEGER, OUT GOT I
    END";
 
 /// Verifies: [DESIGN] RULES.md D914. An array at its maximum cardinality
-/// is assigned as bound: a null element appended is dropped [ISO/IEC
+/// is assigned as bound. A null element appended is dropped [ISO/IEC
 /// 9075-2:2023 §9.2 GR3b xxii 2A] and any other raises SQLSTATE 2202F
 /// \[2B\], compiled as interpreted.
 #[test]
@@ -131,11 +131,11 @@ const TAKE: &str =
 
 /// Verifies: [DESIGN] RULES.md D910, D911, D912. A point change whose
 /// probe and SET values read elements of array parameters gives what
-/// interpreted gives: the rows written, their FINAL TABLE, a key no row
-/// has, a null key and a null quantity, a CHECK its row breaks, and a
-/// position past an array's cardinality, whose error [ISO/IEC 9075-2:2023
-/// §6.25 GR2b] the general path raises, each after calls that settle its
-/// kept plans.
+/// interpreted gives. That holds of the rows written, their FINAL TABLE, a
+/// key no row has, a null key and a null quantity, a CHECK its row breaks,
+/// and a position past an array's cardinality, whose error [ISO/IEC
+/// 9075-2:2023 §6.25 GR2b] the general path raises. Each runs after calls
+/// that settle its kept plans.
 #[test]
 fn point_changes_by_elements_of_arrays() {
     let script = [
@@ -198,7 +198,7 @@ fn crossing(compiled: bool, level: &str) -> Vec<String> {
     gave
 }
 
-/// Verifies: [DESIGN] RULES.md D911, RULES.md D454. A point change whose
+/// Verifies: [DESIGN] RULES.md D911, D454. A point change whose
 /// probe is placed once reads at READ COMMITTED what another committed
 /// since its transaction began, and at SERIALIZABLE records its read, so
 /// of two transactions each reading what the other writes one fails as

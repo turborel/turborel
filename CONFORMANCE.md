@@ -332,7 +332,7 @@ longest string, 32,767 characters.
 | Comparing, indexing, uniqueness | Padded with spaces | §8.2 GR3a |
 | CAST to it | Implemented | §6.10 GR6 |
 | SUBSTRING, TRIM | Of a varying type | §6.7 SR2a, SR6e |
-| UPPER, LOWER | Their operand's type | §6.7 SR3a |
+| UPPER, LOWER | Their operand's type, a fold longer than it cut to its length with 01004 | §6.7 SR3a; 2023 §6.33 SR9, GR7g |
 | `\|\|` | Varying if either operand is | §6.13 SR3a |
 | CASE, set operations | Varying if any is | §9.3 SR3a |
 | A dynamic parameter in a string's place | CHARACTER VARYING(32767) | §17.6 GR5 |
@@ -480,7 +480,7 @@ changes, and constraints are checked serializably at every level.
 |---|---|---|
 | Leap seconds | By choice. Table 10 of §6.1 allows a SECOND of 60 or 61. A minute is always 60 seconds here, so datetime arithmetic, whose results over a leap second are implementation-defined [§6.1 Table 10, note], is exact. | A literal of one is SQLCODE -103, a CAST of one SQLSTATE 22018. |
 | The module language and embedded SQL | RULES.md D32 | A parameter written with a colon, `:P`, is SQLCODE -900, in dynamic SQL's statements too, where it would be an `<embedded variable name>`. |
-| Character sets other than SQL_TEXT, and translations | Never (RULES.md D32) | SQLCODE -900 for CHARACTER SET of another, its `<introducer>`, CONVERT, TRANSLATE, CREATE and DROP of a character set or translation, a schema's DEFAULT CHARACTER SET of another, and SET NAMES. GRANT and REVOKE on any character set, SQL_TEXT among them, or on a translation are -900 too. USAGE on the character set SQL_TEXT is PUBLIC's, as USAGE_PRIVILEGES shows. |
+| Character sets other than SQL_TEXT, and translations | Never (RULES.md D32) | SQLCODE -900 for CHARACTER SET of another, its `<introducer>`, CONVERT, TRANSLATE, CREATE and DROP of a character set or translation, a schema's DEFAULT CHARACTER SET of another, and SET NAMES. GRANT and REVOKE on another character set, or on a translation, are -900 too. USAGE on the character set SQL_TEXT is PUBLIC's, as USAGE_PRIVILEGES shows, and is granted and revoked as [USAGE on the character set](#usage-on-the-character-set) says. |
 
 ---
 
@@ -523,6 +523,7 @@ whatever its collation.
 | Rule | Choice | Where |
 |---|---|---|
 | IA060, §8.5 LIKE under a collation | By each character's folding, of UCS_BASIC, SQL_TEXT and CASE_INSENSITIVE. Under UNICODE and its tailorings, whose characters contract and expand, a run of the pattern's characters matches a substring equal to it under the collation [GR3d]. | `binder/collation.rs`, `value/like/collated.rs` |
+| IA061, §8.6 SIMILAR under a collation | UCS_BASIC and SQL_TEXT, of either pad characteristic. Another is SQLCODE -103. | `binder/predicates/similar.rs` |
 | §9.11 POSITION | Exact, by characters, not by the collation | `functions/strings.rs` |
 | §4.3.6 a key's length | About 16 bytes for each character under UNICODE and half as many again under a tailoring, so an index's limit holds less text | `value/collation/unicode.rs`, `value/collation/tailored.rs`, `index/blink.rs` |
 | §12.7 GR12l, an impacted collation | A collation made FROM another made one keeps only the built-in it orders by, so none is impacted when USAGE on its source is revoked | `db/collations.rs` |
@@ -637,8 +638,8 @@ in memory, in the log or on the wire. RULES.md D79 says how.
 | CHAR_LENGTH, OCTET_LENGTH | §6.30 GR4, GR5 | From the value's counts, nothing read. |
 | POSITION | §6.31 SR2, GR2, GR3 | Searched a chunk at a time, of either operand, in characters or USING OCTETS. |
 | SUBSTRING, OVERLAY | §6.33 SR4a ii, SR17, SR21b, SR23, GR3, GR17, GR19 | Large objects of its type, slices of the value, nothing copied. USING OCTETS of a CLOB takes whole characters (UV074). |
-| TRIM, LTRIM, RTRIM, BTRIM, UPPER, LOWER, LPAD, RPAD | §6.33 SR9, SR14b ii, SR15a ii, SR16c ii, SR22, GR7, GR12, GR13, GR14, GR18 | Large objects of their argument's type, read from either end, or folded, a chunk at a time into the database's temporary store. A pad of a CLOB is a CLOB of 4G (IL046), its padding written to that store and joined to it uncopied, or the CLOB cut by a slice. |
-| LIKE | §8.5 GR3d, GR4 | A CLOB or BLOB match value read a chunk at a time, under a collation of one character at a time too. Under a collation of contractions (IA060), a pattern, escape or match value longer than a chunk is SQLCODE -900, SQLSTATE 0A000, and so is a pattern or escape of a large object longer than one. SIMILAR is not implemented (T141). |
+| TRIM, LTRIM, RTRIM, BTRIM, UPPER, LOWER, LPAD, RPAD | §6.33 SR9, SR14b ii, SR15a ii, SR16c ii, SR22, GR7, GR12, GR13, GR14, GR18 | Large objects of their argument's type, read from either end, or folded, every character that has a case, a chunk at a time into the database's temporary store, a fold past the type's length cut with 01004. A pad of a CLOB is a CLOB of 4G (IL046), its padding written to that store and joined to it uncopied, or the CLOB cut by a slice. |
+| LIKE | §8.5 GR3d, GR4 | A CLOB or BLOB match value read a chunk at a time, under a collation of one character at a time too. Under a collation of contractions (IA060), a pattern, escape or match value longer than a chunk is SQLCODE -900, SQLSTATE 0A000, and so is a pattern or escape of a large object longer than one. |
 | Regular expressions | §6.31 GR18, GR19, §6.33 GR4b, GR9b, §8.7 | LIKE_REGEX, OCCURRENCES_REGEX, POSITION_REGEX, SUBSTRING_REGEX and TRANSLATE_REGEX read a CLOB subject a chunk at a time, and SUBSTRING_REGEX and TRANSLATE_REGEX of one are CLOBs. A pattern, flag or replacement longer than a chunk is SQLCODE -900. |
 | LISTAGG | §10.9 SR11d, GR11g | Of CLOBs, CHARACTER VARYING of 32,767 characters (IA044), a longer value 22001 or left out under TRUNCATE. |
 | Locators | §4.37.5, §14.17, §14.18 | A session's four-octet integer (UV065) of a value sent to a client or made by one a piece at a time. Valid until its transaction ends, FREE LOCATOR ending it sooner and HOLD LOCATOR keeping it past a commit. A rollback ends every one. FREE and HOLD take dynamic parameters [SR1]. One not valid is 0F001. A character one a client makes is checked as UTF-8 as each Append comes, across Appends, else 22021 (RULES.md D392). |
@@ -663,14 +664,16 @@ and is true if any is, as `WHEN (CO EWO1) OR ... OR (CO EWOm)` [SR2i].
 |---|---|---|
 | `<case operand>` | §6.12 SR2c, CR1 | A `<row value predicand>`, a value or a row, or an `<overlaps predicate part 1>`. |
 | A `<row value predicand>` as a `<when operand>` | SR2f i | True if the case operand equals it. A dynamic parameter among them takes the type of the first WHEN's first operand [92 §17.6 GR5k]. |
-| A predicate's second part as a `<when operand>` | SR2f ii, CR2 | A comparison, BETWEEN, IN of a list or a subquery, LIKE, IS NULL, IS DISTINCT FROM, each with NOT where it takes one, a quantified comparison, MATCH and OVERLAPS, the case operand its first part. |
+| A predicate's second part as a `<when operand>` | SR2f ii, CR2 | A comparison, BETWEEN, IN of a list or a subquery, LIKE, SIMILAR, IS NULL, IS NORMALIZED, IS DISTINCT FROM, each with NOT where it takes one, a quantified comparison, MATCH and OVERLAPS, the case operand its first part. |
 | OVERLAPS | SR2c | Every `<when operand>` of a CASE is OVERLAPS or none is, else SQLCODE -103. |
 
 The case operand is evaluated once for each operand it is compared with,
-as the equivalent searched CASE does. LIKE_REGEX, MEMBER, SUBMULTISET, IS A SET, IS OF and the XML predicates
-IS DOCUMENT, IS CONTENT and IS VALID are `<when operand>`s too, with NOT
-or without. SIMILAR and IS NORMALIZED are not implemented, so they are no
-`<when operand>`s.
+as the equivalent searched CASE does. LIKE_REGEX, MEMBER, SUBMULTISET,
+IS A SET, IS OF, and IS DOCUMENT, IS CONTENT and IS VALID of SQL/XML are
+`<when operand>`s too, each with NOT or without. SIMILAR, NORMALIZED and
+the normal forms are no key words of SQL-92, so a column so named is
+still a `<when operand>` that is a value, SIMILAR the predicate's only
+before TO.
 
 ### DISTINCT predicate
 
@@ -738,6 +741,25 @@ longest string of their kind, 32,767 characters [§6.1 SR7] (ID069) or
 a column, a domain, a CAST's target. A varying value is stored at its own
 length, so the longest maximum costs no space. SQL-92 required the
 length [92 §6.1], and SQL:2023 wins here (RULES.md D32).
+
+### Case folding
+
+UPPER and LOWER fold every character that has a case to its upper or its
+lower case [§6.33 GR7d], where SQL-92 folded the simple Latin letters
+alone [92 §6.7 GR2c], and SQL:2023 wins here (RULES.md D1448). A case is
+the character's full mapping of Unicode 13.0, as `UnicodeData.txt` and
+the unconditional mappings of `SpecialCasing.txt` give it, so `é` is `É`,
+`ß` is `SS` and `İ` is `i` and a combining dot above. The mappings of a
+context or a language are not taken.
+
+| Use | Behaviour | Rules |
+|---|---|---|
+| The fold | Every lower or title case character with an upper case, or every upper or title case one with a lower case, replaced by it | §6.33 GR7d |
+| Its type | Its string's, a CHARACTER, CHARACTER VARYING or CLOB | §6.33 SR9 |
+| Longer than its type | Cut to the type's length, with 01004 if a character cut is not a space; a CHARACTER padded with spaces. `UPPER('ß')` is `S`, a literal being of its own length | §6.33 GR7c, GR7g |
+| Normalized | Never, as SQL_TEXT is not UTF8, UTF16 or UTF32 | §6.33 GR7e |
+| Stored | A fold longer than its column is 22001, as any string is | §9.2 GR3b ii, GR3b v |
+| An index of a fold | Keyed by the full fold | RULES.md D92 |
 
 ### BIGINT
 
@@ -847,6 +869,53 @@ SQL-92, so each stays an identifier, a function before a parenthesis.
 START or AFTER is the word of POSITION_REGEX unless IN or FLAG follows
 it, so a column of either name may be its pattern.
 
+### SIMILAR predicate
+
+Feature T141 (SIMILAR predicate). `CM SIMILAR TO SP ESCAPE EC` is true
+if an element of the regular language of the pattern SP equals CM under
+the predicate's collation [§8.6 GR8], and NOT SIMILAR is its negation
+[SR2]. It is unknown if any operand is null [GR4]. Each is a character
+string, CM a value and not a row [SR1], else SQLCODE -103, and a `?` is
+CHARACTER VARYING [§20.7 GR5a xxv]. A pattern and escape may be any
+character expressions, a column's or a parameter's included.
+
+| Feature | Rules | What Turborel does |
+|---|---|---|
+| The pattern | §8.6 Format, SR5 to SR8, GR2, GR7 | The Format's `<regular expression>` as written: choices, `*`, `+`, `?`, `{m}`, `{m,}` and `{m,n}`, groups, `%`, `_`, brackets of enumerations and ranges, of `^` and of an include and an exclude, and the seven character set identifiers, an identifier upper or lower case. A term of no factor, `a|` or `()`, a second quantifier, a bracket of no enumeration, a character SR5 names where no production takes it, a low value of 0, a high value below the low, and digits with an underscore [SR7] are no regular expression, SQLSTATE 2201B. The zero-length pattern is of the zero-length string [GR7u]. |
+| The escape | §8.6 SR6, GR3 | Before a character SR5 names or itself, that character. Not of one character 22019 [GR3a], checked first, as the pattern's form depends on it. One SR5 names written alone in the pattern 2200C [GR3b]; another before a character it does not escape 2201B. `:` in a pattern of a character set identifier 2200B [GR3c]. |
+| Character sets | §8.6 GR7m to GR7s; §4.3.4 NOTE 7 | ALPHA, UPPER, LOWER, DIGIT and ALNUM of the simple Latin letters and digits, SPACE the space alone, WHITESPACE the characters of Unicode 13.0's White_Space. |
+| Collations | §8.6 SR4, GR5a, GR8 (IA061) | UCS_BASIC and SQL_TEXT, of either pad characteristic, a range the characters whose code points lie between its ends. Under PAD SPACE a value equals an element with spaces added to either, so `'ab  '` is similar to `'ab'` and `'ab'` to `'ab  '`. Any other collation is SQLCODE -103. |
+| Large objects | §8.6 CR2 | A CLOB match value read a chunk at a time. A pattern or escape longer than a chunk is SQLCODE -900, SQLSTATE 0A000. |
+| Where it is written | §8.6, §6.12 SR2f ii | A search condition, a value, a CHECK constraint, and a simple CASE's `<when operand>`. |
+
+A pattern is read into the tree an XQuery regular expression is read
+into and matched by LIKE_REGEX's matchers, anchored at the value's ends
+(`regex/similar.rs`, RULES.md D1446). So a pattern has their bounds, in
+time linear in the value and in a program of `MAX_INSTRUCTIONS` at most,
+past which it is SQLCODE -900. SIMILAR is no key word of SQL-92, so it
+stays an identifier.
+
+### Normalized predicate
+
+`CVE IS NF NORMALIZED` is true if CVE is in the normalization form NF
+[§8.12 GR1b], NFC if no `<normal form>` is written [SR2], false if not,
+and unknown if CVE is null [GR1a]. IS NOT NORMALIZED is its negation
+[SR3]. CVE is a character string and not a row [SR1], else SQLCODE
+-103. A form is Unicode 13.0's, by the Unicode Normalization Algorithm
+that fn:normalize-unicode runs (`functions/strings/normalized.rs`,
+`xquery/library/normalize.rs`). SR1 asks for a character set of UTF8,
+UTF16 or UTF32. Turborel has SQL_TEXT alone, whose characters are the
+UCS's and whose form of use is UTF-8, and takes it as UTF8. A CLOB is
+read whole, and one longer than a chunk is SQLCODE -900. NORMALIZED and
+the normal forms are no key words of SQL-92, so each stays an
+identifier.
+
+Neither of its features is claimed. T061 (UCS support) asks for the
+character sets UTF8, UTF16 and UTF32 and for UNICODE as their default
+collation [§25.2], and Turborel names none of them and keeps UCS_BASIC
+the default. F394 (optional normal form specification) is of the
+`<normalize function>` too [§6.33], which Turborel has not.
+
 ### Character length units
 
 Feature T062 (character length units). A character string type's length
@@ -928,6 +997,20 @@ ISO/IEC 9075-11:2006 draft §5.51 and START_VALUE too, the bounds, start and
 increment as text, as a value of NUMERIC(38) may not fit CARDINAL_NUMBER. SEQUENCE, INCREMENT, MAXVALUE, MINVALUE and RESTART are no key words
 of SQL-92, so each stays an identifier, as do CYCLE and START, which
 SQL:2023 reserves.
+
+### USAGE on the character set
+
+GRANT and REVOKE of USAGE ON CHARACTER SET [§12.2, §12.3, §12.7], of
+SQL_TEXT, the one character set (RULES.md D32, D1445).
+
+| Feature | Rules | What Turborel does |
+|---|---|---|
+| PUBLIC's USAGE | §10.5 SR2 | PUBLIC holds USAGE on SQL_TEXT of the grantor _SYSTEM, not grantable. SQL-92 granted it WITH GRANT OPTION [92 §10.4 SR2], and the newer text prevails (RULES.md D32, D1445). |
+| Its name | §12.3, §5.4 | `CHARACTER SET SQL_TEXT`, alone or of INFORMATION_SCHEMA, of any catalog. Another character set or a translation is SQLCODE -900. |
+| GRANT | §12.2 AR1, GR9, GR10, §12.3 SR4a | USAGE alone, or ALL PRIVILEGES, which is USAGE; another privilege is SQLCODE -103. No grantor holds it grantably, so nothing is granted and the statement completes with the warning 01007, in a `<schema definition>` too. |
+| REVOKE | §12.7 SR1b, GR12ai | No grant of it is made but PUBLIC's of _SYSTEM, so nothing is revoked and the statement completes with the warning 01006, with RESTRICT, CASCADE or GRANT OPTION FOR. HIERARCHY OPTION FOR is SQLCODE -103. |
+| Access Rules | §10.5 AR1, §12.2 AR1, §12.7 AR1a | They need USAGE on SQL_TEXT, which every user holds by PUBLIC's, so they always hold and are not checked. |
+| Shown | 92 §21.2.12 | INFORMATION_SCHEMA.USAGE_PRIVILEGES shows PUBLIC's alone, of OBJECT_TYPE CHARACTER SET, IS_GRANTABLE NO. |
 
 ### Identity columns and generated columns
 
@@ -1369,7 +1452,8 @@ candidate key as KEY_TYPE and KEY_MEMBER [§4.27, §20.10 GR6d, GR7c].
 | Equalities | §4.26.2, §4.26.12 | Of WHERE, each equality AND-component, of rows field by field. Of two columns each determines the other, and of a column and a literal none determines it. A column compared with another deterministic expression of no column has one value too, and one compared with a deterministic expression of columns is determined by them (IE015, notes 68 and 69). A column compared by a collation not its own determines nothing. |
 | Joins | §4.26.7 | An inner join keeps both operands' dependencies and adds its condition's equalities. Of the operand an outer join extends with nulls, a dependency holds only if a column of its determinant is known not null. A LEFT join on a deterministic condition adds that its condition's columns of the preserved operand determine each column of the other its equalities compare with a constant or a preserved column, and RIGHT the mirror. A NATURAL or USING join's common column is alike the column it is the value of, where that is known not null or null with the other. |
 | Groups | §4.26.13 | The grouping columns determine the columns of the set functions. A grouping column written with COLLATE determines nothing. Of grouping sets, a column is dependent on each set's columns, else SQLCODE -103. |
-| Queries | §4.26.4, §4.26.8, §4.26.15, §4.26.16 | A view, a derived table and a WITH query that is not recursive keep their query's dependencies, and a column of a select list is determined by the columns of its expression if it is deterministic. EXCEPT keeps its first operand's, INTERSECT both's. A collection derived table WITH ORDINALITY's ordinality column with its input's columns determines its elements, if its collections are deterministic. |
+| Queries | §4.26.4, §4.26.8, §4.26.15, §4.26.16 | A view, a derived table and a WITH query that is not recursive keep their query's dependencies, and a column of a select list is determined by the columns of its expression if it is deterministic, a subquery's by the columns its outer references read. EXCEPT keeps its first operand's, INTERSECT both's. A collection derived table WITH ORDINALITY's ordinality column with its input's columns determines its elements, if its collections are deterministic. |
+| Deterministic expressions | §4.26.7, §4.26.12, §4.26.15, §9.16 SR1 | A computed column, an equality's comparand, an outer join's condition and a collection derived table's collections give a dependency only if they contain no potential source of non-determinism. A function call is as its function says (RULES.md D133), an invocation as its routine is declared [SR1am], and NEXT VALUE FOR is not [SR1e]. A subquery, EXISTS, IN and the other predicates of a subquery are deterministic unless the subquery's plan, its views' and WITH queries' among it, holds OFFSET or FETCH FIRST, ROW_NUMBER, NTILE, LEAD, LAG, FIRST_VALUE, LAST_VALUE, NTH_VALUE, a ROWS frame or a row pattern, ANY_VALUE, ARRAY_AGG, ARRAY of a query or LISTAGG, MIN, MAX, COLLECT, FUSION or INTERSECTION of a character string, user-defined or zoned datetime type, a grouping column, DISTINCT, or UNION but UNION ALL, EXCEPT or INTERSECT of such a column, row pattern recognition, a polymorphic table function, JSON_TABLE or such an expression [SR1ab to SR1as, SR1c, SR1l, SR1p, SR1q, SR1u, SR1x]. A system table, a recursive query, a transition table, GRAPH_TABLE, a column of a type the plan does not show and a plan past 256 levels count as one (RULES.md D1447). |
 | Table value constructors | §4.26.6 | One of at most one row determines every column (IE015). One of more rows, a recursive query (IA204) and UNION (IA226) know none. |
 | BUC-sets and BPK-sets | §4.26.2 to §4.26.16 | A non-deferrable PRIMARY KEY's columns are a BPK-set, a non-deferrable UNIQUE's of columns known not null, or NULLS NOT DISTINCT, a BUC-set [§4.26.2]. A select list, a view, a derived table, WHERE, HAVING and EXCEPT keep those of the columns they keep, INTERSECT either operand's, a join an operand's that determine every column and are known not null, a FROM of several table references those its WHERE makes determine every column [§4.26.11, §4.26.12]. A grouped table's grouping columns are a BUC-set if known not null and a BPK-set if within one. A collection derived table WITH ORDINALITY that reads no column before it has its ordinality column as a BPK-set. UNION, grouping sets, a table value constructor (IA203) and a recursive query (IA204) have none. |
 | Candidate keys | §4.27, §20.10 GR6d, GR7c | KEY_TYPE is 1 of a candidate key within a BPK-set, which the deduction rule makes a BPK-set, the left-most of them the primary key. Else it is 2, the preferred candidate key the left-most within a BUC-set or within the grouping columns, a strong candidate key, else the left-most of all. KEY_MEMBER is 1 of the key's columns, 0 of the others, of a parameter and of a part of a column. DESCRIBE INPUT and a statement not a query set KEY_TYPE 0. SET DESCRIPTOR sets neither [§20.5 SR2, SR3a]. |
@@ -1878,7 +1962,7 @@ ISO/IEC 9075-11, its clause numbers cited with that edition.
 ### SQL-invoked routines
 
 Features T321 (Basic SQL-invoked routines), its subfeatures 01 to 05,
-T341 (Overloading of SQL-invoked functions and procedures), B033
+T325 (Qualified SQL parameter references), T341 (Overloading of SQL-invoked functions and procedures), B033
 (Untyped SQL-invoked function arguments), B128 (Routine language SQL),
 S203 (Array parameters), S204 (Array as result type of functions), T522
 (Default values for IN parameters of SQL-invoked procedures) and T523
@@ -1899,7 +1983,7 @@ RETURN [§16.2].
 | Determinism | IA077 | DETERMINISTIC is taken as written, and a body is not checked for a source of non-determinism. |
 | Privileges | GR1, §12.3, §12.7 GR12o, GR12q | The owner holds EXECUTE from _SYSTEM, grantable if it holds grantable every SELECT, INSERT, UPDATE and DELETE on each table the body reads and EXECUTE on each routine it invokes. EXECUTE is granted and revoked as `<specific routine designator>` designates a routine, ALL PRIVILEGES on one being EXECUTE, and ROUTINE_PRIVILEGES shows it. A revoke that leaves the owner without a privilege the body needs, or EXECUTE on a routine it invokes, abandons the routine. RESTRICT refuses it (2B000), and CASCADE drops it and what invokes it. |
 | Invocation | §9.18 SR5, SR6, SR10, §9.6, §9.7, GR3 to GR10, ID047 | Of the functions of the name in the qualifying schema, else the statement's default schema, its SQL-invoked functions and its distinct types' alike, those the statement's authorization identifier holds EXECUTE on, of as many parameters as there are arguments [SR10a], each typed argument's precedence list holding its parameter's designator [SR10d]. Left to right, those whose parameter's designator comes first in the argument's list are kept [§9.6], and one must be left [SR10h iv 3]. None of the arity is SQLCODE -103 citing SR10a, none of the types -103 citing SR10d, two alike -103, and functions that take the arguments but none with EXECUTE -104. A `?` argument decides nothing and takes its parameter's type [§20.7] (B033). A routine is found before a registered function of the name, which is searched only if no function of the schema takes the arguments [SR10h iv 1] (RULES.md D74). Each argument is stored in its parameter, then a null-call function given a null returns null without its body, else the body's value is stored in the result type. Its errors are those of store assignment, 22001 and 22003, the parameter named in the condition [§23.1 GR4q]. A body that ends without executing a RETURN raises 2F005 [GR8b ix 1]. A function that possibly modifies SQL-data is run by the session, as a statement nested in the one invoking it, its changes undone with that statement (RULES.md D76). |
-| Parameters | §6.6 SR8, SR9, §6.8 | A parameter is named by its name, or by the routine's name and its name. A column of a table the body reads hides a parameter of its name. A function's body is a subquery of the row of its parameters, a VALUES of one value evaluated where it is, so a function that reads no table may be invoked where no subquery may run. |
+| Parameters | §6.6 SR8, SR9, CR1, §6.8 | A parameter is named by its name, or by the routine's name and its name, `F.A` (T325). No parameter is of a row type, so none is the referent of an `<asterisked identifier chain>` [§7.16 CR4]. A column of a table the body reads hides a parameter of its name. A function's body is a subquery of the row of its parameters, a VALUES of one value evaluated where it is, so a function that reads no table may be invoked where no subquery may run. |
 | Where a function may be | §7.17 SR25, §11.9 SR6, §11.47 SR8, §11.4 SR10d, SR10e, §9.16 SR1am, §6.12 SR1a, SR2a | A function that possibly modifies SQL-data is invoked only where no query expression, CHECK, assertion, WHEN or search condition holds the invocation. Those are a SET clause of UPDATE or MERGE, a row of VALUES of INSERT or MERGE, a CALL argument, and a value of a program. Not in a CASE abbreviation, nor a simple CASE's operand. One that is not deterministic, or possibly reads SQL-data, is invoked in no CHECK, assertion or generation expression, nor is a registered function that says it is not deterministic (RULES.md D133). Each is SQLCODE -103. |
 | CALL | §16.1, §9.18 SR9, GR3 to GR14, §10.4 CR6, CR7 | Of the procedures of the name that take the arguments, each parameter past those written, or named by none, of a default value, those of the schema first in the path, and of them the one of fewest parameters, one at most by SR20a, with EXECUTE [SR9b, SR9d to SR9g]. None that takes them is SQLCODE -103. An IN parameter's argument is a value expression it stores, a `?` of the parameter's type, an OUT or INOUT one's a target. A target is a host parameter, a parameter of the procedure whose body the CALL is, or a column of a BEFORE row trigger's new transition variable, not an AFTER trigger's [SR9h iii 3]. NULL of an IN parameter is the null value. DEFAULT of an IN or INOUT parameter, and a parameter left out past the arguments or named by none, takes the parameter's default value, else null [SR9h i, GR3b ii] (T522, T523). An INOUT one so assigns its value out to no target. OUT parameters start null. The body runs as the schema's owner, of its schema, with a diagnostics area of its own, within the CALL statement and its instant (US037, US038). Each OUT and INOUT value is then assigned to its target [GR10b]. A BEFORE trigger's action calls no procedure that possibly modifies SQL-data [§11.49 SR14a], any of the name that takes the CALL's arguments. |
 | A prepared CALL's parameters | §20.10 GR5, GR6, GR7e, Table 33, §20.5 SR3a | Each `?` of an argument is described with the mode and ordinal position of that argument's parameter and the procedure's specific name, several of an IN argument each so. They are in DESCRIBE's PARAMETER_MODE (1 IN, 2 INOUT, 4 OUT), PARAMETER_ORDINAL_POSITION and PARAMETER_SPECIFIC_CATALOG, _SCHEMA and _NAME, of each top-level item DESCRIBE INPUT and DESCRIBE OUTPUT set, and in a prepared statement's `parameters`. Of another statement, and of a subordinate item, they are 0 and empty. SET DESCRIPTOR sets none of them (SQLCODE -103). A parameter left out to its default value holds no `?`, so the others keep their parameters' ordinal positions. |
@@ -4604,6 +4688,7 @@ parts. `cargo xtask features` writes their rows from it, and
 | T071 | BIGINT data type | [BIGINT](#bigint) |
 | T076 | DECFLOAT data type | [Decimal floating point](#decimal-floating-point) |
 | F841 | LIKE_REGEX predicate | [Regular expressions](#regular-expressions) |
+| T141 | SIMILAR predicate | [SIMILAR predicate](#similar-predicate) |
 | F842 | OCCURRENCES_REGEX function | [Regular expressions](#regular-expressions) |
 | F843 | POSITION_REGEX function | [Regular expressions](#regular-expressions) |
 | F844 | SUBSTRING_REGEX | [Regular expressions](#regular-expressions) |
@@ -4740,6 +4825,7 @@ parts. `cargo xtask features` writes their rows from it, and
 | T217 | TRIGGER privilege | [Triggers](#triggers) |
 | T218 | Multiple triggers for the same event executed in the order created | [Triggers](#triggers) |
 | T321 | Basic SQL-invoked routines | [SQL-invoked routines](#sql-invoked-routines) |
+| T325 | Qualified SQL parameter references | [SQL-invoked routines](#sql-invoked-routines) |
 | T341 | Overloading of SQL-invoked functions and SQL-invoked procedures | [SQL-invoked routines](#sql-invoked-routines) |
 | T522 | Default values for IN parameters of SQL-invoked procedures | [SQL-invoked routines](#sql-invoked-routines) |
 | T523 | Default values for INOUT parameters of SQL-invoked procedures | [SQL-invoked routines](#sql-invoked-routines) |
@@ -5000,6 +5086,7 @@ topic. The Where column names the file that implements each.
 | 2023 §6.1 SR10, ID068, the length of a large object type written without one | 4G, the longest | `parser/data_type.rs` |
 | 2023 §4.37.5, UV065, a locator's value | The next of the session's counter, from 1, never one in use | `db/lobs.rs` |
 | 2023 §5.2 SR4, IV074, the `<truncating whitespace>` | The space alone | `functions/lobs/ops.rs` |
+| 2023 §6.33 GR7d, the upper and lower case characters of SQL_TEXT | Unicode 13.0's full case mappings, the simple ones of `UnicodeData.txt` and the unconditional ones of `SpecialCasing.txt` | `functions/strings/fold.rs`, `xquery/library/unicode.rs` |
 | 2023 §6.31 SR1, IV137, the type of OCCURRENCES_REGEX and POSITION_REGEX | NUMERIC(18) | `functions/regex.rs` |
 | 2023 §6.31 SR16b, SR17b, SR18b, IV146, IV148, IV150, the type of LN, EXP, POWER and SQRT | DOUBLE PRECISION | `functions/numeric.rs` |
 | 2023 §6.31 SR16a, SR17a, SR18a, IV145, IV147, IV149, of a DECFLOAT operand | DECFLOAT(34); LN, EXP and POWER to a non-whole power found in double precision through the decimal exponent, kept to 16 digits; SQRT and whole powers to 34 digits | `functions/numeric/decimal.rs` |
@@ -5226,7 +5313,7 @@ The SQLSTATE classes are §22.1, in `error/state.rs` and `db/completion.rs`.
 | 2023 §11.3 SR2e v 2 B (UV100) the name of a period constraint | The table's name, the period's and PERIOD, joined by underscores, as `T_P_PERIOD`, an underscore and a number after if its schema has the name | `db/constraints/periods.rs` |
 | ID106, ISO/IEC 9075-2:2023 §8.11 SR3, §11.7 SR5 the `<unique null treatment>` not written | NULLS DISTINCT, the treatment of SQL-92's keys and UNIQUE predicate | `ast/schema.rs` |
 | IA201, ISO/IEC 9075-2:2023 §4.25.3.2 whether two rows all null are unique with nulls not distinct | Not. Under NULLS NOT DISTINCT they are the same, a key refusing the second and UNIQUE false of them | `db/integrity/keys.rs`, `exec/eval.rs` |
-| IE015, ISO/IEC 9075-2:2023 §4.26.3, §4.26.6, §4.26.12 known functional dependencies the rules leave to the implementation | A non-deferrable UNIQUE NULLS NOT DISTINCT determines its table's columns. A table value constructor of at most one row determines its columns. A column compared with a deterministic expression of no column has one value, and one compared with a deterministic expression of columns is determined by them (notes 68 and 69). | `binder/dependencies.rs`, `binder/dependencies/tables.rs`, `binder/dependencies/conditions.rs` |
+| IE015, ISO/IEC 9075-2:2023 §4.26.3, §4.26.6, §4.26.12, §4.26.15 known functional dependencies the rules leave to the implementation | A non-deferrable UNIQUE NULLS NOT DISTINCT determines its table's columns. A table value constructor of at most one row determines its columns. A column compared with a deterministic expression of no column has one value, and one compared with a deterministic expression of columns is determined by them (notes 68 and 69). A column of GREATEST, LEAST or an SQL/JSON query operator, whose equal arguments give equal values, and one of the statement's instant, a value of the SQL-session or what depends on its time zone, one value through a statement, is determined by its arguments' columns [§9.16 SR1a, SR1d, SR1f to SR1k] (RULES.md D1447). | `binder/dependencies.rs`, `binder/dependencies/tables.rs`, `binder/dependencies/conditions.rs`, `binder/dependencies/determinism.rs` |
 | IA203, ISO/IEC 9075-2:2023 §4.26.6 the BPK-sets and BUC-sets of a table value constructor | None | `binder/dependencies.rs` |
 | IA204, ISO/IEC 9075-2:2023 §4.26.16 the known functional dependencies, BPK-sets and BUC-sets of a recursive query | None but the axiomatic | `binder/dependencies.rs` |
 | IA226, ISO/IEC 9075-2:2023 §4.26.16 known functional dependencies of a UNION | None but the axiomatic | `binder/dependencies.rs` |

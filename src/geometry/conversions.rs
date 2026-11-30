@@ -1,5 +1,5 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.55] The cast methods of
-//! ST_Geometry, one for each instantiable type: ST_ToPoint to
+//! ST_Geometry, one for each instantiable type, from ST_ToPoint to
 //! ST_ToMultiPolygon. Each returns SELF if it is of the type, a value
 //! made of SELF by its own rule b, or the one element of a collection
 //! (or a compound curve) cast by the method again. Any other value that
@@ -16,7 +16,7 @@ use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
 use crate::value::{DataType, Value};
 
-/// A cast method: its name and the type it casts to.
+/// A cast method, with its name and the type it casts to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ToKind {
     /// Its name, upper case.
@@ -29,10 +29,11 @@ const fn to(name: &'static str, target: Kind) -> ToKind {
     ToKind { name, target }
 }
 
-/// [§5.1.1, §5.1.55] The cast methods: the 22 ST_Geometry's type
-/// definition declares, ST_ToTriangle, which §5.1.55 defines (Description
-/// 37) and §23.3 requires, and ST_ToNURBSCurve and ST_ToSpiralCurve, the
-/// spellings §5.1.55 defines ST_ToNURBS and ST_ToSpiral by.
+/// [§5.1.1, §5.1.55] The cast methods. They are the 22 that ST_Geometry's
+/// type definition declares, and ST_ToTriangle, which §5.1.55 defines
+/// (Description 37) and §23.3 requires. ST_ToNURBSCurve and
+/// ST_ToSpiralCurve are the spellings by which §5.1.55 defines ST_ToNURBS
+/// and ST_ToSpiral.
 pub const CONVERSIONS: [ToKind; 25] = [
     to("ST_TOPOINT", Kind::Point),
     to("ST_TOLINESTRING", Kind::LineString),
@@ -131,8 +132,8 @@ fn only_element(g: &Geom, target: Kind) -> Option<Body> {
     one.kind().is_subtype_of(of).then_some(one)
 }
 
-/// [§5.1.55 rules b] The value a method makes of SELF of another type:
-/// a curve's line string, a curve polygon's polygon, a compound or
+/// [§5.1.55 rules b] The value a method makes of SELF of another type. It
+/// is a curve's line string, a curve polygon's polygon, a compound or
 /// collection holding SELF, or a multi type of a collection's elements.
 fn made(g: &Geom, target: Kind) -> Result<Option<Geom>> {
     let wrapped = |body: Body| Geom::new(g.srid, g.dims, body).map(Some);
@@ -177,9 +178,9 @@ fn made(g: &Geom, target: Kind) -> Result<Option<Geom>> {
 }
 
 /// [§5.1.55 Description 56 to 68] The elements of the multi type
-/// `target` made of `g`: a collection's, or SELF, of the multi type's
-/// element type, as a line string or a polygon where the multi type
-/// holds those.
+/// `target` made of `g`. They are a collection's elements, or else SELF if
+/// it is of the multi type's element type. SELF is taken as a line string
+/// or a polygon where the multi type holds those.
 fn multi_elements(g: &Geom, source: Kind, target: Kind) -> Result<Option<Vec<Body>>> {
     if let Some(all) = elements(g) {
         return Ok(Some(all));

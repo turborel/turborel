@@ -1,6 +1,6 @@
 //! The views of usage of the Information Schema [ISO/IEC 9075-11:2006
-//! draft §5.13, §5.16, §5.17, §5.20, §5.24, §5.44, §5.46 to §5.48, §5.74]:
-//! what SQL routines, views, check constraints and generated columns
+//! draft §5.13, §5.16, §5.17, §5.20, §5.24, §5.44, §5.46 to §5.48, §5.74].
+//! They show what SQL routines, views, check constraints and generated columns
 //! depend on, the columns of a user-defined type, each collation's
 //! character set, and the data type descriptors a user may see, each
 //! shown to the owner of the schema of what is depended on.
@@ -9,12 +9,12 @@ use turborel::db::{Database, Session};
 
 use crate::common::rows;
 
-/// Schema A: table T (K, N), of generated column G on K and N; distinct
-/// type MONEY, column C.M of it; deterministic function D; function H of
-/// D; function LATEST reading T.K; procedure DRAW drawing from sequence Q;
-/// view V of D; domain POS of a check of D; table CK of a check of D;
-/// assertion SMALL of D; collation FOLD. B holds SELECT on T and EXECUTE
-/// on D.
+/// Schema A. It holds table T (K, N), of generated column G on K and N,
+/// and distinct type MONEY, with column C.M of it. It holds deterministic
+/// function D, function H of D, function LATEST reading T.K, and procedure
+/// DRAW drawing from sequence Q. It holds view V of D, domain POS of a
+/// check of D, table CK of a check of D, assertion SMALL of D, and
+/// collation FOLD. B holds SELECT on T and EXECUTE on D.
 pub fn depended() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
@@ -60,10 +60,10 @@ fn specific(s: &Session, name: &str) -> String {
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.44, §5.46 to §5.48, §6.35,
 /// §6.37 to §6.39] ROUTINE_TABLE_USAGE shows the tables an SQL routine's
 /// body names, ROUTINE_COLUMN_USAGE the columns its Description 1 counts
-/// (`column_usage.rs`), ROUTINE_ROUTINE_USAGE
-/// the routines it invokes, each by its specific name, and
-/// ROUTINE_SEQUENCE_USAGE the sequence generators it draws from; each to
-/// the owner of the schema of what is used, not to another user.
+/// (`column_usage.rs`), ROUTINE_ROUTINE_USAGE the routines it invokes,
+/// each by its specific name, and ROUTINE_SEQUENCE_USAGE the sequence
+/// generators it draws from. Each is shown to the owner of the schema of
+/// what is used, not to another user.
 #[test]
 fn routine_usage_5_44() {
     let db = depended();
@@ -125,7 +125,7 @@ fn column_usage_and_applicability_5_17() {
 
 /// Verifies: [ISO/IEC 9075-11:2006 draft §5.24] DATA_TYPE_PRIVILEGES shows
 /// the object and DTD_IDENTIFIER of each data type descriptor the other
-/// views show the user: a column's, a domain's, a routine's parameter's
+/// views show the user, a column's, a domain's, a routine's parameter's
 /// and result's, a distinct type's source's; not a column of a domain,
 /// whose type is its domain's. OBJECT_TYPE is of the type the UNION's
 /// literals make, a fixed-length string, so trimmed here.

@@ -1,8 +1,8 @@
 //! [X3.135-1986 §8.7 GR3, GR4] The candidate rows of an INSERT's query.
 //! \[DESIGN\] Those of a kept INSERT are read by its physical plan kept or
-//! learned, as a prepared query's is (RULES.md D793): not planned again at
-//! each execution once its plans agree. Its plan bound is lent by what
-//! keeps it, and copied only where an execution fills and plans it
+//! learned, as a prepared query's is (RULES.md D793). They are not planned
+//! again at each execution once its plans agree. Its plan bound is lent by
+//! what keeps it, and copied only where an execution fills and plans it
 //! (RULES.md D902).
 
 use std::sync::Arc;
@@ -21,12 +21,12 @@ use crate::logical::{LogicalPlan, filled};
 use crate::params::Params;
 use crate::storage::Row;
 
-/// [X3.135-1986 §8.7 GR3, GR4; ISO/IEC 9075:1992 §13.8 GR3, GR4] the
+/// [X3.135-1986 §8.7 GR3, GR4; ISO/IEC 9075:1992 §13.8 GR3, GR4] The
 /// candidate rows of a `<query expression>`, bound as `logical`, one for
-/// each row of its result, which is evaluated in full before any row is
-/// inserted.
+/// each row of its result. The result is evaluated in full before any row
+/// is inserted.
 ///
-/// Of VALUES that invoke a function that possibly modifies SQL-data, each
+/// For VALUES that invoke a function that possibly modifies SQL-data, each
 /// row is evaluated in turn by the session (`routines::hosted_rows`).
 pub(super) fn query_rows(
     (session, cx): (&Session, StatementContext<'_>),
@@ -44,8 +44,8 @@ pub(super) fn query_rows(
         }
         return Ok(rows);
     }
-    // A query other than a row of values, by its plan kept (RULES.md
-    // D793); else planned with its values, as its paths follow them.
+    // A query other than a row of values is read by its plan kept (RULES.md
+    // D793). Else it is planned with its values, as its paths follow them.
     if let Some(held) = kept_rows((session, cx), target, kept)? {
         return Ok(held);
     }
@@ -66,13 +66,13 @@ pub(super) fn query_rows(
 
 /// The candidate rows of `target`'s query, of an INSERT `kept`, its
 /// keeping and its parameters, by its physical plan kept or learning
-/// (`Keeping::physical`);
-/// none if it is planned with its values, or its statement is analyzed,
-/// whose plan EXPLAIN ANALYZE counts.
+/// (`Keeping::physical`). There are none if it is planned with its values,
+/// or if its statement is analyzed, since EXPLAIN ANALYZE counts its plan.
 ///
 /// # Errors
 ///
-/// A lock is not granted; as `Keeping::physical` and `Target::candidate`.
+/// A lock is not granted; else as `Keeping::physical` and
+/// `Target::candidate` fail.
 fn kept_rows(
     (session, cx): (&Session, StatementContext<'_>),
     target: &Target,
@@ -97,13 +97,13 @@ fn kept_rows(
     Ok(Some(rows))
 }
 
-/// \[DESIGN\] RULES.md D903: the rows of `run`, a plan kept that reads
-/// `reads`, read where it is kept, with no copy of it made, if it is
-/// read so (`exec::Lent`): every row found before a candidate row is
-/// made of any, as a plan that can raise has its rows read as it opens
-/// (`Stream::open`). Its tables are locked and its subqueries keep what
-/// they settled as `Stream::run` has them. None of a plan that is a
-/// point read, or that the executor opens.
+/// \[DESIGN\] RULES.md D903. The rows of `run`, a plan kept that reads
+/// `reads`, read where it is kept with no copy of it made, if it is read
+/// so (`exec::Lent`). Every row is found before a candidate row is made of
+/// any, as a plan that can raise has its rows read as it opens
+/// (`Stream::open`). Its tables are locked, and its subqueries keep what
+/// they settled, as `Stream::run` has them. A plan that is a point read, or
+/// that the executor opens, gives none.
 fn lent_rows(cx: StatementContext<'_>, run: &Run, (reads, db): (&[QualifiedName], &Db)) -> Result<Option<HeldRows<Row>>> {
     let Run::Point(kept) = run else { return Ok(None) };
     if kept.point(cx.st).is_some() {

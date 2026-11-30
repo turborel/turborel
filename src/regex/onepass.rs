@@ -6,9 +6,9 @@
 //! A program is run an instruction a step (`bounded.rs`, `pike.rs`), each
 //! step dispatched on what the instruction is, and a fork pushes a way to
 //! come back to. Of such a pattern most of that is known before the text
-//! is: where a literal must be, which octet ends a loop, and that the
-//! rest of the string is taken whole. So it is compiled to steps of its
-//! own, each read once of a text:
+//! is. It is known where a literal must be, which octet ends a loop, and
+//! that the rest of the string is taken whole. So it is compiled to steps
+//! of its own, each read once of a text:
 //!
 //! - `Octets`: the octets of characters one after another, compared at
 //!   once.
@@ -20,7 +20,7 @@
 //!   octets of ASCII, at most `STOPS` of them, crossed by a search for the
 //!   first of those octets. What follows it must be a literal that begins
 //!   with one of them, or the string's end, so the loop's longest way is
-//!   its only one: a shorter one stops at a character of the class, which
+//!   its only one. A shorter one stops at a character of the class, which
 //!   no such step takes. An octet that goes on a character past ASCII is
 //!   none of ASCII's, so the search stops only where a character begins.
 //! - `Rest`: the wildcard's greedy loop under the flag `s`, before the
@@ -31,11 +31,12 @@
 //! in the Wild", 2010), whose next octet tells the one way on, and the
 //! acceleration of a state that loops on all but a few octets by a
 //! search for them (Wang et al., "Hyperscan", NSDI 2019). Which patterns
-//! are so is decided once, of the tree read, as it is compiled; any other
-//! pattern is matched as before. The flag `i`, `^` and `$` of each line,
-//! and a text not read by its octets leave it to the matchers.
+//! are so is decided once, of the tree read, as it is compiled. Any other
+//! pattern is matched by the matchers of instructions. The flag `i`, `^`
+//! and `$` of each line, and a text not read by its octets leave it to
+//! those matchers too.
 
-use super::class::CharSet;
+use super::class::{AFTER_SURROGATES, BEFORE_SURROGATES, CharSet, LAST};
 use super::flags::{Flag, Flags};
 use super::parse::{Node, Quantity};
 
@@ -46,12 +47,6 @@ const STOPS: usize = 3;
 /// \[DESIGN\] (RULES.md D1444) The most optional groups of a pattern, so
 /// a text is tried at most 2^4 ways.
 const MAYBES: usize = 4;
-
-/// The last character before the surrogates, which are no characters.
-const BEFORE_SURROGATES: u32 = 0xD7FF;
-
-/// The first character after them.
-const AFTER_SURROGATES: u32 = 0xE000;
 
 /// One step (see the module).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +133,7 @@ impl OnePass {
     }
 
     /// Whether the optional `steps`, the `n`th, and the steps after it
-    /// match `text` at `at`: taken first, then passed over.
+    /// match `text` at `at`. They are taken first, then passed over.
     fn maybe(&self, (steps, n): (&[Step], usize), (text, at): (&[u8], usize), slots: &mut [Option<usize>]) -> bool {
         let next = n.saturating_add(1);
         let mut after = Some(at);
@@ -185,8 +180,8 @@ fn run(stops: &[u8], text: &[u8]) -> Option<usize> {
     }
 }
 
-/// Puts the steps of `node` after `steps`, `dot_all` under the flag `s`:
-/// none if it is not of such a pattern.
+/// Puts the steps of `node` after `steps`, `dot_all` under the flag `s`.
+/// None if it is not of such a pattern.
 fn put(node: &Node, dot_all: bool, steps: &mut Vec<Step>) -> Option<()> {
     match node {
         Node::Empty => {}
@@ -247,7 +242,7 @@ fn literal(set: &CharSet) -> Option<char> {
 /// The octets of ASCII `set` leaves out, if it holds every other
 /// character and leaves out no more than `STOPS`, and at least one.
 fn stops(set: &CharSet) -> Option<Vec<u8>> {
-    let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, u32::from(char::MAX))]).minus(set);
+    let left = CharSet::of(vec![(0, BEFORE_SURROGATES), (AFTER_SURROGATES, LAST)]).minus(set);
     let count = left.ranges().iter().map(|&(first, last)| last.saturating_sub(first).saturating_add(1)).sum::<u32>();
     if count == 0 || count > u32::try_from(STOPS).ok()? {
         return None;
@@ -256,10 +251,11 @@ fn stops(set: &CharSet) -> Option<Vec<u8>> {
     octets.collect()
 }
 
-/// Whether the step at `at` of `steps` is matched alone: a loop's longest
-/// way is its only one, followed, past bounds kept, by a literal that
-/// begins with an octet it stops at, the string's end, the rest, or the
-/// match; the rest followed by the string's end or the match.
+/// Whether the step at `at` of `steps` is matched alone. A loop's longest
+/// way is its only one if it is followed, past bounds kept, by a literal
+/// that begins with an octet it stops at, the string's end, the rest, or
+/// the match. The rest is matched alone if the string's end or the match
+/// follows it.
 fn alone(steps: &[Step], at: usize) -> bool {
     let next = steps.iter().skip(at.saturating_add(1)).find(|step| !matches!(step, Step::Save(_)));
     match steps.get(at) {
@@ -273,7 +269,7 @@ fn alone(steps: &[Step], at: usize) -> bool {
     }
 }
 
-// Unit tests: which patterns are compiled to steps, and what the steps
-// find against the matcher of threads (RULES.md R-TEST-1).
+// Unit tests of which patterns are compiled to steps, and of what the
+// steps find against the matcher of threads (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

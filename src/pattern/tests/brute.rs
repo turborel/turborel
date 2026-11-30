@@ -1,7 +1,7 @@
 //! A cross-check of the search against the standard's definitions read
-//! naively: the parenthesized language of a small pattern written out in
-//! full, ordered by the preferment rules as printed, and its first
-//! candidate taken.
+//! naively. The parenthesized language of a small pattern is written out
+//! in full and ordered by the preferment rules as printed, and its first
+//! candidate is taken.
 
 use super::super::*;
 use std::cmp::Ordering;

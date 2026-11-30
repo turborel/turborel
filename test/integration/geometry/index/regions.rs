@@ -1,10 +1,9 @@
 //! Serializable reads through a geometry index record the envelopes they
 //! read, not the whole table (D134).
 
-use super::populated;
+use super::{commits_after, populated};
 use crate::common::{rows, serializable};
 use turborel::db::{Database, Session};
-use turborel::error::Code;
 use turborel::params::Params;
 
 /// A read of the points of SHAPES near (100, 100), through its index.
@@ -24,25 +23,10 @@ fn reader(query: &str) -> (Database, Session) {
     (db, a)
 }
 
-/// Whether `a` commits after another session, its snapshot earlier, runs
-/// `write` and commits: false if `a` is refused as not serializable.
-fn commits_after(db: &Database, a: &Session, write: &str) -> bool {
-    let b = db.session("A");
-    b.run(write).unwrap();
-    b.commit().unwrap();
-    match a.commit() {
-        Ok(()) => true,
-        Err(error) => {
-            assert_eq!(error.code, Code::Conflict, "{error:?}");
-            false
-        }
-    }
-}
-
-/// Verifies: [DESIGN] D29, D134: a serializable read through a geometry
+/// Verifies: [DESIGN] D29, D134. A serializable read through a geometry
 /// index conflicts with a later commit that adds a row whose envelope
-/// meets the window it read, and no longer with one that adds a row
-/// elsewhere, as the whole-table read it was before did.
+/// meets the window it read. It does not conflict with one that adds a row
+/// elsewhere.
 #[test]
 fn geometry_reads_conflict_only_with_writes_in_their_window() {
     let (db, a) = reader(NEAR);
@@ -58,8 +42,8 @@ fn geometry_reads_conflict_only_with_writes_in_their_window() {
     assert!(!commits_after(&db, &a, "DELETE FROM SHAPES WHERE ID = 101"), "a deletion inside");
 }
 
-/// Verifies: [DESIGN] D29, D134: an update that moves a geometry into the
-/// window read, or out of it, conflicts, as either version meets it; one
+/// Verifies: [DESIGN] D29, D134. An update that moves a geometry into the
+/// window read, or out of it, conflicts, as either version meets it. One
 /// that moves a geometry outside it to elsewhere outside it does not.
 #[test]
 fn geometry_moves_across_a_region_border_conflict() {
@@ -71,7 +55,7 @@ fn geometry_moves_across_a_region_border_conflict() {
     assert!(commits_after(&db, &a, "UPDATE SHAPES SET G = ST_POINT(800.5, 3, 4326) WHERE ID = 700"), "moved outside");
 }
 
-/// Verifies: [DESIGN] D85, D134: a NULL geometry is in no region; an
+/// Verifies: [DESIGN] D85, D134. A NULL geometry is in no region. An
 /// empty one is matched where the index keys it, at the origin, so it
 /// conflicts with a window holding the origin only. A read of a NULL or
 /// empty window reads no row, and conflicts with nothing.
@@ -94,9 +78,9 @@ fn geometry_regions_handle_nulls_and_empty_geometries() {
     }
 }
 
-/// Verifies: [DESIGN] D29, D85, D134: each probe of an inner join through
+/// Verifies: [DESIGN] D29, D85, D134. Each probe of an inner join through
 /// the geometry index records its outer row's envelope. A write meeting
-/// one conflicts, one between them does not.
+/// one conflicts, and one between them does not.
 #[test]
 fn geometry_join_probes_record_each_window() {
     let join = |db: &Database| {
@@ -123,10 +107,10 @@ fn geometry_join_probes_record_each_window() {
     }
 }
 
-/// Verifies: [DESIGN] D38, D134: past TRANSACTIONS.TRACKED_ROWS envelopes,
+/// Verifies: [DESIGN] D38, D134. Past TRANSACTIONS.TRACKED_ROWS envelopes,
 /// a transaction's regions merge into their hull. A write between the
-/// windows read, inside the hull, then conflicts; one beyond it does not;
-/// within the budget, the one between them does not either.
+/// windows read, inside the hull, then conflicts. One beyond it does not.
+/// Within the budget, the one between them does not either.
 #[test]
 fn geometry_regions_past_the_budget_merge_into_their_hull() {
     let windows = [(100.2, 100.8), (200.2, 200.8), (400.2, 400.8)];
@@ -148,10 +132,10 @@ fn geometry_regions_past_the_budget_merge_into_their_hull() {
     }
 }
 
-/// Verifies: [DESIGN] D38, D134: once a committed transaction's changes
+/// Verifies: [DESIGN] D38, D134. Once a committed transaction's changes
 /// pass TRANSACTIONS.HELD_BYTES and are kept as each column's least and
 /// greatest value, every region may match them, so even changes outside
-/// the window read refuse the reader; within the bytes held they do not.
+/// the window read refuse the reader. Within the bytes held they do not.
 #[test]
 fn geometry_regions_match_changes_kept_as_bounds() {
     let far: Vec<String> = (0..300).map(|i| format!("({}, ST_POINT({}, -50, 4326))", 5000 + i, 5000 + i)).collect();

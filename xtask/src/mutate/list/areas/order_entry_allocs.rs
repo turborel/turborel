@@ -1,9 +1,9 @@
-//! The mutations of the allocations taken out of the order-entry
-//! transaction path (RULES.md R-TEST-9), an array cast where it is, a
-//! record kept whole written in line, its fixed columns put in place, a log
-//! record's values counted before it is written, a kept program's
-//! statements found by their addresses, and an update's candidate row made
-//! without copying the columns it sets.
+//! The mutations of the allocations taken out of the order entry
+//! transactions (RULES.md R-TEST-9). They are an array cast where it is, a
+//! record kept whole written in line, its fixed columns put in place, a
+//! log record's values counted before it is written, a kept program's
+//! statements found by their addresses, and an update's candidate row
+//! made without copying the columns it sets.
 
 use super::super::{Mutation, Package};
 
@@ -12,8 +12,8 @@ const IN_LINE_FILE: &str = "src/engine/record/inline.rs";
 /// The unit test of records written in line.
 const KEPT_WHOLE: &str = "engine::record::tests::records_kept_whole_are_written_in_line";
 
-/// Mechanisms of the order-entry path's allocations whose removal must fail their tests.
-pub const TPCC_ALLOCS: [Mutation; 7] = [
+/// Mechanisms of the order entry allocations whose removal must fail their tests.
+pub const ORDER_ENTRY_ALLOCS: [Mutation; 7] = [
     Mutation {
         name: "allocs-array-cast-skipped",
         package: Package::Core,
@@ -79,8 +79,8 @@ pub const TPCC_ALLOCS: [Mutation; 7] = [
         package: Package::Core,
         breaks: "an update's candidate row has the columns it does not set null, not as they were",
         file: "src/db/assignment.rs",
-        original: "if a.set.iter().any(|(at, _)| *at == i) { Value::Null } else { v.clone() }",
-        replacement: "if a.set.iter().any(|(at, _)| *at != i) { Value::Null } else { v.clone() }",
+        original: "        assigned(self, (old.clone(), Some(read)), (assign_rule, subqueries))",
+        replacement: "        assigned(self, (old.iter().map(|_| Value::Null).collect(), Some(read)), (assign_rule, subqueries))",
         integration: &["kept_routines::a_kept_write_learns_its_plan_and_changes_each_calls_rows"],
         unit: &[],
     },

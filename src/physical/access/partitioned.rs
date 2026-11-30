@@ -1,12 +1,12 @@
-//! \[EXTENSION\] The read of a partitioned table (RULES.md D156): of each
-//! partition its conjuncts admit (`State::admitted`), its own cheapest
-//! path, by its own indexes and statistics. Of a read asked for in an
+//! \[EXTENSION\] The read of a partitioned table (RULES.md D156). Each
+//! partition its conjuncts admit (`State::admitted`) is read by its own
+//! cheapest path, by its own indexes and statistics. Of a read asked for in an
 //! order, each partition's rows come in it, by an ordered index or a sort
 //! of their own, and are merged (`Plan::MergeAppend`), so a LIMIT over
-//! them reads few of each; otherwise the paths are appended in the order
+//! them reads few of each. Otherwise the paths are appended in the order
 //! of the tree. A read of no partition reads the partitioned table's own
 //! storage, which holds no rows. A read of each row's id, of an UPDATE or
-//! DELETE, is of the partitioned table alone: its statement writes each
+//! DELETE, is of the partitioned table alone, as its statement writes each
 //! partition in turn (`Session::searched`).
 //!
 //! A global index of the table (RULES.md D157) is a path too, when the
@@ -28,7 +28,7 @@ use crate::storage::cost_of;
 
 impl PhysicalPlanner<'_> {
     /// The read of `read`'s table, partitioned, of the rows meeting
-    /// `conds`; none of a table not partitioned, or a read of ids.
+    /// `conds`. It is none of a table not partitioned, or a read of ids.
     pub(super) fn partitioned(&self, read: TableRead<'_>, conds: &[Cond], want: &[SortKey]) -> Option<Built> {
         if read.located || !self.db.catalog.partitioning().is_partitioned(read.table) {
             return None;
@@ -65,8 +65,8 @@ impl PhysicalPlanner<'_> {
 
 impl PhysicalPlanner<'_> {
     /// The read of `read`'s table, partitioned, by a probe of a global
-    /// index of it whose every column `conds` fix, and its cost; none if
-    /// no such index is there.
+    /// index of it whose every column `conds` fix, and its cost. It is none
+    /// if no such index is there.
     fn global_read(&self, read: TableRead<'_>, conds: &[Cond]) -> Option<(Built, f64)> {
         let (db, cost) = (self.db, self.weights());
         let desc = db.catalog.table(read.table)?;

@@ -2,17 +2,17 @@
 //! query, its line ends normalized [Appendix A.2.3], read as tokens on
 //! the parser's demand.
 //!
-//! The grammar is context-sensitive [Appendix A.2]: keywords are not
-//! reserved, so a name is a token of its own and the parser decides by
-//! where it is whether it is a keyword; and the direct constructors are
-//! read by explicit whitespace rules, where no comment is recognized
+//! The grammar is context-sensitive [Appendix A.2]. Keywords are not
+//! reserved, so a name is a token of its own, and the parser decides by
+//! where it is whether it is a keyword. The direct constructors are read
+//! by explicit whitespace rules, where no comment is recognized
 //! [Appendix A.2.4.2]. So the lexer has two states. In the default state
 //! (`Lexer::token`) it skips whitespace and comments [Appendix A.2.4.1]
-//! and reads the longest token valid there [Appendix A.2]; the parser
-//! switches it, at a `<` of a constructor, to reading characters
+//! and reads the longest token valid there [Appendix A.2]. At a `<` of a
+//! constructor the parser switches it to reading characters
 //! (`Lexer::peek_char` and the reads of `lexer/scan.rs`) for the
-//! constructor's tags, attribute values and content, and back to tokens
-//! at each enclosed expression and after the constructor ends.
+//! constructor's tags, attribute values and content. It switches back to
+//! tokens at each enclosed expression and after the constructor ends.
 
 mod scan;
 
@@ -169,9 +169,9 @@ const PRAGMA_CLOSE: &str = "#)";
 /// A token, and where in the text it is.
 #[derive(Debug, Clone)]
 pub(super) struct Token {
-    /// The token, or the error reading it raised, which the parser raises
-    /// only if it reads that far: a parser that switches the lexer to
-    /// reading characters drops the tokens it had looked ahead to.
+    /// The token, or the error reading it raised. The parser raises the
+    /// error only if it reads that far, because a parser that switches the
+    /// lexer to reading characters drops the tokens it had looked ahead to.
     pub(super) tok: std::result::Result<Tok, Box<SqlError>>,
     /// Where its first character is.
     pub(super) at: usize,

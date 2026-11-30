@@ -1,12 +1,13 @@
 //! \[DESIGN\] A batch gathered from records (RULES.md D31,
-//! `TableStorage::scan_batches`): each column asked for decoded straight
-//! from each record's field into its vector, no row made: an exact
-//! number's units, written as an integer of 8 bytes (`record.rs`), into
-//! integers (`storage::Ints`); a character string's text into one buffer
-//! (`storage::Texts`), a CHARACTER string padded to its length as it is
-//! read [X3.135-1986 §8.7 GR7b]; any other value decoded as a row's is.
-//! So the row store's batches, and the column store's rows not yet
-//! frozen, are of the vectors its frozen rows give.
+//! `TableStorage::scan_batches`). Each column asked for is decoded straight
+//! from each record's field into its vector, and no row is made. An exact
+//! number's units, written as an integer of 8 bytes (`record.rs`), go into
+//! integers (`storage::Ints`). A character string's text goes into one
+//! buffer (`storage::Texts`), a CHARACTER string padded to its length as it
+//! is read [X3.135-1986 §8.7 GR7b]. Datetimes and truth values go into
+//! their vectors, and any other value is decoded as a row's is. So the row
+//! store's batches, and the column store's rows not yet frozen, are of the
+//! vectors its frozen rows give.
 
 use super::corrupt;
 use crate::engine::columns::{padded, padding};
@@ -125,8 +126,8 @@ impl Gathering {
         !self.columns.is_empty()
     }
 
-    /// Whether it reads a plain `record` of `format` from the record alone:
-    /// of no column, or of columns each null or kept in line.
+    /// Whether it reads a plain `record` of `format` from the record alone.
+    /// It does if it reads no column, or columns each null or kept in line.
     ///
     /// # Errors
     ///
@@ -145,7 +146,7 @@ impl Gathering {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if a field is not a value of its column's type; as
+    /// SQLCODE -916 if a field is not a value of its column's type, and as
     /// `RecordFormat::bytes_with`.
     pub(in crate::engine::rows) fn push(
         &mut self,
@@ -257,7 +258,7 @@ fn bool_of(field: Option<&[u8]>, at: usize) -> Result<Option<bool>> {
     }
 }
 
-// Unit tests: records gathered as their rows decode, malformed fields
-// refused (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of records gathered as their rows decode, and malformed
+// fields refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

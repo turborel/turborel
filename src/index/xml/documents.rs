@@ -1,16 +1,17 @@
-//! \[DESIGN\] RULES.md D106: the values an XML index holds, each with its
-//! row, and the entries made of them.
+//! \[DESIGN\] The values an XML index holds, each with its row, and the
+//! entries made of them (RULES.md D106).
 //!
 //! An index is given a row's value whole as it adds its entries, but may
-//! not be able to read it as it takes them back: garbage collection frees
+//! not be able to read it as it takes them back. Garbage collection frees
 //! a version's large objects before it takes back the version's entries,
 //! and recovery and a transaction's undo, once spilled, name an object by
 //! its id (RULES.md D79). So each (value, row) pair held is marked, by the
-//! value's identity: of a value its row holds itself, the XXH3-128 of
-//! its octets, which are there to derive its entries again; of one held
-//! as a large object, the object's id, which its table never gives twice,
-//! under which the index keeps the entries it made, by row, to take them
-//! back with no read of the value, or to add them again. The marker
+//! value's identity. A value its row holds itself is marked by the
+//! XXH3-128 of its octets, which are there to derive its entries again. One
+//! held as a large object is marked by the object's id, which its table
+//! never gives twice. Under that id the index keeps the entries it made,
+//! by row, to take them back with no read of the value, or to add them
+//! again. The marker
 //! counts the pair's additions, as each entry counts its own, one for
 //! each version of a row holding it (`Index`).
 //!
@@ -27,9 +28,9 @@
 //!
 //! A value that is not one document node, of several items, of an atomic
 //! value, of a node of another kind, or of none, as XML(SEQUENCE) holds,
-//! is marked too, by row and identity: a query of it as its context item
+//! is marked too, by row and identity. A query of it as its context item
 //! may raise an error, or start from no document, where its entries alone
-//! would not say so [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii 2], so
+//! would not say so [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii 2]. So
 //! every lookup gives its row, which its caller checks (`search.rs`).
 
 use std::ops::Bound;
@@ -56,14 +57,14 @@ const OCTETS: u8 = 0;
 const OBJECT: u8 = 1;
 /// Bytes of a count before a document entry's body.
 const COUNT: usize = 4;
-/// Octets of a document entry's key and count but its ORDPATH: its space,
-/// object, row, ORDPATH's end and count.
+/// Octets of a document entry's key and count but its ORDPATH. They are
+/// its space, object, row, ORDPATH's end and count.
 const DOCUMENT_KEY: usize = 1 + 8 + ROW + 1 + COUNT;
 /// How many document entries are read before they are changed.
 const BATCH: usize = 256;
 
-/// How a value is held: its octets, or the large object it is, readable
-/// if its table made it a slice it reads.
+/// How a value is held, as its octets or as the large object it is,
+/// readable if its table made it a slice it reads.
 enum Held {
     Octets(Vec<u8>),
     Object { id: u64, lob: Option<Lob> },
@@ -132,8 +133,8 @@ fn kind_of(keyed: &Keyed<'_>) -> u8 {
     keyed.path.first().copied().unwrap_or(ELEMENT)
 }
 
-/// The body of `node`'s document entry, after its count: its path's id,
-/// its kind and its two values.
+/// The body of `node`'s document entry, after its count. It holds its
+/// path's id, its kind and its two values.
 fn document_body(node: &Indexed<'_>) -> Vec<u8> {
     let [string, number] = node.values;
     let mut body = Vec::with_capacity(MOST_ORDINAL.saturating_add(string.len()).saturating_add(number.len()).saturating_add(1));
@@ -149,8 +150,8 @@ fn documents_of(id: u64, row: RowId) -> Vec<u8> {
     [&[DOCUMENTS][..], &id.to_be_bytes(), &row.to_be_bytes()].concat()
 }
 
-/// What `change` makes of an entry counting `old`, or absent: its value
-/// of the count, `value` gives; removed once it counts none.
+/// What `change` makes of an entry counting `old`, or absent. Its value of
+/// the count is what `value` gives, and it is removed once it counts none.
 fn updated(old: Option<u32>, change: Change, value: impl FnOnce(u32) -> Vec<u8>) -> Update {
     let new = match change {
         Change::Add => Some(old.unwrap_or(0).saturating_add(1)),
@@ -170,9 +171,9 @@ impl XmlIndex {
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 if the value is beyond the index's bounds; -916 if it
-    /// is no stored form; -910 if it is a large object by id alone, not
-    /// held; the tree's. A failure leaves no entry of it.
+    /// SQLCODE -900 if the value is beyond the index's bounds, -916 if it
+    /// is no stored form, -910 if it is a large object by id alone, not
+    /// held, and the tree's. A failure leaves no entry of it.
     pub(super) fn add(&self, value: &Value, row: RowId) -> Result<()> {
         let held = held(value)?;
         let identity = identity(&held);
@@ -185,7 +186,7 @@ impl XmlIndex {
             Held::Object { id, lob } => {
                 let _object = lock_builtin(self.stripe(id));
                 if self.count(&mark)? > 0 {
-                    // Another version of the row holds the object: its mark
+                    // Another version of the row holds the object. Its mark
                     // of a value not one document node is there if it is one.
                     self.documents(id, row, Change::Add)?;
                     self.count(&other)? == 0
@@ -213,7 +214,7 @@ impl XmlIndex {
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if the value is no stored form; the tree's.
+    /// SQLCODE -916 if the value is no stored form, and the tree's.
     pub(super) fn take_back(&self, value: &Value, row: RowId) -> Result<()> {
         let held = held(value)?;
         let identity = identity(&held);
@@ -242,7 +243,7 @@ impl XmlIndex {
     }
 
     /// Of the primary, adds or takes back a version of `row` of a value of
-    /// identity `identity`: its answer of a row is its entries' if they
+    /// identity `identity`. Its answer of a row is its entries' if they
     /// are of one value alone, which every version a reader may see has.
     fn version(&self, identity: &[u8], row: RowId, change: Change) -> Result<()> {
         if self.method != Method::Primary {
@@ -251,8 +252,9 @@ impl XmlIndex {
         self.bump(&[&[VERSIONS][..], &row.to_be_bytes(), identity].concat(), change)
     }
 
-    /// The rows it holds `value` of, each once: those marked with its
-    /// identity, and, of a value its row holds, every entry of it there.
+    /// The rows it holds `value` of, each once. They are those marked with
+    /// its identity, and, of a value its row holds, with every entry of it
+    /// there.
     ///
     /// # Errors
     ///
@@ -278,7 +280,7 @@ impl XmlIndex {
     }
 
     /// Whether every entry of `octets` of `row` is there, and its mark if
-    /// it is not one document node: else the row's marker is of another
+    /// it is not one document node. Else the row's marker is of another
     /// value of the same hash.
     fn has_entries(&self, octets: &[u8], (row, identity): (RowId, &[u8])) -> Result<bool> {
         let dictionary = self.dictionary();
@@ -319,9 +321,10 @@ impl XmlIndex {
         })
     }
 
-    /// That every node of `octets` can be keyed: its names given tokens,
-    /// so a derivation that writes gives only paths' ids; and its path,
-    /// its entries and its document entry no longer than the tree takes.
+    /// Checks that every node of `octets` can be keyed. Its names are given
+    /// tokens, so a derivation that writes gives only paths' ids. Its path,
+    /// its entries and its document entry are no longer than the tree
+    /// takes.
     fn check(&self, octets: &[u8]) -> Result<()> {
         let dictionary = self.dictionary();
         let (most_key, most_entry) = (self.tree.max_key(), self.tree.max_entry());
@@ -343,8 +346,9 @@ impl XmlIndex {
     }
 
     /// Adds the entries of every node of `octets` of `row`, and its
-    /// document entries if it is held as `object`; if one fails, takes
-    /// back those added before it. Whether the value is one document node.
+    /// document entries if it is held as `object`. If one fails, it takes
+    /// back those added before it. It says whether the value is one
+    /// document node.
     fn write_all(&self, octets: &[u8], row: RowId, object: Option<u64>) -> Result<bool> {
         let dictionary = self.dictionary();
         let mut written = 0_usize;
@@ -360,7 +364,7 @@ impl XmlIndex {
         };
         let mut taken = 0_usize;
         let mut known = |n: &_| dictionary.name(n, false);
-        // The error is the first's: what the take-back meets is lost.
+        // The error is the first's, and what the take-back meets is lost.
         let _ = derive(octets, self.method.prefix(), &mut known, &mut |keyed| {
             if taken < written {
                 taken = taken.saturating_add(1);
@@ -399,7 +403,7 @@ impl XmlIndex {
 
     /// Adds, or takes back, the entries of the value held as object `id`
     /// of `row` once more, as its document entries list them, and those
-    /// document entries: read a batch at a time, then changed.
+    /// document entries, read a batch at a time, then changed.
     fn documents(&self, id: u64, row: RowId, change: Change) -> Result<()> {
         let prefix = documents_of(id, row);
         let upper = after(&prefix);

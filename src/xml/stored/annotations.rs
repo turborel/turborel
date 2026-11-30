@@ -1,4 +1,4 @@
-//! The table of a stored node's type annotations (RULES.md D106): each
+//! The table of a stored node's type annotations (RULES.md D106). Each is
 //! the number of its type's name and its typing, written once and
 //! referred to by number from the events of the nodes it annotates. A
 //! typing's atomic type is its tag, then the number of its user-defined
@@ -26,11 +26,11 @@ const ELEMENT_ONLY: u8 = 3;
 const ATOMIC_TYPING: u8 = 4;
 /// A list of an atomic type, which follows.
 const LIST_TYPING: u8 = 5;
-/// A list of items of several atomic types: their count, then each one,
-/// in order.
+/// A list of items of several atomic types, which follow as their count,
+/// then each one, in order.
 const ITEMS_TYPING: u8 = 6;
 
-/// The tag of atomic type `t`: its place in `ATOMIC_TYPES`.
+/// The tag of atomic type `t`, its place in `ATOMIC_TYPES`.
 fn tag(t: AtomicType) -> u8 {
     ATOMIC_TYPES.iter().position(|&a| a == t).and_then(|p| u8::try_from(p).ok()).unwrap_or(0)
 }
@@ -44,7 +44,7 @@ pub(super) fn value_types(typing: &Typing) -> &[ValueType] {
     }
 }
 
-/// Atomic type `t` written to `out`: its tag, then the number in `names`
+/// Atomic type `t` written to `out` as its tag, then the number in `names`
 /// of its user-defined type's name plus 1, 0 of none.
 fn put_value_type(out: &mut Vec<u8>, t: &ValueType, names: &HashMap<&QName, u32>) {
     out.put_u8(tag(t.kind));
@@ -52,8 +52,8 @@ fn put_value_type(out: &mut Vec<u8>, t: &ValueType, names: &HashMap<&QName, u32>
     out.put_u32(number);
 }
 
-/// `typing` written to `out`: its tag, then its atomic type or types, the
-/// names they hold numbered in `names`.
+/// `typing` written to `out` as its tag, then its atomic type or types,
+/// the names they hold numbered in `names`.
 pub(super) fn put_typing(out: &mut Vec<u8>, typing: &Typing, names: &HashMap<&QName, u32>) {
     let typed = value_types(typing);
     match typing {
@@ -83,7 +83,7 @@ fn value_type(reader: &mut Reader<'_>, names: Option<&[QName]>) -> Result<ValueT
     let found = usize::try_from(index)
         .ok()
         .and_then(|i| names.get(i))
-        .ok_or_else(|| reader.corrupt(&format!("the name {index} is not numbered")))?;
+        .ok_or_else(|| reader.corrupt(&format!("the name {number} is not numbered")))?;
     Ok(ValueType { kind, name: Some(Arc::new(found.clone())) })
 }
 

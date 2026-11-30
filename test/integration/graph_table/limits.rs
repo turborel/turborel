@@ -19,8 +19,8 @@ fn state_of(s: &turborel::db::Session, query: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [GS §20] a search that passes MAX_PATH_LENGTH or
-/// MAX_SEARCH_STATES fails, 54061 (GRF-0061); ON LIMIT TRUNCATE ends it
-/// with the paths found, warning 01W61.
+/// MAX_SEARCH_STATES fails with 54061 (GRF-0061). ON LIMIT TRUNCATE ends
+/// it with the paths found, and warning 01W61.
 #[test]
 fn options_bound_the_search_20() {
     let (_db, s) = bank();
@@ -34,7 +34,7 @@ fn options_bound_the_search_20() {
 }
 
 /// Verifies: [EXTENSION] [GS §20] MAX_PATHS_PER_PARTITION bounds the
-/// paths kept of each start and end; DETERMINISTIC_PATHS keeps the same
+/// paths kept of each start and end. DETERMINISTIC_PATHS keeps the same
 /// one each time.
 #[test]
 fn paths_per_partition_20() {
@@ -49,7 +49,7 @@ fn paths_per_partition_20() {
 }
 
 /// Verifies: [EXTENSION] [GS §20] the settings GRAPH.MAX_PATH_LENGTH and
-/// GRAPH.ON_LIMIT bound a search whose OPTIONS do not; its OPTIONS win.
+/// GRAPH.ON_LIMIT bound a search whose OPTIONS do not. Its OPTIONS win.
 #[test]
 fn settings_bound_the_search_20() {
     let (_db, s) = bank();
@@ -61,8 +61,8 @@ fn settings_bound_the_search_20() {
     assert_eq!(state_of(&s, &trails("OPTIONS (ON LIMIT ERROR)")), "54061");
 }
 
-/// Verifies: [EXTENSION] [GS §7.1, §20] an OPTION written twice is a
-/// syntax error; a selector of k 0 too.
+/// Verifies: [EXTENSION] [GS §20] an OPTION written twice is a syntax
+/// error.
 #[test]
 fn options_are_written_once_20() {
     let (_db, s) = bank();
@@ -70,8 +70,8 @@ fn options_are_written_once_20() {
 }
 
 /// Verifies: [EXTENSION] EXPLAIN shows a GRAPH_TABLE's automaton, the
-/// tables its matches start at, how each edge table is followed and its
-/// match mode: by a scan, then by the index its graph is given as it
+/// tables its matches start at, and how each edge table is followed. It
+/// is followed by a scan, then by the index its graph is given as it
 /// commits.
 #[test]
 fn explain_shows_the_search() {

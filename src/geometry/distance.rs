@@ -9,6 +9,7 @@ use super::crossing::segments;
 use super::robust::distance::{point, segment};
 use super::shape::{Point, Shape};
 use crate::error::Result;
+use crate::geometry::{EXPONENT_MASK, FRACTION_BITS};
 use crate::spatial::{Bounds, DIMENSIONS};
 
 /// A deliberately conservative domain for an error-free distance scan.
@@ -46,9 +47,9 @@ fn to_point(p: Point, shape: &Shape) -> f64 {
     }
 }
 
-/// The least measure between the chains' edges: by an expanding search
-/// once the pairs are many enough to repay it, else, or where its
-/// arithmetic declines, over every pair.
+/// The least measure between the chains' edges. An expanding search takes
+/// it once the pairs are many enough to repay the search. Fewer pairs, or a
+/// search whose arithmetic declines, take it over every pair.
 fn lines(left: &[Point], right: &[Point]) -> f64 {
     let pairs = left.len().saturating_sub(1).saturating_mul(right.len().saturating_sub(1));
     let searched = (pairs >= SEARCH_PAIRS).then(|| near::nearest(left, right)).flatten();
@@ -59,14 +60,11 @@ fn lines(left: &[Point], right: &[Point]) -> f64 {
 /// its hierarchy.
 const SEARCH_PAIRS: usize = 4_096;
 
-/// IEEE 754 binary64 layout, for a unit in the last place.
-const FRACTION_BITS: u32 = 52;
-const EXPONENT_MASK: u64 = 0x7ff;
-/// The widening of a search beyond its best measure: far more than a
-/// measure's relative rounding, plus far more than the absolute rounding
-/// of coordinate differences, in units of the largest coordinate's last
-/// place.
+/// The relative widening of a search beyond its best measure, 2^-20. It is
+/// far more than a measure's relative rounding.
 const SLACK: f64 = 9.536_743_164_062_5e-7;
+/// The absolute widening of a search, in units of the largest coordinate's
+/// last place. It is far more than the rounding of coordinate differences.
 const UNITS: f64 = 64.0;
 
 /// How far beyond the best measure so far, `best`, a search must still
@@ -78,10 +76,16 @@ pub(super) fn reach(best: f64, unit: f64) -> f64 {
 }
 
 /// A unit in the last place of `largest`, the largest coordinate
-/// magnitude, or none if it is not finite.
+/// magnitude, or none if it is not finite. A normal number of biased
+/// exponent E has a unit of 2^(E - 1075). That is a normal number while E
+/// exceeds 52, and else the subnormal of bit E - 1 alone, or the least
+/// subnormal for E of 0.
 pub(super) fn unit_of(largest: f64) -> Option<f64> {
     let exponent = (largest.to_bits() >> FRACTION_BITS) & EXPONENT_MASK;
-    let bits = exponent.checked_sub(u64::from(FRACTION_BITS)).filter(|&e| e > 0).map_or(1_u64, |e| e << FRACTION_BITS);
+    let bits = match exponent.checked_sub(u64::from(FRACTION_BITS)).filter(|&e| e > 0) {
+        Some(e) => e << FRACTION_BITS,
+        None => exponent.checked_sub(1).and_then(|s| u32::try_from(s).ok()).and_then(|s| 1_u64.checked_shl(s)).unwrap_or(1_u64),
+    };
     largest.is_finite().then(|| f64::from_bits(bits))
 }
 

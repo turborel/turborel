@@ -1,14 +1,14 @@
-//! \[DESIGN\] Garbage collection of row versions (RULES.md D29, D31): what a
-//! commit superseded, removed once its timestamp is past the horizon; what
-//! an undone change appended, released once the transactions then open in
-//! the table have ended; and the bookkeeping of transactions no other can be
-//! ordered against. See `mvcc.rs`.
+//! \[DESIGN\] Garbage collection of row versions (RULES.md D29, D31). What
+//! a commit superseded is removed once its timestamp is past the horizon.
+//! What an undone change appended is released once the transactions then
+//! open in the table have ended. The bookkeeping of transactions no other
+//! can be ordered against is dropped too. See `mvcc.rs`.
 
 use std::mem;
 use std::sync::atomic::Ordering;
 
 use super::lists::{decode_dead, encode_dead};
-use super::{Dead, Maker, Version};
+use super::{Dead, Maker, Version, Versions};
 use crate::engine::rows::undo::Held;
 use crate::engine::rows::{RowTable, key};
 use crate::error::{Result, SqlError};
@@ -19,10 +19,20 @@ use crate::sync::lock_builtin;
 use crate::txn::{NO_TRANSACTION, Timestamp, TxId};
 
 /// The commits a table's earliest garbage waits past the horizon for
-/// before a transaction's end collects it (`RowTable::due_at`).
+/// before a transaction's end collects it (`RowTable::due_at`, RULES.md
+/// D451).
 const COLLECT_AFTER: u64 = 64;
-/// The versions filed as garbage that make a collection due at once.
+/// The versions filed as garbage that make a collection due at once
+/// (RULES.md D451).
 const COLLECT_ITEMS: u64 = 4_096;
+
+impl Versions {
+    /// The earliest timestamp of the garbage and of the validated
+    /// (`Versions::garbage_due`), `u64::MAX` if neither holds any.
+    fn earliest_due(&self) -> Timestamp {
+        self.garbage_due.load(Ordering::SeqCst).min(self.validated_due.load(Ordering::SeqCst))
+    }
+}
 
 impl RowTable {
     /// Removes the garbage of commits at or before `horizon`, each removed
@@ -33,8 +43,7 @@ impl RowTable {
         self.collected_at(horizon);
         self.collect_undone();
         let late = self.stamps_left();
-        let due = self.versions.garbage_due.load(Ordering::SeqCst).min(self.versions.validated_due.load(Ordering::SeqCst));
-        if !late && horizon < due {
+        if !late && horizon < self.versions.earliest_due() {
             return self.undo.truncate();
         }
         self.stamp_late();
@@ -61,9 +70,9 @@ impl RowTable {
                 self.remove_all(items, at, (&mut *removed, &mut failure));
             }
         }
-        // Counted down by what was taken, each item counted as it was filed
-        // (`add_garbage`), an item filed again counted again; the garbage of
-        // later commits still counted.
+        // Counted down by what was taken. Each item was counted as it was
+        // filed (`add_garbage`), and an item filed again is counted again.
+        // The garbage of later commits stays counted.
         self.versions.garbage_items.fetch_sub(taken, Ordering::Relaxed);
         {
             let mut validated = lock_builtin(&self.versions.validated);
@@ -74,7 +83,7 @@ impl RowTable {
         failure.map_or(Ok(()), Err)
     }
 
-    /// `horizon`, or the table's latest collection if later: no reader is
+    /// `horizon`, or the table's latest collection if later. No reader is
     /// before either.
     pub(in crate::engine::rows) fn collected_horizon(&self, horizon: Timestamp) -> Timestamp {
         horizon.max(self.versions.collected.load(Ordering::SeqCst))
@@ -82,16 +91,16 @@ impl RowTable {
 
     /// What `read` makes of the entry `newest` of the row of key `k`, read by
     /// a pass with no transaction open, the maintenance thread's, at
-    /// `horizon`, or the table's latest collection if later: none if the
-    /// row has left the tree meanwhile.
+    /// `horizon`, or the table's latest collection if later. It is none if
+    /// the row has left the tree meanwhile.
     ///
     /// No transaction pins the older versions such a pass goes back to, so
-    /// one may be released, and the undo store truncated, as it reads: by
-    /// a rollback, which puts back the entry naming it first, or by a
-    /// collection past the commit that superseded it, which notes its
-    /// horizon first (`Versions::collected`). So the entry and the horizon
-    /// are read again, and `read` tried again, while either has changed;
-    /// failing on the same ones, its error is a real one.
+    /// one may be released, and the undo store truncated, as it reads. A
+    /// rollback releases one after it puts back the entry naming it. A
+    /// collection past the commit that superseded one releases it after it
+    /// notes its horizon (`Versions::collected`). So the entry and the
+    /// horizon are read again, and `read` tried again, while either has
+    /// changed. A failure on the same ones is a real error.
     pub(in crate::engine::rows) fn unpinned<T>(
         &self,
         (k, newest): (&[u8], Vec<u8>),
@@ -101,7 +110,7 @@ impl RowTable {
         let latest = || horizon.max(self.versions.collected.load(Ordering::SeqCst));
         let (mut entry, mut at) = (newest, latest());
         loop {
-            // Lent, not copied: a pass reads every entry of a range.
+            // Lent, not copied, because a pass reads every entry of a range.
             let error = match read(&entry, at) {
                 Ok(found) => return Ok(Some(found)),
                 Err(e) => e,
@@ -115,20 +124,21 @@ impl RowTable {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D837) The commit of the deletion that the
-    /// newest version `newest` of a row is, if it is a committed one: no
-    /// snapshot at or after it reads the row, so once the horizon reaches
-    /// it every index entry of the row is garbage, as its collection would
-    /// find (`remove_dead`). None of a version unreadable, kept for that
-    /// collection to report.
+    /// \[DESIGN\] The commit of the deletion that the newest version
+    /// `newest` of a row is, if that deletion is committed (RULES.md D837).
+    /// No snapshot at or after it reads the row. So once the horizon reaches
+    /// it, every index entry of the row is garbage, as its collection would
+    /// find (`remove_dead`). An unreadable version gives none, and is left
+    /// for that collection to report.
     pub(in crate::engine::rows) fn deletion_of(&self, newest: &[u8]) -> Option<Timestamp> {
         let version = Version::parse(newest).ok()?;
         let Maker::Committed(at) = self.maker(&version) else { return None };
         version.deleted.then_some(at)
     }
 
-    /// Removes `items`, garbage of `at`, their rows to `removed`; one that
-    /// cannot be is garbage again, its error the first `failure`.
+    /// Removes `items`, garbage of `at`, and gives their rows to `removed`.
+    /// One that cannot be removed is filed as garbage again, and the first
+    /// error is kept in `failure`.
     fn remove_all(&self, items: Vec<Dead>, at: Timestamp, (removed, failure): (Removed<'_>, &mut Option<SqlError>)) {
         for item in items {
             if let Err(e) = self.remove_dead(&item, at, &mut *removed) {
@@ -139,29 +149,28 @@ impl RowTable {
     }
 
     /// \[DESIGN\] Whether a collection at `horizon` is due (RULES.md D451,
-    /// D920): once the horizon is `COLLECT_AFTER` commits past the earliest
-    /// garbage, or `COLLECT_ITEMS` versions are filed, so a table is
-    /// collected a batch of commits at a time and not by every end, busy
-    /// or quiet; or while versions undone by rollbacks wait, released as
-    /// soon as the readers that may go back to them end (RULES.md D29).
-    /// Stamps left wait with the garbage, a reader resolving an unstamped
-    /// version by its transaction's status.
+    /// D920). It is due once the horizon is `COLLECT_AFTER` commits past the
+    /// earliest garbage, or once `COLLECT_ITEMS` versions are filed. So a
+    /// table is collected a batch of commits at a time, not by every end,
+    /// busy or quiet. It is due too while versions undone by rollbacks wait,
+    /// so they are released as soon as the readers that may go back to them
+    /// end (RULES.md D29). Stamps left wait with the garbage, because a
+    /// reader resolves an unstamped version by its transaction's status.
     pub(in crate::engine::rows) fn due_at(&self, horizon: Timestamp) -> bool {
-        let due = self.versions.garbage_due.load(Ordering::SeqCst).min(self.versions.validated_due.load(Ordering::SeqCst));
-        horizon.checked_sub(due).is_some_and(|past| past >= COLLECT_AFTER)
+        horizon.checked_sub(self.versions.earliest_due()).is_some_and(|past| past >= COLLECT_AFTER)
             || self.versions.garbage_items.load(Ordering::Relaxed) >= COLLECT_ITEMS
             || self.versions.undone_waiting.load(Ordering::Relaxed)
     }
 
-    /// Whether anything awaits collection: garbage, versions undone changes
-    /// appended, transactions validated that others may be ordered
+    /// Whether anything awaits collection. That is garbage, versions undone
+    /// changes appended, validated transactions others may be ordered
     /// against, or stamps left to make.
     pub(in crate::engine::rows) fn awaits_collection(&self) -> bool {
-        // [DESIGN] RULES.md D920: asked by every end that leaves the table,
-        // so answered without a lock where there is nothing. Each word is
+        // Every end that leaves the table asks this, so it is answered
+        // without a lock where there is nothing (RULES.md D920). Each word is
         // stored under its list's lock as the list is added to.
         let versions = &self.versions;
-        let listed = versions.garbage_due.load(Ordering::SeqCst).min(versions.validated_due.load(Ordering::SeqCst)) != u64::MAX;
+        let listed = versions.earliest_due() != u64::MAX;
         if !listed && !versions.undone_waiting.load(Ordering::Relaxed) && versions.queued.load(Ordering::SeqCst) == 0 {
             return false;
         }
@@ -185,21 +194,22 @@ impl RowTable {
             // An item that cannot be written is held all the same.
             list.push(item, &mut encode_dead).unwrap_or_default();
         }
-        // [DESIGN] RULES.md D795: written only when it moves back.
+        // Written only when it moves back (RULES.md D795).
         if at < self.versions.garbage_due.load(Ordering::SeqCst) {
             self.versions.garbage_due.fetch_min(at, Ordering::SeqCst);
         }
     }
 
-    /// Adds the version a change of `tx` appended, `appended`, the change
-    /// undone, to be released once no other transaction open in the table
-    /// now is: a reader of the table begins in it before it reads, so one
-    /// that read the undone version and may go back to `appended` is open
-    /// in it now. `tx` is not counted: it reads its own versions, never
-    /// the committed ones they replaced. Not by timestamp, as a commit's
-    /// garbage is: a reader that begins in the table from now on finds
-    /// the version put back, whatever its snapshot, and a timestamp past
-    /// the snapshots of those open would wait for a commit to come.
+    /// Adds `appended`, the version a change of `tx` appended, now that the
+    /// change is undone. It is released once every other transaction now
+    /// open in the table has ended. A reader of the table begins in it
+    /// before it reads, so one that read the undone version, and may go
+    /// back to `appended`, is open in it now. `tx` is not counted, because
+    /// it reads its own versions and never the committed ones they
+    /// replaced. It is not filed by timestamp, as a commit's garbage is. A
+    /// reader that begins in the table from now on finds the version put
+    /// back, whatever its snapshot. And a timestamp past the snapshots of
+    /// those open would wait for a commit to come.
     pub(super) fn add_undone(&self, tx: TxId, appended: Lsn) {
         let space = self.versions.space();
         // Under the lock collection reads the transactions open by, so it
@@ -213,8 +223,9 @@ impl RowTable {
     }
 
     /// Releases the versions undone changes appended for which no
-    /// transaction open in the table then is still open: those added when
-    /// each open then is older than the oldest open now.
+    /// transaction then open in the table is still open. Those are the ones
+    /// added when each transaction then open was older than the oldest open
+    /// now.
     fn collect_undone(&self) {
         let ready = {
             let mut undone = lock_builtin(&self.versions.undone);
@@ -238,8 +249,8 @@ impl RowTable {
 
     fn remove_dead(&self, dead: &Dead, at: Timestamp, removed: Removed<'_>) -> Result<()> {
         match dead {
-            // Its index entries gone with it (`removed`), its zone's count
-            // of versions superseded is one less; else once they are
+            // If its index entries went with it (`removed`), its zone counts
+            // one version superseded fewer. Else that waits until they go
             // (`TableStorage::taken_back`).
             Dead::Own(id, bytes, unchanged) => {
                 if self.remove_version((*id, bytes), Kept { at, unchanged: *unchanged }, removed)? {
@@ -297,16 +308,18 @@ impl RowTable {
         Ok(Some((id, self.decode(id, version.record, columns)?, Kept { at, unchanged })))
     }
 
-    /// Frees what version `bytes` of row `id` holds out of line, and
-    /// records its row, with what its successor `kept`: whether its index
-    /// entries are gone (`removed`'s answer; a deletion has none).
+    /// Frees what version `bytes` of row `id` holds out of line, and gives
+    /// its row to `removed`, with what its successor `kept`. It answers
+    /// whether the row's index entries are gone, as `removed` says. A
+    /// deletion has none.
     fn remove_version(&self, (id, bytes): (RowId, &[u8]), kept: Kept, removed: Removed<'_>) -> Result<bool> {
         let version = Version::parse(bytes)?;
         if version.deleted {
             return Ok(true);
         }
         // One whose every entry its successor shares is not read (RULES.md
-        // D750); of one that is, only the columns its entries read (D751).
+        // D750). Of one that is read, only the columns its entries read are
+        // decoded (D751).
         let gone = if removed.needs(kept) {
             let row = self.decode(id, version.record, removed.columns())?;
             removed.removed(id, row, kept)
@@ -317,7 +330,7 @@ impl RowTable {
         Ok(gone)
     }
 
-    /// Counts a change undone: an insert taken out, or a deletion put back.
+    /// Counts a change undone, an insert taken out or a deletion put back.
     pub(super) fn count_undone(&self, version: &Version<'_>, inserted: bool) {
         if inserted {
             self.counted.live.fetch_sub(1, Ordering::AcqRel);

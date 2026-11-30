@@ -4,18 +4,19 @@
 //! matches them all, and of referencing columns that are NOT NULL every
 //! match type means that [ISO/IEC 9075-2:2023 §4.25.3.3]. The referenced
 //! columns are a unique key of their table, not deferrable [§11.8 SR4,
-//! SR5], so that row is the only one; the rule finds that key itself. A filter over a product of the referencing table's
-//! operand and the referenced table's whole scan, whose conjuncts that
-//! read the referenced table are exactly the constraint's equalities,
-//! keeps each row of the other operands once: its projection that reads no
-//! column of the referenced table is that of the product without it. The
-//! constraint must not be deferrable, as a deferred constraint may be
-//! violated until it is checked [§4.25.2], nor of a period, nor either
-//! table one of a period, and each column of its keys of no collation of
-//! its own. The other conjuncts are
-//! evaluated on the same rows of the other operands: once each, where
-//! they were once for each row of the referenced table, which has one
-//! whenever they have any, so they raise as before.
+//! SR5], so that row is the only one. The rule finds that key itself.
+//!
+//! Take a filter over a product of the referencing table's operand and the
+//! referenced table's whole scan, whose conjuncts that read the referenced
+//! table are exactly the constraint's equalities. It keeps each row of the
+//! other operands once, so its projection that reads no column of the
+//! referenced table is that of the product without it. The constraint must
+//! not be deferrable, as a deferred constraint may be violated until it is
+//! checked [§4.25.2]. Nor may it or either table be of a period, and each
+//! column of its keys must be of no collation of its own. The other
+//! conjuncts are evaluated on the same rows of the other operands, once
+//! each and not once for each row of the referenced table. That table has
+//! a row whenever they have any, so they raise as before.
 
 use super::{never_null, uncollated, unique_within};
 use crate::catalog::{Catalog, ForeignKey, QualifiedName, TableDesc};
@@ -44,7 +45,7 @@ pub(super) fn eliminated(exprs: &[Expr], cond: &Cond, chain: &LogicalPlan, catal
     Some(taken.without(at, exprs))
 }
 
-/// A filter's chain of products taken apart: its operands, where their
+/// A filter's chain of products taken apart into its operands, where their
 /// columns begin, its condition's conjuncts, and the columns the
 /// projection over it reads.
 struct Chain<'a, 'p> {
@@ -164,7 +165,7 @@ fn referenced_by(
 
 /// The operands of the chain of products `plan`, its columns beginning at
 /// `start`, left to right, the filters within it that cannot raise taken
-/// apart into `conjuncts` over the chain's columns: a conjunction is
+/// apart into `conjuncts` over the chain's columns. A conjunction is
 /// true of a row of the product exactly when each conjunct is, wherever
 /// it is evaluated, and one that cannot raise may be evaluated of more
 /// rows (RULES.md D15).

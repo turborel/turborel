@@ -14,9 +14,9 @@ fn pair() -> (turborel::db::Database, Session) {
 }
 
 /// Verifies: [EXTENSION] vector_standard §6.1 R6.1, R6.2, R6.5, R6.6,
-/// §6.2: each metric of the table, written as a key word, a string in
-/// either case, and in both argument orders, gives its value by hand:
-/// EUCLIDEAN √50, EUCLIDEAN_SQUARED and L2_SQUARED 50, MANHATTAN 12, DOT
+/// §6.2. Each metric of the table, written as a key word, a string in
+/// either case, and in both argument orders, gives its value by hand.
+/// They are EUCLIDEAN √50, EUCLIDEAN_SQUARED and L2_SQUARED 50, MANHATTAN 12, DOT
 /// -40, COSINE 1 - 40/√1624, HAMMING 3.
 #[test]
 fn each_metric_matches_hand_values_in_both_orders() {
@@ -39,7 +39,7 @@ fn each_metric_matches_hand_values_in_both_orders() {
     assert!(near(number(&a, "SELECT VECTOR_DISTANCE(A, B) FROM T"), cosine));
 }
 
-/// Verifies: [EXTENSION] vector_standard §6.3: the shorthands and the
+/// Verifies: [EXTENSION] vector_standard §6.3. The shorthands and the
 /// operators give VECTOR_DISTANCE's values; INNER_PRODUCT is DOT's
 /// negation; a distance operator binds less tightly than + and more than
 /// a comparison; JACCARD of BINARY [11110000] and [11111111] is 1/2.
@@ -61,7 +61,7 @@ fn shorthands_and_operators_match_vector_distance() {
     same("A <~> B", "VECTOR_DISTANCE(A, B, HAMMING)");
     same("INNER_PRODUCT(A, B)", "-VECTOR_DISTANCE(A, B, DOT)");
     assert!(near(number(&a, "SELECT INNER_PRODUCT(A, B) FROM T"), 40.0));
-    // Binding less tightly than + and more than <: A <-> (B + B), whose
+    // Binding less tightly than + and more than <, A <-> (B + B), whose
     // differences are [7, 10, 13].
     assert!(near(number(&a, "SELECT A <-> B + B FROM T"), 318.0_f64.sqrt()));
     assert_eq!(got(&a, "SELECT COUNT(*) FROM T WHERE A <-> B < 8"), ["1"]);
@@ -71,7 +71,7 @@ fn shorthands_and_operators_match_vector_distance() {
     assert!(near(number(&a, bits), 0.5));
 }
 
-/// Verifies: [EXTENSION] vector_standard §6.2 R6.7, §6.1 R6.5, R6.4: COSINE
+/// Verifies: [EXTENSION] vector_standard §6.2 R6.7, §6.1 R6.5, R6.4. COSINE
 /// of a zero vector is NULL; a NULL argument gives NULL; vectors of other
 /// dimension counts are SQLCODE -301; a metric of no format the vectors are
 /// in (JACCARD of FLOAT32), or of no name, too.
@@ -84,7 +84,7 @@ fn nulls_zero_vectors_and_mismatches() {
     assert_eq!(error(&a, "SELECT VECTOR_DISTANCE(A, B, 'NO_SUCH') FROM T").0, -301);
 }
 
-/// Verifies: [EXTENSION] vector_standard §9: an exact search, ORDER BY a
+/// Verifies: [EXTENSION] vector_standard §9. An exact search, ORDER BY a
 /// distance FETCH FIRST k ROWS ONLY, gives the first k of the full sort.
 #[test]
 fn exact_nearest_matches_a_full_sort() {
@@ -101,7 +101,7 @@ fn exact_nearest_matches_a_full_sort() {
     assert_eq!(cosine, sorted[..3]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §6.1 R6.3: VECTOR_DISTANCE
+/// Verifies: [EXTENSION] vector_standard §6.1 R6.3. VECTOR_DISTANCE
 /// written with no metric measures by the metric of an index whose first
 /// column is its first argument, EUCLIDEAN here, so [3, 4] is √18 from
 /// [0, 1]; of a column no index describes, and of a vector not a column,

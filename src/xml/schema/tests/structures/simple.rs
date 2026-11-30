@@ -14,9 +14,23 @@ fn simple<'s>(schema: &'s Schema, name: &str) -> &'s SimpleTypeDef {
 }
 
 /// `literal` read against simple type `s` of `schema` by String Valid
-/// [Schema1 §3.14.4]: its atomic values, none if it is not valid.
+/// [Schema1 §3.14.4]. It gives the atomic values, or none if the literal
+/// is not valid.
 fn read_as(schema: &Schema, s: Simple, literal: &str) -> Option<Vec<Atomic>> {
     string_valid(schema, s, literal, &[]).unwrap().map(|t| t.atoms)
+}
+
+/// Verifies: [EXTENSION] [Schema1 §3.14.4] [Schema2 §4.1.4] [XQueryFO
+/// §10.1.1] String Valid of a literal is none only if it is not valid,
+/// err:FORG0001; a limit met reading it, a year past the last, is raised.
+/// Regression: every XQuery error counted as not valid.
+#[test]
+fn string_valid_raises_limits() {
+    let s = schema("").unwrap();
+    let date = Simple::Atomic(AtomicType::Date);
+    assert!(read_as(&s, date, "2020-02-30").is_none());
+    let e = string_valid(&s, date, "10000-01-01", &[]).unwrap_err();
+    assert!(e.msg.ends_with("err:FODT0001"), "{e}");
 }
 
 /// Whether `literal` is valid for the type of `schema` named `name`.
@@ -26,8 +40,8 @@ fn valid_for(schema: &Schema, name: &str, literal: &str) -> bool {
 }
 
 /// [Schema1 §3.14] The example of a simple type definition. Its base is
-/// written there `xs:number`, which XML Schema Part 2 has not; here the
-/// datatype of its facets, `xs:decimal` [Schema2 §4.1.5].
+/// written there `xs:number`, which XML Schema Part 2 has not. Here it is
+/// the datatype of its facets, `xs:decimal` [Schema2 §4.1.5].
 const WATER: &str = r#"<xs:simpleType name="farenheitWaterTemp">
  <xs:restriction base="xs:decimal">
   <xs:fractionDigits value="2"/>
@@ -78,9 +92,9 @@ const SIZE: &str = r#"<xs:attribute name="size">
 
 /// Verifies: [EXTENSION] [Schema2 §4.1.2.1, §4.1.2.2, §4.1.2.3] [Schema1
 /// §3.14.2] the examples of derivation by restriction (Sku), by list
-/// (listOfFloat) and by union (the font sizes) read: a list's and a
-/// union's base is the simple ur-type, a union validates by the first
-/// member that validates a literal, its value of that member's type.
+/// (listOfFloat) and by union (the font sizes) read. A list's and a
+/// union's base is the simple ur-type. A union validates by the first
+/// member that validates a literal, and its value is of that member's type.
 #[test]
 fn the_examples_of_restriction_list_and_union_read() {
     let body = format!(
@@ -190,6 +204,22 @@ fn final_prevents_derivation() {
     assert!(with_final_default("extension list", complex).unwrap_err().to_string().contains("cos-ct-extends.1.1"));
 }
 
+/// Verifies: [EXTENSION] [Schema1 §3.14.6 st-props-correct.3] [Schema2
+/// §4.1.1 {final}] a list final for list, or a union final for union, may
+/// still be restricted, since only restriction in {final} prevents that.
+/// Regression: such a restriction was refused.
+#[test]
+fn final_list_or_union_allows_restriction() {
+    let list = r#"<xs:simpleType name="l" final="list"><xs:list itemType="xs:int"/></xs:simpleType>
+        <xs:simpleType name="t"><xs:restriction base="l"><xs:length value="2"/></xs:restriction></xs:simpleType>"#;
+    let listed = schema(list).unwrap();
+    assert!(valid_for(&listed, "t", "1 2") && !valid_for(&listed, "t", "1"));
+    let union = r#"<xs:simpleType name="u" final="union"><xs:union memberTypes="xs:int xs:date"/></xs:simpleType>
+        <xs:simpleType name="v"><xs:restriction base="u"><xs:pattern value="[0-9]+"/></xs:restriction></xs:simpleType>"#;
+    let unioned = schema(union).unwrap();
+    assert!(valid_for(&unioned, "v", "12") && !valid_for(&unioned, "v", "2001-01-01"));
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.14.6 st-props-correct.2] [Schema1
 /// §3.14.3 src-simple-type.4] circular simple type definitions are
 /// refused: two restricting each other, a union of itself, a list of a
@@ -227,7 +257,7 @@ fn notation_is_used_through_an_enumeration() {
     assert!(refused(r#"<xs:attribute name="a" type="xs:NOTATION"/>"#).contains("§3.2.19"));
 }
 
-/// [Schema1 §3.4.2] A price: a decimal of an attribute, and complex
+/// [Schema1 §3.4.2] A price, a decimal with an attribute, and complex
 /// types restricting its simple content.
 const PRICE: &str = r#"<xs:complexType name="price"><xs:simpleContent><xs:extension base="xs:decimal">
     <xs:attribute name="currency" type="xs:token"/></xs:extension></xs:simpleContent></xs:complexType>
@@ -281,6 +311,26 @@ fn types_derive_from_the_unions_they_are_members_of() {
     assert!(refused(&body("xs:string")).contains("e-props-correct.3"));
 }
 
+/// Verifies: [EXTENSION] [Schema1 §3.4.6 derivation-ok-restriction.5.1]
+/// [Schema1 §3.14.6 Type Derivation OK (Simple) 2.2.4] simple content
+/// restricting simple content of a union may be of one of its members.
+/// Regression: only the chain of bases was followed, so it was refused.
+#[test]
+fn simple_content_restricts_a_union_to_a_member() {
+    let body = |member: &str| {
+        format!(
+            r#"<xs:simpleType name="u"><xs:union memberTypes="xs:int xs:date"/></xs:simpleType>
+            <xs:complexType name="b"><xs:simpleContent><xs:extension base="u"/></xs:simpleContent></xs:complexType>
+            <xs:complexType name="r"><xs:simpleContent><xs:restriction base="b">
+            <xs:simpleType><xs:restriction base="{member}"/></xs:simpleType></xs:restriction></xs:simpleContent></xs:complexType>"#
+        )
+    };
+    let s = schema(&body("xs:int")).unwrap();
+    let ContentType::Simple(r) = complex(&s, "r").content else { panic!() };
+    assert!(read_as(&s, r, "7").is_some() && read_as(&s, r, "2001-01-01").is_none());
+    assert!(refused(&body("xs:string")).contains("derivation-ok-restriction.5"));
+}
+
 /// Verifies: [EXTENSION] [Schema1 §3.2.6 a-props-correct.2, .3] [Schema1
 /// §3.3.6 e-props-correct.2, .4] value constraints are valid for the
 /// defined types they are of: a default past a bound, and a value
@@ -303,8 +353,8 @@ fn value_constraints_of_defined_types_are_checked() {
     assert_eq!(e.value.as_ref().map(|v| v.value.canonical()), Some("5".to_owned()));
 }
 
-/// `n` simple types, each restricting the next, the last `xs:int`: `n`
-/// and one read within one another.
+/// `n` simple types, each restricting the next, then one restricting
+/// `xs:int`. All `n + 1` are read within one another.
 fn chain(n: usize) -> String {
     let mut parts: Vec<String> = (0..n)
         .zip(1_usize..)
@@ -314,21 +364,16 @@ fn chain(n: usize) -> String {
     parts.concat()
 }
 
-/// Verifies: [DESIGN] RULES.md D18, R-CF-6: simple type definitions read
+/// Verifies: [DESIGN] RULES.md D18, R-CF-6. Simple type definitions read
 /// within one another, each the base of the one before, are read
-/// `MAX_CHAIN` deep, within half of a thread's default stack; one more is
+/// `MAX_CHAIN` deep within half of a thread's default stack. One more is
 /// SQLCODE -900, never a stack overflow.
 #[test]
 fn chains_of_simple_types_are_bounded() {
-    const HALF_DEFAULT_STACK: usize = 1024 * 1024;
-    let deepest = std::thread::Builder::new()
-        .name("schema-chain".to_owned())
-        .stack_size(HALF_DEFAULT_STACK)
-        .spawn(|| {
-            let s = schema(&chain(MAX_CHAIN.saturating_sub(1))).unwrap();
-            valid_for(&s, "t0", "7") && !valid_for(&s, "t0", "seven")
-        })
-        .unwrap();
-    assert!(deepest.join().unwrap());
+    let deepest = on_half_stack(|| {
+        let s = schema(&chain(MAX_CHAIN.saturating_sub(1))).unwrap();
+        valid_for(&s, "t0", "7") && !valid_for(&s, "t0", "seven")
+    });
+    assert!(deepest);
     assert_eq!(schema(&chain(MAX_CHAIN)).unwrap_err().sqlcode(), -900_i32);
 }

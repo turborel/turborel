@@ -68,7 +68,7 @@ pub const STAMPS: [Mutation; 7] = [
         package: Package::Core,
         breaks: "ALTER XQUERY MODULE moves a registered XQuery module's creation timestamp too",
         file: "src/db/definitions/xquery_modules/alter.rs",
-        original: "        desc.stamps.created = old.stamps.created;",
+        original: "        desc.stamps.created = created;",
         replacement: "",
         integration: &[],
         unit: &["db::definitions::xquery_modules::tests::alter_xquery_module_moves_last_altered_alone"],

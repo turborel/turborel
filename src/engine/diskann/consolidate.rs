@@ -1,20 +1,21 @@
-//! \[EXTENSION\] Maintenance, beyond the paper: FreshDiskANN's delete
-//! consolidation (Singh et al., 2021, Algorithm 4), and training the
-//! codes of an index made by inserts.
+//! \[EXTENSION\] Maintenance, beyond the paper. It is FreshDiskANN's delete
+//! consolidation (Singh et al., 2021, Algorithm 4), and the training of
+//! the codes of an index made by inserts.
 //!
-//! Consolidation, once dead nodes pass `Tuning::consolidate_percent` of
-//! the nodes: each dead node D (tombstoned, or unfinished by a failed
-//! insert) is marked as being freed and taken out of the row map, so no
-//! insert brings it back; then each live p with an edge into D gets
-//! RobustPrune(p, (N_out(p) \ D) ∪ ⋃_{d ∈ N_out(p) ∩ D} N_out(d) \ D, α, R);
-//! then D's slots go to the free list. A medoid in D is replaced first by
-//! the live node nearest it, found by a search.
+//! Consolidation is due once the dead nodes exceed
+//! `Tuning::consolidate_percent` of the nodes (R10.10). A dead node is tombstoned,
+//! or unfinished by a failed insert. Each dead node D is first marked as
+//! being freed and taken out of the row map, so no insert brings it back.
+//! Then each live p with an edge into D gets RobustPrune(p, (N_out(p) \ D)
+//! ∪ ⋃_{d ∈ N_out(p) ∩ D} N_out(d) \ D, α, R). Last, D's slots go to the
+//! free list. A medoid in D is first replaced by the live node nearest it,
+//! found by a search.
 
-use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use crate::disk::pager::PageId;
 use crate::error::Result;
+use crate::hash::xxhash::Xxh3Set;
 use crate::sync::{lock_builtin, read};
 
 use super::fresh::TRIES;
@@ -31,8 +32,8 @@ pub(super) const SAMPLE: usize = 65_536;
 const MEDOID_LIST: usize = 32;
 
 impl DiskAnn {
-    /// Whether maintenance has work: consolidation, codes to train, or
-    /// the hot-node cache to make again.
+    /// Whether maintenance has work. The work is consolidation, codes to
+    /// train, or the hot-node cache to make again.
     pub fn maintenance_due(&self) -> bool {
         self.consolidation_due() || self.training_due() || self.cache_due()
     }
@@ -40,7 +41,7 @@ impl DiskAnn {
     fn consolidation_due(&self) -> bool {
         let (live, dead) = (self.inner.live.load(Ordering::Acquire), self.inner.dead.load(Ordering::Acquire));
         let percent = self.tuning().map_or(0, |t| u64::from(t.consolidate_percent));
-        dead > 0 && dead.saturating_mul(PERCENT) >= live.saturating_add(dead).saturating_mul(percent)
+        dead > 0 && dead.saturating_mul(PERCENT) > live.saturating_add(dead).saturating_mul(percent)
     }
 
     fn training_due(&self) -> bool {
@@ -53,7 +54,7 @@ impl DiskAnn {
     ///
     /// # Errors
     ///
-    /// The quantizer's or metric's; the buffer pool's. A failed pass
+    /// The quantizer's or metric's, and the buffer pool's. A failed pass
     /// leaves the graph searchable and is tried again later.
     pub fn maintain(&self) -> Result<bool> {
         if self.training_due() {
@@ -116,10 +117,10 @@ impl DiskAnn {
     }
 
     /// Marks every dead node as being freed and takes it out of the row
-    /// map; the set marked.
-    fn mark_dead(&self) -> Result<HashSet<u32>> {
+    /// map. Gives the set marked.
+    fn mark_dead(&self) -> Result<Xxh3Set<u32>> {
         let next = lock_builtin(&self.inner.alloc).next;
-        let mut dead = HashSet::new();
+        let mut dead = Xxh3Set::default();
         let (mut node, mut stored) = (Node::default(), Vec::new());
         for id in 0..next {
             self.read_node(id, &mut node)?;
@@ -151,7 +152,7 @@ impl DiskAnn {
 
     /// Prunes again each node with an edge into `dead`, over its other
     /// edges and the dead neighbours' edges.
-    fn repair(&self, dead: &HashSet<u32>) -> Result<()> {
+    fn repair(&self, dead: &Xxh3Set<u32>) -> Result<()> {
         let next = lock_builtin(&self.inner.alloc).next;
         let (mut node, mut gone) = (Node::default(), Node::default());
         for p in 0..next {
@@ -178,7 +179,7 @@ impl DiskAnn {
     }
 
     /// Makes the live node nearest the dead medoid the medoid.
-    fn replace_medoid(&self, dead: &HashSet<u32>) -> Result<()> {
+    fn replace_medoid(&self, dead: &Xxh3Set<u32>) -> Result<()> {
         let old = self.inner.medoid.load(Ordering::Acquire);
         let mut node = Node::default();
         self.read_node(old, &mut node)?;
@@ -194,7 +195,7 @@ impl DiskAnn {
     }
 
     /// Any live node not in `dead`, else none.
-    fn any_live(&self, dead: &HashSet<u32>) -> Result<u32> {
+    fn any_live(&self, dead: &Xxh3Set<u32>) -> Result<u32> {
         let next = lock_builtin(&self.inner.alloc).next;
         let mut node = Node::default();
         for id in 0..next {

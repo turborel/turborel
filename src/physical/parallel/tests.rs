@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::*;
 use crate::value::{Decimal, Value};
 
-/// Verifies: [DESIGN] RULES.md D1128: a plan reads its input whole
+/// Verifies: [DESIGN] RULES.md D1128. A plan reads its input whole
 /// before its first row if it is a grouping or DISTINCT not streamed,
 /// or a sort, under any projections and filters; a streamed grouping
 /// or DISTINCT, or a projection of rows as they come, does not, so a
@@ -37,7 +37,7 @@ fn a_plan_reads_whole_first_under_a_grouping_a_distinct_or_a_sort() {
     assert!(matches!(parallel_run((&state, &Seen::default()), project(*values()), false), Plan::Project { .. }));
 }
 
-/// Verifies: [DESIGN] RULES.md D1166: an estimate past what a `u32`
+/// Verifies: [DESIGN] RULES.md D1166. An estimate past what a `u32`
 /// holds is its own ceiling as a count, the most a count holds only
 /// of one reaching it, never of any past 2^32.
 #[test]
@@ -69,7 +69,7 @@ fn called(name: &str, distinct: bool) -> AggCall {
     AggCall { func, arg: Some(Expr::Column(0)), distinct, result, filter: None, distribution: None, label: name.to_owned() }
 }
 
-/// Verifies: [DESIGN] RULES.md D1113: a grouping over another is a
+/// Verifies: [DESIGN] RULES.md D1113. A grouping over another is a
 /// pair a part holds whole if it groups by some of the first's
 /// grouping columns and no others, an analyzed plan's count between
 /// them or none; not of no grouping column unless it counts alone, of a
@@ -116,7 +116,7 @@ fn octets() -> CollationRef {
     crate::value::collation::unpadded_scalar()
 }
 
-/// A collation whose key is not the text: one that folds case.
+/// A collation whose key is not the text, one that folds case.
 fn folded() -> CollationRef {
     use crate::value::collation::{CASE_INSENSITIVE, builtin, default_pad};
     let collation = builtin().into_iter().find(|c| c.name() == CASE_INSENSITIVE).unwrap();
@@ -129,7 +129,7 @@ fn pair_under(groups: Vec<usize>, of: Vec<Option<CollationRef>>, by: Vec<Option<
     collated(groups, of, collated(vec![0, 1], by, values, false), false)
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1184: a pair
+/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1184. A pair
 /// under collations is one a part holds whole if each column of either
 /// grouping is by none or by one of NO PAD that orders strings as their
 /// octets do, and each column of the second is by the same as the first's
@@ -145,7 +145,7 @@ fn a_pair_under_collations_of_octets_alike_is_a_pair() {
     assert!(first_level(&pair_under(vec![0], Vec::new(), vec![None, Some(octets())])).is_some(), "the first's other column unpadded");
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1184: a pair
+/// Verifies: [DESIGN] [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1184. A pair
 /// is none a part holds whole under any other collation, in the second or
 /// in the first, even at a column the second does not group by; nor if
 /// the second groups a column unpadded and the first padded, or the other
@@ -163,7 +163,7 @@ fn a_pair_under_another_collation_or_keyed_apart_is_no_pair() {
     );
 }
 
-/// Verifies: [DESIGN] RULES.md D1184, D1133: a second grouping crossing
+/// Verifies: [DESIGN] RULES.md D1184, D1133. A second grouping crossing
 /// the first's partitions is merged by its own keys, whatever the first's
 /// partitions are split by, so it is by none or by a collation of octets
 /// over a first by either, alike or not; and by no other collation, nor
@@ -181,7 +181,7 @@ fn a_pair_crossing_the_partitions_is_by_octets_or_none() {
     assert!(first_level(&crossing(Vec::new(), vec![Some(folded())])).is_none(), "over another collation");
 }
 
-/// Verifies: [DESIGN] RULES.md D1133: a grouping over another crosses
+/// Verifies: [DESIGN] RULES.md D1133. A grouping over another crosses
 /// the first's partitions, as a pair a part holds, if it counts alone
 /// and groups by a column past the first's grouping columns or over a
 /// projection between them, or groups by no column (RULES.md D1219); not
@@ -207,7 +207,7 @@ fn a_count_over_a_set_function_s_column_crosses_the_partitions() {
     assert!(!crosses(&pair(vec![0], vec![count(false)], first())), "by the first's grouping column");
 }
 
-/// Verifies: [DESIGN] RULES.md D405, D682: once a database starts, the
+/// Verifies: [DESIGN] RULES.md D405, D682. Once a database starts, the
 /// system's threads are kept, and EXECUTOR.WORKERS of 0 is planned by
 /// them, however many times and from whichever thread it is asked.
 #[test]
@@ -224,7 +224,7 @@ fn workers_of_none_set_are_the_threads_kept_as_a_database_starts() {
     assert_eq!(workers_of(&db.snapshot().unwrap()), 3, "a setting is what it says");
 }
 
-/// Verifies: [DESIGN] RULES.md D1089: whether a grouping's exchange
+/// Verifies: [DESIGN] RULES.md D1089. Whether a grouping's exchange
 /// outweighs its threads counts its columns by its table's statistics as
 /// its statement first saw them. A statement that asked before they were
 /// gathered counts none, though they are gathered before it asks again,

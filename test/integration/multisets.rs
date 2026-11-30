@@ -1,5 +1,5 @@
 //! Multisets [ISO/IEC 9075-2:2023 §4.12.3, §6.26, §6.31, §6.50 to §6.52,
-//! §8.16 to §8.18]: made, compared, combined and tested. Their storage,
+//! §8.16 to §8.18], made, compared, combined and tested. Their storage,
 //! casts, aggregates, unnesting, user-defined types and description are
 //! in `multiset_columns.rs`.
 
@@ -8,8 +8,8 @@ use turborel::error::Code;
 
 use crate::common::{code, failure, fetched, rows, sorted};
 
-/// Schema A: table T of an INTEGER K and an INTEGER MULTISET M, holding
-/// (1, {1, 2, 2}), (2, {}), (3, null) and (4, {null, 3}).
+/// Schema A, with table T of an INTEGER K and an INTEGER MULTISET M. It
+/// holds (1, {1, 2, 2}), (2, {}), (3, null) and (4, {null, 3}).
 pub fn multisets() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, M INTEGER MULTISET)").unwrap();
@@ -164,10 +164,10 @@ fn multisets_compared_8_2() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.16 GR3] MEMBER, MC/DC of
-/// its cases: false of an empty multiset (even of a null X) \[GR3a\];
-/// unknown of a null X or multiset \[GR3b\]; true of an equal element
-/// \[GR3c i\]; unknown of a null element and none equal \[GR3c ii\]; false
-/// else \[GR3c iii\]. NOT MEMBER negates it \[SR5\], OF is optional, and a
+/// its cases. It is false of an empty multiset, even of a null X
+/// \[GR3a\]. It is unknown of a null X or multiset \[GR3b\]. It is true of
+/// an equal element \[GR3c i\]. It is unknown of a null element and none
+/// equal \[GR3c ii\]. It is false else \[GR3c iii\]. NOT MEMBER negates it \[SR5\], OF is optional, and a
 /// row X is compared with rows.
 #[test]
 fn member_predicate_8_16() {
@@ -187,10 +187,11 @@ fn member_predicate_8_16() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §8.17 GR3] SUBMULTISET, MC/DC
-/// of its cases: true of an empty CV (even of a null MV) \[GR3a\]; unknown
-/// of a null CV or MV \[GR3b\]; false of a CV of more elements \[GR3c i\];
-/// true of a pairing of equal pairs \[GR3c ii\]; unknown of one of equal or
-/// unknown pairs \[GR3c iii\]; false else \[GR3c iv\].
+/// of its cases. It is true of an empty CV, even of a null MV \[GR3a\]. It
+/// is unknown of a null CV or MV \[GR3b\]. It is false of a CV of more
+/// elements \[GR3c i\]. It is true of a pairing of equal pairs \[GR3c
+/// ii\]. It is unknown of one of equal or unknown pairs \[GR3c iii\]. It
+/// is false else \[GR3c iv\].
 #[test]
 fn submultiset_predicate_8_17() {
     let db = multisets();
@@ -247,7 +248,7 @@ fn grouping_refused_9_13() {
     assert_eq!(one(&a, &format!("SELECT {arrays} MULTISET UNION ALL {arrays} FROM T WHERE K = 1")), "MULTISET[ARRAY[1], ARRAY[1]]");
 }
 
-/// Verifies: [DESIGN] RULES.md D80: MULTISET, MEMBER and SUBMULTISET are no
+/// Verifies: [DESIGN] RULES.md D80. MULTISET, MEMBER and SUBMULTISET are no
 /// key words, so a column may be named so, read as one before UNION of a
 /// query and as an operand of the predicates.
 #[test]

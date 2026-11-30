@@ -1,5 +1,5 @@
 //! Unit tests of room in a node for a change in place (RULES.md D500,
-//! `room.rs`): garbage reclaimed only once it is worth the node built
+//! `room.rs`). Garbage reclaimed only once it is worth the node built
 //! again, a full node short of that split, and a shorter value written
 //! over in place.
 
@@ -29,7 +29,7 @@ fn garbage(tree: &BLinkTree, id: PageId) -> usize {
     Node::parse(&tree.pool.read(tree.file, id.0).unwrap()).unwrap().garbage()
 }
 
-/// Verifies: [DESIGN] RULES.md D500: in a leaf with no room, an entry
+/// Verifies: [DESIGN] RULES.md D500. In a leaf with no room, an entry
 /// removed and added again, which fits once the leaf is built again,
 /// splits it while its garbage is less than an eighth of the page; once
 /// entries removed leave an eighth, the entry added builds it again, its
@@ -55,7 +55,7 @@ fn garbage_is_reclaimed_only_once_it_is_an_eighth_of_the_page() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D500, D31: a value replaced by a shorter
+/// Verifies: [DESIGN] RULES.md D500, D31. A value replaced by a shorter
 /// one in a leaf with no room is written over in place, no split and no
 /// node built again, the bytes it leaves counted as garbage; a longer one
 /// takes the room the shorter left.

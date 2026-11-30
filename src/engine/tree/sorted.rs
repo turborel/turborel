@@ -1,7 +1,7 @@
-//! \[DESIGN\] Keys written in key order (RULES.md D1235): each leaf a run
-//! of them falls in is reached and locked once for the keys it covers,
-//! each key searched, shown to its change and written under the leaf's
-//! latch as `BLinkTree::update_alone_into` writes one. A change that does
+//! \[DESIGN\] Keys written in key order (RULES.md D1235). Each leaf a run of
+//! them falls in is reached and locked once for the keys it covers. Each
+//! key is searched, shown to its change and written under the leaf's latch
+//! as `BLinkTree::update_alone_into` writes one. A change that does
 //! not fit splits the leaf, posted up the tree as one key's split is, and
 //! the keys after it go down again. A reader sees each key as soon as it
 //! is written, as it sees a key written alone.
@@ -11,16 +11,17 @@ use super::write::alone_at;
 use super::{BLinkTree, Path, Slot, Within};
 use crate::error::Result;
 
-/// What `BLinkTree::update_sorted` asks of each key's change: of the key
-/// at that place in the keys, its old value, if there, and the buffer
+/// What `BLinkTree::update_sorted` asks of each key's change. It is given
+/// the key's place among the keys, its old value, if there, and the buffer
 /// its new value is written into.
 pub type SortedChange<'a> = dyn FnMut(usize, Option<&[u8]>, &mut Vec<u8>) -> Result<()> + 'a;
 
 impl BLinkTree {
-    /// \[DESIGN\] Puts each of `keys`, in ascending order, each with the
-    /// count of its first bytes that are its key's, the value `change`
-    /// writes for it: whether each was alone, as `update_alone_into` says.
-    /// Each leaf is locked once for the run of keys it covers.
+    /// \[DESIGN\] Puts each of `keys`, in ascending order, with the value
+    /// `change` writes for it. Each key comes with the count of its first
+    /// bytes that are its key's, as `update_alone_into` takes it. It returns
+    /// whether each was alone, as `update_alone_into` says. Each leaf is
+    /// locked once for the run of keys it covers.
     ///
     /// # Errors
     ///
@@ -36,7 +37,7 @@ impl BLinkTree {
     }
 
     /// Writes the keys of `keys` from the first not in `alone` on, while
-    /// the leaf of the first covers them and takes them with no split; a
+    /// the leaf of the first covers them and takes them with no split. A
     /// split ends the run with that key written.
     fn leaf_run(
         &self,

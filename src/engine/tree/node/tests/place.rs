@@ -1,4 +1,4 @@
-//! Unit tests of what a node changed in place keeps (RULES.md D864): a
+//! Unit tests of what a node changed in place keeps (RULES.md D864). A
 //! value replaced by a longer one, the hints after an entry is inserted
 //! or removed, and the room a node is built with.
 
@@ -12,7 +12,7 @@ fn numbered(count: u16, value: &[u8]) -> Vec<u8> {
     leaf(Some(b"z"), Some(PageId(9)), &entries)
 }
 
-/// Verifies: [DESIGN] RULES.md D864: a value replaced by a longer one in
+/// Verifies: [DESIGN] RULES.md D864. A value replaced by a longer one in
 /// place leaves the node byte for byte as removing the entry and
 /// inserting it again does, its old bytes garbage, its entry marked as
 /// inserted last, its hints as they were, for the first, a middle and the
@@ -35,7 +35,7 @@ fn a_longer_value_written_in_place_is_the_entry_removed_and_inserted() {
     assert!(lengthen(&mut numbered(4, b"v"), 4, b"longer").is_err(), "no such entry");
 }
 
-/// Verifies: [DESIGN] RULES.md D864, D500: after every insert and remove,
+/// Verifies: [DESIGN] RULES.md D864, D500. After every insert and remove,
 /// at the end of a node, at its start and in its middle, across the count
 /// at which hints begin and the counts at which their step changes, the
 /// hints are those sampling them again gives, and every key is found.
@@ -52,7 +52,7 @@ fn hints_after_a_change_are_those_sampled_again() {
             assert_eq!(node.search(&node.key(i).unwrap().to_vec()).unwrap(), Ok(i), "{what}, entry {i}");
         }
     };
-    // Appended, past the last hint: 20 keys to 120.
+    // Keys 20 to 120 appended, past the last hint.
     for n in 20..120_u16 {
         let at = Node::parse(&content).unwrap().len();
         insert(&mut content, at, &key(n.wrapping_mul(3)), b"v").unwrap();
@@ -73,7 +73,7 @@ fn hints_after_a_change_are_those_sampled_again() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D864: a node built with its page's room
+/// Verifies: [DESIGN] RULES.md D864. A node built with its page's room
 /// takes entries in the buffer it was built in, and built again for a key
 /// without its prefix it keeps that room; one built to its own size has
 /// none to spare.

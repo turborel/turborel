@@ -169,6 +169,91 @@ FF, CR, NEL, LINE SEPARATOR, PARAGRAPH SEPARATOR and CRLF, which counts
 as one. [Limits](../appendix/d-limits.md) gives the size a pattern may
 have.
 
+## SIMILAR
+
+`s SIMILAR TO pattern [ESCAPE c]` is true if the whole of s is one of
+the strings the pattern describes; NOT SIMILAR is its negation. As in
+LIKE, `_` is any one character and `%` any characters. `|` separates
+choices, parentheses group, and `*`, `+` and `?` after a part take it
+any number of times, once or more, or once at most. `{m}`, `{m,}` and
+`{m,n}` take it m times, m times or more, or m to n times, m being 1
+or more. A bracket is one character, of those it lists, as `[a-z0-9]`,
+of those it does not list after a `^`, as `[^0-9]`, or of its first
+list but not the second, as `[a-z^aeiou]`. `[:ALPHA:]`, `[:UPPER:]`,
+`[:LOWER:]`, `[:DIGIT:]`, `[:ALNUM:]`, `[:SPACE:]` and `[:WHITESPACE:]`
+in a bracket are those sets of characters, ALPHA of the letters A to Z
+of either case. The escape character before one of
+`[ ] ( ) | ^ - + * _ % ? {` or itself takes it as written. The pattern
+may come from a column or a parameter, and SIMILAR is unknown if any
+operand is null.
+
+```sql
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO '(Ada|Grace)' ORDER BY ID;
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO '[A-E]%[^e]a' ORDER BY ID;
+SELECT ID FROM STAFF WHERE DEPT NOT SIMILAR TO 'E{1}N_';
+SELECT ID FROM STAFF WHERE NAME SIMILAR TO 'a{0}';
+```
+
+```
+           ID
+--------------
+            1
+            2
+(2 rows)
+           ID
+--------------
+            1
+            4
+(2 rows)
+           ID
+--------------
+            3
+(1 row)
+turborel: SQLCODE -301 (SQLSTATE 2201B): the pattern of SIMILAR is not a regular expression: a <low value> is a positive integer, not 0 (at character 4) [ISO/IEC 9075-2:2023 §8.6 GR2]
+```
+
+A string is similar to a pattern if it equals one of the pattern's
+strings under its collation. Under one of PAD SPACE, the default's,
+spaces at the end count for nothing, so `'ab  '` is similar to `'ab'`
+and `'ab'` to `'ab  '`, and a CHAR column's padding matches. So too
+`'Edsger'` is similar to `'%[^r]'`, as `'Edsger '` is one of its
+strings and equals `'Edsger'`. Under
+UCS_BASIC or SQL_TEXT of NO PAD they count. A range of a bracket is of
+the characters whose code points lie between its ends, so SIMILAR is
+refused under any other collation (SQLCODE -103). A pattern that is no
+regular expression is SQLSTATE 2201B, an escape not of one character
+22019, an escape that is one of the characters the pattern gives a
+meaning written alone 2200C, and the escape `:` in a pattern of a
+`[:name:]` 2200B. A match value of a large object is matched as it is
+read, however long; a pattern or escape longer than 262,144 octets is
+refused (SQLSTATE 0A000).
+
+## IS NORMALIZED
+
+`s IS [NOT] [NFC | NFD | NFKC | NFKD] NORMALIZED` is true if s is in the
+Unicode normalization form named, NFC if none is, false if it is not,
+and unknown if s is null. NFC holds each letter and its accents composed
+as one character where Unicode has one, NFD each decomposed; NFKC and
+NFKD also replace each compatibility character, as the ligature `ﬁ`, by
+the characters it stands for. IS NOT NORMALIZED is the negation. A
+large object longer than 262,144 octets is refused (SQLSTATE 0A000).
+
+```sql
+SELECT COUNT(*) FROM STAFF WHERE NAME IS NORMALIZED;
+VALUES ('café' IS NORMALIZED, 'café' IS NFD NORMALIZED, 'ﬁ' IS NFC NORMALIZED, 'ﬁ' IS NOT NFKC NORMALIZED);
+```
+
+```
+
+----------------------
+                    4
+(1 row)
+       |       |       |
+-------+-------+-------+-------
+ TRUE  | FALSE | TRUE  | TRUE
+(1 row)
+```
+
 ## JSON_EXISTS
 
 `JSON_EXISTS(text, 'path' [PASSING ...] [behavior ON ERROR])` is true if

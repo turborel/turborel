@@ -6,9 +6,9 @@
 //! and not again at the rows it kept.
 //!
 //! \[DESIGN\] (RULES.md D1266) It holds, too, the conjuncts every run it
-//! gathered rows of judged exactly: a conjunct one of them did not is
-//! not known true of that run's rows, so it is said of the batch only if
-//! each run says it. A conjunct a run judged of its first rows alone is
+//! gathered rows of judged exactly. A conjunct one of them did not judge
+//! so is not known true of that run's rows, so it is said of the batch only
+//! if each run says it. A conjunct a run judged of its first rows alone is
 //! said of none of the rows gathered, whose places are no longer the
 //! run's.
 
@@ -25,10 +25,10 @@ pub(super) struct Pending {
     exact: u64,
 }
 
-/// \[DESIGN\] A column's values of the rows held, in their order: a vector
-/// of integers of one scale or of approximate numbers; of any other kind,
-/// or of a run that did not decode it, none, decoded at the places
-/// instead.
+/// \[DESIGN\] A column's values of the rows held, in their order. It is a
+/// vector of integers of one scale or of approximate numbers. Of any other
+/// kind, or of a run that did not decode it, it is off, and the column is
+/// decoded at the places instead.
 #[derive(Debug)]
 enum Pile {
     Ints(Ints),
@@ -47,9 +47,9 @@ impl Pending {
         self.places.is_empty()
     }
 
-    /// Holds the rows at `places` too, the rows `rows` of the run whose
-    /// columns `decoded` judging decoded whole, `exact` the conjuncts it
-    /// judged exactly of them.
+    /// Holds the rows at `places` too. They are the rows `rows` of the run
+    /// whose columns `decoded` judging decoded whole, and `exact` holds the
+    /// conjuncts it judged exactly of them.
     pub(super) fn add(&mut self, places: &[u32], (rows, decoded): (&[u32], &[(usize, Column)]), exact: u64) {
         if places.is_empty() {
             return;
@@ -75,7 +75,7 @@ impl Pending {
     }
 
     /// The places of the rows held, the columns held of them and the
-    /// conjuncts judged exactly of them all, it left holding none.
+    /// conjuncts judged exactly of them all. It is left holding none.
     pub(super) fn take(&mut self) -> (Vec<u32>, Vec<(usize, Column)>, u64) {
         let piles = std::mem::take(&mut self.piles).into_iter().filter_map(|(c, pile)| pile.made().map(|m| (c, m))).collect();
         (std::mem::take(&mut self.places), piles, std::mem::take(&mut self.exact))
@@ -94,7 +94,7 @@ impl Pile {
         }
     }
 
-    /// Adds the rows `rows` of `column`, or is none if it is not of its
+    /// Adds the rows `rows` of `column`, or turns off if it is not of its
     /// kind.
     fn add(&mut self, column: &Column, rows: &[u32]) {
         let held = match (&mut *self, column) {
@@ -130,7 +130,7 @@ impl Pile {
 }
 
 /// Adds to `into`, of `before` rows, whether each row of `rows` is null
-/// by `from`: none made while no row is.
+/// by `from`. No mask is made while no row is.
 fn nulls_added(into: &mut Option<Mask>, before: usize, from: Option<&Mask>, rows: &[u32]) {
     let Some(from) = from else {
         if let Some(mask) = into {

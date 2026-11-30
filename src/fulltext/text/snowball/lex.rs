@@ -1,5 +1,5 @@
-//! \[DESIGN\] The tokens of a Snowball program (RULES.md D320): its key
-//! words, names, numbers, symbols and literal strings, as the Snowball
+//! \[DESIGN\] The tokens of a Snowball program (RULES.md D320). They are
+//! its key words, names, numbers, symbols and literal strings, as the Snowball
 //! compiler's tokeniser reads them (snowballstem.org, `compiler/
 //! tokeniser.c`). Comments, `stringescapes` and `stringdef` are taken here,
 //! as they change how later strings are read, and give no token.

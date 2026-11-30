@@ -24,7 +24,7 @@ fn t1_trail_paths_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T2] [P1 §5.2] ACYCLIC keeps the first
-/// two alone, as the third passes a3 twice.
+/// and the last of T1's paths. The second passes a3 twice.
 #[test]
 fn t2_acyclic_paths_23_2() {
     let (_db, s) = bank();
@@ -50,8 +50,8 @@ fn t4_walk_refused_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T5, T6] [P1 §4.5] a union of node
-/// patterns binds Ankh-Morpork, a city and a country, once; a multiset
-/// alternation once for each alternative.
+/// patterns binds Ankh-Morpork, a city and a country, once. A multiset
+/// alternation binds it once for each alternative.
 #[test]
 fn t5_t6_union_and_alternation_23_2() {
     let (_db, s) = bank();
@@ -62,8 +62,8 @@ fn t5_t6_union_and_alternation_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T7] [P1 §4.4] a prefilter on the
-/// middle vertex is tested as the path is searched: of ALL SHORTEST, the
-/// path through Jay, the blocked account. The fixture's t6 from Dave to
+/// middle vertex is tested as the path is searched. So ALL SHORTEST gives
+/// the path through Jay, the blocked account. The fixture's t6 from Dave to
 /// Charles makes it 5 edges, t1 t2 t3 t4 t6, one fewer than the path the
 /// standard lists, which takes t5 and t7 instead (CONFORMANCE.md).
 #[test]
@@ -75,8 +75,8 @@ fn t7_prefilter_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T8] [P1 §4.4] the same condition as a
-/// postfilter is tested after the selector, which kept the shortest path,
-/// not through Jay: no rows.
+/// postfilter is tested after the selector. The selector kept the shortest
+/// path, which is not through Jay, so there are no rows.
 #[test]
 fn t8_postfilter_23_2() {
     let (_db, s) = bank();
@@ -86,8 +86,8 @@ fn t8_postfilter_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T9] [P1 §4.5, §5.2] Jay's loops of
-/// transfers above 5 million back to Jay, then where Jay is: of a union,
-/// one binding of each loop; of a multiset alternation, two, as
+/// transfers above 5 million back to Jay, then where Jay is. A union gives
+/// one binding of each loop. A multiset alternation gives two, as
 /// Ankh-Morpork is a city and a country.
 #[test]
 fn t9_loops_23_2() {
@@ -103,8 +103,8 @@ fn t9_loops_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T10] [P1 §4.1] undirected edges, and a
-/// variable repeated, joined on itself: the transfers between two
-/// accounts of one phone.
+/// variable repeated, joined on itself. They find the transfers between
+/// two accounts of one phone.
 #[test]
 fn t10_shared_phone_23_2() {
     let (_db, s) = bank();
@@ -123,8 +123,9 @@ fn t11_any_orientation_23_2() {
 }
 
 /// Verifies: [EXTENSION] [GS §23.2 T12] [GS §7.4 R7.4] a prefilter
-/// aggregating a group variable unbounded where it reads it is refused,
-/// GRF-0032; as a postfilter it is tested of each path, here of none.
+/// aggregating a group variable unbounded where it reads it is refused
+/// (GRF-0032). As a postfilter it is tested of each path, and here holds
+/// of none.
 #[test]
 fn t12_unbounded_aggregate_23_2() {
     let (_db, s) = bank();

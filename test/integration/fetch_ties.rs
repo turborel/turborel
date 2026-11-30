@@ -1,9 +1,9 @@
 //! FETCH FIRST's PERCENT and WITH TIES [ISO/IEC 9075-2:2023 §7.17 GR7,
-//! Features F866 and F867]: a percentage of the rows before OFFSET, of an
-//! exact, approximate or `?` value, its ceiling kept; the peers of the last
-//! row kept, by the keys' collation and null ordering; both together; in a
-//! subquery, a view and ARRAY; each refusal; past the work area, and by
-//! batches or row by row.
+//! Features F866 and F867]. PERCENT keeps a percentage of the rows before
+//! OFFSET, of an exact, approximate or `?` value, its ceiling kept. WITH
+//! TIES keeps the peers of the last row, by the keys' collation and null
+//! ordering. They are tested together, in a subquery, a view and ARRAY,
+//! with each refusal, past the work area, and by batches or row by row.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -39,9 +39,16 @@ fn a_percentage_keeps_its_ceiling_of_the_rows_7_17() {
 fn with_ties_keeps_the_peers_of_the_last_row_7_17() {
     let (_db, a) = staff();
     let by_dept = "SELECT NAME FROM STAFF ORDER BY DEPT NULLS LAST";
-    assert_eq!(rows(&a, &format!("{by_dept} FETCH FIRST 1 ROW WITH TIES")).unwrap().len(), 2, "both of ENG");
-    assert_eq!(rows(&a, &format!("{by_dept} FETCH FIRST 3 ROWS WITH TIES")).unwrap().len(), 4, "both of OPS");
-    assert_eq!(rows(&a, &format!("{by_dept} OFFSET 1 ROW FETCH FIRST 1 ROW WITH TIES")).unwrap().len(), 1, "Ada passed over");
+    // Peers come in no order, so each set of rows is sorted.
+    let kept = |sql: &str| {
+        let mut names = rows(&a, sql).unwrap();
+        names.sort();
+        names
+    };
+    assert_eq!(kept(&format!("{by_dept} FETCH FIRST 1 ROW WITH TIES")), ["Ada", "Grace"], "both of ENG");
+    assert_eq!(kept(&format!("{by_dept} FETCH FIRST 3 ROWS WITH TIES")), ["Ada", "Alan", "Edsger", "Grace"], "both of OPS");
+    let past = kept(&format!("{by_dept} OFFSET 1 ROW FETCH FIRST 1 ROW WITH TIES"));
+    assert!(past == ["Ada"] || past == ["Grace"], "one of ENG passed over, not its peer kept: {past:?}");
     assert_eq!(rows(&a, &format!("{by_dept}, ID FETCH FIRST 1 ROW WITH TIES")), expected(&["Ada"]), "of every key");
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF ORDER BY DEPT NULLS FIRST FETCH FIRST ROW WITH TIES"), expected(&["Barbara"]));
     a.run("CREATE TABLE TAGS (T VARCHAR(5), N INTEGER)").unwrap();
@@ -49,11 +56,11 @@ fn with_ties_keeps_the_peers_of_the_last_row_7_17() {
     let collated = "SELECT N FROM TAGS ORDER BY T COLLATE CASE_INSENSITIVE NULLS LAST, N FETCH FIRST 1 ROW WITH TIES";
     assert_eq!(rows(&a, collated), expected(&["1"]), "N is a key too");
     let collated = "SELECT N FROM TAGS ORDER BY T COLLATE CASE_INSENSITIVE NULLS LAST FETCH FIRST 1 ROW WITH TIES";
-    assert_eq!(rows(&a, collated).unwrap().len(), 2, "x and X are peers of CASE_INSENSITIVE");
+    assert_eq!(kept(collated), ["1", "2"], "x and X are peers of CASE_INSENSITIVE");
     let nulls = "SELECT N FROM TAGS ORDER BY T NULLS FIRST FETCH FIRST 1 ROW WITH TIES";
-    assert_eq!(rows(&a, nulls).unwrap().len(), 2, "the null values are peers");
+    assert_eq!(kept(nulls), ["4", "5"], "the null values are peers");
     // Both together.
-    assert_eq!(rows(&a, &format!("{by_dept} FETCH FIRST 20 PERCENT ROWS WITH TIES")).unwrap().len(), 2);
+    assert_eq!(kept(&format!("{by_dept} FETCH FIRST 20 PERCENT ROWS WITH TIES")), ["Ada", "Grace"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17, Features F866, F867] PERCENT and

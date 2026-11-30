@@ -1,5 +1,5 @@
 //! The routines in space of SQL/MM Spatial [ISO/IEC 13249-3:2016 (DIS,
-//! SC32 N2593) §5.1, §7.1, §8.1] over each kind of collection: 3D
+//! SC32 N2593) §5.1, §7.1, §8.1] over each kind of collection. It covers 3D
 //! simplicity, measure locations, lengths, areas and points on surfaces,
 //! and the arguments the routines refuse.
 
@@ -27,7 +27,7 @@ fn geo(text: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.9]
-/// ST_3DIsSimple: points not twice the same; curves that do not cross in
+/// ST_3DIsSimple holds of points not twice the same; curves that do not cross in
 /// space; multicurves whose curves meet only where both end; patches that
 /// meet only along their rims; collections whose elements are simple.
 #[test]
@@ -146,7 +146,7 @@ fn measures_in_space_of_the_empty_set_8_1() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.17, §5.1.18,
-/// §5.1.19, §5.1.20] a set operation of an empty operand: the union of
+/// §5.1.19, §5.1.20] a set operation of an empty operand. The union of
 /// both empty, or the intersection or difference of an empty first, is
 /// the empty point; the union or difference of an empty second is the
 /// first; a multicurve less a point stays a multicurve.

@@ -1,5 +1,6 @@
-//! Distance and relate windows: what they find, and where they must read
-//! every entry so a scan's error is still raised (D15, D135).
+//! Tests of distance and relate windows. They check what the windows find,
+//! and where they must read every entry so a scan's error is still raised
+//! (D15, D135).
 
 use super::*;
 use crate::functions::ScalarRef;
@@ -33,7 +34,7 @@ fn line() -> Arc<dyn Index> {
     index
 }
 
-/// Verifies: [DESIGN] D135: a distance window finds every entry whose
+/// Verifies: [DESIGN] D135. A distance window finds every entry whose
 /// envelope is within the limit, in the unit's scale, its bound inclusive,
 /// and not one in its window's corner beyond the limit; a null or negative
 /// limit finds none.
@@ -50,7 +51,7 @@ fn distance_windows_find_within_their_limits() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D135: a distance window of another SRID, an
+/// Verifies: [DESIGN] D15, D135. A distance window of another SRID, an
 /// infinite or non-numeric limit or a malformed ROW reads every entry, so
 /// the recheck raises what a scan would; one of a null or empty geometry
 /// reads none. Its estimate is none where it reads every entry.
@@ -73,9 +74,9 @@ fn distance_windows_read_every_entry_where_a_scan_raises() {
     assert_eq!(index.estimate(&within(point(10.0, 0.0, 4326), Value::Approx(2.0), 1.0_f64)), None);
 }
 
-/// Verifies: [DESIGN] D15, D135: a tree holding an entry beyond the
-/// finite-distance domain cannot certify a window, so it reads every
-/// entry, even of a null limit, and the overflowing distance is computed.
+/// Verifies: [DESIGN] D15, D135. A tree holding an entry beyond the
+/// finite-distance domain cannot certify a window, so it reads every entry,
+/// even of a null limit, and the overflowing distance is computed.
 #[test]
 fn uncertified_distance_windows_read_every_entry() {
     let index = line();
@@ -88,10 +89,10 @@ fn uncertified_distance_windows_read_every_entry() {
     assert_eq!(ids(&far, &within(point(-1.7e308, 0.0, 0), Value::Approx(2.0), 1.0_f64)).len(), 21);
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.45] D135: a
-/// relate window reads the envelope window of a pattern asking an
-/// interior or boundary to meet, every entry of one that does not, and
-/// none of a null geometry or pattern or an empty geometry.
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.45] D135. A
+/// relate window reads the envelope window of a pattern asking an interior
+/// or boundary to meet, every entry of one that does not, and none of a
+/// null geometry or pattern or an empty geometry.
 #[test]
 fn relate_windows_read_their_patterns() {
     let index = line();

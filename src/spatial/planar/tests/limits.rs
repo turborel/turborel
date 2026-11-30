@@ -33,7 +33,7 @@ fn reasons_in_words() {
     }
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §5.1.10, §9.4, §10.5, §10.6] a
+/// Verifies: [ISO/IEC 13249-3:2016 §5.1.10, §10.1.1, §10.4.1, §10.6.1] a
 /// multilinestring, multipolygon or collection with a malformed part is
 /// not well formed for that part's reason.
 #[test]
@@ -44,9 +44,9 @@ fn collections_with_a_malformed_part() {
     assert_eq!(reason("GEOMETRYCOLLECTION (POINT (1 1), LINESTRING (0 0, 1 1))"), None);
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §5.1.9] a multilinestring one of whose
-/// lines crosses itself is not simple, nor a collection holding one;
-/// collinear lines apart are.
+/// Verifies: [ISO/IEC 13249-3:2016 §5.1.8, §10.1.1, §10.3.1] a
+/// multilinestring one of whose lines crosses itself is not simple, nor
+/// is a collection holding one. Collinear lines apart are simple.
 #[test]
 fn simplicity_of_collections() {
     assert!(!is_simple(&wkt("MULTILINESTRING ((0 0, 2 2, 2 0, 0 2))")).unwrap());
@@ -55,10 +55,10 @@ fn simplicity_of_collections() {
     assert!(!intersects(&wkt("LINESTRING (0 0, 1 0)"), &wkt("LINESTRING (2 0, 3 0)")).unwrap().unwrap());
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §5.1.14, §9.1.2, §8.1.3, §8.1.5,
-/// §5.1.13] a multipolygon's boundary is its rings; empty values have an
-/// empty boundary and no length or perimeter; a collection is of its
-/// highest part's dimension; a point on a holed surface is inside it.
+/// Verifies: [ISO/IEC 13249-3:2016 §5.1.17, §10.3.5, §10.5.5, §10.1.1,
+/// §8.1.8] a multipolygon's boundary is its rings. Empty values have an
+/// empty boundary and no length or perimeter. A collection is of its
+/// highest part's dimension, and a point on a holed surface is inside it.
 #[test]
 fn empty_values_and_holed_surfaces() {
     let rings = boundary(&wkt("MULTIPOLYGON (((0 0, 1 0, 1 1, 0 0)), ((5 5, 6 5, 6 6, 5 5)))")).unwrap();
@@ -75,9 +75,9 @@ fn empty_values_and_holed_surfaces() {
     assert_eq!(multipolygon_from_rings(&[]).unwrap(), Geometry::MultiPolygon(Vec::new()));
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 §5.1.17, §5.1.15] a line string of one
-/// repeated point buffers to a disc, as a ring of one repeated point
-/// does; parallel lines of many segments are their gap apart.
+/// Verifies: [ISO/IEC 13249-3:2016 §5.1.30, §5.1.41] a line string of
+/// one repeated point buffers to a disc, as a ring of one repeated point
+/// does. Parallel lines of many segments are their gap apart.
 #[test]
 fn degenerate_buffers_and_long_lines() {
     for source in ["LINESTRING (1 1, 1 1)", "POLYGON ((1 1, 1 1, 1 1, 1 1))"] {

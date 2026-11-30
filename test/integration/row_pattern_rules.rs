@@ -1,6 +1,6 @@
 //! The Syntax Rules of row pattern recognition, each condition's halves
 //! [ISO/IEC 9075-2:2023 §6.7 SR9, §6.9 SR11, SR12, §6.27 SR4 to SR6,
-//! §7.7 SR3, §10.9 SR15, §4.15]: what each accepts beside what it
+//! §7.7 SR3, §10.9 SR15, §4.15]. What each accepts beside what it
 //! refuses, so a rule decided by one condition is seen deciding it.
 
 use turborel::db::Session;
@@ -29,7 +29,7 @@ fn one(measures: &str) -> String {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.27 SR4, §10.9 SR15] a
 /// navigation's value expression, or a set function's argument, of several
 /// column references each of one variable is accepted, of two variables
-/// refused. MC/DC of `found.is_some_and(|v| v != variable)`: a variable
+/// refused. MC/DC of `found.is_some_and(|v| v != variable)`. A variable
 /// found and another refuses; one found and the same accepts; none found
 /// yet accepts.
 #[test]
@@ -45,10 +45,10 @@ fn one_variable_of_a_navigation_or_an_argument_6_27() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.7 SR9, §4.26] an ordered
 /// set function's argument not aggregated, in a measure, reads columns
 /// functionally dependent on the partitioning columns. MC/DC of
-/// `partition.contains(&column) || known.determines(..)`: a partitioning
+/// `partition.contains(&column) || known.determines(..)`. A partitioning
 /// column accepts; a column the primary key of the partitioning columns
 /// determines accepts; a column neither refuses. MC/DC of `(Measure,
-/// ordered)`: the same column aggregated by an unordered set function is
+/// ordered)`. The same column aggregated by an unordered set function is
 /// accepted. An ordered set function is a measure's, of the rows of its
 /// match, as an unordered one is [§10.9 GR1a to c].
 #[test]
@@ -79,7 +79,7 @@ fn an_ordered_set_functions_argument_is_of_the_partition_6_7() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.27 SR5b, §6.9 SR12] FINAL
 /// is refused in a definition alone; RUNNING is accepted there and FINAL in
 /// a measure. MC/DC of `final_ && define` and of `semantics == Final &&
-/// define`: FINAL in a definition refuses; RUNNING in a definition accepts;
+/// define`. FINAL in a definition refuses; RUNNING in a definition accepts;
 /// FINAL in a measure accepts.
 #[test]
 fn final_in_a_definition_alone_is_refused_6_27() {
@@ -101,7 +101,7 @@ fn final_in_a_definition_alone_is_refused_6_27() {
 /// X3.135-1986 §5.2, §5.3 SR1] a literal offset is not negative: -1 is
 /// refused, -0 and +1 accepted, a sign written against its number being of
 /// the literal; a sign apart from its number is no literal, SQLSTATE 42601.
-/// MC/DC of `units < 0` of an exact literal: -1 refuses; -0 accepts.
+/// MC/DC of `units < 0` of an exact literal. -1 refuses; -0 accepts.
 #[test]
 fn a_literal_offset_is_not_negative_6_27() {
     let (_db, a) = prices();
@@ -114,7 +114,7 @@ fn a_literal_offset_is_not_negative_6_27() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.9 SR11b] RUNNING or FINAL
 /// is written in row pattern matching alone, in a measure's subquery too.
-/// MC/DC of `semantics.is_some() && !in_pattern()`: RUNNING outside
+/// MC/DC of `semantics.is_some() && !in_pattern()`. RUNNING outside
 /// refuses; RUNNING in a measure's subquery accepts; no semantics outside
 /// accepts.
 #[test]
@@ -129,7 +129,7 @@ fn running_or_final_in_row_pattern_matching_alone_6_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.7 SR3a ii 2 A] a row
 /// pattern partitioning column has a COLLATE only of a character string
-/// type. MC/DC of `collate.is_some() && !is_character()`: COLLATE of
+/// type. MC/DC of `collate.is_some() && !is_character()`. COLLATE of
 /// INTEGER refuses; COLLATE of CHARACTER accepts; INTEGER of no COLLATE
 /// accepts.
 #[test]
@@ -145,7 +145,7 @@ fn a_partitioning_columns_collate_7_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.15, §7.6 SR8b ii] a view
-/// of ALL ROWS PER MATCH: a partitioning column not null in its table is
+/// of ALL ROWS PER MATCH. A partitioning column not null in its table is
 /// not nullable; a measure and another input column are.
 #[test]
 fn nullability_of_a_view_of_all_rows_7_6() {

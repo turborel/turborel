@@ -271,8 +271,8 @@ impl Display for Flwor {
 }
 
 /// Writes `keyword` and a space before the first of a clause's bindings,
-/// and a comma before each later one, then `$` and the variable `var`
-/// and its type, if declared.
+/// and a comma before each later one, then `$` and the variable `var`.
+/// The caller writes its type, if declared.
 fn binding_start(f: &mut Formatter<'_>, index: usize, keyword: &str, var: &QName) -> fmt::Result {
     if index == 0 {
         f.write_str(keyword)?;

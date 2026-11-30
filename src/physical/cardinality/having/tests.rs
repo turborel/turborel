@@ -1,13 +1,13 @@
 //! Unit tests of the groups a comparison of a set function with a
-//! constant keeps (RULES.md D1203): on a table of known statistics, each
+//! constant keeps (RULES.md D1203). On a table of known statistics, each
 //! set function's share, and the comparisons left the default.
 
 use super::super::Estimates;
 use super::normal_tail;
 use crate::db::{Database, Session};
 
-/// Schema H: L of 4,000 rows, O of 1,000 values, four rows each, Q of the
-/// numbers 1 to 50 alike often; statistics gathered.
+/// Schema H, with L of 4,000 rows, O of 1,000 values, four rows each, and Q
+/// of the numbers 1 to 50 alike often, its statistics gathered.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION H CREATE TABLE L (O INTEGER NOT NULL, Q INTEGER NOT NULL)").unwrap();
@@ -33,7 +33,7 @@ fn near(estimate: f64, expected: f64) -> bool {
     estimate <= 2.0_f64 * expected && estimate >= expected / 2.0_f64
 }
 
-/// Verifies: [DESIGN] RULES.md D1203: the normal tail at its middle, at
+/// Verifies: [DESIGN] RULES.md D1203. The normal tail at its middle, at
 /// the deviations that keep a fortieth, on both sides, and far out.
 #[test]
 fn the_normal_tail_is_the_complementary_error_function_s() {
@@ -43,16 +43,17 @@ fn the_normal_tail_is_the_complementary_error_function_s() {
     assert!(normal_tail(6.0_f64) < 1e-8_f64 && normal_tail(6.0_f64) >= 0.0_f64);
 }
 
-/// Verifies: [DESIGN] RULES.md D1203, R-TEST-7: a HAVING comparison of
+/// Verifies: [DESIGN] RULES.md D1203, R-TEST-7. A HAVING comparison of
 /// SUM, AVG, COUNT, MAX or MIN of a column with a constant keeps the
 /// share of the groups the column's statistics give, of groups of four
-/// values of 1 to 50: a sum of mean 102 past 300 a group or so, past its
-/// mean half, below 300 nearly all, past 200 the tail that the number of
-/// rows varying widens; a mean past 40 a fiftieth; more than ten rows
-/// none, one at least all; a greatest value within the lower half one in
-/// sixteen, and a least value above it as many. A regression test: each
-/// kept a third of the groups, so the 624 orders of 15 million a sum
-/// kept were taken for 5 million, and the table joined to them built.
+/// values of 1 to 50. A sum of mean 102 past 300 keeps a group or so, past
+/// its mean half, below 300 nearly all, and past 200 the tail that the
+/// number of rows varying widens. A mean past 40 keeps a fiftieth. More
+/// than ten rows keeps none, and one at least all. A greatest value within
+/// the lower half keeps one in sixteen, and a least value above it as many.
+/// A regression test. Each kept a third of the groups, so the few groups a
+/// sum kept were taken for a third of them, and the table joined to them
+/// was the one built.
 #[test]
 fn a_set_function_compared_keeps_what_its_column_tells() {
     let (_db, s) = database();
@@ -69,9 +70,10 @@ fn a_set_function_compared_keeps_what_its_column_tells() {
     assert!(near(kept(&s, "MIN(Q) <= 10"), 590.0_f64), "the least within: {}", kept(&s, "MIN(Q) <= 10"));
 }
 
-/// Verifies: [DESIGN] RULES.md D1203: a comparison the statistics do not
-/// tell keeps the default, a third of the groups: of a filtered set
-/// function, of one of an expression, and of two set functions; and an equality one group in a hundred.
+/// Verifies: [DESIGN] RULES.md D1203. A comparison the statistics do not
+/// tell keeps the default, a third of the groups. So do a filtered set
+/// function, one of an expression, and two set functions. An equality
+/// keeps one group in a hundred.
 #[test]
 fn a_comparison_the_statistics_do_not_tell_keeps_the_default() {
     let (_db, s) = database();

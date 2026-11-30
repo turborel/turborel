@@ -1,29 +1,29 @@
 //! \[EXTENSION\] INTO PROPERTY of a property graph named in place of the
-//! edges (RULES.md D145), the standard's "written as a new
-//! property" [GS §18]: the result's value written to a column of each of
-//! the graph's vertex tables, or of the one OF names, each row's of the
+//! edges (RULES.md D145), the standard's "written as a new property" [GS
+//! §18]. The result's value is written to a column of each of the graph's
+//! vertex tables, or of the one OF names. Each row takes the value of the
 //! vertex the result names.
 //!
 //! A result names a vertex by its identity, ELEMENT_ID's text of its
 //! element table and key (`db/ptf/graph/shape.rs`). Each vertex table's
-//! MERGE reads its own rows of the result, those of its alias, and their
-//! key's values from the identity in order, by JSON_VALUE as of the key
-//! columns' types, and sets the column of the row of that key. Of a
+//! MERGE reads its own rows of the result, those of its alias. It reads
+//! their key's values from the identity in order, by JSON_VALUE as of the
+//! key columns' types, and sets the column of the row of that key. Of a
 //! SYS_GRAPH a vertex is its `$NODE_ID`, which the MERGE matches as it is.
 //! The column is added first if the table has none of its name, of the
 //! result's value's type. The statement holds its runs' results
-//! (`GraphRuns::hold`), so the algorithm runs once for every table. Each MERGE checks SELECT and UPDATE as any
-//! does, and all are of the statement's transaction.
+//! (`GraphRuns::hold`), so the algorithm runs once for every table. Each
+//! MERGE checks SELECT and UPDATE as any does, and all are of the
+//! statement's transaction.
 
 use crate::ast::{IntoProperty, SqlStatement};
-use crate::catalog::{ElementKind, ElementTableDesc, GraphDesc, NODE_ID, QualifiedName, SYS_GRAPH, identifier};
+use crate::catalog::{ElementKind, ElementTableDesc, GraphDesc, NODE_ID, QualifiedName, identifier, qualified_identifier};
+use crate::db::graphs::native::is_sys_graph;
 use crate::db::ptf::identity_type;
 use crate::db::{Completion, Session, StatementContext, rule};
 use crate::error::Result;
 use crate::params::Params;
 use crate::parser::Parser;
-
-use super::written;
 
 /// The member of an identity naming its element table, as a JSON path.
 const TABLE_PATH: &str = "lax $.table";
@@ -55,7 +55,7 @@ impl Session {
         if let (Some(t), true) = (&only, vertices.is_empty()) {
             return Err(rule(format!("[EXTENSION] INTO PROPERTY: {t} is no vertex table of graph {}", g.name)));
         }
-        let native = g.name.ident == SYS_GRAPH;
+        let native = is_sys_graph(&g.name);
         // The algorithm runs once, its rows read by each table's MERGE.
         let _held = cx.st.ran.graph_runs.hold(cx.tx.id);
         let mut st = std::sync::Arc::clone(cx.st);
@@ -71,7 +71,7 @@ impl Session {
                     .map_or_else(|| identity_type().to_string(), |c| c.data_type.to_string()),
                 (None, false) => identity_type().to_string(),
             };
-            st = self.with_column(StatementContext { st: &st, tx: cx.tx }, (&written(&v.table), &desc), &p.column, &typed)?;
+            st = self.with_column(StatementContext { st: &st, tx: cx.tx }, (&qualified_identifier(&v.table), &desc), &p.column, &typed)?;
             let SqlStatement::Merge(merge) = Parser::new(&vertex_merge(p, v, &keys, native))?.sql_statement()? else {
                 return Err(rule("[DESIGN] INTO PROPERTY is a MERGE"));
             };
@@ -98,9 +98,9 @@ fn key_columns(desc: &crate::catalog::TableDesc, v: &ElementTableDesc) -> Result
         .collect()
 }
 
-/// The MERGE writing `p` to vertex table `v` of key columns `keys`: each
-/// row of the result of `v`'s alias, its key read from its identity, or of
-/// a SYS_GRAPH its `$NODE_ID` as it is.
+/// The MERGE writing `p` to vertex table `v` of key columns `keys`. It
+/// reads each row of the result of `v`'s alias, its key read from its
+/// identity, or of a SYS_GRAPH its `$NODE_ID` as it is.
 fn vertex_merge(p: &IntoProperty, v: &ElementTableDesc, keys: &[(String, String)], native: bool) -> String {
     let picked: Vec<String> = keys
         .iter()
@@ -123,7 +123,7 @@ fn vertex_merge(p: &IntoProperty, v: &ElementTableDesc, keys: &[(String, String)
     format!(
         "MERGE INTO {} AS GRAPH_ALGO_TARGET USING (SELECT {}, GRAPH_ALGO_RESULT.{} AS GRAPH_ALGO_VALUE FROM {} AS GRAPH_ALGO_RESULT{only_its}) \
          AS GRAPH_ALGO_ROWS ON {} WHEN MATCHED THEN UPDATE SET {} = GRAPH_ALGO_ROWS.GRAPH_ALGO_VALUE",
-        written(&v.table),
+        qualified_identifier(&v.table),
         picked.join(", "),
         identifier(&p.value),
         p.invocation,

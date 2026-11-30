@@ -8,29 +8,18 @@ fn chunks(group: &Group) -> Vec<Option<String>> {
     (0..TYPES.len()).map(|c| group.zones(c).ok().flatten().map(|zones| format!("{zones:?}"))).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1173: a header read for some columns holds
-/// each of their chunks as a header read for every column does, and of the
-/// others none, asked of which it fails rather than say it has no chunks;
-/// of a column past its own, as one added after it was written, it has
-/// none; what it takes in memory is less; it is no group whose pages or
-/// summary can be told, as those need every column; a column added to
-/// those it was read for, as a read again reads them, is read so too; and
-/// a header read for no column holds no chunks at all.
+/// Verifies: [DESIGN] RULES.md D1173. A header read for some columns holds
+/// each of their chunks as a header read for every column does, and none
+/// of the others. Asked of one of those, it fails rather than say it has
+/// no chunks. Of a column past its own, as one added after it was
+/// written, it has none. What it takes in memory is less. Its pages and
+/// summary cannot be told, because those need every column. A column
+/// added to those it was read for, as a read again reads them, is read so
+/// too. A header read for no column holds no chunks at all.
 #[test]
 fn headers_read_for_some_columns_hold_theirs_alone() {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = plain_pages(&pool, file, 1024);
     let group = written(&pages, (100, 1), 4000);
     let all = read(&pages, group.header[0], &TYPES, None).unwrap();
     let whole = chunks(&all);

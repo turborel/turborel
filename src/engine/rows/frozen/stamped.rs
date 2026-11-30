@@ -1,21 +1,24 @@
 //! \[EXTENSION\] Groups a load writes straight from its rows (RULES.md
 //! D533). A column store table that holds no row past its last group as a
 //! load into it begins takes the load's batches as groups, never through
-//! its tree; loads at once each write their own (RULES.md D1142). Such a group is stamped with who made
-//! it: its transaction while open, seen by it alone; its commit timestamp
-//! once committed, seen by each snapshot taken at or after it; and none
-//! once committed before every snapshot, as every other group is. A
-//! directory notes whether any group is stamped, so a reader of one that
-//! holds none takes it as it is, by one comparison; else it takes a view
-//! of the groups it sees. A group is undone with its transaction's other
-//! changes, taken out of the directory (`mvcc.rs`).
+//! its tree. Loads at once each write their own (RULES.md D1142). Such a
+//! group is stamped with who made it. While its transaction is open, the
+//! stamp is that transaction, and it alone sees the group. Once committed,
+//! the stamp is its commit timestamp, and each snapshot taken at or after
+//! it sees the group. Once committed before every snapshot, it has no
+//! stamp, as every other group has none. A directory notes whether any
+//! group is stamped. So a reader of one that holds none takes it as it is,
+//! by one comparison, and else takes a view of the groups it sees. A group
+//! is undone with its transaction's other changes, taken out of the
+//! directory (`mvcc.rs`).
 //!
 //! A directory stored names the transaction of each group made by one
 //! open then. Opened again after a crash, the table holds such groups
-//! apart, and recovery, knowing which transactions committed, keeps each
-//! whose rows it neither redoes nor undoes, committed before it, and
-//! drops the others before it redoes and undoes rows; their rows then
-//! come back by redo only if their transaction committed.
+//! apart. Recovery knows which transactions' rows it redoes or undoes. It
+//! keeps each group whose rows it does neither to, as that group committed
+//! before the checkpoint. It drops the others before it redoes and undoes
+//! rows, so their rows come back by redo only if their transaction
+//! committed.
 //!
 //! ```text
 //! directory:  count u32, the high bit set if stamps follow; each group's
@@ -44,9 +47,9 @@ use crate::storage::{Loaded, Loading, Newest, Row, RowId};
 use crate::sync::{lock_builtin, read, write};
 use crate::txn::{NO_TRANSACTION, Timestamp, TxId};
 
-/// The high bit of a stamp: the group's transaction is the rest, open.
+/// The high bit of a stamp, set if the rest is the group's open transaction.
 const OPEN: u64 = 1 << 63;
-/// The high bit of a stored directory's count: stamps follow it.
+/// The high bit of a stored directory's count, set if stamps follow it.
 const STAMPED: u32 = 1 << 31;
 
 /// A table's loads straight to groups.
@@ -67,7 +70,7 @@ pub(in crate::engine::rows) struct Loads {
 }
 
 impl Entry {
-    /// Its stamp: 0 if committed before every snapshot.
+    /// Its stamp, 0 if committed before every snapshot.
     pub(super) fn stamp(&self) -> u64 {
         self.made.load(Ordering::Acquire)
     }
@@ -119,8 +122,8 @@ pub(super) fn counted(bytes: &[u8]) -> Result<(usize, Vec<u64>, &[u8])> {
 }
 
 impl RowTable {
-    /// Of `groups`, stored with `stamps`: those made by a transaction open
-    /// then held apart for recovery to settle, the others given.
+    /// Of `groups`, stored with `stamps`, gives those committed. Those made
+    /// by a transaction open then are held apart for recovery to settle.
     pub(super) fn unstamped(&self, groups: Vec<Arc<Entry>>, stamps: &[u64]) -> Vec<Arc<Entry>> {
         if stamps.is_empty() {
             return groups;
@@ -134,8 +137,8 @@ impl RowTable {
         kept
     }
 
-    /// Who made the rows of `entry`: its transaction, looked up in case it
-    /// committed since, or the commit that did.
+    /// Who made the rows of `entry`. That is its transaction, looked up in
+    /// case it committed since, or the commit that did.
     pub(in crate::engine::rows) fn group_maker(&self, entry: &Entry) -> Maker {
         let stamp = entry.stamp();
         if stamp & OPEN == 0 {
@@ -145,8 +148,8 @@ impl RowTable {
     }
 
     /// \[DESIGN\] The newest state of row `id`, held by no version in the
-    /// tree, for UNIQUE, as of `tx`: its frozen values, pending if a load
-    /// of another transaction still open made its group, so a key check
+    /// tree, for UNIQUE, as of `tx`. That is its frozen values, pending if a
+    /// load of another transaction still open made its group. So a key check
     /// rests on no row that may yet be rolled back (RULES.md D1236).
     pub(in crate::engine::rows) fn frozen_newest(&self, tx: TxId, id: RowId) -> Result<Newest> {
         let directory = self.frozen.directory()?;
@@ -162,7 +165,7 @@ impl RowTable {
         })
     }
 
-    /// The groups `reader` sees: the directory itself if none is stamped.
+    /// The groups `reader` sees, the directory itself if none is stamped.
     ///
     /// # Errors
     ///
@@ -205,9 +208,9 @@ impl RowTable {
         }
     }
 
-    /// Unstamps each group committed at or before `horizon`, so committed
-    /// before every snapshot; once none is stamped, the directory is given
-    /// again noting so.
+    /// Unstamps each group committed at or before `horizon`, as it is then
+    /// committed before every snapshot. Once none is stamped, the directory
+    /// is put again, noting so.
     ///
     /// # Errors
     ///
@@ -238,9 +241,9 @@ impl RowTable {
         self.frozen.directory().is_ok_and(|d| d.pending && d.groups.iter().any(|e| e.stamp() != 0 && e.stamp() & OPEN == 0))
     }
 
-    /// Ends the load of `tx` straight to groups, if one is under way: the
-    /// count read first, as every insert and every end of a transaction
-    /// asks, so with no load under way no lock is taken.
+    /// Ends the load of `tx` straight to groups, if one is under way. Every
+    /// insert and every end of a transaction asks, so the count is read
+    /// first, and with no load under way no lock is taken.
     pub(in crate::engine::rows) fn end_direct(&self, tx: TxId) {
         if tx == NO_TRANSACTION || self.frozen.loads.loading.load(Ordering::Acquire) == 0 {
             return;
@@ -287,7 +290,7 @@ impl RowTable {
         if order.is_empty() {
             return Group::write(pages, self.format.types(), (&ids, rows), (&order, &bloom, &sketch));
         }
-        // [DESIGN] RULES.md D1145: the rows sorted where they are, by reference, none copied.
+        // [DESIGN] RULES.md D1145. The rows are sorted where they are, by reference, none copied.
         let (ids, rows) = ordered(&columns.order, ids.into_iter().zip(rows.iter()).collect());
         Group::write(pages, self.format.types(), (&ids, &rows), (&order, &bloom, &sketch))
     }
@@ -300,7 +303,7 @@ impl RowTable {
         // One run of ids, so the groups of loads at once never share a range.
         let first = self.next_ids(batch.len())?;
         let ids: Vec<RowId> = (first..).take(batch.len()).collect();
-        // [DESIGN] RULES.md D1146: to its stream's segment, where it has one.
+        // [DESIGN] RULES.md D1146. A whole group goes to its stream's segment, where it has one.
         let made = if whole { self.extent_from(tx, (ids.clone(), batch), &columns)? } else { None };
         let (entry, pages, extent, held) = if let Some((mut group, summary, segment, (extent, held))) = made {
             let base = summary.extent.map_or(0, |p| p.base);

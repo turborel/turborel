@@ -1,5 +1,5 @@
 //! A row's second writer under LOCKS.WAIT ON [ISO/IEC 9075:1992 §4.28;
-//! RULES.md D28, D29, D442]: it waits for the first to end, on the first's
+//! RULES.md D28, D29, D442]. It waits for the first to end, on the first's
 //! own end, behind the writers that waited before it; at READ COMMITTED it
 //! then writes the version the first committed if its search condition
 //! still holds, and at REPEATABLE READ or SERIALIZABLE it is refused unless
@@ -20,7 +20,7 @@ use crate::common::{rows, until_waiting};
 fn database() -> Database {
     let db = Database::new();
     db.set_lock_wait(LockWait::Wait).unwrap();
-    // Rows written and held, as every test here is of: increments are not
+    // Rows written and held, as every test here is of, as increments are not
     // reserved (RULES.md D452).
     db.set_setting("TRANSACTION.ESCROW", &Value::Char("OFF".into())).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER NOT NULL UNIQUE, V INTEGER)").unwrap();
@@ -64,7 +64,7 @@ fn second(
     waiting.join().unwrap()
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D28, D29: at READ
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D28, D29. At READ
 /// COMMITTED a row's second writer waits for the first; once it commits,
 /// the second writes the version it committed, its SET values computed
 /// from that version, so no update is lost.
@@ -79,7 +79,7 @@ fn a_second_writer_waits_and_writes_the_committed_row_4_28() {
     assert_eq!(value(&first, 1), "111");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D29: a waiting
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D29. A waiting
 /// writer leaves a row whose committed version its search condition no
 /// longer holds of, or that the first deleted (SQLCODE 100); a waiting
 /// DELETE likewise.
@@ -99,7 +99,7 @@ fn a_waiting_writer_skips_a_row_no_longer_matching_4_28() {
     }
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D29: at every
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28] RULES.md D29. At every
 /// level a waiting writer whose first rolls back writes the row as it
 /// found it; at REPEATABLE READ and SERIALIZABLE one whose first commits
 /// is refused (SQLCODE -911), its transaction going on.
@@ -124,8 +124,8 @@ fn one_snapshot_waits_then_is_refused_if_the_first_commits_4_28() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D28: two writers each waiting for a row the
-/// other changed would deadlock: the second to wait is refused at once
+/// Verifies: [DESIGN] RULES.md D28. Two writers each waiting for a row the
+/// other changed would deadlock. The second to wait is refused at once
 /// (SQLCODE -911), only its statement undone, and the first then writes.
 #[test]
 fn writers_whose_rows_cross_are_refused_the_deadlock() {
@@ -155,7 +155,7 @@ fn writers_whose_rows_cross_are_refused_the_deadlock() {
     assert_eq!((value(&two, 1), value(&two, 2)), ("11".to_owned(), "12".to_owned()));
 }
 
-/// Verifies: [DESIGN] RULES.md D28: a wait for a row past LOCKS.TIMEOUT_MS is
+/// Verifies: [DESIGN] RULES.md D28. A wait for a row past LOCKS.TIMEOUT_MS is
 /// refused (SQLCODE -911), saying so; under LOCKS.WAIT OFF the second
 /// writer is refused at once.
 #[test]
@@ -173,10 +173,10 @@ fn a_row_wait_past_its_timeout_is_refused() {
     assert_eq!(waiter.run("UPDATE T SET V = 12 WHERE K = 1").map_err(|e| e.code), Err(Code::Conflict), "no wait");
 }
 
-/// Verifies: [DESIGN] RULES.md D28, D442: writers waiting for one row go on
-/// in the order they began to wait: once the first writer commits, the
+/// Verifies: [DESIGN] RULES.md D28, D442. Writers waiting for one row go on
+/// in the order they began to wait. Once the first writer commits, the
 /// first waiter writes, and the second writes over its change.
-/// Regression test: a waiter gave its turn up after its first try, which
+/// Regression test. A waiter gave its turn up after its first try, which
 /// its statement's snapshot, past, refused, so the next waiter could write
 /// before its second; and a waiter was counted as waiting before it took
 /// its place in line.
@@ -204,7 +204,7 @@ fn waiters_for_a_row_go_on_in_the_order_they_waited() {
     assert_eq!(value(&db.session("A"), 1), "12", "the first waiter wrote first");
 }
 
-/// Verifies: [DESIGN] RULES.md D27, D442: a change of a table's definitions
+/// Verifies: [DESIGN] RULES.md D27, D442. A change of a table's definitions
 /// waits for the writers whose shared holds of its lock are in stripes, and
 /// a writer that would then wait for its row is refused the deadlock
 /// (SQLCODE -911); once it rolls back the change goes on.

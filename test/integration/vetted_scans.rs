@@ -1,6 +1,6 @@
 //! The first filter over a column store's scan judges only the rows the
 //! scan kept of each batch, and passes over the conjuncts the scan says it
-//! judged exactly of them [RULES.md D1266]: the rows given are those the
+//! judged exactly of them [RULES.md D1266]. The rows given are those the
 //! filter alone would give, of every kind of conjunct a scan is told, of
 //! rows written and changed after the freeze, of runs judged in part and
 //! of nulls.
@@ -15,8 +15,8 @@ use crate::common::{exec, rows, scanned};
 /// column store's.
 const MANY: usize = 8192;
 
-/// One row's values, in the tables' order of columns, as SQL writes them:
-/// N one of a hundred numbers, null every 7th row; D a number of two
+/// One row's values, in the tables' order of columns, as SQL writes them.
+/// N is one of a hundred numbers, null every 7th row; D a number of two
 /// decimal places; F an approximate number, null every 13th; DT a date; T
 /// a truth value, null every 19th; U a web address of the row's own, null
 /// every 11th, and B the same; W one of six words, null every 17th, and C
@@ -40,7 +40,7 @@ fn values(k: usize) -> String {
 }
 
 /// Tables R, of the row store, whose scan judges nothing and says
-/// nothing, and C, of the column store in groups of 2,048 rows, alike:
+/// nothing, and C, of the column store in groups of 2,048 rows, alike,
 /// `MANY` rows written, then frozen.
 fn tables() -> (Database, Session) {
     let db = Database::new();
@@ -68,7 +68,7 @@ fn tables() -> (Database, Session) {
 }
 
 /// Rows written, changed and deleted after the freeze, in both tables,
-/// and not frozen: the column store's scan gives them from its tree,
+/// and not frozen. The column store's scan gives them from its tree,
 /// judged by the filter alone.
 fn changed(a: &Session) {
     for table in ["R", "C"] {
@@ -81,7 +81,7 @@ fn changed(a: &Session) {
     }
 }
 
-/// The ways a filter over a scan runs: by batches, a row at a time, and
+/// The ways a filter over a scan runs, by batches, a row at a time, and
 /// in parallel; each the settings of a session of its own.
 const WAYS: [&[&str]; 3] = [
     &[],
@@ -110,14 +110,14 @@ fn as_the_row_store(db: &Database, predicate: &str) -> usize {
     wanted.len()
 }
 
-/// Conjuncts of every kind a scan is told, alone and together, and some
-/// it is not told beside them: comparisons of two columns, of integers of
-/// one scale, of exact numbers of two and of exact and approximate ones
-/// (RULES.md D1461); comparisons with constants of exact and approximate
-/// numbers, dates, truth values and strings, padded and by octets; IS
-/// NULL and IS NOT NULL; IN and NOT IN, short and long; ORs of them; LIKE
-/// and NOT LIKE that keep few rows, and that keep most, which the scan
-/// stops judging part way through a run.
+/// Conjuncts of every kind a scan is told, alone and together, and some it
+/// is not told beside them. They are comparisons of two columns, of
+/// integers of one scale, of exact numbers of two scales and of exact and
+/// approximate ones (RULES.md D1461); comparisons of exact and approximate
+/// numbers, dates, truth values and strings with constants, padded and by
+/// octets; IS NULL and IS NOT NULL; IN and NOT IN, short and long; ORs of
+/// them; LIKE and NOT LIKE that keep few rows, and that keep most, which
+/// the scan stops judging part way through a run.
 const PREDICATES: [&str; 51] = [
     "N < 50",
     "N = 7",
@@ -175,7 +175,7 @@ const PREDICATES: [&str; 51] = [
 /// Verifies: [X3.135-1986 §5.11, §5.13, §5.14, §5.15, §5.18] (RULES.md
 /// D1266, D15) a filter over a column store's scan that passes over the
 /// conjuncts the scan judged exactly gives the rows a filter that judges
-/// every conjunct of every row gives, as the row store's does: of each
+/// every conjunct of every row gives, as the row store's does, of each
 /// kind of conjunct a scan is told and of conjuncts it is not told
 /// beside them, of a condition that can raise an error, which is told
 /// nothing, of nulls in every column judged, by batches, a row at a time
@@ -199,18 +199,18 @@ fn a_filter_that_passes_over_what_the_scan_judged_gives_the_same_rows() {
 }
 
 /// Verifies: [EXTENSION] (RULES.md D1266, D376) EXPLAIN ANALYZE shows the
-/// filter over a column store's scan judging fewer rows: of a condition
-/// the scan judges exactly that keeps most rows of every run, the scan
-/// gives the filter the rows it kept alone, as many as the filter keeps,
-/// where a run given whole gave every row of it; by batches and in
-/// parallel. Of a LIKE of no prefix that the scan stops judging part way
-/// through a run, beside a conjunct it judges exactly, it gives more than
-/// the filter keeps, texts it did not reach among them, and fewer than
-/// the table holds. Of such a LIKE alone, of which nothing is judged
-/// exactly, and of a conjunct it does not judge, it gives every row, as
-/// of a condition that can raise an error (RULES.md D15), which is told
-/// nothing and sees every row its scan gives. A comparison of two columns
-/// is judged exactly (RULES.md D1461).
+/// filter over a column store's scan judging fewer rows. Of a condition the
+/// scan judges exactly that keeps most rows of every run, the scan gives
+/// the filter the rows it kept alone, as many as the filter keeps, where a
+/// run given whole gave every row of it; by batches and in parallel. Of a
+/// LIKE of no prefix that the scan stops judging part way through a run,
+/// beside a conjunct it judges exactly, it gives more than the filter
+/// keeps, texts it did not reach among them, and fewer than the table
+/// holds. Of such a LIKE alone, of which nothing is judged exactly, and of
+/// a conjunct it does not judge, it gives every row, as of a condition that
+/// can raise an error (RULES.md D15), which is told nothing and sees every
+/// row its scan gives. A comparison of two columns is judged exactly
+/// (RULES.md D1461).
 #[test]
 fn the_filter_is_given_only_the_rows_the_scan_kept() {
     let (db, _) = tables();

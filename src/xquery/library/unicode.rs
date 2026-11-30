@@ -1,17 +1,22 @@
-//! The Unicode data the functions on strings read (RULES.md D3, D106):
-//! `unicode13.bin`, which `cargo xtask unicode` makes from Unicode 13.0's
-//! `UnicodeData.txt`, `CompositionExclusions.txt` and `SpecialCasing.txt`,
-//! the version the collations and regular expressions read (D60, D61). Its
-//! notice is `LICENSE-UNICODE`, beside it.
+//! The Unicode data the functions on strings read (RULES.md D3, D106). It
+//! is `unicode13.bin`, which `cargo xtask unicode` makes from Unicode
+//! 13.0's `UnicodeData.txt`, `CompositionExclusions.txt` and
+//! `SpecialCasing.txt`. That is the version the collations and regular
+//! expressions read (D60, D61). Its notice is `LICENSE-UNICODE`, beside it.
+//! SQL's UPPER and LOWER read its full case mappings too
+//! (`functions/strings/fold.rs`, D1448).
 //!
-//! The file is a magic, the count of each section's records, then the
-//! sections, each of little-endian numbers sorted by code point: the
-//! canonical combining classes not zero, as pairs; four mappings, each
-//! records of a code point and its parts' count and place, then the parts:
-//! the full canonical decompositions, the full compatibility
-//! decompositions \[UAX #15 §1.3\], the full upper case and the full lower
-//! case [XQueryFO §7.4.7, §7.4.8]; and the primary composites, each two
-//! code points and the one they compose to \[UAX #15 §1.3\].
+//! The file is a magic, the count of each section's records, and then the
+//! sections. Each section is of little-endian numbers sorted by code point.
+//! The first holds the canonical combining classes not zero, as pairs.
+//! Four mappings follow, each as records of a code point and its parts'
+//! count and place, and then the parts. They are the full canonical
+//! decompositions, the full compatibility decompositions \[UAX #15 §1.3\],
+//! the full upper case and the full lower case [XQueryFO §7.4.7, §7.4.8].
+//! The last holds the primary composites, each two code points and the one
+//! they compose to \[UAX #15 §1.3\].
+
+use std::cmp::Ordering;
 
 use crate::error::{Code, Result, SqlError};
 
@@ -23,8 +28,8 @@ const MAGIC: &[u8; 8] = b"TBXQF130";
 const SECTIONS: usize = 10;
 /// The octets of a number.
 const NUMBER_BYTES: usize = 4;
-/// The bytes before the first section: the magic and the counts.
-const HEADER: usize = 8 + SECTIONS * NUMBER_BYTES;
+/// The bytes before the first section, the magic and the counts.
+const HEADER: usize = MAGIC.len() + SECTIONS * NUMBER_BYTES;
 /// The octets of a record of a pair, of a mapping's record, and of a
 /// composite's.
 const PAIR_BYTES: usize = 8;
@@ -53,16 +58,26 @@ impl Section {
         Some(u32::from_le_bytes(bytes.try_into().ok()?))
     }
 
+    /// The order of record `i`'s first numbers to `key`, number by number.
+    fn compare(self, i: usize, key: &[u32]) -> Option<Ordering> {
+        for (n, k) in key.iter().enumerate() {
+            let order = self.number(i, n)?.cmp(k);
+            if order != Ordering::Equal {
+                return Some(order);
+            }
+        }
+        Some(Ordering::Equal)
+    }
+
     /// The record whose first numbers are `key`, by a binary search.
     fn find(self, key: &[u32]) -> Option<usize> {
         let (mut low, mut high) = (0, self.records);
         while low < high {
             let middle = low.saturating_add(high.saturating_sub(low).checked_div(2).unwrap_or(0));
-            let here: Option<Vec<u32>> = (0..key.len()).map(|n| self.number(middle, n)).collect();
-            match here?.as_slice().cmp(key) {
-                std::cmp::Ordering::Less => low = middle.saturating_add(1),
-                std::cmp::Ordering::Greater => high = middle,
-                std::cmp::Ordering::Equal => return Some(middle),
+            match self.compare(middle, key)? {
+                Ordering::Less => low = middle.saturating_add(1),
+                Ordering::Greater => high = middle,
+                Ordering::Equal => return Some(middle),
             }
         }
         None

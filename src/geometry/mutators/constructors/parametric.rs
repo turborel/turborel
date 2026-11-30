@@ -1,12 +1,12 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.6.2, §7.7.2, §7.8.2,
-//! §7.9.2] The constructors of the curves given by parameters: an
-//! elliptical curve, a NURBS curve, a clothoid and a spiral, each of its
+//! §7.9.2] The constructors of the curves given by parameters. They build
+//! an elliptical curve, a NURBS curve, a clothoid and a spiral, each of its
 //! parameters and, if given, its start and end measures, the unit of its
 //! lengths and its SRID. A form defined by another passes the null value
-//! for what it lacks and is null-call, null of a null argument; the form
-//! that defines it raises 2FF03 of a null parameter and 2FF84 of one
-//! measure without the other. Lengths given with a unit are converted to
-//! the unit of the reference system [§7.6.2 Description 23].
+//! for what it lacks and is null-call, so it is null of a null argument.
+//! The form that defines it raises 2FF03 of a null parameter and 2FF84 of
+//! one measure without the other. Lengths given with a unit are converted
+//! to the unit of the reference system [§7.6.2 Description 25].
 
 use super::Param;
 use crate::error::{Result, SqlState};
@@ -90,19 +90,19 @@ fn srid_of(g: &Given<'_>, name: &str) -> Result<i32> {
     g.srid.map_or(Ok(0), |v| i32::try_from(whole(Some(v), name)?).map_err(|_| signature(name)))
 }
 
-/// The measures, both or none [§7.6.2 Description 24c].
+/// The measures, both or none [§7.6.2 Description 26c ii 1].
 fn measures_of(g: &Given<'_>) -> Result<Option<Measures>> {
     let Some((start, end)) = g.measures else { return Ok(None) };
     if start.is_null() && end.is_null() {
         return Ok(None);
     }
     let (Value::Approx(start), Value::Approx(end)) = (start, end) else {
-        return Err(spatial(SqlState::SPATIAL_MISSING_MEASURE_VALUES, "§7.6.2 Description 24c", "missing measure value(s)"));
+        return Err(spatial(SqlState::SPATIAL_MISSING_MEASURE_VALUES, "§7.6.2 Description 26c ii 1", "missing measure value(s)"));
     };
     Ok(Some(Measures { start: *start, end: *end }))
 }
 
-/// The curve of the parameters given by `g`, a length `x` in its unit.
+/// The curve of the parameters `given`, its lengths in the given unit.
 struct Build<'a> {
     kind: Kind,
     given: Given<'a>,
@@ -215,10 +215,10 @@ pub(super) fn build(kind: Kind, form: &[Param], args: &[Value], systems: Systems
     Ok(Geom::new(srid, Dims::Xy.with_z(z).with_m(measures.is_some()), Body::Curve(curve))?.to_value())
 }
 
-/// [§6.1.2 Description 9 to 20] A point of x, y, z and m, an SRID last
-/// if given: the empty point if x and y are null, of no z then. The
-/// forms of z and an SRID are not null-call, and the one without m
-/// takes no null z of a point that is not empty [Description 16c].
+/// [§6.1.2 Description 9 to 20] A point of x, y, z and m, an SRID last if
+/// given. It is the empty point if x and y are null, and then of no z. The
+/// forms of z and an SRID are not null-call, and the one without m takes
+/// no null z of a point that is not empty [Description 16c].
 pub(super) fn point(form: &[Param], args: &[Value]) -> Result<Value> {
     const CLAUSE: &str = "§6.1.2";
     const WITH_Z: usize = 4;

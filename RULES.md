@@ -918,6 +918,11 @@ as the core of its verification approach (§8).
 | D1438 | A grouping by a key stored as runs feeds each run of rows to its group whole, each set function once a run |
 | D1440 | A HAVING condition comparing one of a grouping's set functions with a constant is judged of that value alone, whatever the others |
 | D1444 | An anchored pattern of literals, optional literals, loops left at one octet and the rest is matched as steps over the octets |
+| D1445 | A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable |
+| D1446 | SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE |
+| D1447 | A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not |
+| D1448 | UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string |
+| D1449 | `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file |
 | D1460 | A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes |
 | D1461 | A comparison of two columns of a table is told its scan, which judges it and passes over the parts it cannot hold of |
 | D1462 | A morsel of a built left that outgrows the grant is read on from where its thread stopped, never again |
@@ -2997,8 +3002,15 @@ over records the next opener had written. The mutation
 #### D57. Replicated state is the log, the catalog and the durable files, as opaque bytes
 
 All durable state is in the `Log`, in the `CatalogStore` or in files
-registered as durable (D56). A feature that keeps state elsewhere
-declares an export hook, or is refused when replicated (SQLCODE -910).
+registered as durable (D56). A table whose engine keeps state elsewhere,
+as a plug-in's engine keeps its rows in its program's care, says so
+(`TableStorage::kept_elsewhere`). By default that follows its
+persistence. A logged table is carried by the log and the database's
+files, a scratch one keeps nothing, and a forced or external one keeps
+state elsewhere. No engine can give such state to an export, so a
+database a group keeps makes no such table. A database that holds one is
+not exported, opened to follow, given a group's records or promoted
+(SQLCODE -900, SQLSTATE TBR02, `db/standby/elsewhere.rs`).
 Replication orders, stores and moves these bytes undecoded, and only the
 core's one replay, `Database::replay`, interprets them. So no SQL
 feature needs a change to replication.
@@ -3048,7 +3060,9 @@ These choices were approved with this decision:
   lost;
 - no at-most-once delivery for SQL clients;
 - stale snapshot reads on backups, with a least position;
-- state transfer by the durable files that the file manager knows.
+- state transfer by the durable files that the file manager knows;
+- a table kept outside the directory and the log refused when
+  replicated, with no hook for an engine to export its own state.
 
 These checks hold the design in place, and each fails the build or
 `verify`:
@@ -3817,7 +3831,8 @@ database never has users but no owner. Only the owner runs
 (`parser/users.rs` gives the BNF). The owner cannot be dropped until
 another user owns the database. `turboreld user` manages users while no
 server holds the directory's lock. Passwords are never read from the
-command line. SET SESSION AUTHORIZATION follows [§16.4 GR4, GR5]. User and
+command line, only typed, from standard input or from a file (D1449).
+SET SESSION AUTHORIZATION follows [§16.4 GR4, GR5]. User and
 owner changes go to diagnostics, never with a verifier.
 
 #### D44. A running statement is cancelled from another thread
@@ -9778,7 +9793,10 @@ A rollback after `validate`, as another
 participant refuses, applies the rows read before. If that fails too,
 the table is damaged (SQLSTATE 38T10), refuses every call, takes no
 checkpoint, and is recovered from the log when the database opens
-again.
+again. Its rows are kept outside the database's directory, and the log
+holds only what came after the program's checkpoint. So no state
+transfer carries them, and a replicated database makes no table of a
+plug-in engine (D57).
 
 #### D226. A plug-in index method answers the searches it declares, and every entry is rechecked
 
@@ -12129,8 +12147,9 @@ values, borrowed from the vectors. ABS of integers and approximate
 numbers, CHAR_LENGTH, OCTET_LENGTH, UPPER, LOWER and EXTRACT have one
 (`functions/over_vectors.rs`), as has CAST of a datetime to a datetime
 type (D1320). Strings of a dictionary are folded or
-counted once an entry. A function that may warn has its body skipped
-and is called as a row's evaluation calls it.
+counted once an entry. A function that may warn gives a vector only
+if no row warns, and is else called as a row's evaluation calls it
+(D1448).
 
 #### D364. A sort orders rows by one string of bytes made of their keys, by radix sort if it is short, and merges its runs by a tree of losers
 
@@ -30045,6 +30064,295 @@ the matcher of threads over links with a host and without, `www.` as a
 host and before none, groups that overlap a loop and characters past
 ASCII, from the text's start and past it. A mutation lets a loop stand
 before a literal it does not stop at.
+
+#### D1445. A GRANT or REVOKE of USAGE on the character set SQL_TEXT is made, with a warning, PUBLIC holding it not grantable
+
+GRANT and REVOKE of USAGE ON CHARACTER SET were refused as never
+implemented (SQLCODE -900), SQL_TEXT's among them. Now one of SQL_TEXT,
+named alone or of INFORMATION_SCHEMA, is made [ISO/IEC 9075-2:2023
+§12.2, §12.3, §12.7] (`db/character_sets.rs`). Another character set and
+a translation stay refused (D32).
+
+PUBLIC holds USAGE on SQL_TEXT of the grantor "_SYSTEM" not grantable,
+as ISO/IEC 9075-2:2023 §10.5 SR2 grants it. ISO/IEC 9075:1992 §10.4 SR2
+granted it WITH GRANT OPTION, and USAGE_PRIVILEGES showed it so. The
+newer text prevails (D32), so `definition/characters.rs`'s `usage` now
+shows it not grantable.
+
+So no user holds the privilege grantably. A GRANT of it identifies no
+privilege its grantor may grant, grants nothing and completes with the
+warning SQLSTATE 01007 [§12.2 GR9, GR10], whoever its grantor and
+grantees, WITH GRANT OPTION or not, by ALL PRIVILEGES or USAGE. No grant
+of it is ever made but PUBLIC's, so a REVOKE of it identifies none,
+revokes nothing and completes with the warning 01006 [§12.7 GR12ai], with
+RESTRICT, CASCADE or GRANT OPTION FOR. Neither changes the catalog, so
+nothing of them is kept in the checkpoint's image and the image's format
+is unchanged. Both refuse another privilege, and REVOKE the HIERARCHY
+OPTION FOR, as SQLCODE -103 [§12.3 SR4a, §12.7 SR1b]. The Access Rules
+that need USAGE on SQL_TEXT, of a `<character set specification>` [§10.5
+AR1] and of a GRANT or REVOKE [§12.2 AR1, §12.7 AR1a], hold by PUBLIC's
+privilege, and no statement checks them.
+
+A GRANT or REVOKE was looked up as a table's while the session held a
+declared local temporary table, so one of any other object, a sequence
+generator's among them, was refused. Now only one of a table or view is
+(`db/declared.rs`).
+
+The integration tests grant USAGE on SQL_TEXT as a schema's owner, a
+user and the database's owner, to a user and PUBLIC, by ALL PRIVILEGES
+and WITH GRANT OPTION, and in a schema definition, and revoke it with
+RESTRICT, CASCADE and GRANT OPTION FOR, each warned of and
+USAGE_PRIVILEGES left showing PUBLIC's alone, not grantable. They grant
+and revoke USAGE on a sequence generator and on SQL_TEXT while a
+declared table is held. The manual's examples run as printed. Mutations
+show PUBLIC's privilege grantable, complete a GRANT with no warning, and
+look up every GRANT as a table's while a declared table is held.
+
+#### D1446. SIMILAR's patterns are read into the XQuery matcher's tree and matched by its matchers, spaces added under PAD SPACE
+
+The `<similar predicate>` [ISO/IEC 9075-2:2023 §8.6] matches a regular
+expression of its own syntax, which no other part of Turborel reads. A
+matcher of its own would have needed the bounds D61 gives LIKE_REGEX's
+again, a time linear in the value, a limit on the program's size and a
+large object read a chunk at a time, and would have been slower than
+the automata D1188 and D1444 built. Translating a pattern to the text of
+an XQuery one would have needed every character escaped as XQuery reads
+it, and a pattern's errors then reported as XQuery's.
+
+So a pattern is read by a parser of its own (`regex/similar/read.rs`),
+one method a production of §8.6's Format, into the tree `regex/parse.rs`
+reads an XQuery pattern into, and compiled and matched as LIKE_REGEX's
+are (`regex/similar.rs`). `%` is any character any number of times, `_`
+any one, a bracket one set of characters, a character set identifier
+the set GR7 gives it, and the whole is anchored at the value's ends, as
+GR8 asks for an element of the language equal to the whole value. The
+parser raises the standard's own errors, 2201B of a pattern that is no
+`<regular expression>`, 22019, 2200C and 2200B of the escape [GR2,
+GR3], and SQLCODE -900 of what is past the matcher's bounds.
+
+The Format is read as it is written. `a|`, `()` and `a**` are no
+regular expressions, nor is `{0}`, as SR8 makes a low value positive. A
+repeat factor's upper limit of no high value is of the value's length
+[GR6c], which no value passes, so it is a loop of no most.
+
+GR8 compares an element of the language with the value under the
+predicate's collation, and under PAD SPACE, the default's pad, a value
+equals one with spaces added at its end. So under such a collation the
+tree ends with a loop of spaces, which takes a value's own, and the
+value is matched with spaces added past its end, one for each
+instruction of the program but that loop's that takes a space. That is
+enough. A shortest way through the program to its match takes no
+instruction twice, so it reads no more added spaces than there are such
+instructions. A pattern that takes no space adds none, and a value is
+matched in place.
+
+GR5a orders a range by the collation, and a collation that compares
+other than one character with one, as CASE_INSENSITIVE or UNICODE does,
+would need ranges of sort keys the tree cannot hold. Which collations
+SIMILAR may be under is implementation-defined (IA061), so it is
+UCS_BASIC and SQL_TEXT of either pad, a range of code points, and any
+other is SQLCODE -103.
+
+The `<normalized predicate>` [§8.12] is the same choice made smaller.
+Its forms are those of the Unicode Normalization Algorithm XQuery's
+fn:normalize-unicode already runs (`xquery/library/normalize.rs`), so a
+value is in a form if that function gives it back, and SQL and XQuery
+agree on every string. A string of ASCII is in every form and is not
+normalized at all.
+
+SIMILAR, NORMALIZED and the normal forms are no key words of SQL-92, so
+each stays an identifier, as LIKE_REGEX does. SIMILAR is the
+predicate's only before TO, a normal form only between IS \[NOT\] and
+NORMALIZED, so a column of any of those names is read as before, in a
+WHERE clause and as a simple CASE's `<when operand>` too.
+
+Unit tests read each form of a pattern's language, a bracket's sets,
+each pattern the Format refuses, each error of the escape and the
+padding, of a string and of a text read by position. Integration tests
+run both predicates in WHERE clauses, select lists, a join on a column
+of patterns, a simple CASE's `<when operand>`s with NOT and without, of
+CHAR columns, under UCS_BASIC of NO PAD and of large objects, and each
+refusal. Mutations drop the anchor at the value's end, the added
+spaces, and the test of the form.
+
+#### D1447. A subquery is deterministic unless its plan holds a potential source of non-determinism, and what the walk cannot judge is not
+
+The known functional dependencies took every subquery, and every
+EXISTS, quantified comparison, UNIQUE and MATCH, as not deterministic.
+So `SELECT ID, (SELECT MAX(ID) FROM DEPT) FROM STAFF` had no primary
+key, all its columns its preferred candidate key, and a derived table's
+column of such a subquery was no column a grouped query over it could
+reference. But a computed column is determined by the columns its
+expression reads if the expression contains no potential source of
+non-determinism [ISO/IEC 9075-2:2023 §4.26.15], and §9.16 SR1 names
+those sources. A subquery is none of them. It is one only if its query
+holds one.
+
+Now a subquery is judged by its outer expressions and by a walk of its
+bound plan (`binder/dependencies/determinism.rs`), at every node and
+into the subqueries nested there. It is not deterministic if a node is
+OFFSET or FETCH FIRST [SR1ad, SR1ae], row pattern recognition [SR1x], a
+polymorphic table function [SR1an] or JSON_TABLE [SR1u]; a window
+function of SR1c's kinds or of a ROWS frame, or of a row pattern
+[SR1aa]; ANY_VALUE, ARRAY_AGG, which ARRAY of a query is made of, and
+LISTAGG [SR1ap, SR1l, SR1ar, SR1as], or MIN, MAX, COLLECT, FUSION and
+INTERSECTION of values based on a character string, a user-defined type
+or a datetime with time zone [SR1ao, SR1o, SR1aq]; a grouping column,
+or DISTINCT, or UNION but UNION ALL, EXCEPT or INTERSECT, of a column of
+such a type [SR1ac, SR1ab, SR1ag]; or an expression that is not
+deterministic. A view and a WITH query are bound into the plan as their
+queries, so what they hold is found [SR1p, SR1q]. The set functions are
+named by the list the CHECK constraint's rule reads
+(`binder/expression.rs`), and the types by the one predicate a grouped
+query's dependent column in a constraint is judged by
+(`binder/invariant.rs`), which now counts a structured type among the
+user-defined types it names.
+
+What the walk cannot judge is taken as possibly non-deterministic,
+never the other way. That is a column whose declared type the plan does
+not show where the type decides, a system table, whose rows are made as
+the statement runs, a recursive query (IA204), a transition table and
+the data change delta table it holds [SR1r], GRAPH_TABLE, whose paths a
+search may choose, and a judgment more than `MAX_JUDGED_DEPTH` levels
+deep (R-CF-6). A column functionally dependent on the grouping columns
+is kept as ANY_VALUE keeps a value (`functions/any_value.rs`), so it is
+judged as ANY_VALUE is, though SR1ac names only such a column of the
+types above.
+
+An expression is judged as it was, as a value of one row. A function
+call is deterministic as its function says (D133), a routine's
+invocation as its routine is declared [SR1am], NEXT VALUE FOR is not
+[SR1e]. The binder makes a constant of the statement's instant [SR1j]
+and of CURRENT_USER and the other values of the SQL-session [SR1a], and
+what depends on the SQL-session's time zone [SR1d, SR1i, SR1k, SR1ah]
+is one value through a statement. A dependency is one of the rows of a
+result, so these are one value in each, as a parameter is. GREATEST,
+LEAST and the SQL/JSON query operators are functions whose equal
+arguments give equal values [SR1f, SR1g, SR1h], so a column of one is
+determined by its arguments' columns (IE015), as before. The order
+rows are read in is what nothing fixes, and the sources the walk finds
+are those whose value depends on it, or on a routine or a draw.
+
+The rule reorders nothing. The callers are the dependencies of a
+computed column [§4.26.15], of an equality's comparand [§4.26.12 notes
+68, 69], of an outer join's condition [§4.26.7] and of a collection
+derived table's collections [§4.26.8], strict ones too (D1201). The
+optimizer's rules read only what those give, a dependency that holds,
+and unnesting judges what it moves by its own rule (D318).
+
+The integration tests describe the key of a query of each deterministic
+kind of subquery, scalar, correlated, EXISTS, IN, DISTINCT, grouping and
+UNION ALL of numbers, RANK, and a view and a WITH query of none, and of
+a subquery of each source SQL writes, the item of SR1 named. The unit
+tests judge the nodes only the optimizer makes, the types a choice
+shows, and the depth past which nothing is judged. Mutations take OFFSET
+as deterministic, UNION as UNION ALL, every set function as choosing
+nothing and every window function as fixed.
+
+#### D1448. UPPER and LOWER fold every character that has a case by Unicode's full mappings, cut to the type of their string
+
+SQL-92 folded the simple Latin letters alone [ISO/IEC 9075:1992 §6.7
+GR2c], and so did UPPER and LOWER, a byte at a time. SQL:2023 replaces
+every lower case or title case character that has an upper case in the
+character set by it, or every upper case or title case one by its lower
+case [ISO/IEC 9075-2:2023 §6.33 GR7d], and the newer edition prevails.
+So `é` is `É`, `ß` is `SS` and `ǅ` is `Ǆ` or `ǆ`.
+
+A character's case is its full mapping of Unicode 13.0, the simple
+mapping of `UnicodeData.txt`, or the unconditional one of
+`SpecialCasing.txt` where it has one. The mappings a context or a
+language governs are left out, as nothing in the call names a language,
+so a final sigma is `σ` and `I` is `i` in every text. The table is the
+one the XQuery functions read (`xquery/library/unicode.rs`, D106),
+which `cargo xtask unicode` makes from those files, their versions
+checked, and a test holds to its digest. No case comes from the
+toolchain, whose Unicode moves with its version. The version the
+collations and regular expressions read is the same (D60, D61).
+
+A string of ASCII alone folds a byte at a time as before, as no
+character of ASCII maps out of it. Another folds a character at a time
+(`functions/strings/fold.rs`), a character large object a chunk at a
+time, each chunk cut between characters, and a vector a string at a
+time, a dictionary's entries once (D363).
+
+The fold is of its string's type [§6.33 SR9], and may hold more
+characters than that type does. GR7g then cuts it to the type's length,
+with the warning string data, right truncation (01004) if what is cut
+is not all spaces, and pads a fixed length with spaces. The registered
+function knows no declared type, so the binder asks it for one bound to
+its string's type (`ScalarFunction::typed`), which cuts as CAST does.
+Each type binds one, kept by the function registered, so two calls of
+one type are one function, as a select list and its ORDER BY match. A
+literal is of its own length, so `UPPER('ß')` is `S`, with the warning.
+A fold stored in a column it does not fit is refused, 22001 [§9.2
+GR3b], as any string is. GR7e normalizes the fold of a normalized
+string of UTF8, UTF16 or UTF32, and SQL_TEXT is none of them (D32).
+
+A bound fold may warn, so its body over vectors gives a vector only if
+no string's length changed, and otherwise each row is called and cut.
+A function that may warn is asked for a body over vectors now too,
+which gives one only if no row would warn.
+
+The fold raises no exception condition, so an index of UPPER or LOWER
+of a character string is still admitted (D92), and keyed by the full
+fold. CASE_INSENSITIVE compares by
+simple case folding (D60), and full-text words fold by it too (D325),
+neither through this code, so neither changes.
+
+The unit tests fold each kind of mapping, the title case, the
+conditional ones left out, a cut with and without its warning, the one
+binding of a type, and vectors of ASCII, of longer folds and of a
+dictionary. The integration tests read the folds row by row and by
+batches, cut and warned of, stored too long, and an index and DISTINCT
+values keyed by the full fold. Mutations fold ASCII alone, cut
+nothing, bind no type, bind each call anew and keep a vector's longer
+fold.
+
+#### D1449. `turboreld --owner` makes the first user of a database in a directory that has none, and a password may be read from a file
+
+A database kept in a directory was given its owner only by `user add
+NAME --owner`, run before the server, and the password was typed or
+read from standard input. A container starts the server alone, over a
+volume that may be empty, and its image has no shell to run a command
+first or to pipe a secret in. So a server in a container served a
+database no one could log in to.
+
+Now `--owner NAME` works with `--dir` too. If the database has no owner
+as the server starts, NAME is made its first user and owner, as
+`--memory` and a new replicated group make one (D43, D57). A database
+has an owner once it has a user (D43), so the test is the owner alone.
+That covers a database the run creates and one whose first start
+stopped before its owner was made, and an owner is never made beside
+users already there. A database that has an owner keeps it, and the
+server tells `owner_kept`, an event at level info naming the user asked
+for and the owner kept. It is never an error, so a pod restarted with
+the same command line starts as before, and a changed owner or password
+is given in SQL, never by the command line. A replicated node keeps
+D57's rule, and its primary tells `owner_kept` too.
+
+`--password-file FILE` reads the password of `--owner`, `user add` or
+`user password` from FILE, as an orchestrator mounts a secret. The
+whole file is the password but one line end at its close, `\n` or
+`\r\n`, which `echo` and editors leave. A line end within it is kept,
+so a password is never cut short. It is refused where no password is
+read.
+
+- An empty password is refused, as one typed is.
+- On Unix a file others may read is refused, as it shows the password
+  to every account on the machine. Its group may read it, as a volume
+  mounted for the pod's group gives it. The mode is read of the file
+  opened, so it is that of what is read.
+- A file not UTF-8 is refused, as a password is its UTF-8 bytes (D43).
+- No message names what the file holds. A message names the file and
+  what is wrong, and an error of UTF-8, which would hold the bytes, is
+  not passed on.
+
+The integration tests serve a directory the run creates, its owner of
+a file with a line within it, and serve it again with another owner,
+which changes nothing and is logged once. They give `user add` and
+`user password` their passwords by files, and refuse a file not there,
+empty, of a line end alone, not UTF-8 and readable by others. The unit
+tests read where `--password-file` is taken and where refused.
 
 #### D1460. A table whose freeze found too few rows stays due, and is tried again once the cutoff moves or a second passes
 

@@ -1,33 +1,34 @@
-//! \[DESIGN\] The sweep writing a database's files again in the formats
-//! its settings name now (RULES.md D48): once STORAGE.ENCODINGS or
+//! \[DESIGN\] The sweep that writes a database's files again in the
+//! formats its settings name now (RULES.md D48). Once STORAGE.ENCODINGS or
 //! STORAGE.CHECKSUM_KEY changes, every file writes in the new formats
-//! from then on (`Database::tell_formats`), and what was written before
-//! is read as it was; so the data file holds pages in the old formats
-//! until each is written again, and the old key cannot be retired. The
-//! job `turborel-rekey` (`db/background.rs`) looks at the data file's
-//! pages in runs, from the first to the last, and has each page still
-//! in other formats written again as it is (`BufferPool::rewrite_behind`),
-//! at the pace STORAGE.REKEY_BYTES_PER_SECOND sets, a tenth of a second's
-//! worth a run, a page at least, so the database's own work is slowed
-//! little; 0 pauses it.
-//! The walk starts again from the first page whenever the formats change
-//! under it. At its end the data file is settled: its header written
-//! again naming the formats every page is in (`BufferPool::settle_formats`),
-//! and a checkpoint taken, which writes the pages held back, commits the
-//! shadowed data file, and truncates the log's segments before it; a
-//! second if a segment in the old formats held the first's position. The
-//! sweep is needed again, after a crash or a change, while the header
-//! names other formats than the settings do, so it resumes across opens
-//! with nothing recorded but the header.
+//! (`Database::tell_formats`), and what was written before is read as it
+//! was. So the data file holds pages in the old formats until each is
+//! written again, and the old key cannot be retired until then.
 //!
-//! Once the data file is settled and no log segment or catalog file is
-//! in other formats, the files are settled: told once as
-//! `Event::FormatsSettled`, after the checkpoint that made it so, and
-//! shown in INFORMATION_SCHEMA.FILE_FORMATS (`system/formats.rs`) with
-//! what is still behind. The old key, or encoding, may then leave the
-//! keyring or the registrations. Not swept: a plug-in's own files under
-//! `plugins/`, a replica's journal. `Database::rekey` does the sweep now,
-//! for `turboreld rekey` and tests.
+//! The job `turborel-rekey` (`db/background.rs`) walks the data file's
+//! pages in runs, first to last. It has each page still in other formats
+//! written again as it is (`BufferPool::rewrite_behind`). The pace is
+//! STORAGE.REKEY_BYTES_PER_SECOND, a tenth of a second's worth per run and
+//! at least a page, so the database's own work is slowed little. A pace of
+//! 0 pauses it. The walk starts again from the first page whenever the
+//! formats change under it.
+//!
+//! At the walk's end the data file is settled. Its header is written again
+//! naming the formats every page is in (`BufferPool::settle_formats`). A
+//! checkpoint then writes the pages held back, commits the shadowed data
+//! file, and truncates the log's segments before it. A second checkpoint
+//! follows if a segment in the old formats held the first one's position.
+//! The header alone records the sweep. While it names other formats than
+//! the settings do, the sweep is needed, so it resumes across opens.
+//!
+//! The files are settled once the data file is and no log segment or
+//! catalog file is in other formats. That is told once as
+//! `Event::FormatsSettled`, after the checkpoint that made it so.
+//! INFORMATION_SCHEMA.FILE_FORMATS shows what is still behind
+//! (`system/formats.rs`). The old key or encoding may then leave the
+//! keyring or the registrations. A plug-in's own files under `plugins/` and
+//! a replica's journal are not swept. `Database::rekey` runs the whole
+//! sweep at once, for `turboreld rekey` and tests.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -44,28 +45,29 @@ use crate::sync::lock_builtin;
 use crate::threads::Turn;
 use crate::value::Value;
 
-/// \[DESIGN\] The runs the sweep makes a second at most: each a tenth of
-/// STORAGE.REKEY_BYTES_PER_SECOND, so the pool is never asked for more
-/// at once; and the time between two.
+/// \[DESIGN\] The runs the sweep makes a second at most. Each writes a tenth
+/// of STORAGE.REKEY_BYTES_PER_SECOND, so the pool is never asked for more
+/// at once.
 const RUNS_PER_SECOND: u64 = 10;
+/// \[DESIGN\] The time between two runs, a second over `RUNS_PER_SECOND`.
 const BETWEEN_RUNS: Duration = Duration::from_millis(100);
 
-/// \[DESIGN\] What the sweep keeps between its runs: the data file and
-/// the catalog store, once the database is opened from its files, and
+/// \[DESIGN\] What the sweep keeps between its runs. That is the data file
+/// and the catalog store, once the database is opened from its files, and
 /// the walk under way.
 pub(crate) struct Rekey {
     data: Mutex<Option<(Arc<BufferPool>, FileId)>>,
     catalog: Mutex<Option<Arc<dyn CatalogStore>>>,
     walk: Mutex<Walk>,
-    /// Whether the files settling is to be told, once they are: set as the
-    /// data file is found behind, cleared as they are told settled.
+    /// Whether the files' settling is still to be told. It is set as the
+    /// data file is found behind, and cleared as the files are told settled.
     untold: AtomicBool,
     /// Taken while a run is made, so runs take turns.
     turn: Turn,
 }
 
-/// The walk over the data file: the formats it writes pages again in,
-/// and the page it looks at next.
+/// The walk over the data file. It holds the formats it writes pages again
+/// in, and the page it looks at next.
 #[derive(Default)]
 struct Walk {
     target: Option<Formats>,
@@ -79,8 +81,8 @@ pub struct FormatsBehind {
     /// DATA, LOG or CATALOG.
     pub kind: &'static str,
     /// Of DATA, the pages the sweep has not looked at since the formats
-    /// changed; of LOG, the segments in other formats; of CATALOG, 1 if
-    /// its file is in other formats.
+    /// changed. Of LOG, the segments in other formats. Of CATALOG, 1 if its
+    /// file is in other formats.
     pub behind: u64,
     /// Whether the file is wholly in the formats the settings name.
     pub settled: bool,
@@ -113,15 +115,15 @@ impl Rekey {
     }
 
     /// Whether the data file's header names other formats than its pages
-    /// take now: the sweep is needed.
+    /// take now, so that the sweep is needed.
     fn data_behind(&self) -> Result<bool> {
         let Some((pool, file)) = self.data() else { return Ok(false) };
         let (current, settled) = pool.formats_of(file)?;
         Ok(current != settled)
     }
 
-    /// The walk's next page, the walk started again if the formats are
-    /// not those it was writing pages again in.
+    /// The walk's next page. The walk starts again if the formats are not
+    /// those it was writing pages again in.
     fn resume(&self, current: &Formats) -> u64 {
         let mut walk = lock_builtin(&self.walk);
         if walk.target.as_ref() != Some(current) {
@@ -134,8 +136,8 @@ impl Rekey {
 
 impl State {
     /// \[DESIGN\] Each kind of file of the database kept in a directory,
-    /// and how much of it is still in other formats than the settings
-    /// name (RULES.md D48): none of a database kept in memory.
+    /// and how much of it is still in other formats than the settings name
+    /// (RULES.md D48). A database kept in memory has none.
     ///
     /// # Errors
     ///
@@ -160,9 +162,10 @@ impl State {
     }
 }
 
-/// The sweep's work as a job: one run, and when to run again: a tenth of
-/// a second later while pages are left to look at; not until asked once
-/// none is, or STORAGE.REKEY_BYTES_PER_SECOND is 0.
+/// The sweep's work as a job. It makes one run and says when to run again.
+/// That is a tenth of a second later while pages are left to look at. Once
+/// none is left, or STORAGE.REKEY_BYTES_PER_SECOND is 0, it waits until
+/// asked.
 ///
 /// # Errors
 ///
@@ -174,17 +177,18 @@ pub(super) fn rekeyed(db: &Database) -> Result<Option<Duration>> {
 }
 
 impl Database {
-    /// \[DESIGN\] Writes the data file's pages still in other formats
-    /// than STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name again, now,
-    /// until none is left, and settles the file in them with a checkpoint
-    /// (see `db/rekey.rs`): what `turborel-rekey` does in its own time.
-    /// Nothing of a database kept in memory, or settled already.
+    /// \[DESIGN\] Writes again, now, the data file's pages still in other
+    /// formats than STORAGE.ENCODINGS and STORAGE.CHECKSUM_KEY name, until
+    /// none is left. Then settles the file in them with a checkpoint (see
+    /// `db/rekey.rs`). This is what `turborel-rekey` does in its own time.
+    /// It does nothing to a database kept in memory, or one settled
+    /// already.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database is closed, or this is called from
-    /// within the sweep; the errors of reading or writing its pages, or
-    /// of the checkpoint.
+    /// SQLCODE -910 if the database is closed, or if this is called from
+    /// within the sweep. The errors of reading or writing its pages, or of
+    /// the checkpoint.
     pub fn rekey(&self) -> Result<()> {
         let st = self.snapshot()?;
         let _turn = st.rekey.turn.take("the sweep")?;
@@ -192,7 +196,7 @@ impl Database {
         Ok(())
     }
 
-    /// One run of the sweep: whether another is to follow.
+    /// One run of the sweep. Says whether another is to follow.
     fn rekey_run(&self, st: &State) -> Result<bool> {
         let Some((pool, file)) = st.rekey.data() else { return Ok(false) };
         if !st.rekey.data_behind()? {
@@ -214,9 +218,9 @@ impl Database {
         }
         if pool.settle_formats(file, &current)? {
             self.checkpoint()?;
-            // The log's segment in the old formats, if one holds the
-            // position the checkpoint began at: begun again before the
-            // checkpoint's own record, it goes with the next.
+            // A log segment in the old formats may hold the position the
+            // checkpoint began at. It was begun before the checkpoint's own
+            // record, so only the next checkpoint truncates it.
             if st.log.as_ref().is_some_and(|log| log.formats_behind() > 0) {
                 self.checkpoint()?;
             }
@@ -237,8 +241,8 @@ impl Database {
     }
 
     /// Tells `Event::FormatsSettled` once every file is in the formats
-    /// the settings name, after the checkpoint that made it so: once, until
-    /// they change again.
+    /// the settings name, after the checkpoint that made it so. It tells it
+    /// once, until they change again.
     pub(super) fn tell_if_settled(&self) {
         let Ok(st) = self.snapshot() else { return };
         if !st.rekey.untold.load(Ordering::Acquire) {

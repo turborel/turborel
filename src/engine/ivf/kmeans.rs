@@ -1,15 +1,15 @@
-//! \[DESIGN\] Seeded k-means for IVF's centroids (vector design document
-//! §10.4: "centroids from k-means++ on a sample"): k-means++ seeding
-//! (Arthur and Vassilvitskii, "k-means++: The Advantages of Careful
-//! Seeding", SODA 2007), then Lloyd's iterations, each point to its
-//! nearest centre by the index's metric and each centre to its points'
-//! mean. A centre left with no point takes the point farthest from its
-//! own centre, so every list stays in use.
+//! \[DESIGN\] Seeded k-means for IVF's centroids. The vector design
+//! document's §10.4 asks for "centroids from k-means++ on a sample".
+//! Seeding is k-means++ (Arthur and Vassilvitskii, "k-means++: The
+//! Advantages of Careful Seeding", SODA 2007). Lloyd's iterations follow.
+//! Each moves every point to its nearest centre by the index's metric, and
+//! each centre to its points' mean. A centre left with no point takes the
+//! point farthest from its own centre, so every list stays in use.
 
 use crate::engine::hnsw::Metric;
 use crate::engine::hnsw::random::Rng;
 
-/// \[DESIGN\] Lloyd's iterations: past ten, IVF's recall gains little,
+/// \[DESIGN\] Lloyd's iterations. Past ten, IVF's recall gains little,
 /// as the lists' boundaries move by few points.
 pub const ITERATIONS: usize = 10;
 
@@ -27,8 +27,8 @@ pub fn nearest(metric: &Metric, centres: &[f32], dims: usize, v: &[f32]) -> (usi
 }
 
 /// `k` centres of `sample`'s vectors of `dims`, by k-means++ then
-/// `ITERATIONS` of Lloyd's, seeded by `seed`: fewer if the sample holds
-/// fewer distinct points.
+/// `ITERATIONS` of Lloyd's, seeded by `seed`. It gives fewer if the sample
+/// holds fewer than `k` points.
 pub fn train(metric: &Metric, sample: &[f32], (dims, k): (usize, usize), seed: u64) -> Vec<f32> {
     let n = sample.len().checked_div(dims).unwrap_or(0);
     let k = k.min(n);
@@ -48,8 +48,9 @@ pub fn train(metric: &Metric, sample: &[f32], (dims, k): (usize, usize), seed: u
     centres
 }
 
-/// k-means++: the first centre uniform, each next drawn with
-/// probability in proportion to its distance from the nearest chosen.
+/// k-means++ seeding. The first centre is drawn uniformly, and each next
+/// one with probability in proportion to its distance from the nearest
+/// centre chosen.
 fn seeded(metric: &Metric, sample: &[f32], (dims, k): (usize, usize), rng: &mut Rng) -> Vec<f32> {
     let n = sample.len().checked_div(dims).unwrap_or(0);
     let point = |at: usize| sample.get(at.saturating_mul(dims)..at.saturating_add(1).saturating_mul(dims)).unwrap_or_default();
@@ -79,7 +80,7 @@ fn seeded(metric: &Metric, sample: &[f32], (dims, k): (usize, usize), rng: &mut 
     centres
 }
 
-/// Assigns each point its nearest centre: whether any changed.
+/// Assigns each point its nearest centre, and gives whether any changed.
 fn assign(metric: &Metric, sample: &[f32], (centres, dims): (&[f32], usize), assigned: &mut [usize]) -> bool {
     let mut moved = false;
     for (v, a) in sample.chunks_exact(dims).zip(assigned.iter_mut()) {
@@ -90,9 +91,9 @@ fn assign(metric: &Metric, sample: &[f32], (centres, dims): (&[f32], usize), ass
     moved
 }
 
-/// Each centre its points' mean; a centre with none, the point farthest
-/// from its own centre, taken from it. Sums are `f32`s: a sample is at
-/// most 100,000 points, so counts are exact and means lose only rounding.
+/// Moves each centre to its points' mean. A centre with no point takes the
+/// point farthest from its own centre. Sums are `f32`s. A sample is at most
+/// `SAMPLE_MOST` points, so counts are exact and means lose only rounding.
 fn means(sample: &[f32], (centres, dims): (&[f32], usize), assigned: &[usize], metric: &Metric) -> Vec<f32> {
     let k = centres.len().checked_div(dims).unwrap_or(0);
     let mut sums = vec![0.0_f32; centres.len()];

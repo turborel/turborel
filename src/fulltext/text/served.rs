@@ -1,6 +1,6 @@
-//! \[EXTENSION\] The languages plug-ins serve (RULES.md D328): a LANGUAGE
-//! object of an extension, named as a built-in language is, which cuts
-//! text into words, stems words and gives its stop words. A part it does
+//! \[EXTENSION\] The languages plug-ins serve (RULES.md D328). Each is a
+//! LANGUAGE object of an extension, named as a built-in language is. It
+//! cuts text into words, stems words and gives its stop words. A part it does
 //! not serve is the built-in language's it is declared LIKE, NONE unless
 //! written, so a plug-in may cut Chinese into dictionary words and leave
 //! stems and stop words alone.
@@ -19,14 +19,15 @@ use super::kind::tables;
 use super::segment::Segmenter;
 use super::{Language, MAX_WORD_CHARS, StopWords, Token, normalize_in};
 use crate::error::{Code, Result, SqlError, SqlState};
+use crate::fulltext::types::FT_MAX_LANGUAGE_LENGTH;
 use crate::sync::lock_builtin;
 
-/// \[DESIGN\] The served languages a process knows at most: the bits of a
-/// set of languages past the built-in ones.
+/// \[DESIGN\] The served languages a process knows at most. They are the
+/// bits of a set of languages past the built-in ones.
 pub const MAX_SERVED: usize = 21;
 
-/// A language a plug-in serves, as the tokenizer calls it: a batch of
-/// documents or words a call.
+/// A language a plug-in serves, as the tokenizer calls it. Each call
+/// takes a batch of documents or words.
 pub trait ServedLanguage: Send + Sync + std::fmt::Debug {
     /// The built-in language whose parts it does not serve.
     fn base(&self) -> Language;
@@ -80,9 +81,18 @@ fn taken(why: &str) -> SqlError {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if the name is a built-in language's, another
-/// extension's, or no slot is left; as `ServedLanguage::prepare`.
+/// SQLCODE -910 if the name is longer than FT_MaxLanguageLength, a
+/// built-in language's, another extension's, or no slot is left; as
+/// `ServedLanguage::prepare`.
 pub fn register(name: &str, owner: &str, served: &Arc<dyn ServedLanguage>) -> Result<usize> {
+    if !u32::try_from(name.chars().count()).is_ok_and(|length| length <= FT_MAX_LANGUAGE_LENGTH) {
+        return Err(SqlError::new(
+            Code::Api,
+            format!(
+                "[ISO/IEC 13249-2:2002 §5.1.1 DR4] no LANGUAGE {name}: a language's name is at most {FT_MAX_LANGUAGE_LENGTH} characters"
+            ),
+        ));
+    }
     if Language::all().any(|l| l.name().eq_ignore_ascii_case(name)) {
         return Err(taken(&format!("a LANGUAGE {name} is built in, and the built-in language wins")));
     }
@@ -145,7 +155,7 @@ pub(super) fn served(slot: u8) -> Result<Arc<dyn ServedLanguage>> {
     })
 }
 
-/// The stems of `words` in the language of slot `slot`: one call.
+/// The stems of `words` in the language of slot `slot`, asked in one call.
 ///
 /// # Errors
 ///
@@ -155,7 +165,8 @@ pub(super) fn stems(slot: u8, words: &[&str]) -> Result<Vec<String>> {
 }
 
 /// That `spans`, a plug-in's words of a document of `chars` characters,
-/// each begin where the one before begins or after, and end inside it.
+/// each begin where the one before begins or after, have a character at
+/// least, and end inside the document.
 ///
 /// # Errors
 ///
@@ -173,9 +184,9 @@ pub(super) fn checked(spans: &[(u32, u32)], chars: usize) -> Result<()> {
 }
 
 /// The tokens of the document `text` in the served language `language`,
-/// marked by the stop words `stop`: its words as one call cuts them, each
-/// in the sentence and paragraph of the built-in word it begins in, and
-/// their stems asked by one more call, if the plug-in stems, so a
+/// marked by the stop words `stop`. Its words are those one call cuts.
+/// Each is in the sentence and paragraph of the built-in word it begins
+/// in. If the plug-in stems, their stems are asked by one more call, so a
 /// document is two calls at most.
 ///
 /// # Errors
@@ -203,6 +214,8 @@ pub(super) fn tokens(text: &str, language: Language, stop: &StopWords) -> Result
         let mut words: Vec<&str> = out.iter().filter(|t| !t.stop).map(|t| t.word.as_str()).collect();
         words.sort_unstable();
         words.dedup();
+        // The stems are asked here in one call and the result dropped. The
+        // bridge keeps them, so the tokens' stems asked later need no call.
         served.stem(&words)?;
     }
     Ok(out)

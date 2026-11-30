@@ -18,8 +18,8 @@ pub(super) fn body(text: &str) -> Expr {
     }
 }
 
-/// `text` parsed, its tree written back as text and that parsed again:
-/// the text written, once both trees are checked to be the same.
+/// `text` parsed, its tree written back as text and that parsed again.
+/// It gives the text written, once both trees are checked to be the same.
 pub(super) fn written(text: &str) -> String {
     let first = module(text);
     let again = first.to_string();
@@ -237,7 +237,7 @@ pub(super) fn nesting_shapes() -> [(&'static str, &'static str); 10] {
     ]
 }
 
-/// Runs `parse` on a thread with half the default stack, 1 MiB; a stack
+/// Runs `parse` on a thread with half the default stack, 1 MiB. A stack
 /// overflow aborts the test.
 pub(super) fn on_half_stack(parse: impl FnOnce() -> bool + Send + 'static) -> bool {
     const HALF_DEFAULT_STACK: usize = 1024 * 1024;

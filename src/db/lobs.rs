@@ -1,13 +1,14 @@
 //! [ISO/IEC 9075-2:2023 §4.37.5, §14.17, §14.18] A session's large object
-//! locators (RULES.md D79): four-octet integers each naming a large object
-//! value of the session's, as a client reaches one it has not read whole.
-//! A value is assigned one as a server sends it, too long to send whole,
-//! or as a client makes one a piece at a time. A locator is valid until
-//! its transaction ends, as T039 and T049 say; FREE LOCATOR ends it
-//! sooner, and HOLD LOCATOR (Feature T561) keeps it past the commit, its
-//! value copied then to the database's temporary large objects, as what a
-//! table keeps may be collected once no transaction reads it. A rollback
-//! ends every locator, held or not, and so does the session's end.
+//! locators (RULES.md D79). Each is a four-octet integer naming a large
+//! object value of the session's, by which a client reaches one it has not
+//! read whole. A value is assigned one as a server sends it, too long to
+//! send whole, or as a client makes one a piece at a time. A locator is
+//! valid until its transaction ends, as T039 and T049 say. FREE LOCATOR
+//! ends it sooner. HOLD LOCATOR (Feature T561) keeps it past the commit,
+//! its value then copied to the database's temporary large objects,
+//! because what a table keeps may be collected once no transaction reads
+//! it. A rollback ends every locator, held or not, and so does the
+//! session's end.
 //!
 //! A value read from a table under READ COMMITTED is read at its
 //! statement's snapshot, which the next statement moves on from, so the
@@ -25,13 +26,13 @@ mod writing;
 
 use writing::Appender;
 
-/// \[DESIGN\] The most octets a locator's read gives at once: a chunk, as
-/// a client asks again for the rest.
+/// \[DESIGN\] The most octets a locator's read gives at once. It is a
+/// chunk, and a client asks again for the rest.
 pub const LOB_READ_OCTETS: u64 = 262_144;
 
 /// [ISO/IEC 9075-2:2023 §4.37.5] The type of a locator as a `<locator
-/// reference>` takes it: a four-octet integer, INTEGER, each locator
-/// given at most its greatest value (UV065).
+/// reference>` takes it. It is a four-octet integer, INTEGER, and each
+/// locator given is at most its greatest value (UV065).
 pub(super) const LOCATOR_TYPE: DataType = DataType::Exact { precision: INTEGER_PRECISION, scale: 0, spelled: Spelled::Integer };
 
 /// The greatest locator, INTEGER's greatest four-octet value.
@@ -40,7 +41,7 @@ const MOST_LOCATOR: u32 = 2_147_483_647;
 /// The locators of a session.
 #[derive(Default)]
 pub(super) struct Locators {
-    /// The last locator given, 0 for none: the next is the one after it
+    /// The last locator given, 0 for none. The next is the one after it
     /// not in use, never 0.
     last: u32,
     entries: HashMap<u32, Entry>,
@@ -60,7 +61,7 @@ enum Entry {
 }
 
 /// [ISO/IEC 9075-2:2023 §14.17 GR1a, §14.18 GR1a] SQLSTATE 0F001, locator
-/// exception, invalid specification: `locator` names no value.
+/// exception, invalid specification, because `locator` names no value.
 fn invalid(locator: u32) -> SqlError {
     SqlError::new(Code::Data, format!("[ISO/IEC 9075-2:2023 §4.37.5] {locator} is not a valid locator"))
         .with_state(SqlState::LOCATOR_INVALID_SPECIFICATION)
@@ -68,10 +69,27 @@ fn invalid(locator: u32) -> SqlError {
 
 impl Locators {
     /// A new locator, naming `entry`.
-    fn assign(&mut self, entry: Entry) -> u32 {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator is in use.
+    fn assign(&mut self, entry: Entry) -> Result<u32> {
+        self.assign_within(entry, MOST_LOCATOR)
+    }
+
+    /// A new locator of at most `most`, naming `entry`. The search for one
+    /// not in use ends, because it is made only while one is free.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator up to `most` is in use.
+    fn assign_within(&mut self, entry: Entry, most: u32) -> Result<u32> {
+        if !u32::try_from(self.entries.len()).is_ok_and(|n| n < most) {
+            return Err(SqlError::new(Code::Resources, format!("[DESIGN] the session holds {most} locators, every one there is")));
+        }
         let mut next = self.last;
         loop {
-            next = if next >= MOST_LOCATOR { 1 } else { next.saturating_add(1) };
+            next = if next >= most { 1 } else { next.saturating_add(1) };
             if !self.entries.contains_key(&next) {
                 break;
             }
@@ -80,17 +98,17 @@ impl Locators {
         self.entries.insert(next, entry);
         self.order.insert(next, self.issued);
         self.issued = self.issued.wrapping_add(1);
-        next
+        Ok(next)
     }
 
-    /// How many locators it has given: those given from now on are
-    /// counted after.
+    /// How many locators it has given. Those given from now on are counted
+    /// after.
     pub(super) fn issued(&self) -> u64 {
         self.issued
     }
 
-    /// [ISO/IEC 9075-2:2023 §17.8 GR3f] Every locator given once `issued`
-    /// had been given marked invalid.
+    /// [ISO/IEC 9075-2:2023 §17.8 GR3f] Marks invalid every locator given
+    /// once `issued` had been given.
     pub(super) fn given_after(&mut self, issued: u64) {
         let order = &self.order;
         self.entries.retain(|locator, _| order.get(locator).is_some_and(|&n| n < issued));
@@ -98,8 +116,8 @@ impl Locators {
         self.order.retain(|locator, _| entries.contains_key(locator));
     }
 
-    /// The transaction ended, committed or not: every locator but a held
-    /// one of a commit invalid [§4.37.5].
+    /// The transaction ended, committed or not. Every locator is then
+    /// invalid but one held through a commit [§4.37.5].
     pub(super) fn ended(&mut self, committed: bool) {
         if committed {
             self.entries.retain(|_, e| matches!(e, Entry::Value { holdable: true, .. }));
@@ -146,9 +164,13 @@ fn held_copy(lob: &Lob, temp: &dyn TempLobs) -> Result<Lob> {
 
 impl Session {
     /// [ISO/IEC 9075-2:2023 §4.37.5] A new locator of `lob`, valid until
-    /// the transaction ends: of a value the session read, as a server
-    /// sends one too long to send whole.
-    pub fn locator_of(&self, lob: Lob) -> u32 {
+    /// the transaction ends. It names a value the session read, as a
+    /// server sends one too long to send whole.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator is in use.
+    pub fn locator_of(&self, lob: Lob) -> Result<u32> {
         if table_kept(&lob)
             && let Some(tx) = self.inner.borrow().tx.as_ref()
         {
@@ -161,29 +183,35 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 0F001 if it names none; 22021 if a value a client made of
-    /// a character large object ends within a character; the error an
-    /// `append_lob` of it was refused with.
+    /// SQLSTATE 0F001 if it names none. SQLSTATE 22021 if a value a client
+    /// made of a character large object ends within a character. The error
+    /// an `append_lob` of it was refused with.
     pub fn located(&self, locator: u32) -> Result<Lob> {
         self.locators.borrow_mut().value(locator).cloned()
     }
 
     /// \[DESIGN\] A new locator of an empty large object of `kind`, which
     /// `append_lob` adds to, as a client makes one a piece at a time.
-    pub fn create_lob(&self, kind: LobKind) -> u32 {
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -918 if every locator is in use.
+    pub fn create_lob(&self, kind: LobKind) -> Result<u32> {
         self.locators.borrow_mut().assign(Entry::Writing(Appender::new(kind)))
     }
 
     /// \[DESIGN\] Adds `bytes` to the large object `locator` names, made by
-    /// `create_lob` and not yet used: octets, or UTF-8 of a character one,
-    /// a character's octets possibly split between two calls.
+    /// `create_lob` and not yet used. They are octets, or UTF-8 of a
+    /// character one, a character's octets possibly split between two
+    /// calls.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 0F001 if it names no large object being made; 22001 if it
-    /// grows past the longest; 22021 if a character one is not UTF-8,
-    /// checked across the calls (RULES.md D392); a call's before, if one
-    /// was refused, as the value is then never made.
+    /// SQLSTATE 0F001 if it names no large object being made. SQLSTATE
+    /// 22001 if it grows past the longest. SQLSTATE 22021 if a character one
+    /// is not UTF-8, checked across the calls (RULES.md D392). The error of
+    /// an earlier call, if one was refused, because the value is then never
+    /// made.
     pub fn append_lob(&self, locator: u32, bytes: &[u8]) -> Result<()> {
         let temp = self.db.snapshot()?.temp_lobs.clone();
         match self.locators.borrow_mut().entries.get_mut(&locator) {
@@ -194,12 +222,12 @@ impl Session {
 
     /// \[DESIGN\] At most `count` of the octets of the value `locator`
     /// names from octet `from`, from 0, or of a character large object its
-    /// characters, as UTF-8, if `characters`; at most `LOB_READ_OCTETS`
-    /// octets, whole characters, at once.
+    /// characters, as UTF-8, if `characters`. It gives at most
+    /// `LOB_READ_OCTETS` octets, of whole characters, at once.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 0F001 if it names none; reading the value's.
+    /// SQLSTATE 0F001 if it names none. Those of reading the value.
     pub fn read_lob(&self, locator: u32, (from, count): (u64, u64), characters: bool) -> Result<Vec<u8>> {
         let lob = self.located(locator)?;
         if !characters || lob.kind() == LobKind::Binary {
@@ -214,8 +242,8 @@ impl Session {
         Ok(bytes)
     }
 
-    /// [ISO/IEC 9075-2:2023 §14.17 GR1] FREE LOCATOR: `locator` no longer
-    /// valid.
+    /// [ISO/IEC 9075-2:2023 §14.17 GR1] FREE LOCATOR, after which `locator`
+    /// is no longer valid.
     ///
     /// # Errors
     ///
@@ -224,13 +252,14 @@ impl Session {
         self.locators.borrow_mut().entries.remove(&locator).map(drop).ok_or_else(|| invalid(locator))
     }
 
-    /// [ISO/IEC 9075-2:2023 §14.18 GR1] HOLD LOCATOR: `locator` holdable,
-    /// valid past the commit of its transaction, its value copied now if a
-    /// table keeps it.
+    /// [ISO/IEC 9075-2:2023 §14.18 GR1] HOLD LOCATOR, which makes `locator`
+    /// holdable, valid past the commit of its transaction. Its value is
+    /// copied now if a table keeps it.
     ///
     /// # Errors
     ///
-    /// SQLSTATE 0F001 if it is not valid \[GR1a\]; making the copy's.
+    /// SQLSTATE 0F001 if it is not valid \[GR1a\]. Those of making the
+    /// copy.
     pub fn hold_locator(&self, locator: u32) -> Result<()> {
         let temp = self.db.snapshot()?.temp_lobs.clone();
         let mut locators = self.locators.borrow_mut();
@@ -244,8 +273,8 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// SQLSTATE 0F001 if one is not valid \[GR1a\]; the null value too,
-    /// which is no locator.
+    /// SQLSTATE 0F001 if one is not valid \[GR1a\], as the null value is
+    /// not, being no locator.
     pub(super) fn locator_statement(
         &self,
         st: &super::State,
@@ -261,14 +290,14 @@ impl Session {
         Ok(super::Completion::Success)
     }
 
-    /// The session's transaction ended, committed or not: its locators
-    /// ended with it but those held through a commit.
+    /// The session's transaction ended, committed or not. Its locators end
+    /// with it, but for those held through a commit.
     pub(super) fn locators_ended(&self, committed: bool) {
         self.locators.borrow_mut().ended(committed);
     }
 
-    /// `values`, each large object a client sent by its locator the value
-    /// it names, in arrays and rows too.
+    /// `values`, with each large object a client sent by its locator made
+    /// the value it names, in arrays and rows too.
     ///
     /// # Errors
     ///
@@ -278,7 +307,7 @@ impl Session {
     }
 }
 
-// Unit tests: locators assigned, freed, held and ended, and values made a
-// piece at a time (RULES.md R-TEST-1).
+// Unit tests of locators assigned, freed, held and ended, and of values made
+// a piece at a time (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

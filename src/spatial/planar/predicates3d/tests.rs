@@ -72,7 +72,7 @@ fn every_exponent() {
     }
 }
 
-/// Verifies: [DESIGN] the documented conventions: a point below a
+/// Verifies: [DESIGN] the documented conventions. A point below a
 /// counterclockwise triangle is greater, and a point inside the sphere
 /// of a positively oriented tetrahedron is greater.
 #[test]

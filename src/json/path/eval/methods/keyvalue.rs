@@ -1,19 +1,20 @@
 //! The item method `keyvalue()` evaluated [ISO/IEC 9075-2:2023 §9.46
-//! GR11g ii 6 C VIII]: of each object, an object of each of its members,
-//! of the members `key`, `value` and `id`.
+//! GR11g ii 6 C VIII]. Of each object it gives an object of each of its
+//! members, of the members `key`, `value` and `id`.
 //!
 //! Implementation-defined and -dependent choices: (IA072) an object of two
 //! members of one key raises no exception, and (UA058) none of them is
 //! deleted, as the wildcard member accessor deletes none; (US040) the
-//! members are taken in the order they are kept. The `id` of the members of
-//! an object Ij, "an implementation-defined exact numeric value of scale 0
-//! (zero) that uniquely identifies Ij" \[VIII 1 c i\], is \[DESIGN\] the
-//! evaluator's identity of it (`eval.rs`, `Identity`): its place in the
-//! context item, or a variable, counted from 0, each item before those
-//! within it, so an object of theirs has one `id` however the accessors
-//! reach it, and two objects have two. An object the path made, the
-//! objects `keyvalue()` gives and the values copied into them among them,
-//! has an `id` past every place, a new one each time.
+//! members are taken in the order they are kept.
+//!
+//! The `id` of the members of an object Ij is "an implementation-defined
+//! exact numeric value of scale 0 (zero) that uniquely identifies Ij"
+//! \[VIII 1 c i\]. \[DESIGN\] It is the evaluator's identity of it
+//! (`eval.rs`, `Identity`), its place in the context item or a variable.
+//! So an object of theirs has one `id` however the accessors reach it, and
+//! two objects have two. An object the path made has an `id` past every
+//! place, a new one each time. The objects `keyvalue()` gives, and the
+//! values copied into them, are such objects.
 //!
 //! As printed, \[VIII 1 c vi\] defines OBJh, 1 ≤ h ≤ q, of Ki and BVi; the
 //! key and the bound value of the h-th member are meant.
@@ -34,9 +35,9 @@ const VALUE: &str = "value";
 /// Of the object's identifier.
 const ID: &str = "id";
 
-/// [§9.46 GR11g ii 6 C VIII] `keyvalue()` of each item of `base`: the
-/// objects of the members of each, in turn, of `identity` the `id` of
-/// each object.
+/// [§9.46 GR11g ii 6 C VIII] `keyvalue()` of each item of `base`. It
+/// gives the objects of the members of each, in turn, `identity` giving
+/// the `id` of each object.
 ///
 /// # Errors
 ///

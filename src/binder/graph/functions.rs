@@ -100,7 +100,7 @@ pub(super) fn element_function(
                 let what = if var.edge { "an edge" } else { "a vertex" };
                 return Err(rule(format!("[GS §5 R5.1] {} of {}, {what}", name.word(), var.name)));
             }
-            Ok((Expr::Call(ScalarRef(Arc::new(IdentityJson)), vec![id]), DataType::Json))
+            Ok((Expr::Call(ScalarRef(Arc::new(IdentityJson { edge: name == GraphFunctionName::EdgeId })), vec![id]), DataType::Json))
         }
         GraphFunctionName::Labels => {
             let table = binder.graph_column(var.hidden(TABLE), super::super::Scope::Select).unwrap_or(Expr::Column(var.hidden(TABLE)));

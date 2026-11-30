@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §4.26] A grouping by fewer columns (RULES.md
-//! D1201): a grouping column functionally dependent on the others is not
-//! grouped by, and its value is carried, the group's first row's, as a
+//! D1201). A grouping column functionally dependent on the others is not
+//! grouped by. Its value is carried, the group's first row's, as a
 //! column the query references without grouping by it is [§6.7 GR1e].
 //! Two rows not distinct in the columns kept are not distinct in the one
 //! left out [§4.26.1], and rows are of one group as they are not distinct
@@ -16,8 +16,8 @@
 //! equality that compares by another relation each give what those rules
 //! give and no more. A column takes part, kept to determine or left out as
 //! determined, only if the grouping groups by it as its own values are
-//! told apart, by its base column's collation or by none of none. One
-//! grouped by another collation stays a grouping column and determines
+//! told apart, by its base column's collation, or by none if that has none.
+//! One grouped by another collation stays a grouping column and determines
 //! nothing. A column left out is compared by nothing.
 //!
 //! A grouping that makes groups before any row, of an empty grouping set
@@ -28,7 +28,7 @@
 //! that puts the columns where they were, so it stays next to the
 //! grouping.
 //!
-//! The rule is a late one (`Optimizer::add_late`): the rules that move a
+//! The rule is a late one (`Optimizer::add_late`), so the rules that move a
 //! HAVING condition of grouping columns into WHERE, or group below a join,
 //! read the grouping as written first.
 
@@ -109,17 +109,17 @@ fn having_below(cond: &Cond, input: &LogicalPlan) -> Option<LogicalPlan> {
     Some(LogicalPlan::Project { exprs: exprs.clone(), input: Box::new(kept) })
 }
 
-/// Whether the `i`th of `groups` is grouped by its own values: by the
-/// collation of its base column, or by none of none.
+/// Whether the `i`th of `groups` is grouped by its own values. That is by
+/// the collation of its base column, or by none if that has none.
 pub(super) fn by_own(known: &Known, (groups, collations): (&[usize], &[Option<CollationRef>]), i: usize) -> bool {
     groups.get(i).is_some_and(|&g| collations.get(i).and_then(Option::as_ref) == known.collation_of(g))
 }
 
-/// Of each of `groups`, whether it is still grouped by: not if the others
-/// kept, of those `own` says are grouped by their own values, determine
-/// it in the rows `known` is of, and `typed` says its type is known, as a
-/// column carried needs. The later columns are left out first, so of two
-/// that determine each other the first written is kept.
+/// Of each of `groups`, whether it is still grouped by. A column is left
+/// out when it and the others kept are grouped by their own values (`own`),
+/// the others determine it in the rows `known` is of, and its type is known
+/// (`typed`), as a column carried needs. The later columns are left out
+/// first, so of two that determine each other the first written is kept.
 fn kept_of(known: &Known, groups: &[usize], own: &dyn Fn(usize) -> bool, typed: &dyn Fn(usize) -> bool) -> Vec<bool> {
     let mut kept = vec![true; groups.len()];
     for at in (0..groups.len()).rev() {
@@ -133,7 +133,7 @@ fn kept_of(known: &Known, groups: &[usize], own: &dyn Fn(usize) -> bool, typed: 
     kept
 }
 
-// Unit tests: a grouping of groups made before any row, which no query
+// Unit tests of a grouping of groups made before any row, which no query
 // gives the rule with columns that depend (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {

@@ -1,9 +1,10 @@
-//! \[DESIGN\] What an instance of a temporary table stores (RULES.md D49):
-//! its rows, in a row store made when a transaction first reads or writes
-//! them, and its entries of each index its session's definitions give the
-//! table, each made complete or not at all; and the older versions its
-//! transactions keep (`db/temporary/undo.rs`); all in the instance's pages
-//! (`db/temporary/pages.rs`), which spill to a scratch file.
+//! \[DESIGN\] What an instance of a temporary table stores (RULES.md D49).
+//! Its rows live in a row store made when a transaction first reads or
+//! writes them. It has entries of each index its session's definitions give
+//! the table, each made complete or not at all. The older versions its
+//! transactions keep are in `db/temporary/undo.rs`. All of them live in the
+//! instance's pages (`db/temporary/pages.rs`), which spill to a scratch
+//! file.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,23 +31,23 @@ use crate::storage::{Condition, Conjunction, Newest, Region, Row, RowId, Rows, S
 use crate::sync::lock_builtin;
 use crate::txn::{Concurrency, Persistence, ReadMode, Timestamp, TxCapabilities, TxId, Undo};
 
-/// The capabilities of an instance: the row store's, but never recovered,
-/// so its changes are not logged.
+/// The capabilities of an instance. They are the row store's, but an
+/// instance is never recovered, so its changes are not logged.
 const SCRATCH: TxCapabilities =
     TxCapabilities { undo: Undo::Native, concurrency: Concurrency::Engine { serializable: true }, persistence: Persistence::None };
 
-/// \[DESIGN\] An instance's rows: none until a transaction first reads or
-/// writes them (`TableStorage::begin`), then a table of a row store in its
-/// pages; the transactions that began on them and have not ended, those
-/// that wrote them, and when the last that wrote them committed; and its
-/// entries of each index, by name, in its pages too.
+/// \[DESIGN\] An instance's rows. There are none until a transaction first
+/// reads or writes them (`TableStorage::begin`). Then they are a table of a
+/// row store in its pages. It notes the transactions that began on them and
+/// have not ended, those that wrote them, and when the last that wrote them
+/// committed. Its entries of each index, by name, are in its pages too.
 pub(super) struct Rows_ {
     pub(super) desc: TableDesc,
     /// Which transaction may write it (`Uses::may_write`).
     uses: Arc<Uses>,
     made: Mutex<Option<Arc<dyn TableStorage>>>,
     pub(super) open: Mutex<Vec<TxId>>,
-    /// Those of `open` that wrote its rows.
+    /// The transactions of `open` that wrote its rows.
     writers: Mutex<Vec<TxId>>,
     /// When the last transaction that wrote its rows committed; 0 if none
     /// did.
@@ -72,11 +73,13 @@ impl Rows_ {
         }
     }
 
-    /// Its pages' pool made of `bytes`, if made after (`Pages::resize`).
+    /// Sizes its pages' pool to `bytes`, if it is made after this
+    /// (`Pages::resize`).
     pub(super) fn resize_pages(&self, bytes: usize) {
         self.pages.resize(bytes);
     }
 
+    /// The rows, if they are made.
     pub(super) fn made(&self) -> Option<Arc<dyn TableStorage>> {
         lock_builtin(&self.made).clone()
     }
@@ -87,8 +90,8 @@ impl Rows_ {
         lock_builtin(&self.open).iter().any(|&t| t != tx)
     }
 
-    /// The rows, made if they are not, for transaction `tx`, which has
-    /// begun on them, to write.
+    /// The rows, made if they are not, for transaction `tx`. It is noted as
+    /// begun on them (`Uses::may_write`).
     fn make(&self, tx: TxId) -> Result<Arc<dyn TableStorage>> {
         self.uses.may_write(self, tx)?;
         let mut made = lock_builtin(&self.made);
@@ -115,6 +118,14 @@ impl Rows_ {
 
     /// The rows, made if they are not, for transaction `tx` to write.
     fn write(&self, tx: TxId) -> Result<Arc<dyn TableStorage>> {
+        // A writer passed `Uses::may_write` as it began, and no other alters
+        // the table while it has the rows open (`Uses::alter`). So a row it
+        // writes again takes no lock of the registry.
+        if lock_builtin(&self.writers).contains(&tx)
+            && let Some(rows) = self.made()
+        {
+            return Ok(rows);
+        }
         let rows = self.make(tx)?;
         let mut writers = lock_builtin(&self.writers);
         if !writers.contains(&tx) {
@@ -136,12 +147,13 @@ impl Rows_ {
         self.pages.emptied();
     }
 
-    /// Its entries of each index of `indexes`, by name, its entries of any
-    /// other forgotten: those it has of the same columns and method; else
-    /// made now, if they can be made complete: empty if it has no rows, or
-    /// of every version of its rows if no transaction has them open. Else
-    /// entries that refuse every use, so no statement reads or writes
-    /// through entries that miss a row (RULES.md D49).
+    /// Its entries of each index of `indexes`, by name. Its entries of any
+    /// other index are forgotten. It gives the entries it has of the same
+    /// columns and method. Else it makes them now, if they can be made
+    /// complete. They are empty if it has no rows, or of every version of
+    /// its rows if no transaction has them open. Else it gives entries that
+    /// refuse every use, so no statement reads or writes through entries
+    /// that miss a row (RULES.md D49).
     pub(super) fn entries(&self, indexes: &[IndexDesc]) -> Vec<(String, Arc<Entries>)> {
         let mut kept = lock_builtin(&self.indexes);
         kept.retain(|name, entries| {
@@ -173,8 +185,8 @@ impl Rows_ {
         out
     }
 
-    /// Its entries of `indexes`, empty, for those it has none of: it is a
-    /// successor, of no row yet (`db/temporary/reshape.rs`).
+    /// Adds empty entries of each of `indexes` it has none of. It is a
+    /// successor with no row yet (`db/temporary/reshape.rs`).
     pub(super) fn add_empty(&self, indexes: &[IndexDesc]) {
         let mut kept = lock_builtin(&self.indexes);
         for ix in indexes {
@@ -187,12 +199,12 @@ impl Rows_ {
         lock_builtin(&self.indexes).values().cloned().collect()
     }
 
-    /// `entries`, new, given an entry of each version of its rows.
+    /// Gives `entries`, new, an entry of each version of its rows.
     ///
     /// # Errors
     ///
-    /// SQLCODE -911 if a transaction has its rows open, whose versions it
-    /// has not committed; the index's, making entries.
+    /// SQLCODE -911 if a transaction has its rows open, as it may hold
+    /// versions not committed; any error of the index as entries are made.
     fn complete(&self, entries: &Entries) -> Result<()> {
         let Some(rows) = self.made() else { return Ok(()) };
         if !lock_builtin(&self.open).is_empty() {
@@ -203,16 +215,19 @@ impl Rows_ {
 
     /// Its entries of each index of `indexes`, by name, for transaction
     /// `tx`, of another session or its own, to check its rows against
-    /// ALTER TABLE's constraints (`db/temporary/reshape.rs`): those it has
-    /// of the same columns and method; else made now, and kept unless it
-    /// has others of the name. Those of an index of `added`, which `tx`
-    /// adds, so which goes if it rolls back, of the rows `tx` sees if it
-    /// has begun on them (`Rows_::fill`); any other's as `entries` makes
-    /// them. Else entries that refuse every use.
+    /// ALTER TABLE's constraints (`db/temporary/reshape.rs`).
+    ///
+    /// It gives the entries it has of the same columns and method. Else it
+    /// makes them now, and keeps them unless it has others of the name. An
+    /// index of `added` is one `tx` adds, which goes if `tx` rolls back. Its
+    /// entries are made of the rows `tx` sees if it has begun on them
+    /// (`Rows_::fill`). Those of any other index are made as `entries`
+    /// makes them. Entries that cannot be made refuse every use.
     ///
     /// # Errors
     ///
-    /// The rows' and the index's, making entries of an index added.
+    /// Any error of the rows or the index as entries of an index added are
+    /// made.
     pub(super) fn entries_for(&self, indexes: &[IndexDesc], (added, tx): (&[String], TxId)) -> Result<Vec<(String, Arc<Entries>)>> {
         let mut kept = lock_builtin(&self.indexes);
         let mut out = Vec::new();
@@ -236,23 +251,27 @@ impl Rows_ {
         Ok(out)
     }
 
-    /// `entries`, new, of an index transaction `tx` adds, given an entry of
-    /// each of its rows `tx` sees, if `tx` has begun on them, as no other
-    /// transaction then has (`Uses::alter`): those every later transaction
-    /// of its session sees if `tx` commits; else of each version of them.
-    /// Whether it could: not while another transaction has them open.
+    /// Gives `entries`, new, of an index transaction `tx` adds, an entry of
+    /// each of its rows. If `tx` has begun on them, no other transaction
+    /// has (`Uses::alter`), so these are the rows `tx` sees. They are those
+    /// every later transaction of its session sees if `tx` commits. Else
+    /// the entries are of each version of the rows. It returns whether it
+    /// could, which it cannot while another transaction has the rows open.
     ///
     /// # Errors
     ///
-    /// The rows' and the index's, making entries.
+    /// Any error of the rows or the index as entries are made.
     fn fill(&self, entries: &Entries, tx: TxId) -> Result<bool> {
         let Some(rows) = self.made() else { return Ok(true) };
-        let open = lock_builtin(&self.open).clone();
-        if open.iter().any(|&t| t != tx) {
+        let (other, own) = {
+            let open = lock_builtin(&self.open);
+            (open.iter().any(|&t| t != tx), open.contains(&tx))
+        };
+        if other {
             return Ok(false);
         }
         let columns = &entries.index.reads();
-        let read = if open.contains(&tx) { rows.scan(tx, columns) } else { rows.versions(Timestamp::MAX, Timestamp::MAX, columns) };
+        let read = if own { rows.scan(tx, columns) } else { rows.versions(Timestamp::MAX, Timestamp::MAX, columns) };
         entries.add(read)?;
         Ok(true)
     }
@@ -264,7 +283,7 @@ fn same_index(a: &IndexDesc, b: &IndexDesc) -> bool {
     a.same_parts(b) && a.method == b.method && a.unique == b.unique
 }
 
-/// The rows of an instance not made: none.
+/// The rows of an instance whose rows are not made, which are none.
 fn no_rows() -> Rows {
     Box::new(std::iter::empty())
 }
@@ -322,7 +341,8 @@ impl TableStorage for Rows_ {
         SCRATCH
     }
     fn begin(&self, tx: TxId, snapshot: Timestamp) -> Result<()> {
-        // Joined only once begun: a failed begin is never ended.
+        // A failed begin is never ended by its transaction, so it leaves
+        // `open` here.
         self.make(tx)?.begin(tx, snapshot).inspect_err(|_| self.ended(tx))
     }
     fn read_mode(&self, tx: TxId, mode: ReadMode) -> Result<()> {
@@ -368,10 +388,10 @@ impl TableStorage for Rows_ {
     }
 }
 
-/// \[DESIGN\] An instance's entries of one of its table's indexes: none
-/// until first written, then an index of its method, built in, in its
-/// instance's pages; or, if `refusing`, entries that could not be made
-/// complete, which refuse every use.
+/// \[DESIGN\] An instance's entries of one of its table's indexes. There
+/// are none until first written. Then they are a built-in index of its
+/// method in its instance's pages. Entries made by `refusing` could not be
+/// made complete, and they refuse every use.
 pub(super) struct Entries {
     desc: TableDesc,
     pub(super) index: IndexDesc,
@@ -380,6 +400,7 @@ pub(super) struct Entries {
 }
 
 impl Entries {
+    /// None yet, of index `index` of `desc`, to be made in `pages`.
     pub(super) fn new(desc: &TableDesc, index: &IndexDesc, pages: &Arc<Pages>) -> Entries {
         Entries { desc: desc.clone(), index: index.clone(), pages: Some(Arc::clone(pages)), made: Mutex::default() }
     }
@@ -389,16 +410,17 @@ impl Entries {
         Entries { desc: desc.clone(), index: index.clone(), pages: None, made: Mutex::default() }
     }
 
+    /// The entries, if they are made.
     fn made(&self) -> Option<Arc<dyn Index>> {
         lock_builtin(&self.made).clone()
     }
 
-    /// An entry of each row `read` gives whose key the index holds
+    /// Adds an entry of each row `read` gives whose key the index holds
     /// (`IndexDesc::holds`).
     ///
     /// # Errors
     ///
-    /// The read's, and the index's.
+    /// Any error of the read or the index.
     fn add(&self, read: Rows) -> Result<()> {
         for each in read {
             let (id, row) = each?;
@@ -421,13 +443,13 @@ impl Entries {
         )
     }
 
-    /// The entries made, if they are not, in the instance's pages: of its
-    /// index's method if it is a built-in one, else of a B-link tree.
+    /// The entries, made in the instance's pages if they are not. They are
+    /// of the index's method if it is a built-in one, else of a B-link tree.
     ///
     /// # Errors
     ///
-    /// SQLCODE -911 if they refuse every use; the pages', and the
-    /// method's, making them.
+    /// SQLCODE -911 if they refuse every use; any error of the pages or
+    /// the method as they are made.
     fn make(&self) -> Result<Arc<dyn Index>> {
         let Some(pages) = &self.pages else { return Err(self.refused()) };
         let mut made = lock_builtin(&self.made);
@@ -437,40 +459,32 @@ impl Entries {
         let types = self.index.key_types(&self.desc).ok_or_else(|| api(format!("[DESIGN] index {} names no column", self.index.name)))?;
         let on = (&self.desc, &self.index);
         let (pool, file) = pages.file()?;
-        let entries: Arc<dyn Index> = if self.index.method == HASH_METHOD {
-            Arc::from(HashMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == RTREE_METHOD {
-            Arc::from(RTreeMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == DISKANN_METHOD {
-            Arc::from(DiskAnnMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == HNSW_METHOD {
-            Arc::from(HnswMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == IVF_METHOD {
-            Arc::from(IvfMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == FULLTEXT_METHOD {
-            // Its documents' places sorted in the database's work areas
-            // (RULES.md D38, D86).
-            let method =
-                FullTextMethod::with_work(pool, file, Arc::clone(&pages.place.work)).with_rankings(Arc::clone(&pages.place.rankings));
-            Arc::from(method.create_on(&types, on)?)
-        } else if self.index.method == JSON_METHOD {
-            Arc::from(JsonMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == ADJACENCY_METHOD {
-            // Of no budget, so read of its tree alone, its pages the
-            // instance's (RULES.md D49).
-            Arc::from(AdjacencyMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == LABELS_METHOD {
-            Arc::from(LabelsMethod::new(pool, file).create_on(&types, on)?)
-        } else if self.index.method == REACHABILITY_METHOD {
-            Arc::from(ReachabilityMethod::new(pool, file).create_on(&types, on)?)
-        } else {
-            Arc::from(BTreeMethod::new(pool, file).create_on(&types, on)?)
+        let entries: Arc<dyn Index> = match self.index.method.as_str() {
+            HASH_METHOD => Arc::from(HashMethod::new(pool, file).create_on(&types, on)?),
+            RTREE_METHOD => Arc::from(RTreeMethod::new(pool, file).create_on(&types, on)?),
+            DISKANN_METHOD => Arc::from(DiskAnnMethod::new(pool, file).create_on(&types, on)?),
+            HNSW_METHOD => Arc::from(HnswMethod::new(pool, file).create_on(&types, on)?),
+            IVF_METHOD => Arc::from(IvfMethod::new(pool, file).create_on(&types, on)?),
+            FULLTEXT_METHOD => {
+                // Its documents' places are sorted in the database's work areas
+                // (RULES.md D38, D86).
+                let method =
+                    FullTextMethod::with_work(pool, file, Arc::clone(&pages.place.work)).with_rankings(Arc::clone(&pages.place.rankings));
+                Arc::from(method.create_on(&types, on)?)
+            }
+            JSON_METHOD => Arc::from(JsonMethod::new(pool, file).create_on(&types, on)?),
+            // It is given no budget, so it is read of its tree alone, in the
+            // instance's pages (RULES.md D49).
+            ADJACENCY_METHOD => Arc::from(AdjacencyMethod::new(pool, file).create_on(&types, on)?),
+            LABELS_METHOD => Arc::from(LabelsMethod::new(pool, file).create_on(&types, on)?),
+            REACHABILITY_METHOD => Arc::from(ReachabilityMethod::new(pool, file).create_on(&types, on)?),
+            _ => Arc::from(BTreeMethod::new(pool, file).create_on(&types, on)?),
         };
         *made = Some(Arc::clone(&entries));
         Ok(entries)
     }
 
-    /// The entries, if made; for refusing entries, the refusal.
+    /// The entries, if made. Refusing entries give their refusal.
     fn read(&self) -> Result<Option<Arc<dyn Index>>> {
         match &self.pages {
             Some(_) => Ok(self.made()),
@@ -483,8 +497,8 @@ impl Entries {
         *lock_builtin(&self.made) = None;
     }
 
-    /// Forgotten, as its index is dropped or replaced: its pages freed in
-    /// the instance's file once no statement reads them.
+    /// Forgets them, as their index is dropped or replaced. Their pages are
+    /// freed in the instance's file once no statement reads them.
     fn discard(&self) {
         if let Some(entries) = lock_builtin(&self.made).take() {
             entries.discard();
@@ -492,8 +506,8 @@ impl Entries {
     }
 }
 
-/// \[EXTENSION\] The adjacency of the session's own rows: none until its
-/// entries are made, as there are no rows to follow.
+/// \[EXTENSION\] The adjacency of the session's own rows. There is none
+/// until its entries are made, as there are no rows to follow.
 impl Adjacency for Entries {
     fn steps(&self, vertex: &Key, direction: Direction, out: &mut Vec<Step>) -> Result<()> {
         let made = self.read()?.and_then(Index::adjacency);
@@ -512,11 +526,13 @@ impl Index for Entries {
     fn adjacency(self: Arc<Self>) -> Option<Arc<dyn Adjacency>> {
         (self.index.method == ADJACENCY_METHOD).then_some(self)
     }
-    /// Those of the entries made, if they are: none, the table is read.
+    /// Those of the entries made, if they are. Else there are none, and the
+    /// table is read.
     fn members(self: Arc<Self>) -> Option<Arc<dyn crate::graph::indexes::Members>> {
         self.made().and_then(Index::members)
     }
-    /// Those of the entries made, if they are: none, no search is pruned.
+    /// Those of the entries made, if they are. Else there are none, and no
+    /// search is pruned.
     fn reachability(self: Arc<Self>) -> Option<Arc<dyn crate::graph::indexes::Reachability>> {
         self.made().and_then(Index::reachability)
     }
@@ -541,7 +557,7 @@ impl Index for Entries {
         }
         if self.index.method == FULLTEXT_METHOD {
             // The projection of the index made of this descriptor (RULES.md
-            // D86); a descriptor it refuses makes no index either.
+            // D86). A descriptor it refuses makes no index either.
             return FullTextMethod::projection(&self.index).ok();
         }
         if self.index.method == JSON_METHOD {

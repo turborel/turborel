@@ -1,5 +1,5 @@
-//! \[DESIGN\] Columns of two tables equated by one value (RULES.md D404):
-//! where a filter over a product holds `a = v` and `b = v`, `a` and `b`
+//! \[DESIGN\] Columns of two tables equated by one value (RULES.md D404).
+//! Where a filter over a product holds `a = v` and `b = v`, `a` and `b`
 //! of different tables of it and `v` one exact number or one `?`, it
 //! holds `a = b` as well, so the join may probe an index of `b`'s table
 //! by `a`'s value, as it may by any other equality of its columns.
@@ -7,7 +7,7 @@
 use crate::logical::{Cond, Expr, LogicalPlan};
 use crate::value::{CompOp, DataType, NormKey, Value};
 
-/// The value two equalities may equate their columns with: an exact
+/// The value two equalities may equate their columns with. It is an exact
 /// number, in its form under which identical numbers are equal, or the
 /// place of a `?` of exact numeric type, which has one value in an
 /// execution.

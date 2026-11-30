@@ -127,7 +127,7 @@ fn round_shift(v: u64, by: u32) -> u64 {
     kept.saturating_add(u64::from(up))
 }
 
-/// `x` rounded to the nearest `f32`, ties to even; infinite past
+/// `x` rounded to the nearest `f32`, ties to even. It is infinite past
 /// `f32::MAX`'s rounding range.
 pub fn single(x: f64) -> f32 {
     f32::from_bits(u32::try_from(BINARY32.of(x)).unwrap_or(u32::MAX))
@@ -185,8 +185,8 @@ const HALF_WORD: u32 = 32;
 /// 2^32, a high half's weight.
 const HIGH_WEIGHT: f64 = 4_294_967_296.0;
 
-/// `x` as an `f64`: exactly while its magnitude is below 2^53, as every
-/// integer sum of a kernel's is.
+/// `x` as an `f64`. It is exact while its magnitude is below 2^53, as
+/// every integer sum of a kernel's is.
 pub fn wide(x: i64) -> f64 {
     let high = i32::try_from(x >> HALF_WORD).unwrap_or_default();
     let low = u32::try_from(x & i64::from(u32::MAX)).unwrap_or_default();
@@ -240,9 +240,9 @@ mod tests {
         assert_eq!(single(f64::NEG_INFINITY), f32::NEG_INFINITY);
     }
 
-    /// Verifies: [EXTENSION] binary16 round trip: every finite half
-    /// widens to an f32 and narrows back to its own bits; halfway cases
-    /// round to even; 65520 overflows to infinity, 65504 is the largest.
+    /// Verifies: [EXTENSION] binary16 round trips. Every finite half
+    /// widens to an f32 and narrows back to its own bits. Halfway cases
+    /// round to even. 65520 overflows to infinity, and 65504 is the largest.
     #[test]
     fn half_round_trips_and_rounds_to_even() {
         for bits in 0..=u16::MAX {
@@ -256,13 +256,28 @@ mod tests {
         assert_eq!(half(half_bits(65504.0)), 65504.0);
         assert!(half(half_bits(65520.0)).is_infinite());
         assert_eq!(half(half_bits(65519.0)), 65504.0);
-        // 1 + 2^-11 is halfway between 1 and 1 + 2^-10: ties to 1 (even).
+        // 1 + 2^-11 is halfway between 1 and 1 + 2^-10, so it ties to 1 (even).
         assert_eq!(half(half_bits(1.0 + 2_f64.powi(-11))), 1.0);
         // 1 + 3 * 2^-11 ties up to 1 + 2^-9 (even).
         assert_eq!(f64::from(half(half_bits(1.0 + 3.0 * 2_f64.powi(-11)))), 1.0_f64 + 2_f64.powi(-9));
         assert_eq!(f64::from(half(half_bits(0.1))), 0.099_975_585_937_5_f64);
         assert_eq!(half(half_bits(2_f64.powi(-24))), HALF_SUBNORMAL_UNIT);
         assert_eq!(half(half_bits(2_f64.powi(-26))), 0.0);
+    }
+
+    /// Verifies: [EXTENSION] binary16 of a binary32, as the DiskANN nodes
+    /// and the sparse index's weights store it. A value below half the
+    /// least subnormal goes to a zero of its sign, past 65504 to infinity,
+    /// and a NaN to the quiet NaN.
+    #[test]
+    fn half_of_a_single_keeps_sign_infinity_and_nan() {
+        let of = |x: f32| half_bits(f64::from(x));
+        assert_eq!(of(-1.0e-9_f32), 0x8000);
+        assert_eq!(of(70_000.0_f32), 0x7c00);
+        assert_eq!(of(-f32::INFINITY), 0xfc00);
+        assert_eq!(of(f32::NAN), 0x7e00);
+        assert_eq!(half(of(-0.333_333_34_f32)), -0.333_251_95_f32);
+        assert_eq!(half(of(HALF_SUBNORMAL_UNIT)), HALF_SUBNORMAL_UNIT);
     }
 
     /// Verifies: [EXTENSION] integral gives an integer only for integral

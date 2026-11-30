@@ -1,4 +1,4 @@
-//! XML indexes read by the planner (RULES.md D106): XMLEXISTS in WHERE and
+//! XML indexes read by the planner (RULES.md D106). XMLEXISTS in WHERE and
 //! ON, XMLQUERY NULL ON EMPTY IS NOT NULL and XMLTABLE's row pattern,
 //! each of a path reduced to a lookup, the rows it gives fetched and
 //! checked, so the results are those of a full read; a conjunct that can
@@ -20,7 +20,7 @@ const ROWS: usize = 240;
 /// The names of the items, by row.
 const NAMES: [&str; 4] = ["pen", "ink", "cap", "it's"];
 
-/// The document of row `k`: an order, of no item every tenth, of a note
+/// The document of row `k`, an order, of no item every tenth, of a note
 /// every seventh, in a namespace every eleventh, else of an item of a
 /// name, a price as an attribute and an element, a quantity, and every
 /// thirtieth a gift.
@@ -41,7 +41,7 @@ fn document(k: usize) -> String {
     }
 }
 
-/// Schema A: table T (K INTEGER, X XML(DOCUMENT), S XML) of `ROWS` rows,
+/// Schema A holds table T (K INTEGER, X XML(DOCUMENT), S XML) of `ROWS` rows,
 /// S each row's document as XML(SEQUENCE), and its null row 0.
 fn database() -> Database {
     let db = Database::new();
@@ -63,7 +63,7 @@ fn plan(a: &Session, query: &str) -> String {
     explained.split("-- physical:").nth(1).unwrap_or_default().to_owned()
 }
 
-/// The conditions on T's rows the tests ask of each index: paths, their
+/// The conditions on T's rows the tests ask of each index. They are paths, their
 /// predicates and comparisons, of every shape a lookup takes, and some
 /// that reduce to none.
 const CONDITIONS: [&str; 28] = [
@@ -103,8 +103,8 @@ fn keys(a: &Session, condition: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §8.4, §6.18] RULES.md
-/// D34, D106: of each XML index method, every condition gives the rows a
-/// full read gives: a lookup's rows are fetched and checked, so an index
+/// D34, D106. Of each XML index method, every condition gives the rows a
+/// full read gives. A lookup's rows are fetched and checked, so an index
 /// changes no result.
 #[test]
 fn each_index_gives_the_rows_of_a_full_read() {
@@ -123,7 +123,7 @@ fn each_index_gives_the_rows_of_a_full_read() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, D106: EXPLAIN shows the XML index
+/// Verifies: [EXTENSION] RULES.md D34, D106. EXPLAIN shows the XML index
 /// read for a condition it finds the rows of, by its method, the path and
 /// comparison its lookup selects by of the column; a full read for a
 /// condition of no lookup, or of a column the index is not of.
@@ -169,7 +169,7 @@ fn alike_with_each_index(a: &Session, query: &str) -> (Vec<String>, String) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §7.1 SR4h] RULES.md
-/// D106: XMLTABLE joined to the rows of T has its row pattern an implied
+/// D106. XMLTABLE joined to the rows of T has its row pattern an implied
 /// filter of them, which an index finds the rows of, each checked by
 /// XMLTABLE itself, not by a filter; a LEFT join, which keeps every row,
 /// has none; the results are a full read's, with a filter of the
@@ -196,7 +196,7 @@ fn xmltable_reads_the_rows_of_its_row_pattern() {
     assert_eq!(kept.len(), ROWS);
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c] RULES.md D106:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c] RULES.md D106.
 /// XMLEXISTS in a join's ON condition, of one operand's column, finds that
 /// operand's rows by an index, as in WHERE, of an inner join and of the
 /// inner operand of a LEFT join; the results are a full read's.
@@ -220,7 +220,7 @@ fn on_conditions_read_by_an_index() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery
-/// §3.5.2] RULES.md D15, D106: a row whose value a numeric comparison
+/// §3.5.2] RULES.md D15, D106. A row whose value a numeric comparison
 /// cannot cast fails the query, err:FORG0001, with an index as without,
 /// as the lookup gives it; a conjunct that can raise an error keeps the
 /// full read, and raises it.
@@ -244,7 +244,7 @@ fn errors_are_raised_as_by_a_full_read() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §6.18 GR1a ii 2 B
-/// III] RULES.md D15, D106: the index of a column of XML(SEQUENCE) gives
+/// III] RULES.md D15, D106. The index of a column of XML(SEQUENCE) gives
 /// a value of other than one node, which fails its query as its context
 /// item, SQLSTATE 2200V, as a full read does; and it is not read for a
 /// query of another column.
@@ -262,7 +262,7 @@ fn a_sequence_columns_index_gives_its_failing_values() {
     assert!(!plan(&a, other).contains("IndexScan"), "an index of another column: {}", plan(&a, other));
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6] RULES.md D106: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §17.6] RULES.md D106. A
 /// prepared statement reads an index by its XMLEXISTS whatever values its
 /// parameters are given, its rows a full read's of each.
 #[test]
@@ -290,7 +290,7 @@ fn prepared_statements_read_by_an_index() {
     assert_eq!(fetched(&a, "SELECT K FROM T WHERE XMLEXISTS('(' PASSING BY REF X)").unwrap_err().code, Code::Data);
 }
 
-/// Verifies: [EXTENSION] [XQuery §3.2.2] RULES.md D34, D106: XML_PRIMARY
+/// Verifies: [EXTENSION] [XQuery §3.2.2] RULES.md D34, D106. XML_PRIMARY
 /// answers an exact query of a row from its entries alone, a filter of an
 /// ancestor among it, and the condition is then no filter's, EXPLAIN
 /// saying so; a query not exact, as a numeric comparison is, keeps the
@@ -315,7 +315,7 @@ fn the_primary_answers_exact_queries() {
     a.run("DELETE FROM T WHERE XMLEXISTS('/order[@id = \"83\"]/item/name' PASSING BY REF X)").unwrap();
     assert_eq!(rows(&a, "SELECT K FROM T WHERE K > 1000 OR K = 83").unwrap(), ["1079"]);
     assert_eq!(rows(&a, "SELECT COUNT(*) FROM T").unwrap(), [format!("{}", ROWS - 1)]);
-    // Rows the index still has entries of: one deleted, one made null.
+    // Rows the index still has entries of, one deleted, one made null.
     a.run("UPDATE T SET X = NULL WHERE K = 1079").unwrap();
     let gone = "SELECT K FROM T WHERE XMLEXISTS('/order[@id = \"83\"]/item' PASSING BY REF X) OR XMLEXISTS('/order[@id = \"79\"]/item' PASSING BY REF X)";
     assert_eq!(rows(&a, gone).unwrap(), Vec::<String>::new());
@@ -324,8 +324,8 @@ fn the_primary_answers_exact_queries() {
         assert!(plan(&a, &one).contains("answered by the index"), "{}", plan(&a, &one));
         assert_eq!(rows(&a, &one).unwrap(), Vec::<String>::new(), "{id}");
     }
-    // Values longer than the primary keeps whole, alike in what it keeps:
-    // each answer is checked against the value itself.
+    // Values longer than the primary keeps whole, alike in what it keeps,
+    // so each answer is checked against the value itself.
     let long = "x".repeat(600);
     for (k, end) in [(2001, "a"), (2002, "b")] {
         let d = format!("<order><item><name>{long}{end}</name></item></order>");

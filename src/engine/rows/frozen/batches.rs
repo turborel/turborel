@@ -1,30 +1,30 @@
 //! \[DESIGN\] A column store table's rows by batch (`TableStorage::scan_batches`,
-//! RULES.md D31), in no particular order: first its frozen rows, a vector
-//! at a time, each column's values straight from its chunks, no row made;
-//! then the tree's rows, as the reader sees them. The chunks the scan's
-//! conditions cannot match are skipped; the rows of the rest, and the
-//! tree's, are given for the filter to judge, as it judges every row
+//! RULES.md D31), in no particular order. First come its frozen rows, a
+//! vector at a time, each column's values straight from its chunks, no row
+//! made. Then come the tree's rows, as the reader sees them. The chunks the
+//! scan's conditions cannot match are skipped. The rows of the rest, and
+//! the tree's, are given for the filter to judge, as it judges every row
 //! given. A vector of integers kept as runs says so (`Ints::with_runs`),
 //! so the filter and the set functions work once a run.
 //!
 //! Of a frozen run, the conjuncts the scan can judge (`columns/judged.rs`,
-//! RULES.md D360) are judged first, of their own columns alone, and the
-//! other columns decoded only at the rows they keep (`batches/run.rs`); the
+//! RULES.md D360) are judged first, of their own columns alone. The other
+//! columns are decoded only at the rows they keep (`batches/run.rs`). The
 //! rows kept of a group's runs are gathered until they make half a batch,
 //! so batches stay large. A column asked for late (RULES.md D361) is not
 //! decoded at all, but given as the places of its rows in the group and
 //! the group to decode them of (`frozen/late.rs`).
 //!
 //! As a group is taken up, the pages of the chunks its runs are read from
-//! are asked to be read ahead, a window at a time (`columns/ahead.rs`);
-//! each chunk a run reads is opened once for the group's runs, and let go
+//! are asked to be read ahead, a window at a time (`columns/ahead.rs`).
+//! Each chunk a run reads is opened once for the group's runs, and let go
 //! as the runs pass it or the next group is taken up
 //! (`columns/prepared.rs`).
 //!
 //! A group's rows the tree has entries for are read from them as the group
 //! is taken up, the tree read once over its range of row ids, in whatever
-//! order its rows are (COLUMNSTORE.ORDER), and that range then left out of
-//! the tree's rows read last: a freeze meanwhile may take out an entry of
+//! order its rows are (COLUMNSTORE.ORDER). That range is then left out of
+//! the tree's rows read last. A freeze meanwhile may take out an entry of
 //! a row frozen before (`freeze.rs`), whose group's row is the same, so
 //! each row is read once, of the one or the other.
 
@@ -60,7 +60,7 @@ pub(in crate::engine::rows) struct Batched {
     table: Arc<RowTable>,
     reader: Reader,
     columns: Vec<usize>,
-    /// The condition, which skips chunks; the filter judges every row given.
+    /// The condition, which skips chunks. The filter judges every row given.
     condition: Option<Conjunction>,
     /// The conjuncts of the condition judged of a run before its other
     /// columns are decoded (RULES.md D360).
@@ -69,8 +69,8 @@ pub(in crate::engine::rows) struct Batched {
     /// read decodes them of, if any is.
     late: Vec<usize>,
     source: Option<Arc<dyn LateSource>>,
-    /// The columns given measured, late with their values' octet lengths
-    /// (RULES.md D1267, `batches/measured.rs`).
+    /// The columns given measured, that is late with their values' octet
+    /// lengths (RULES.md D1267, `batches/measured.rs`).
     measured: Vec<usize>,
     /// The rows kept of the group being read, not yet given, and the
     /// columns judging decoded of them (RULES.md D366).
@@ -99,14 +99,14 @@ pub(in crate::engine::rows) struct Batched {
     ramp: Ramp,
     /// \[DESIGN\] (RULES.md D1266) What it judged of a batch of frozen
     /// rows as it made the batch (`run.rs`), until it is taken with that
-    /// batch (`batches/vetted.rs`): nothing is noted of a batch of the
+    /// batch (`batches/vetted.rs`). Nothing is noted of a batch of the
     /// tree's rows, which it judges nothing of.
     vetted: Option<Vetted>,
 }
 
 impl Batched {
     /// The batches of `table`'s rows `reader` sees, of `columns`, only those
-    /// `condition` matches if given; `directory` its groups.
+    /// `condition` matches if given. `directory` holds its groups.
     pub(in crate::engine::rows) fn new(
         table: Arc<RowTable>,
         (reader, directory): (Reader, Arc<Directory>),
@@ -138,11 +138,11 @@ impl Batched {
         }
     }
 
-    /// As `new`, of a morsel of a split scan alone (RULES.md D290, D354),
-    /// whose `directory` holds only the groups within its row ids, its
-    /// tree's rows those of `zones`, the ranges of the morsel's ids the
-    /// condition may match, as the split judged its table's zones once
-    /// for all its morsels (RULES.md D1052), each batch of them whole.
+    /// As `new`, of a morsel of a split scan alone (RULES.md D290, D354).
+    /// Its `directory` holds only the groups within its row ids. Its tree's
+    /// rows are those of `zones`, the ranges of the morsel's ids the
+    /// condition may match, as the split judged its table's zones once for
+    /// all its morsels (RULES.md D1052). Each batch of them is whole.
     pub(in crate::engine::rows) fn within(
         table: Arc<RowTable>,
         (reader, directory): (Reader, Arc<Directory>),
@@ -153,14 +153,14 @@ impl Batched {
         Batched { delta, ramp: Ramp::whole(), ..Batched::new(table, (reader, directory), columns, condition) }
     }
 
-    /// As it is, `late`, those of its columns asked for late, given so
+    /// As it is, with `late`, those of its columns asked for late, given so
     /// (RULES.md D361).
     pub(in crate::engine::rows) fn with_late(mut self, late: &[usize]) -> Batched {
         self.late = late.iter().copied().filter(|c| self.columns.contains(c)).collect();
         self
     }
 
-    /// As it is, the columns of `late` given late (`with_late`) and
+    /// As it is, with the columns of `late` given late (`with_late`) and
     /// those of `measured` given measured (RULES.md D1267).
     pub(in crate::engine::rows) fn asked(self, (late, measured): (&[usize], &[usize])) -> Batched {
         let mut asked = self.with_late(late);
@@ -170,9 +170,9 @@ impl Batched {
     }
 
     /// Takes up the next group, its runs a vector at most each, and the
-    /// tree's entries in its range; whether there was one. A group the
-    /// condition cannot match by its summary is passed over unread, the
-    /// tree's entries in its range read with the rest.
+    /// tree's entries in its range. Gives whether there was one. A group the
+    /// condition cannot match by its summary is passed over unread, and the
+    /// tree's entries in its range are read with the rest.
     fn next_group(&mut self) -> Result<bool> {
         let Some(entry) = self.directory.groups.get(self.next_group).cloned() else { return Ok(false) };
         self.group = None;
@@ -193,9 +193,9 @@ impl Batched {
         let vector = u32::try_from(VECTOR_ROWS).unwrap_or(u32::MAX);
         let (candidates, order) = read_ordered(&group, &pages, self.condition.as_ref())?;
         self.judgment.order_by(&order);
-        // A late column's pages are read only as it is decoded.
-        // A measured column's are read by the scan, which takes its lengths of
-        // them, unless the group keeps its lengths apart (RULES.md D1319).
+        // A late column's pages are read only as it is decoded. A measured
+        // column's are read by the scan, which takes its lengths of them,
+        // unless the group keeps its lengths apart (RULES.md D1319).
         let read =
             |c: &usize| !self.late.contains(c) && !self.measured.contains(c) || self.measured.contains(c) && group.lane(*c).is_none();
         let eager: Vec<usize> = self.columns.iter().copied().filter(read).collect();
@@ -218,7 +218,7 @@ impl Batched {
     }
 
     /// The record, unsealed, of the tree's entry of `id`, `newest`, as the
-    /// reader sees it, if it sees the row. Not judged here: the filter
+    /// reader sees it, if it sees the row. It is not judged here. The filter
     /// judges every row given over its vectors, and a record is decoded
     /// whole whatever is judged of it (`gathered.rs`), so judging it here
     /// would save no decoding, as judging a frozen run does (`run.rs`).
@@ -249,8 +249,8 @@ impl Batched {
     }
 
     /// The positions from `from` to `to` of the group being read whose rows
-    /// the tree has no entry for: none if it has an entry for none of the
-    /// group's, every position then given, no list made of them.
+    /// the tree has no entry for. None if it has an entry for none of the
+    /// group's, so every position is given and no list is made of them.
     fn unshadowed(&self, (from, to): (u32, u32)) -> Option<Vec<u32>> {
         let Some((_, ids, shadowed)) = &self.group else { return Some(Vec::new()) };
         if shadowed.is_empty() {

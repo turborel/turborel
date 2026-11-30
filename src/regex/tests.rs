@@ -1,4 +1,4 @@
-//! Tests of XQuery regular expressions: what is one, and what matches.
+//! Tests of XQuery regular expressions, of what is one and what matches.
 
 use super::*;
 
@@ -17,7 +17,7 @@ fn spans(pattern: &str, text: &str) -> Vec<Option<(usize, usize)>> {
     (0..=r.groups()).map(|g| found.get(g)).collect()
 }
 
-/// Verifies: [EXTENSION] [F&O 3.1 §5.6.3] fn:matches's examples: a
+/// Verifies: [EXTENSION] [F&O 3.1 §5.6.3] fn:matches's examples. A
 /// substring matches unless `^` or `$` anchors the pattern; `s` lets `.`
 /// match a newline, `m` anchors at each line, `i` ignores case.
 #[test]
@@ -33,7 +33,7 @@ fn the_examples_of_fn_matches() {
     assert!(matches("kiki", "i", poem));
 }
 
-/// Verifies: [EXTENSION] [F&O 3.1 §5.6.2] the flags' examples: `x` drops
+/// Verifies: [EXTENSION] [F&O 3.1 §5.6.2] the flags' examples. `x` drops
 /// white space outside a class; `q` makes every character itself, beside
 /// `i` too.
 #[test]
@@ -247,16 +247,19 @@ fn character_groups() {
     assert!(matches("^[^a-[b]]$", "", "c") && !matches("^[^a-[b]]$", "", "b"));
 }
 
-/// Verifies: [DESIGN] RULES.md D18, D61 the limits: a program past
+/// Verifies: [DESIGN] RULES.md D18, D61 the limits. A program past
 /// `MAX_INSTRUCTIONS`, groups nested past their limit and a search with
 /// back-references past `MAX_STEPS` are SQLCODE -900; a pattern that
 /// would take a backtracking matcher exponential time but has no
 /// back-reference is matched at once.
+/// An empty group of a vast least count compiles at once.
 #[test]
 fn limits() {
     let code = |p: &str| Regex::new(p, "").err().map(|e| e.code);
     assert_eq!(code("a{9000}"), Some(Code::Unsupported));
     assert_eq!(code("a{99999999999}"), Some(Code::Unsupported));
+    assert_eq!(code("(?:){4294967295}"), None);
+    assert_eq!(code("(?:){0,4294967295}"), Some(Code::Unsupported));
     assert_eq!(code(&format!("{}a{}", "(".repeat(70), ")".repeat(70))), Some(Code::Unsupported));
     assert_eq!(code(&format!("{}a{}", "(".repeat(30), ")".repeat(30))), None);
     let hostile = Regex::new("(a|aa)*\\1c", "").unwrap();
@@ -309,8 +312,8 @@ fn xquery_matches(pattern: &str, flag: &str, text: &str) -> bool {
     Regex::xquery(pattern, flag).unwrap().is_match(text).unwrap()
 }
 
-/// Verifies: [EXTENSION] [XQueryFO §7.6.1, §7.6.1.1] XQuery 1.0's dialect:
-/// a newline is a line feed alone, so `.` matches a carriage return and
+/// Verifies: [EXTENSION] [XQueryFO §7.6.1, §7.6.1.1] XQuery 1.0's dialect.
+/// A newline is a line feed alone, so `.` matches a carriage return and
 /// NEL, `^` and `$` of a line are at line feeds only, and `$` matches at
 /// the end after a final line feed too; `\s` and `\S` are XML Schema's;
 /// under `s` `.` matches a line feed; `(?:` and the flag `q` are none,

@@ -11,9 +11,9 @@
 //! raises no warning if its plan holds no subquery, no invocation and no
 //! warning an expression carries, has no window, and each set function
 //! of it takes no argument or a column that holds no null, so no null
-//! value is eliminated [ISO/IEC 9075:1992 §6.5 GR1b]: one declared so,
-//! or one a filter below the set function compares, which keeps no row
-//! of a null there, as the comparison is unknown [§8.2 GR1a].
+//! value is eliminated [ISO/IEC 9075:1992 §6.5 GR1b]. Such a column is
+//! one declared so, or one a filter below the set function compares, which
+//! keeps no row of a null there, as the comparison is unknown [§8.2 GR1a].
 
 use super::filled::never_null;
 use super::pure::plan_raises;
@@ -29,8 +29,8 @@ pub(crate) fn quiet(s: &Subquery, db: &State) -> bool {
     silent && !plan_raises(&s.plan, &RuleContext { db, seen: &crate::physical::Seen::default() })
 }
 
-/// Whether `plan`, `depth` operators down, raises no warning: its
-/// expressions none, its operators and set functions none.
+/// Whether `plan`, `depth` operators down, raises no warning, neither of
+/// its expressions nor of its operators and set functions.
 fn warns_none(plan: &LogicalPlan, catalog: &dyn Catalog, depth: usize) -> bool {
     let mut silent = true;
     drop(map_plan_exprs(plan.clone(), &mut |e| {
@@ -69,7 +69,7 @@ fn expr_silent(e: &Expr) -> bool {
 
 /// Whether each operator of `plan`, `depth` down, is one that raises no
 /// warning of its own, each grouping's set functions of no argument or
-/// of a column that holds no null; past `MAX_JUDGED_DEPTH` none is
+/// of a column that holds no null. Past `MAX_JUDGED_DEPTH` none is
 /// (RULES.md R-CF-6).
 fn nodes_silent(plan: &LogicalPlan, catalog: &dyn Catalog, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {
@@ -109,9 +109,9 @@ fn nodes_silent(plan: &LogicalPlan, catalog: &dyn Catalog, depth: usize) -> bool
 }
 
 /// Whether column `column` of `plan`'s rows holds no null, `depth`
-/// operators down: one a filter compares or judges IS NOT NULL, through
-/// projections of columns, else as `never_null` judges it; past
-/// `MAX_JUDGED_DEPTH` not known (RULES.md R-CF-6).
+/// operators down. It does if a filter compares it or judges it IS NOT
+/// NULL, through projections of columns, else as `never_null` judges it.
+/// Past `MAX_JUDGED_DEPTH` it is not known (RULES.md R-CF-6).
 fn filled(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {
         return false;
@@ -130,7 +130,7 @@ fn filled(plan: &LogicalPlan, column: usize, catalog: &dyn Catalog, depth: usize
 }
 
 /// Whether `c`, a conjunct of a filter, is not true of a row whose column
-/// `column` is null: a comparison of the column, or its IS NOT NULL.
+/// `column` is null, as a comparison of the column or its IS NOT NULL is.
 fn rejects(c: &Cond, column: usize) -> bool {
     let is = |e: &Expr| if let Expr::Column(at) = e { *at == column } else { false };
     match c {
@@ -153,7 +153,7 @@ fn rejects(c: &Cond, column: usize) -> bool {
     }
 }
 
-// Unit tests: what raises nothing and warns of nothing, and each refusal
+// Unit tests of what raises nothing and warns of nothing, and of each refusal
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

@@ -1,17 +1,17 @@
 //! \[DESIGN\] The subexpressions of a condition that `hoist_raising_expressions`
-//! makes columns of an operand (RULES.md D373): each maximal one that reads
-//! the columns of one operand alone and can raise an error, or is a sort
+//! makes columns of an operand (RULES.md D373). Each is a maximal one that
+//! reads the columns of one operand alone, can raise an error or is a sort
 //! key, and gives the same value of the same row each time.
 //!
 //! The search goes down only through what is evaluated whenever the
-//! condition is: the operands of comparisons, AND, OR and NOT
+//! condition is. That is the operands of comparisons, AND, OR and NOT
 //! [X3.135-1986 §5.18 GR2], arithmetic, the arguments of a function, a
 //! CAST, a sort key and a truth value. It does not go into a CASE, whose
 //! results and later conditions are evaluated only when the ones before
 //! select them [ISO/IEC 9075:1992 §6.9 GR1, GR2], nor into a subquery or an
 //! invoked routine. An expression that draws a value of a sequence
 //! generator, invokes a routine, is a subquery, calls a function that is
-//! not deterministic, or raises a warning is never taken: computed once
+//! not deterministic, or raises a warning is never taken. Computed once
 //! for each row of its operand, it would give its value fewer times than
 //! for each row of the product.
 
@@ -59,15 +59,15 @@ impl<'p> Operands<'p> {
         columns.iter().all(|&c| self.of(c) == Some(first)).then_some(first)
     }
 
-    /// Whether the search looks into the conjunct `c`: it reads two
-    /// operands or more, and can raise or compares sort keys.
+    /// Whether the search looks into the conjunct `c`. It does if `c` reads
+    /// two operands or more, and can raise or compares sort keys.
     pub(super) fn searched(&self, c: &Cond) -> bool {
         let mut keyed = false;
         c.for_each_expr(&mut |e| keyed = keyed || has_sort_key(e, 0));
         (keyed || c.can_raise()) && self.read_by(c) > 1
     }
 
-    /// Whether the part `e` of operand `at` is worth a column: a sort key,
+    /// Whether the part `e` of operand `at` is worth a column, as a sort key
     /// or one that can raise by its columns' declared types. A part that
     /// cannot raise by them is left where it is, as the enumeration judges
     /// it so too (`physical/enumerate/extract.rs`).
@@ -88,7 +88,7 @@ impl<'p> Operands<'p> {
     }
 }
 
-/// A subexpression taken: its operand, and it, over the join's columns.
+/// A subexpression taken, with its operand, over the join's columns.
 pub(super) struct Found {
     pub(super) at: usize,
     pub(super) expr: Expr,
@@ -97,9 +97,9 @@ pub(super) struct Found {
 /// Which subexpressions of an operand may be taken.
 pub(super) type Allowed<'a> = &'a dyn Fn(usize, &Expr) -> bool;
 
-/// The search: the operands, which subexpressions may be taken, and those
-/// taken so far, the `k`th read where it was as the join's column
-/// `width + k`.
+/// The search. It holds the operands, which subexpressions may be taken,
+/// and those taken so far, the `k`th read where it was as the join's
+/// column `width + k`.
 pub(super) struct Finder<'a, 'p> {
     operands: &'a Operands<'p>,
     allowed: Allowed<'a>,
@@ -160,7 +160,7 @@ fn has_sort_key(e: &Expr, depth: usize) -> bool {
     keyed
 }
 
-/// Whether the search goes into `e`'s parts: those evaluated whenever it is.
+/// Whether the search goes into `e`'s parts, as those evaluated whenever it is.
 fn descends(e: &Expr) -> bool {
     match e {
         Expr::Neg(_) | Expr::Arith(..) | Expr::Call(..) | Expr::Cast(..) | Expr::Domain(..) | Expr::SortKey(..) | Expr::Truth(_) => true,
@@ -177,7 +177,7 @@ fn descends(e: &Expr) -> bool {
 }
 
 /// Whether `e` gives the same value of the same row each time, and raises
-/// no warning: no sequence generator, routine, subquery or function that
+/// no warning. No sequence generator, routine, subquery or function that
 /// is not deterministic is in it.
 pub(super) fn pure(e: &Expr, depth: usize) -> bool {
     if depth > MAX_JUDGED_DEPTH {

@@ -1,16 +1,16 @@
-//! \[DESIGN\] A node's key as it lies in the node (RULES.md D500): the
+//! \[DESIGN\] A node's key as it lies in the node (RULES.md D500). It is the
 //! prefix every key of the node shares, kept once, and the key's own tail,
 //! which together are the key. Keys compare, copy and test as the bytes
 //! they stand for, so no caller joins the two pieces to read a key.
 
 use std::cmp::Ordering;
 
-/// \[DESIGN\] Bytes of a key head: the first bytes of a key's tail, kept
-/// beside its slot and compared as one integer (Müller, Benson and Leis,
-/// "B-Trees Are Back", 2025, §3).
+/// \[DESIGN\] Bytes of a key head. A head is the first bytes of a key's
+/// tail, kept beside its slot and compared as one integer (Müller, Benson
+/// and Leis, "B-Trees Are Back", 2025, §3).
 pub(in crate::engine::tree) const HEAD: usize = 2;
 
-/// A key of a node: its prefix, shared by the node's keys, then its tail.
+/// A key of a node, its prefix, shared by the node's keys, then its tail.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::engine::tree) struct KeyRef<'a> {
     prefix: &'a [u8],
@@ -58,8 +58,13 @@ impl<'a> KeyRef<'a> {
     pub(in crate::engine::tree) fn cmp_bytes(&self, other: &[u8]) -> Ordering {
         let (head, rest) = other.split_at_checked(self.prefix.len()).unwrap_or((other, &[]));
         match self.prefix.get(..head.len()).unwrap_or(self.prefix).cmp(head) {
-            Ordering::Equal if head.len() < self.prefix.len() => Ordering::Greater,
-            Ordering::Equal => self.tail.cmp(rest),
+            Ordering::Equal => {
+                if head.len() < self.prefix.len() {
+                    Ordering::Greater
+                } else {
+                    self.tail.cmp(rest)
+                }
+            }
             unequal @ (Ordering::Less | Ordering::Greater) => unequal,
         }
     }
@@ -81,8 +86,8 @@ impl<'a> KeyRef<'a> {
     }
 }
 
-/// The head of `tail`: its first `HEAD` bytes, zeros past its end, as a
-/// big-endian integer, so heads order as their tails do, or are equal.
+/// The head of `tail`. It is its first `HEAD` bytes, zeros past its end, as
+/// a big-endian integer, so heads order as their tails do, or are equal.
 pub(in crate::engine::tree) fn head_of(tail: &[u8]) -> u16 {
     let mut head = [0_u8; HEAD];
     for (to, from) in head.iter_mut().zip(tail) {

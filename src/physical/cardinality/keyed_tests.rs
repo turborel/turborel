@@ -1,5 +1,5 @@
 //! Unit tests of the join estimates from keys and bounds (RULES.md D384,
-//! D385): a join on a composite key, on a referential constraint, the
+//! D385). A join on a composite key, on a referential constraint, the
 //! bound of an equality to a key, bounds never below the true rows, and
 //! the pairs' corrections giving one answer for every order of a set,
 //! and a guessed column bounded by a declared key of its class (D1157).
@@ -8,11 +8,11 @@ use super::Estimates;
 use super::joins::Classes;
 use crate::db::{Database, Session};
 
-/// Schema H, shaped as an order's lines and a part's offers: PS of 800
-/// rows, each of 200 parts offered by 4 of 20 suppliers, its key both,
-/// QTY each offer's number; LI of 2,000 lines, each of one offer, with
-/// no constraint; LF the same lines, referencing PS; P of 200 parts, its
-/// key PK. Statistics gathered.
+/// Schema H, shaped as an order's lines and a part's offers. PS has 800
+/// rows, each of 200 parts offered by 4 of 20 suppliers, its key both, and
+/// QTY each offer's number. LI has 2,000 lines, each of one offer, with no
+/// constraint. LF has the same lines, referencing PS. P has 200 parts, its
+/// key PK. Statistics are gathered.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -59,10 +59,10 @@ fn close(estimate: f64, actual: f64) -> bool {
     estimate <= 1.5_f64 * actual && estimate >= actual / 1.5_f64
 }
 
-/// Verifies: [DESIGN] RULES.md D384: a join of every line to its one
+/// Verifies: [DESIGN] RULES.md D384. A join of every line to its one
 /// offer, on both columns of the offers' key, is estimated as the lines'
 /// rows, not as one in each column's distinct values multiplied, which
-/// gives a fifth of them; and so with the lines filtered.
+/// gives a fifth of them. So it is with the lines filtered.
 #[test]
 fn a_join_on_a_composite_key_keeps_each_line_once() {
     let (_db, s) = database();
@@ -74,7 +74,7 @@ fn a_join_on_a_composite_key_keeps_each_line_once() {
     assert!(close(alone, 8_000.0_f64), "one column alone is not corrected: {alone}");
 }
 
-/// Verifies: [DESIGN] RULES.md D384: a join on a referential constraint
+/// Verifies: [DESIGN] RULES.md D384. A join on a referential constraint
 /// whose referencing columns are NOT NULL keeps the referencing rows
 /// times the share of the referenced rows the other filter keeps.
 #[test]
@@ -86,9 +86,9 @@ fn a_join_on_a_referential_constraint_is_exact() {
     assert!(close(rows, truth), "{rows} of {truth}");
 }
 
-/// Verifies: [DESIGN] RULES.md D385: an equality of a key to one value
+/// Verifies: [DESIGN] RULES.md D385. An equality of a key to one value
 /// keeps at most one row, and a join to a key at most the other side's
-/// bound; a filter of no equality bounds nothing past its table.
+/// bound. A filter of no equality bounds nothing past its table.
 #[test]
 fn a_key_bounds_its_equality_and_its_join() {
     let (_db, s) = database();
@@ -113,7 +113,7 @@ impl Seeded {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D385: on random small tables of skewed
+/// Verifies: [DESIGN] RULES.md D385. On random small tables of skewed
 /// values, the bound of every join and filter asked is never below the
 /// rows it gives, counted exhaustively, and no estimate passes its bound.
 #[test]
@@ -150,7 +150,7 @@ fn bounds_are_never_below_the_true_rows() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D302, D384: with pairs of relations
+/// Verifies: [DESIGN] RULES.md D302, D384. With pairs of relations
 /// corrected, every order of joining a set still gives it the same rows,
 /// each pair's factor counted once both its relations are in.
 #[test]
@@ -178,8 +178,8 @@ fn corrected_pairs_give_one_answer_for_every_order() {
     assert!((fraction(&[0, 2]) - 1.0_f64).abs() < 1e-12_f64, "and not to a set of one of them");
 }
 
-/// Verifies: [DESIGN] RULES.md D385: an estimate above a bound it is
-/// told is lowered to it, and the lesser bound kept; one below is kept.
+/// Verifies: [DESIGN] RULES.md D385. An estimate above a bound it is
+/// told is lowered to it, and the lesser bound kept. One below is kept.
 #[test]
 fn an_estimate_is_clamped_to_its_bound() {
     let lowered = super::Card { rows: 10.0_f64, upper: f64::INFINITY }.bounded(3.0_f64);
@@ -188,9 +188,9 @@ fn an_estimate_is_clamped_to_its_bound() {
     assert!((kept.rows - 2.0_f64).abs() < f64::EPSILON && (kept.upper - 5.0_f64).abs() < f64::EPSILON);
 }
 
-/// Verifies: [DESIGN] RULES.md D385: rows written since the statistics
+/// Verifies: [DESIGN] RULES.md D385. Rows written since the statistics
 /// pass may all hold one value, so the bound of an equality to it and of
-/// a join on it stays above the rows they give; fewer rows are written
+/// a join on it stays above the rows they give. Fewer rows are written
 /// than call for another pass (STATISTICS.REFRESH_ROWS).
 #[test]
 fn a_table_changed_since_its_pass_keeps_its_bound() {
@@ -235,15 +235,15 @@ fn paired_through(declared: &str) -> f64 {
     1_500.0_f64 * 100.0_f64 * classes.fraction(|r| r < 2)
 }
 
-/// Verifies: [DESIGN] RULES.md D1157: without statistics, a column taken
+/// Verifies: [DESIGN] RULES.md D1157. Without statistics, a column taken
 /// as a key, of its table's rows, is counted of no more values than a key
 /// NOT NULL its class equates, declared alone by a PRIMARY KEY or a
-/// UNIQUE: customers and suppliers paired on the nation their class
+/// UNIQUE. Customers and suppliers paired on the nation their class
 /// equates with the 25 nations' key are estimated at a twenty-fifth of
 /// their product, not at the suppliers' rows. A UNIQUE of a column that
 /// may be null bounds nothing.
 ///
-/// Regression test (R-TEST-7): customers and suppliers of one nation,
+/// Regression test (R-TEST-7). Customers and suppliers of one nation,
 /// joined through the nations before any statistics, were paired first,
 /// their pair estimated at the suppliers' rows.
 #[test]

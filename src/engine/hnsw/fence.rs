@@ -5,12 +5,12 @@
 //! then swaps it in only if the graph had no change meanwhile. A steady
 //! stream of inserts and removes can change it every time, so the copy is
 //! let go again and again and maintenance stays due forever. After
-//! `MOST_LOST` lost swaps in a row, maintenance raises the fence: writers
+//! `MOST_LOST` lost swaps in a row, maintenance raises the fence. Writers
 //! arriving wait at it, and it waits for those already writing to finish.
 //! It then copies, repairs and swaps with no writer between, and lowers
-//! the fence. No lock is held while it works or while writers wait; they
-//! wait on a condition, as on a lock, and the fence is the graph's last
-//! word only for as long as one repair takes.
+//! the fence. No lock is held while it works or while writers wait. They
+//! wait on a condition, as on a lock, and the fence holds writers out only
+//! for as long as one repair takes.
 //!
 //! A swap also waits for no writer past the fence, so an insert links its
 //! node's back edges in the epoch it was published in, and none is lost.
@@ -30,17 +30,17 @@ struct Gate {
     writing: usize,
 }
 
-/// The fence: its gate, and the condition both sides wait on.
+/// The fence, with its gate and the condition both sides wait on.
 #[derive(Default)]
 pub(super) struct Fence {
     gate: Mutex<Gate>,
     changed: Condvar,
 }
 
-/// A writer past the fence: it lets the fence know as it is dropped.
+/// A writer past the fence. It lets the fence know as it is dropped.
 pub(super) struct Writing<'a>(&'a Fence);
 
-/// The fence raised, writers out: lowered as it is dropped.
+/// The fence raised, with writers out. It is lowered as it is dropped.
 pub(super) struct Raised<'a>(&'a Fence);
 
 impl Fence {

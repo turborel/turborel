@@ -1,8 +1,8 @@
 //! ORDER BY a column under a collation of NO PAD that orders strings as
-//! their octets do [ISO/IEC 9075-2:2023 §4.3.2, §10.10; RULES.md D1185]:
-//! the sort reads the column in place, by octets, through each way a sort
-//! runs, and gives the order the strings' octets give; where it cannot,
-//! it sorts by the key made, to the same order.
+//! their octets do [ISO/IEC 9075-2:2023 §4.3.2, §10.10] (RULES.md D1185).
+//! The sort reads the column in place, by octets, through each way a sort
+//! runs, and gives the order the strings' octets give. Where it cannot, it
+//! sorts by the key made, to the same order.
 
 use std::cmp::Ordering;
 
@@ -36,9 +36,9 @@ fn u_of(k: usize) -> String {
     format!("a start that forty octets of it are alike {:02}{}", (k * 7) % 50, ENDS[k % 4])
 }
 
-/// Tables R, of the row store, and C, of the column store, alike: S and U
-/// under BYTES, of NO PAD from UCS_BASIC, G one of five numbers, F a
-/// DECFLOAT, P padded. Written, then frozen.
+/// Tables R, of the row store, and C, of the column store, alike. S and U
+/// are under BYTES, of NO PAD from UCS_BASIC. G is one of five numbers, F
+/// a DECFLOAT, and P padded. They are written, then frozen.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -95,8 +95,8 @@ fn physical(s: &Session, sql: &str) -> String {
     plan.split("-- physical:").nth(1).unwrap_or_default().to_owned()
 }
 
-/// The ways a sort runs: by batches, a row at a time, in parallel, and
-/// past its work area; each the settings of a session of its own.
+/// The ways a sort runs, by batches, a row at a time, in parallel, and
+/// past its work area. Each is the settings of a session of its own.
 const WAYS: [&[&str]; 4] = [
     &[],
     &["SET EXECUTOR.BATCHES = 'OFF'"],
@@ -118,7 +118,7 @@ fn every_way(db: &Database, sql: &str, wanted: &[String]) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1185: a sort by a column under a collation
+/// Verifies: [DESIGN] RULES.md D1185. A sort by a column under a collation
 /// of NO PAD by octets reads the column, its projection giving null where
 /// the key was made, of all the rows and of the first; a sort by a padded
 /// column is as it was; the key stays made under FETCH FIRST WITH TIES,
@@ -143,7 +143,7 @@ fn a_sort_by_octets_reads_its_column_in_place() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §10.10 GR1] RULES.md
-/// D1185: a sort by octets read in place gives the order of the strings'
+/// D1185. A sort by octets read in place gives the order of the strings'
 /// octets, a prefix first, a tab after `'a'` below a space after it, of
 /// every row and of the first few, with an offset, ascending and
 /// descending under each null ordering; as the first key and as the
@@ -179,11 +179,11 @@ fn a_sort_by_octets_orders_as_the_octets_do_10_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR7d i, §4.3.2]
-/// RULES.md D1185: FETCH FIRST WITH TIES under a collation of NO PAD by
-/// octets, whose sort keeps the key made, keeps the peers by octets alone:
-/// the rows of the empty string and not those of two spaces, its equal
-/// padded; and a sort by an expression under the collation orders by the
-/// octets too.
+/// RULES.md D1185. FETCH FIRST WITH TIES under a collation of NO PAD by
+/// octets, whose sort keeps the key made, keeps the peers by octets alone.
+/// It keeps the rows of the empty string and not those of two spaces, its
+/// equal padded. A sort by an expression under the collation orders by
+/// the octets too.
 #[test]
 fn ties_and_expressions_sort_by_octets_7_17() {
     let (db, a) = tables();
@@ -200,7 +200,7 @@ fn ties_and_expressions_sort_by_octets_7_17() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.3.2, §10.10; ISO/IEC
-/// 9075:1992 §13.3] RULES.md D1185: a SCROLL cursor FOR UPDATE, whose rows
+/// 9075:1992 §13.3] RULES.md D1185. A SCROLL cursor FOR UPDATE, whose rows
 /// are found by their sort keys, moves among them in the order of the
 /// strings' octets.
 #[test]
@@ -236,15 +236,15 @@ fn w_of(k: usize) -> Option<String> {
     (!k.is_multiple_of(11)).then(|| format!("w{:04}{}", c.div_euclid(4), ENDS[c % 4]))
 }
 
-/// D of row `k` of table B: one of `STRINGS` every fourth row, so few
-/// rows of a group are at or before any of them, and one string past
+/// D of row `k` of table B. It is one of `STRINGS` every fourth row, so
+/// few rows of a group are at or before any of them. It is one string past
 /// them all of the rest.
 fn d_of(k: usize) -> String {
     if k.is_multiple_of(4) { STRINGS[k.div_euclid(4) % 7] } else { "zz" }.to_owned()
 }
 
 /// Verifies: [DESIGN] RULES.md D1187, D1241 [ISO/IEC 9075-2:2023 §7.17
-/// GR5]: a FETCH FIRST by a column under a collation of NO PAD by
+/// GR5]. A FETCH FIRST by a column under a collation of NO PAD by
 /// octets, of a column store table of several groups, tells its scan the
 /// bound of its first key, a character string, and the scan judges each
 /// row by it. So the scan gives fewer rows than the table holds, of a
@@ -316,7 +316,7 @@ fn falling_of(k: usize) -> String {
 }
 
 /// Verifies: [DESIGN] RULES.md D1187, D379 [ISO/IEC 9075-2:2023 §7.17
-/// GR5]: a FETCH FIRST by a column under a collation of NO PAD by
+/// GR5]. A FETCH FIRST by a column under a collation of NO PAD by
 /// octets passes over the groups and parts whose least or greatest,
 /// kept in the padded order, proves every string of them past the
 /// sort's bound by octets. Ascending by strings that rise with the rows,

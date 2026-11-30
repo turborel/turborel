@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The backups a target holds, and a backup's chain
-//! (RULES.md D161, D162): an incremental backup, then the one it follows,
-//! and so on to a full one. A backup is in its target once its manifest
+//! (RULES.md D160, D161, D162). A chain is an incremental backup, then the
+//! one it follows, and so on to a full one. A backup is in its target once its manifest
 //! is, which it writes last.
 
 use std::sync::Arc;
@@ -11,7 +11,7 @@ use crate::backup::{BACKUPS, BackupKind, BackupTarget, MANIFEST, backup_prefix, 
 use crate::error::{Code, Result, SqlError};
 
 /// \[EXTENSION\] The bound on a chain's length. A chain longer is refused
-/// as damage, a cycle among the manifests' parents (RULES.md R-CF-6).
+/// as damage, as a cycle among the manifests' parents (RULES.md R-CF-6).
 pub const MAX_CHAIN: usize = 10_000;
 
 /// \[EXTENSION\] The ids of the backups `target` holds whole, in the order
@@ -19,7 +19,7 @@ pub const MAX_CHAIN: usize = 10_000;
 ///
 /// # Errors
 ///
-/// The target's.
+/// As the target fails.
 pub fn backup_ids(target: &dyn BackupTarget) -> Result<Vec<String>> {
     let names = target.list(BACKUPS)?;
     let id = |n: &String| n.strip_prefix(BACKUPS)?.strip_suffix(MANIFEST)?.strip_suffix('/').map(str::to_owned);
@@ -33,8 +33,9 @@ pub fn backup_ids(target: &dyn BackupTarget) -> Result<Vec<String>> {
 ///
 /// # Errors
 ///
-/// SQLCODE -910 if there is no such backup; -916 (SQLSTATE TBB01) if its
-/// manifest is damaged, or names another id; the target's.
+/// SQLCODE -910 if there is no such backup. SQLCODE -916 (SQLSTATE TBB01)
+/// if its manifest is damaged, or names another id. Else as the target
+/// fails.
 pub fn manifest_of(target: &Arc<dyn BackupTarget>, id: &str, reading: &Reading) -> Result<Manifest> {
     let id = if id.is_empty() {
         backup_ids(&**target)?
@@ -54,12 +55,12 @@ pub fn manifest_of(target: &Arc<dyn BackupTarget>, id: &str, reading: &Reading) 
     Ok(manifest)
 }
 
-/// \[EXTENSION\] The chain of backup `id` (newest if empty) of `target`:
-/// it, then each it follows, the last a full backup.
+/// \[EXTENSION\] The chain of backup `id` (newest if empty) of `target`.
+/// It is that backup, then each it follows, the last a full backup.
 ///
 /// # Errors
 ///
-/// As `manifest_of`, for each; SQLCODE -916 (SQLSTATE TBB01) if a parent
+/// As `manifest_of`, for each. SQLCODE -916 (SQLSTATE TBB01) if a parent
 /// is missing, or the chain is longer than `MAX_CHAIN`.
 pub fn chain_of(target: &Arc<dyn BackupTarget>, id: &str, reading: &Reading) -> Result<Vec<Manifest>> {
     let mut chain = vec![manifest_of(target, id, reading)?];

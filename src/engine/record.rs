@@ -1,6 +1,6 @@
-//! \[DESIGN\] The record format of the built-in engine (RULES.md D31): a
-//! row's bytes, laid out by its columns' types, the same on every platform,
-//! every field little-endian.
+//! \[DESIGN\] The record format of the built-in engine (RULES.md D31). A
+//! record is a row's bytes, laid out by its columns' types. It is the same
+//! on every platform, and every field is little-endian.
 //!
 //! ```text
 //! record:  header u8 | null bitmap | fixed part | ends | variable bytes
@@ -21,9 +21,8 @@
 //! variable: each such column's bytes as its type writes them, a
 //!          CHARACTER string's UTF-8 without trailing spaces, a VARCHAR's
 //!          as it is; or, for a column kept out of line, a reference:
-//!          where the value is (u64, the layout's to interpret), its length
-//!          in bytes (u32), and its first bytes, up to 16, cut at a
-//!          character's boundary
+//!          where the value is (u64, the layout's to interpret) and its
+//!          length in bytes (u32)
 //! ```
 //!
 //! Every column is found from the format alone, without decoding the
@@ -32,14 +31,15 @@
 //! columns take only their own bytes.
 //!
 //! A long value is kept out of line, so that rows stay short and several
-//! fit in a page (RULES.md D31): every value of varying width longer than
-//! a threshold, and then the longest others until the record fits the most
-//! a row may take. Where values out of line are kept is the layout's: it
-//! stores and fetches them through closures given to `encode_spilling` and
-//! the `_with` decoders. The reference holds a prefix of the value, which
-//! no reader uses yet.
+//! fit in a page (RULES.md D31). Every value of varying width longer than
+//! a threshold goes out of line. Then the longest others go until the
+//! record fits the most a row may take. The layout decides where values out
+//! of line are kept. It stores and fetches them through closures given to
+//! `encode_spilling` and the `_with` decoders.
 
 use std::borrow::Cow;
+
+use listed::fetched;
 
 use super::fixed_width;
 use crate::error::{Code, Result, SqlError};
@@ -58,10 +58,8 @@ const HEADER_BYTES: usize = 1;
 const END_BYTES: usize = 4;
 /// The bit of an end marking its column as kept out of line.
 const OUTSIDE: u32 = 1 << 31;
-/// Bytes of a reference before its prefix: where, and how long.
+/// Bytes of a reference, which say where the value is and how long.
 const REFERENCE: usize = 12;
-/// The most bytes of a value a reference repeats.
-const PREFIX: usize = 16;
 /// Bits in a byte of the null bitmap.
 const BITS: usize = 8;
 
@@ -84,10 +82,11 @@ enum Place {
 pub struct RecordFormat {
     types: Vec<DataType>,
     places: Vec<Place>,
-    /// Bytes of the null bitmap and of the fixed part, and columns of
-    /// varying width, each with an end.
+    /// Bytes of the null bitmap.
     bitmap: usize,
+    /// Bytes of the fixed part.
     fixed: usize,
+    /// Columns of varying width, each with an end.
     variable_columns: usize,
 }
 
@@ -108,7 +107,7 @@ pub struct Spill {
     /// A value of varying width whose record bytes are longer than this
     /// goes out of line.
     pub threshold: usize,
-    /// The most bytes a record may take: the longest values left go out of
+    /// The most bytes a record may take. The longest values left go out of
     /// line until it fits.
     pub most: usize,
 }
@@ -125,7 +124,7 @@ fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] a stored row is malformed: {why}"))
 }
 
-/// The fetch of a format with nothing out of line: refuses.
+/// The fetch of a format with nothing out of line. It refuses.
 pub(in crate::engine) fn not_fetched(reference: Reference) -> Result<Vec<u8>> {
     Err(SqlError::new(Code::Api, format!("[DESIGN] column {} is kept out of line: read it through its layout", reference.column)))
 }
@@ -211,11 +210,11 @@ impl RecordFormat {
         Err(SqlError::new(Code::Api, format!("[DESIGN] a row of {} values for a table of {} columns", row.len(), self.types.len())))
     }
 
-    /// Which columns of `row` go out of line: those longer than the
-    /// threshold, then the longest others until the record fits; each
-    /// value of varying width measured by the bytes its record holds, as
-    /// its type writes them. Those bytes too, kept for the record, so no
-    /// value is encoded twice.
+    /// Which columns of `row` go out of line. Those longer than the
+    /// threshold go, then the longest others until the record fits. Each
+    /// value of varying width is measured by the bytes its record holds, as
+    /// its type writes them. Those bytes are returned too, kept for the
+    /// record, so no value is encoded twice.
     fn choose(&self, row: &Row, spill: Spill) -> Result<(Vec<bool>, Encoded)> {
         self.check_len(row)?;
         let mut encoded = Vec::with_capacity(row.len());
@@ -229,7 +228,7 @@ impl RecordFormat {
         let mut outside: Vec<bool> = lengths.iter().map(|l| l.is_some_and(|l| l > spill.threshold)).collect();
         let size = |marks: &[bool]| {
             lengths.iter().zip(marks).fold(self.variable_at(), |n, (length, &out)| {
-                let bytes = length.map_or(0, |l| if out { REFERENCE.saturating_add(l.min(PREFIX)) } else { l });
+                let bytes = length.map_or(0, |l| if out { REFERENCE } else { l });
                 n.saturating_add(bytes)
             })
         };
@@ -239,7 +238,7 @@ impl RecordFormat {
                 .iter()
                 .zip(&outside)
                 .enumerate()
-                .filter(|(_, (length, out))| !**out && length.is_some_and(|l| l > REFERENCE.saturating_add(PREFIX)))
+                .filter(|(_, (length, out))| !**out && length.is_some_and(|l| l > REFERENCE))
                 .max_by_key(|(_, (length, _))| **length)
                 .map(|(i, _)| i);
             let Some(slot) = longest.and_then(|i| outside.get_mut(i)) else {
@@ -257,11 +256,12 @@ impl RecordFormat {
         Ok((outside, encoded))
     }
 
-    /// Appends the record of `row`, the columns `outside` marks kept by
-    /// `store`; of its values of varying width, those `encoded` holds
-    /// taken as encoded already (`choose`). Written into `out` in place,
-    /// the fixed part sized at once and the values of varying width after
-    /// it, not built apart and copied; on failure `out` is as it was.
+    /// Appends the record of `row`, with the columns `outside` marks kept by
+    /// `store`. Of its values of varying width, those `encoded` holds are
+    /// taken as encoded already (`choose`). The record is written into `out`
+    /// in place, the fixed part sized at once and the values of varying
+    /// width after it, not built apart and copied. On failure `out` is as it
+    /// was.
     fn encode_as(
         &self,
         (row, mut encoded): (&Row, Encoded),
@@ -271,8 +271,8 @@ impl RecordFormat {
     ) -> Result<()> {
         self.check_len(row)?;
         let base = out.len();
-        // Room for the whole record at once: its values of varying width
-        // measured, if they were, so `out` does not grow as they are written.
+        // Room for the whole record at once, its values of varying width
+        // measured if they were, so `out` does not grow as they are written.
         let measured = encoded.iter().flatten().fold(0_usize, |sum, bytes| sum.saturating_add(bytes.len()));
         out.reserve(self.variable_at().saturating_add(measured));
         out.resize(base.saturating_add(self.variable_at()), 0);
@@ -318,9 +318,9 @@ impl RecordFormat {
             }
             (Some(bytes), Place::Variable(_), false) => out.extend_from_slice(bytes),
             (Some(bytes), Place::Variable(_), true) => {
+                let length = reference_length(bytes.len())?;
                 out.extend_from_slice(&store(i, bytes)?.to_le_bytes());
-                out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_le_bytes());
-                out.extend_from_slice(prefix(bytes));
+                out.extend_from_slice(&length.to_le_bytes());
                 flag = OUTSIDE;
             }
         }
@@ -364,8 +364,8 @@ impl RecordFormat {
         self.decode_some(bytes, None, fetch)
     }
 
-    /// The row a record holds, with only `columns` decoded: the others NULL,
-    /// as `TableStorage::scan` allows (RULES.md D31).
+    /// The row a record holds, with only `columns` decoded and the others
+    /// NULL, as `TableStorage::scan` allows (RULES.md D31).
     ///
     /// # Errors
     ///
@@ -374,7 +374,7 @@ impl RecordFormat {
         self.decode_columns_with(bytes, columns, &mut not_fetched)
     }
 
-    /// As `decode_columns`, values out of line got by `fetch`: only those
+    /// As `decode_columns`, values out of line got by `fetch`. Only those
     /// of `columns` are fetched.
     ///
     /// # Errors
@@ -389,11 +389,12 @@ impl RecordFormat {
         self.decode_some(bytes, Some(columns), fetch)
     }
 
-    /// The row a record holds, `columns` decoded, or all, the others NULL:
-    /// sized once, as a row is decoded for every one read, and a vector
-    /// collected through `Result` would grow from a few values by doubling.
-    /// Each column of `columns` is decoded once, where it is named, and one
-    /// that is not a column of the record is passed over (RULES.md D751).
+    /// The row a record holds, with `columns` decoded, or all, and the others
+    /// NULL. The row is sized once. A row is decoded for every one read, and
+    /// a vector collected through `Result` would grow from a few values by
+    /// doubling. Each column of `columns` is decoded once, where it is named,
+    /// and one that is not a column of the record is passed over (RULES.md
+    /// D751).
     fn decode_some(&self, bytes: &[u8], columns: Option<&[usize]>, fetch: &mut impl FnMut(Reference) -> Result<Vec<u8>>) -> Result<Row> {
         self.check(bytes)?;
         let Some(columns) = columns else {
@@ -450,18 +451,12 @@ impl RecordFormat {
         match self.field(bytes, i)? {
             Field::Null => Ok(None),
             Field::Inline(field) => Ok(Some(Cow::Borrowed(field))),
-            Field::Outside(reference) => {
-                let fetched = fetch(reference)?;
-                if fetched.len() != reference.length {
-                    return Err(corrupt(&format!("column {i}'s value out of line is not of the length its reference says")));
-                }
-                Ok(Some(Cow::Owned(fetched)))
-            }
+            Field::Outside(reference) => Ok(Some(Cow::Owned(fetched(reference, fetch)?))),
         }
     }
 
-    /// Whether column `i` of a record is read from the record alone: null,
-    /// or not kept out of line.
+    /// Whether column `i` of a record is read from the record alone, as it
+    /// is null or not kept out of line.
     ///
     /// # Errors
     ///
@@ -495,7 +490,8 @@ impl RecordFormat {
     }
 
     /// Whether `bytes` are of this format and long enough for its fixed
-    /// part and its ends: checked once for a record, not for each column.
+    /// part and its ends. It is checked once for a record, not for each
+    /// column.
     fn check(&self, bytes: &[u8]) -> Result<()> {
         if bytes.first() != Some(&HEADER) || bytes.len() < self.variable_at() {
             return Err(corrupt("it is too short or of another format"));
@@ -526,15 +522,19 @@ impl RecordFormat {
     /// The bytes of the `n`-th column of varying width of a record, and
     /// whether they are a reference to a value out of line.
     fn variable_field<'a>(&self, bytes: &'a [u8], n: usize) -> Option<(&'a [u8], bool)> {
-        let end_of = |k: usize| -> Option<u32> {
-            let at = self.ends_at().checked_add(k.checked_mul(END_BYTES)?)?;
-            Some(u32::from_le_bytes(<[u8; END_BYTES]>::try_from(bytes.get(at..at.checked_add(END_BYTES)?)?).ok()?))
-        };
         let offset = |end: u32| usize::try_from(end & !OUTSIDE).ok();
-        let begin = if n == 0 { 0 } else { offset(end_of(n.checked_sub(1)?)?)? };
-        let end = end_of(n)?;
+        let begin = if n == 0 { 0 } else { offset(self.end_word(bytes, n.checked_sub(1)?)?)? };
+        let end = self.end_word(bytes, n)?;
         let base = self.variable_at();
         Some((bytes.get(base.checked_add(begin)?..base.checked_add(offset(end)?)?)?, end & OUTSIDE != 0))
+    }
+
+    /// The end of the `n`-th column of varying width of `record` as it is
+    /// stored, its `OUTSIDE` bit included. None if the record is too short
+    /// to hold it.
+    fn end_word(&self, record: &[u8], n: usize) -> Option<u32> {
+        let at = self.ends_at().checked_add(n.checked_mul(END_BYTES)?)?;
+        Some(u32::from_le_bytes(<[u8; END_BYTES]>::try_from(record.get(at..at.checked_add(END_BYTES)?)?).ok()?))
     }
 }
 
@@ -544,25 +544,22 @@ fn reference(field: &[u8], column: usize) -> Result<Reference> {
     let at = field.get(..8).and_then(|b| <[u8; 8]>::try_from(b).ok()).map(u64::from_le_bytes).ok_or_else(malformed)?;
     let length = field.get(8..REFERENCE).and_then(|b| <[u8; 4]>::try_from(b).ok()).map(u32::from_le_bytes).ok_or_else(malformed)?;
     let length = usize::try_from(length).map_err(|_| malformed())?;
-    let prefix = field.len().saturating_sub(REFERENCE);
-    if prefix > PREFIX || prefix > length {
+    if field.len() != REFERENCE {
         return Err(malformed());
     }
     Ok(Reference { column, at, length })
 }
 
-/// The first bytes of `bytes`, up to `PREFIX`, cut at a character's start:
-/// a UTF-8 continuation byte is `10xxxxxx`.
-fn prefix(bytes: &[u8]) -> &[u8] {
-    let mut end = PREFIX.min(bytes.len());
-    while end > 0 && bytes.get(end).is_some_and(|b| b & 0xC0 == 0x80) {
-        end = end.saturating_sub(1);
-    }
-    bytes.get(..end).unwrap_or_default()
+/// The length a reference holds of a value `len` bytes long. The value is
+/// refused before it is stored if a `u32` cannot hold it, so a reference
+/// never records a length cut short.
+fn reference_length(len: usize) -> Result<u32> {
+    u32::try_from(len)
+        .map_err(|_| SqlError::new(Code::Unsupported, format!("[DESIGN] a value of {len} bytes is longer than a value out of line may be")))
 }
 
-/// Where column `i`'s null bit is: the byte's offset in the record, and the
-/// bit within it.
+/// Where column `i`'s null bit is. That is the byte's offset in the record,
+/// and the bit within it.
 fn null_bit(i: usize) -> (usize, u8) {
     (HEADER_BYTES.saturating_add(i.div_euclid(BITS)), 1 << i.rem_euclid(BITS))
 }
@@ -585,7 +582,7 @@ fn decode_value(field: &[u8], data_type: &DataType) -> Option<Value> {
     data_type.decode_record(field)
 }
 
-// Unit tests: rows read back as written, any column alone, values out of
+// Unit tests. Rows read back as written, any column alone, values out of
 // line, and malformed records refused (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

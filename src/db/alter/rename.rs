@@ -6,15 +6,15 @@
 //! The column keeps its place, its values and its descriptor but its
 //! name, so its rows are not copied. What refers to it by its place, a
 //! key, an index, a NOT NULL, a privilege, refers to it still. What names
-//! it as a name is changed with it: the period it bounds, its period
-//! constraint, written again, and each table option of columns, as
+//! it as a name is changed with it. That is the period it bounds, its period
+//! constraint, written again, and each table option of columns, such as
 //! COLUMNSTORE.ORDER (RULES.md D31). What names it in a text read again,
 //! a view's query, a CHECK, an assertion, a trigger, a routine's body, a
 //! generation expression or an index's key part, would name another
-//! column or none, so while one that reads the table names the column or
-//! its new name, or a view selects all of the table's columns by `*`, the
-//! rename is refused, as
-//! DROP COLUMN RESTRICT is refused [ISO/IEC 9075:1992 §11.15 SR4].
+//! column or none. So the rename is refused while a text that reads the
+//! table names the column or its new name, or a view selects all of the
+//! table's columns by `*`. DROP COLUMN RESTRICT is refused the same way
+//! [ISO/IEC 9075:1992 §11.15 SR4].
 
 use std::sync::Arc;
 
@@ -68,9 +68,9 @@ fn renamed_bounds(next: &mut TableDesc, column: &str, to: &str) {
 }
 
 impl State {
-    /// \[EXTENSION\] Renames column `column` of base table `qn` `to`: its
-    /// descriptor, its period's, its period constraint's text and its
-    /// table's options of columns.
+    /// \[EXTENSION\] Renames column `column` of base table `qn` `to`. The
+    /// rename reaches its descriptor, its period's, its period constraint's
+    /// text and its table's options of columns.
     ///
     /// # Errors
     ///
@@ -120,11 +120,11 @@ impl State {
         }
     }
 
-    /// That no text that reads `desc`'s table names either of `names`: a
-    /// view, by its query, or by `*`; a CHECK of a table, but a period
-    /// constraint of it; an assertion; a trigger, on the table or reading
-    /// it; a routine; a generation expression of the table; or a key part
-    /// of its index.
+    /// That no text that reads `desc`'s table names either of `names`. The
+    /// texts are a view's query, or its `*`, a CHECK of a table but not a
+    /// period constraint of it, an assertion, a trigger on the table or
+    /// reading it, a routine, a generation expression of the table, and a
+    /// key part of its index.
     ///
     /// # Errors
     ///

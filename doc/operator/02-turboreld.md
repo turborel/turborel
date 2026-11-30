@@ -6,7 +6,7 @@
 
 ```
 turboreld (--dir PATH | --memory) [options]
-turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... user COMMAND
+turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE] user COMMAND
 turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
 turboreld --dir PATH [--keys DIR] rekey
 turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
@@ -18,7 +18,8 @@ turboreld [--keys DIR] --verify-backup TARGET [--backup ID]
 |---|---|
 | `--dir PATH` | serve the database kept in the directory PATH, made if there is none |
 | `--memory` | serve a database kept nowhere, lost when the server stops |
-| `--owner NAME` | with `--memory`, or a replicated database made as its group starts ([Replication](09-replication.md)): make NAME the database's first user and owner, its password typed or read from standard input ([Users](05-users.md#the-owner-of-a-database-kept-nowhere)) |
+| `--owner NAME` | make NAME the database's first user and owner, if it has no owner as the server starts, its password typed or read from standard input or `--password-file`; a database that has an owner keeps it ([Users](05-users.md#the-owner-as-the-server-starts)) |
+| `--password-file FILE` | read the password of `--owner`, `user add` or `user password` from FILE, all of it but one line end at its close; refused if others may read it, on Unix ([Users](05-users.md#passwords-from-a-file)) |
 | `--set NAME=VALUE` | set the database's setting NAME as the server starts, kept with the database; more than once for more |
 | `--config FILE` | set the database's settings FILE gives, as `--set` does; a setting `--set` gives too is set as `--set` gives it ([Configuration files](#configuration-files)) |
 | `--log FILE` | append the diagnostics, a line of JSON each, to FILE; standard error by default |

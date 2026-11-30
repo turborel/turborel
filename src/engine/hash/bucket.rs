@@ -1,8 +1,8 @@
-//! \[DESIGN\] The bytes of a page of a hash table's bucket (`engine/hash.rs`):
-//! one page of a bucket's chain, its entries in the order they were added,
-//! with a slot for each, sorted by a fragment of its key's hash, so a key
-//! is found by binary search, and only keys whose fragment matches are
-//! compared.
+//! \[DESIGN\] The bytes of a page of a hash table's bucket (`engine/hash.rs`).
+//! It is one page of a bucket's chain, its entries in the order they were
+//! added. Each has a slot, and the slots are sorted by a fragment of the
+//! key's hash. A key is so found by binary search, and only keys whose
+//! fragment matches are compared.
 //!
 //! ```text
 //! header (10 bytes, integers little-endian):
@@ -13,26 +13,27 @@
 //!         fragment; entries of one fragment in the order added
 //! ```
 //!
-//! An entry is appended to the heap, its slot put in its place among the
-//! slots: the heap's offsets never move but when an entry is removed. A
+//! An entry is appended to the heap, and its slot is put in its place among
+//! the slots. The heap's offsets move only when an entry is removed. A
 //! page holds as many bytes as its entries take, up to the page's
-//! capacity; one that would not fit goes on the next page of the chain.
+//! capacity. An entry that would not fit goes on the next page of the
+//! chain.
 
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
 
 /// Bytes of a page's header.
 pub(super) const HEADER: usize = 10;
-/// Bytes of an entry beyond its key and value: their two lengths, and its
-/// slot.
+/// Bytes of an entry beyond its key and value. They are the two lengths
+/// and the slot.
 pub(super) const ENTRY_OVERHEAD: usize = 4 + SLOT;
-/// Bytes of a slot: a fragment u32 and an offset u16.
+/// Bytes of a slot, a fragment u32 and an offset u16.
 const SLOT: usize = 6;
 
 /// The `next` of a page that is the last of its chain.
 const NONE: u64 = u64::MAX;
 
-/// An entry: a key and its value.
+/// An entry, a key and its value.
 pub(super) type Entry = (Vec<u8>, Vec<u8>);
 
 /// The error for a page that is not a bucket's page.
@@ -45,8 +46,8 @@ pub(super) fn size(key: &[u8], value: &[u8]) -> usize {
     ENTRY_OVERHEAD.saturating_add(key.len()).saturating_add(value.len())
 }
 
-/// The fragment of a key's hash `h` its slot keeps: its high half, as the
-/// low bits choose the bucket.
+/// The fragment of a key's hash `h` its slot keeps. It is the high half, as
+/// the low bits choose the bucket.
 pub(super) fn fragment(h: u64) -> u32 {
     u32::try_from(h >> 32_u32).unwrap_or(u32::MAX)
 }
@@ -96,7 +97,7 @@ pub(super) fn empty() -> Vec<u8> {
 }
 
 /// A page of `entries`, each with its key's fragment, in order, followed
-/// by `next`: its heap written in order and its slots sorted once.
+/// by `next`. Its heap is written in order and its slots sorted once.
 pub(super) fn build(entries: &[(u32, &Entry)], next: Option<PageId>) -> Result<Vec<u8>> {
     let mut page = empty();
     set_next(&mut page, next)?;
@@ -209,7 +210,7 @@ fn insert(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -> Result<()
 }
 
 /// Adds the entry of `key` and `value`, of fragment `f`, to `page` if it
-/// fits in `capacity` bytes; whether it did.
+/// fits in `capacity` bytes, and returns whether it did.
 pub(super) fn append(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), (f, capacity): (u32, usize)) -> Result<bool> {
     let count = u16_at(page, 0)?;
     if page.len().saturating_add(size(key, value)) > capacity || count == usize::from(u16::MAX) {
@@ -220,7 +221,8 @@ pub(super) fn append(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), (f, capac
 }
 
 /// Removes from `page` the first entry of `key` and `value`, of fragment
-/// `f`; whether there was one.
+/// `f`, and returns whether there was one. The first is the one lowest in
+/// the heap, as the heap is in the order added.
 pub(super) fn remove(page: &mut Vec<u8>, (key, value): (&[u8], &[u8]), f: u32) -> Result<bool> {
     let shape @ (count, slots) = layout(page)?;
     let (from, to) = range(page, shape, f)?;

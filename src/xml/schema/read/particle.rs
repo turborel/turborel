@@ -72,7 +72,7 @@ impl Builder<'_> {
         Ok((min != 0 || max != Some(0)).then_some(Particle { min, max, term: Term::Group(group) }))
     }
 
-    /// The particle of `<group>` `at` with a ref [Schema1 §3.7.2]: the
+    /// The particle of `<group>` `at` with a ref [Schema1 §3.7.2], the
     /// model group of the definition it names.
     ///
     /// # Errors
@@ -94,15 +94,16 @@ impl Builder<'_> {
     }
 
     /// Model group definition `id`'s properties read from `<group>` `place`
-    /// [Schema1 §3.7.2]: its name, and its one `<all>`, `<choice>` or
-    /// `<sequence>`, read into its model group.
+    /// [Schema1 §3.7.2]. They are its name and its one `<all>`, `<choice>`
+    /// or `<sequence>`, read into its model group.
     ///
     /// # Errors
     ///
     /// SQLSTATE 22000 if it has not one of them, or that one has a minOccurs
-    /// or maxOccurs [Schema1 Appendix A]; if a redefinition, refers
-    /// to itself more than once [Schema1 §4.2.2 src-redefine.6.1.1], or,
-    /// never, does not restrict the one it redefines \[6.2.2\].
+    /// or maxOccurs [Schema1 Appendix A]. Of a redefinition, also if it
+    /// refers to itself more than once [Schema1 §4.2.2 src-redefine.6.1.1],
+    /// or never refers to itself and does not restrict the one it
+    /// redefines \[6.2.2\].
     pub fn read_group_def(&mut self, place: Place, id: GroupDefId, depth: usize) -> Result<()> {
         let at = self.at(place)?;
         let tns = self.doc(place.0)?.tns.clone();
@@ -111,8 +112,8 @@ impl Builder<'_> {
         let [(inner, which)] = groups.as_slice() else {
             return Err(invalid("[Schema1 §3.7.2]", "a model group definition has one <all>, <choice> or <sequence>"));
         };
-        // [Schema1 Appendix A] the model group of a definition occurs as
-        // its references say, so has no minOccurs or maxOccurs of its own.
+        // [Schema1 Appendix A] The model group of a definition occurs as
+        // its references say, so it has no minOccurs or maxOccurs of its own.
         if let Some(occurs) = ["minOccurs", "maxOccurs"].into_iter().find(|a| inner.attr(a).is_some()) {
             return Err(invalid("[Schema1 Appendix A]", &format!("the <{which}> of a model group definition has no {occurs}")));
         }
@@ -137,9 +138,9 @@ impl Builder<'_> {
     }
 
     /// [Schema1 §4.2.2 src-redefine.6] Model group definition `id`, at
-    /// `place`, if it redefines one: it refers to itself once at most
-    /// \[6.1.1\], or, never, its model group restricts the one it
-    /// redefines \[6.2.2\].
+    /// `place`, checked if it redefines one. It may refer to itself once
+    /// \[6.1.1\]. If it never refers to itself, its model group must
+    /// restrict the one it redefines \[6.2.2\].
     ///
     /// # Errors
     ///

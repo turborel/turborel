@@ -13,8 +13,8 @@
 use super::Plan;
 use crate::exec::SharedRows;
 
-/// A place a shared subplan is read: its plan, and where its rows are
-/// kept once a reader ran it.
+/// A place a shared subplan is read. It holds its plan, and where its rows
+/// are kept once a reader ran it.
 #[derive(Debug, Clone)]
 pub struct Shared {
     /// The subplan, which the reader that opens first runs.

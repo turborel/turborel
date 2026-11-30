@@ -1,8 +1,8 @@
 //! LIKE and NOT LIKE of a constant pattern judged by a column store's
 //! scan of a VARCHAR column's texts where they lie, those coded by a
 //! table of symbols and those of a dictionary, before the filter's other
-//! columns are decoded [X3.135-1986 §5.14; RULES.md D1251, D1253]: what
-//! the scan gives, and where it gives way to the filter.
+//! columns are decoded [X3.135-1986 §5.14; RULES.md D1251, D1253]. The
+//! tests cover what the scan gives, and where it gives way to the filter.
 
 use turborel::db::{Database, Session};
 use turborel::threads::JobPolicy;
@@ -13,8 +13,8 @@ use crate::common::{exec, rows, scanned};
 /// The rows written to each table, six groups of the column store's.
 const MANY: usize = 12_288;
 
-/// U of row `k`, a web address of its own, null every 11th: one row in
-/// 97 holds `find-me`, one in 53 `50%`, the others `other`.
+/// U of row `k`, a web address of its own, null every 11th. One row in 97
+/// holds `find-me`, one in 53 `50%`, and the others `other`.
 fn u_of(k: usize) -> Option<String> {
     let part = if k % 97 == 5 {
         "find-me"
@@ -33,10 +33,10 @@ fn w_of(k: usize) -> String {
 }
 
 /// Tables R, of the row store, and C, of the column store in groups of
-/// 2,048 rows, alike: U a web address, B the same under a collation of
-/// NO PAD by octets, I the same under one that folds case, F the word W
-/// in a CHARACTER column, N one of a hundred numbers and P a text of
-/// the row's own. Written, then frozen.
+/// 2,048 rows, alike. U is a web address, B the same under a collation of
+/// NO PAD by octets, and I the same under one that folds case. F is the
+/// word W in a CHARACTER column, N one of a hundred numbers and P a text
+/// of the row's own. The rows are written, then frozen.
 fn tables() -> (Database, Session) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -69,7 +69,7 @@ fn tables() -> (Database, Session) {
 }
 
 /// The keys K of the rows whose U the pattern matches, or, if `not`,
-/// does not, as the predicate is true of them: none of a null.
+/// does not, as the predicate is true of them. It is true of no null.
 fn modeled(pattern: &str, escape: Option<char>, not: bool, also: impl Fn(usize) -> bool) -> Vec<String> {
     (0..MANY).filter(|&k| also(k) && u_of(k).is_some_and(|u| like(&u, pattern, escape).unwrap() != not)).map(|k| k.to_string()).collect()
 }
@@ -79,8 +79,8 @@ fn keys(keeps: impl Fn(usize) -> bool) -> Vec<String> {
     (0..MANY).filter(|&k| keeps(k)).map(|k| k.to_string()).collect()
 }
 
-/// The ways a filter over a scan runs: by batches, a row at a time, and
-/// in parallel; each the settings of a session of its own.
+/// The ways a filter over a scan runs, by batches, a row at a time, and in
+/// parallel. Each is the settings of a session of its own.
 const WAYS: [&[&str]; 3] = [
     &[],
     &["SET EXECUTOR.BATCHES = 'OFF'"],
@@ -103,17 +103,16 @@ fn every_way(db: &Database, sql: &str, wanted: &[String]) {
 
 /// Verifies: [X3.135-1986 §5.14 GR2a, GR4, GR5] (RULES.md D1251, D1253,
 /// D360) a LIKE or NOT LIKE of a constant pattern of no `_`, of a column
-/// store's VARCHAR column, is judged by the scan before the
-/// filter's other columns are decoded: EXPLAIN ANALYZE shows the scan
-/// giving fewer than one row in four of the table, where a scan that
-/// does not judge it gives every row. So of a piece between, a first
-/// piece, a last, several pieces, an ESCAPE that makes `%` a character,
-/// NOT LIKE, a LIKE beside another conjunct, a column under a
-/// collation of NO PAD by octets, and a column of few strings, kept as a
-/// dictionary; each gives the rows the predicate is
-/// true of, none of a null, as the row store gives them and each way a
-/// filter runs, and rows written after the freeze, which the scan gives
-/// unjudged, are judged by the filter.
+/// store's VARCHAR column, is judged by the scan before the filter's other
+/// columns are decoded. EXPLAIN ANALYZE shows the scan giving fewer than
+/// one row in four of the table, where a scan that does not judge it gives
+/// every row. So it is of a piece between, a first piece, a last, several
+/// pieces, an ESCAPE that makes `%` a character, NOT LIKE, a LIKE beside
+/// another conjunct, a column under a collation of NO PAD by octets, and a
+/// column of few strings, kept as a dictionary. Each gives the rows the
+/// predicate is true of, none of a null, as the row store gives them and
+/// each way a filter runs. Rows written after the freeze, which the scan
+/// gives unjudged, are judged by the filter.
 #[test]
 fn a_like_is_judged_by_the_scan_before_other_columns_are_decoded_5_14() {
     let (db, a) = tables();
@@ -155,9 +154,9 @@ fn a_like_is_judged_by_the_scan_before_other_columns_are_decoded_5_14() {
 
 /// Verifies: [X3.135-1986 §5.14 GR2b] [ISO/IEC 9075-2:2023 §8.5 GR3]
 /// (RULES.md D1251) a LIKE the scan does not judge in place gives way to
-/// the filter, which gives the same rows as the row store's: a pattern
-/// with `_`, a LIKE under a collation that folds case, and a CHARACTER
-/// column, whose strings are padded as they are read. So does a LIKE
+/// the filter, which gives the same rows as the row store's. Such are a
+/// pattern with `_`, a LIKE under a collation that folds case, and a
+/// CHARACTER column, whose strings are padded as they are read. So does a LIKE
 /// that keeps most rows, which the scan stops judging as it sees each
 /// run is given whole. EXPLAIN ANALYZE shows the scan giving every row
 /// of the table for each it does not judge, and of the one it stops

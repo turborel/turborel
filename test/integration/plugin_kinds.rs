@@ -1,6 +1,6 @@
 //! \[EXTENSION\] The kinds of external plug-in of RULES.md D220 to D229,
 //! each served by a real process of the example plug-in
-//! (`plugin/examples/plugin_example`): rankings, quantizers,
+//! (`plugin/examples/plugin_example`). Rankings, quantizers,
 //! collations, system tables, XQuery functions, types, credentials and
 //! sinks of events here; storage engines and index methods in
 //! `plugin_kinds/engines.rs` and `plugin_kinds/indexes.rs`, languages of
@@ -14,6 +14,7 @@ mod overlays;
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
+use turborel::threads::JobPolicy;
 
 use crate::common::{Scratch, exec, failed, rows};
 use crate::plugins::fixture::{allow, install, manifest};
@@ -58,7 +59,7 @@ pub fn state(s: &Session, sql: &str) -> String {
     failed(s, sql).sqlstate().as_str().to_owned()
 }
 
-/// Verifies: [EXTENSION] RULES.md D220, D221: an extension's ranking is
+/// Verifies: [EXTENSION] RULES.md D220, D221. An extension's ranking is
 /// named by FULLTEXT.RANKING, one call a batch of weights; its collation
 /// orders and compares a column by sort keys asked a batch at a time, and
 /// is refused where a character-wise collation is needed (-103); its
@@ -91,25 +92,22 @@ fn rankings_collations_and_quantizers() {
     }
     let before = calls(&s);
     s.commit().unwrap();
+    db.set_job_policy(JobPolicy::Manual).unwrap();
     let options = "DISKANN.METRIC = EUCLIDEAN, DISKANN.QUANTIZER = FIRSTS, DISKANN.PQ_BYTES = 2, DISKANN.TRAIN_AT = 100";
     s.run(&format!("CREATE INDEX V_E ON V (E) USING DISKANN WITH ({options})")).unwrap();
     let approx = "SELECT K FROM V ORDER BY VECTOR_DISTANCE(E, '[120, 1, 0, 1]', EUCLIDEAN) FETCH APPROX FIRST 3 ROWS ONLY";
-    let trained = (0..50).any(|_| {
-        assert!(rows(&s, approx).unwrap().contains(&"120".to_owned()), "the nearest found, before training and after");
-        s.commit().unwrap();
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        let now = calls(&s);
-        s.commit().unwrap();
-        now > before
-    });
-    assert!(trained, "maintenance asked the quantizer to train");
+    assert!(rows(&s, approx).unwrap().contains(&"120".to_owned()), "the nearest found before training");
+    s.commit().unwrap();
+    db.maintain().unwrap();
+    assert!(calls(&s) > before, "maintenance asked the quantizer to train");
+    s.commit().unwrap();
     let found = rows(&s, approx).unwrap();
     assert!(found.contains(&"120".to_owned()), "searched by its codes, reranked: {found:?}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D223: two databases in one process,
+/// Verifies: [EXTENSION] RULES.md D223. Two databases in one process,
 /// each with its own installation of an extension, make the values of
-/// its type through their own processes: each one's CALLS rises by its
+/// its type through their own processes. Each one's CALLS rises by its
 /// own casts alone, and one dropping the extension leaves the other's
 /// casts made by its own.
 #[test]
@@ -130,7 +128,7 @@ fn each_database_makes_its_types_values_itself() {
     assert_eq!(calls(&a) - a0, 2, "the first database's cast, the second's extension gone");
 }
 
-/// Verifies: [EXTENSION] RULES.md D222: an extension's system table is
+/// Verifies: [EXTENSION] RULES.md D222. An extension's system table is
 /// read as its user sees it, a page of rows a call; its XQuery function
 /// is called by its expanded name; both go with DROP EXTENSION.
 #[test]
@@ -150,7 +148,7 @@ fn system_tables_and_xquery_functions() {
     assert!(rows(&s, other).is_err(), "the function went with it");
 }
 
-/// Verifies: [EXTENSION] RULES.md D223, D228: an extension's type is a
+/// Verifies: [EXTENSION] RULES.md D223, D228. An extension's type is a
 /// column's type, made of text by one call and then compared, ordered and
 /// indexed by its byte-comparable key with no call; a text it refuses is
 /// its SQLSTATE; DROP EXTENSION is refused while a column is of it.
@@ -175,7 +173,7 @@ fn types_beyond_the_standard() {
     s.run("DROP EXTENSION kinds").unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D222: an extension's credentials make
+/// Verifies: [EXTENSION] RULES.md D222. An extension's credentials make
 /// each verifier, at most one extension bringing them; its sink is told
 /// each event, a batch a call, on a thread of its own.
 #[test]
@@ -197,10 +195,7 @@ fn credentials_and_diagnostics() {
     assert_eq!(exec(&s, "CREATE EXTENSION keys2"), Err(Code::SyntaxRule), "credentials twice");
     s.rollback().unwrap();
     exec(&s, "DROP USER ann").unwrap();
-    let log = dir.join("events.log");
-    let told = (0..100).find_map(|_| {
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        std::fs::read_to_string(&log).ok().filter(|t| t.lines().filter(|l| l.contains("UserChanged")).count() >= 2)
-    });
-    assert!(told.is_some(), "the sink was told: {:?}", std::fs::read_to_string(&log));
+    assert!(db.flush_events(std::time::Duration::from_secs(10)), "the sink's thread handed its program every event");
+    let told = std::fs::read_to_string(dir.join("events.log")).unwrap();
+    assert_eq!(told.lines().filter(|l| l.contains("UserChanged")).count(), 2, "the sink was told each: {told}");
 }

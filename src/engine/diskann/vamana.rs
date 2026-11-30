@@ -1,11 +1,11 @@
 //! \[DESIGN\] The Vamana indexing algorithm in memory [DiskANN, NeurIPS
-//! 2019 Algorithm 3]: start from a random R-regular graph and the medoid
-//! s; for each point in a random order, GreedySearch(s, x, 1, L) gives
-//! the visited set V, RobustPrune(x, V, α, R) its out-edges, and each new
-//! neighbour j gains the back edge to x, pruned again if past R. Two
-//! passes, "the first pass with α = 1, and the second with a user-defined
-//! α ≥ 1" [§2.3]. Used for a whole build that fits memory, and for each
-//! cluster of the merged build.
+//! 2019 Algorithm 3]. It starts from a random R-regular graph and the
+//! medoid s. For each point x in a random order, GreedySearch(s, x, 1, L)
+//! gives the visited set V, and RobustPrune(x, V, α, R) gives x's
+//! out-edges. Each new neighbour j gains the back edge to x, pruned again
+//! if past R. There are two passes, "the first pass with α = 1, and the
+//! second with a user-defined α ≥ 1" [§2.3]. It builds a whole index that
+//! fits memory, and each cluster of the merged build.
 //!
 //! The medoid is taken as the point nearest the centroid, as the exact
 //! medoid costs a pass of n² distances.
@@ -151,7 +151,7 @@ struct Walk {
     batch: Vec<Entry>,
 }
 
-/// GreedySearch(s, x, 1, L) [Algorithm 1]: fills `walk.expanded` with V.
+/// GreedySearch(s, x, 1, L) [Algorithm 1]. Fills `walk.expanded` with V.
 fn greedy(graph: &Graph, start: u32, x: &[f32], (list, vectors, metric): (usize, Vectors<'_>, &dyn Metric), walk: &mut Walk) -> Result<()> {
     walk.visited.start(graph.len(), None)?;
     walk.frontier.reset(list);

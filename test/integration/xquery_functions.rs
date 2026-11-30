@@ -1,5 +1,5 @@
 //! The functions and operators of XQuery 1.0 [XQueryFO], as XMLQUERY
-//! calls them [ISO/IEC 9075-14:2006 draft §6.18]: several of each section,
+//! calls them [ISO/IEC 9075-14:2006 draft §6.18]. Several of each section,
 //! of a document passed as the context item, their errors SQLSTATE 10000
 //! naming their codes [§6.18 GR3]; here §2 to §9, and the rest in
 //! `xquery_functions_10_to_16.rs`, which shares these helpers.
@@ -9,7 +9,7 @@ use turborel::error::{SqlError, SqlState};
 
 use crate::common::rows;
 
-/// Schema A: table T, row 1 an order of three items, row 2 a document
+/// Schema A holds table T, row 1 an order of three items, row 2 a document
 /// whose type declaration makes `id` an ID and `ref` an IDREF.
 pub fn orders() -> Session {
     let db = Database::new();
@@ -26,7 +26,7 @@ pub fn orders() -> Session {
     a
 }
 
-/// The value of `query` of row `k`'s document, serialized: its items a
+/// The value of `query` of row `k`'s document, serialized, its items a
 /// space apart.
 pub fn value_of(a: &Session, k: i32, query: &str) -> String {
     let sql = format!(
@@ -80,7 +80,7 @@ pub fn codes(a: &Session, cases: &[(&str, &str)]) {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2] [XQueryFO §2.1 to
-/// §2.6] the accessors of a query's nodes: a node's name as a QName, its
+/// §2.6] the accessors of a query's nodes, with a node's name as a QName, its
 /// string value and typed value, an element's nilled property; the base
 /// URI its `xml:base` gives, and no document URI.
 #[test]
@@ -100,7 +100,7 @@ fn accessors_xqueryfo_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §2.3,
-/// §2.4, §2.5] the accessors' errors: no context item err:FONC0001 (the
+/// §2.4, §2.5] the accessors' errors, with no context item err:FONC0001 (the
 /// query of no argument passed), an argument of more than one node
 /// err:XPTY0004, an atomic value where a node is wanted err:XPTY0004.
 #[test]
@@ -161,7 +161,7 @@ fn constructors_xqueryfo_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §6.2,
-/// §6.3] the operators on numbers: each of the four types, promoted to
+/// §6.3] the operators on numbers, with each of the four types, promoted to
 /// their common one; a quotient of decimals exact; integers and decimals
 /// of many digits; division by zero err:FOAR0001, of floats an infinity;
 /// an untyped operand a double.
@@ -204,7 +204,7 @@ fn numeric_functions_xqueryfo_6_4() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §7.2,
-/// §7.3, §7.4] the functions on strings: code points, comparison by the
+/// §7.3, §7.4] the functions on strings, with code points, comparison by the
 /// code point collation or one named, joining, substrings by position,
 /// lengths and normalized space; a code point that is no character
 /// err:FOCH0001; a collation not known err:FOCH0002.
@@ -343,7 +343,7 @@ fn uris_xqueryfo_8() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, GR3] [XQueryFO §9,
-/// §15.1.1] the boolean functions and the effective boolean value: of a
+/// §15.1.1] the boolean functions and the effective boolean value, with that of a
 /// node first, a string, a number, NaN; of two atomic values err:FORG0006;
 /// booleans ordered false before true.
 #[test]

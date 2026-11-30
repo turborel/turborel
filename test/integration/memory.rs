@@ -1,6 +1,6 @@
-//! The memory budget (RULES.md D38): a database's limit on the bytes its
-//! buffer pools, and its plug-ins' caches, reserve, the setting
-//! MEMORY.BUDGET_BYTES's.
+//! The memory budget (RULES.md D38). It is a database's limit on the bytes
+//! its buffer pools, and its plug-ins' caches, reserve. The setting
+//! MEMORY.BUDGET_BYTES gives it.
 
 use std::sync::{Arc, Mutex};
 
@@ -16,20 +16,22 @@ use crate::common::{Scratch, os};
 
 const MIB: usize = 1 << 20;
 const HALF_MIB: usize = 1 << 19;
-/// The page that heads a pager file: what a file in memory holds once made.
+/// The page that heads a pager file, which a file in memory holds once
+/// made.
 const HEADER: usize = 8192;
 
 fn bytes(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0))
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D56: a database in memory reserves the
-/// pool its engine and index methods share as its first table is made, of
-/// STORAGE.POOL_BYTES then, 128 MiB unless set, of MEMORY.BUDGET_BYTES's 1 GiB,
-/// with the page heading their file, its indexes taking no more; past the budget a statement is refused
-/// (SQLCODE -918, SQLSTATE TB918); STORAGE.POOL_BYTES set after the pool is
-/// made changes nothing; a lower budget takes back nothing reserved; one
-/// below 1 MiB is no MEMORY.BUDGET_BYTES.
+/// Verifies: [DESIGN] RULES.md D38, D56. A database in memory reserves the
+/// pool its engine and index methods share as its first table is made. The
+/// pool is of STORAGE.POOL_BYTES then, 128 MiB unless set, out of
+/// MEMORY.BUDGET_BYTES's 1 GiB, with the page heading their file, and its
+/// indexes take no more. Past the budget a statement is refused (SQLCODE
+/// -918, SQLSTATE TB918). STORAGE.POOL_BYTES set after the pool is made
+/// changes nothing, a lower budget takes back nothing reserved, and one
+/// below 1 MiB is no MEMORY.BUDGET_BYTES (SQLCODE -910).
 #[test]
 fn pools_reserve_the_budget() {
     let db = Database::new();
@@ -57,10 +59,10 @@ fn pools_reserve_the_budget() {
     assert_eq!(small.set_setting("MEMORY.BUDGET_BYTES", &bytes(MIB - 1)).err().map(|e| e.code), Some(Code::Api));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a database kept in a directory makes
-/// its buffer pool of STORAGE.POOL_BYTES, given as it opens, in the budget it recorded:
-/// opened again, a pool larger than the budget set is refused (SQLCODE
-/// -918), a smaller one is made in it.
+/// Verifies: [DESIGN] RULES.md D38. A database kept in a directory makes
+/// its buffer pool of STORAGE.POOL_BYTES, given as it opens, in the budget
+/// it recorded. Opened again, a pool larger than the budget set is refused
+/// (SQLCODE -918), and a smaller one is made in it.
 #[test]
 fn a_kept_database_makes_its_pool_in_its_budget() {
     let scratch = Scratch::new("memory-budget");
@@ -81,9 +83,10 @@ fn a_kept_database_makes_its_pool_in_its_budget() {
     assert_eq!(db.setting("MEMORY.BUDGET_BYTES").unwrap().to_literal(), MIB.to_string());
 }
 
-/// A plug-in engine with a cache of its own: a megabyte reserved of the
-/// budget it is given for each table it makes, its tables kept by a row
-/// store it gives the budget too; or one that refuses any budget.
+/// A plug-in engine with a cache of its own. It reserves a megabyte of the
+/// budget it is given for each table it makes, and its tables are kept by
+/// a row store it gives the budget too. Or it is one that refuses any
+/// budget.
 struct Cached {
     rows: RowStore,
     host: Mutex<Option<Host>>,
@@ -116,8 +119,8 @@ impl StorageEngine for Cached {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D30, `StorageEngine::attach`:
-/// a plug-in is given the database's memory budget as it is registered,
+/// Verifies: [DESIGN] RULES.md D38, D30, `StorageEngine::attach`.
+/// A plug-in is given the database's memory budget as it is registered,
 /// so its caches, and the pools of the engines it is made of, draw on the
 /// same limit as the built-in ones, refused past it (SQLCODE -918); one
 /// that refuses what it is given is not registered.
@@ -137,7 +140,7 @@ fn plug_ins_draw_on_the_budget() {
     assert_eq!(crate::common::count(&db.session("A"), "SELECT K FROM T"), 1, "the first, still registered");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D38:
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D38.
 /// INFORMATION_SCHEMA.MEMORY_RESERVATIONS shows the database's owner what
 /// holds each reservation of the budget, and its bytes, as many in all as
 /// the budget has reserved; anyone else sees none.
@@ -158,10 +161,10 @@ fn reservations_are_shown_to_the_owner() {
     assert_eq!(crate::common::rows(&db.session("OTHER"), shown), Ok(vec![]));
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D56: the pages of a database in memory
+/// Verifies: [DESIGN] RULES.md D38, D56. The pages of a database in memory
 /// are reserved of its budget as its file grows past the pool, so a table
-/// that outgrows MEMORY.BUDGET_BYTES is refused (SQLCODE -918), not given memory
-/// past it; the rows written before stay.
+/// that outgrows MEMORY.BUDGET_BYTES is refused (SQLCODE -918), not given
+/// memory past it, and the rows written before stay.
 #[test]
 fn a_database_in_memory_keeps_its_pages_in_its_budget() {
     let db = Database::new();
@@ -178,7 +181,7 @@ fn a_database_in_memory_keeps_its_pages_in_its_budget() {
     assert_eq!(crate::common::count(&a, "SELECT K FROM T"), usize::try_from(written).unwrap());
 }
 
-/// Verifies: [DESIGN] RULES.md D56: a database in memory spills to files in
+/// Verifies: [DESIGN] RULES.md D56. A database in memory spills to files in
 /// memory, reserved of its budget while they are held and given back after,
 /// never to the system's temporary directory.
 #[test]

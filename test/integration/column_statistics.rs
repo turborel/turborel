@@ -1,8 +1,9 @@
-//! INFORMATION_SCHEMA.COLUMN_STATISTICS (RULES.md D990, D991): what the
-//! planner's statistics hold of each column, after ANALYZE and after the
-//! statistics job, of several types, of an empty table and of a column all
-//! NULL; when they were gathered; who sees which column; and the distinct
-//! keys INDEX_STATISTICS shows of an index (D992).
+//! INFORMATION_SCHEMA.COLUMN_STATISTICS (RULES.md D990, D991). The tests
+//! cover what the planner's statistics hold of each column, after ANALYZE
+//! and after the statistics job. They cover several types, an empty table
+//! and a column all NULL. They cover when the statistics were gathered and
+//! who sees which column. They also cover the distinct keys
+//! INDEX_STATISTICS shows of an index (D992).
 
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::rows;
 
-/// The instant the clock stands at: 2024-02-29 12:34:56.789012 UTC.
+/// The instant the clock stands at, 2024-02-29 12:34:56.789012 UTC.
 const NOW: i64 = 1_709_210_096_789_012;
 
 /// What a column's row shows past its name.
@@ -21,9 +22,9 @@ const FIGURES: &str = "ROW_COUNT, GATHERED, NULL_FRACTION, DISTINCT_VALUES, MIN_
                        MOST_COMMON_VALUES, MOST_COMMON_FREQUENCIES, HISTOGRAM_BOUNDS";
 
 /// A database whose owner is OWNER, its clock at `NOW`, its maintenance
-/// run only as a test asks, with X's table S of 100 rows: I from 0 to 99,
+/// run only as a test asks. X's table S has 100 rows, with I from 0 to 99,
 /// C 'a' in 60 of them, 'b' in 30 and 'c' in 10, D one of two dates, N
-/// always NULL, and an index on I; and X's table E, empty.
+/// always NULL, and an index on I. X's table E is empty.
 fn owned() -> (Database, Arc<FixedClock>) {
     let db = Database::new();
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -55,7 +56,7 @@ fn owned() -> (Database, Arc<FixedClock>) {
     (db, clock)
 }
 
-/// The rows of COLUMN_STATISTICS of `table`, as OWNER sees them: each
+/// The rows of COLUMN_STATISTICS of `table`, as OWNER sees them. Each is a
 /// column's name and `FIGURES`.
 fn figures(db: &Database, table: &str) -> Vec<String> {
     let sql = format!(
@@ -66,7 +67,7 @@ fn figures(db: &Database, table: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md
-/// D990, D991: after ANALYZE, each column's rows, when they were gathered,
+/// D990, D991. After ANALYZE, each column's rows, when they were gathered,
 /// its share NULL, its distinct values, its least and greatest values as
 /// text, its most common values with their shares, and its
 /// histogram's bounds, of an integer, a character string and a date
@@ -91,7 +92,7 @@ fn each_columns_statistics_are_shown_after_analyze() {
     assert_eq!(rows(&db.session("OWNER"), width).unwrap(), ["TRUE"], "a row read for C has a width");
 }
 
-/// Verifies: [DESIGN] RULES.md D990: an empty table's statistics, once
+/// Verifies: [DESIGN] RULES.md D990. An empty table's statistics, once
 /// gathered, are of no rows, no value of any column known, and its arrays
 /// empty.
 #[test]
@@ -103,7 +104,7 @@ fn an_empty_tables_statistics_are_of_no_rows() {
     assert_eq!(figures(&db, "E"), [none("K"), none("V")]);
 }
 
-/// Verifies: [DESIGN] RULES.md D990, D991: statistics not gathered show
+/// Verifies: [DESIGN] RULES.md D990, D991. Statistics not gathered show
 /// NULL; reading the view makes them due, as a plan's reading them does,
 /// and the statistics job then gathers them and stamps when, its clock's
 /// instant; a table emptied by TRUNCATE has none again, and no stamp,
@@ -123,10 +124,10 @@ fn statistics_gathered_by_the_job_are_stamped_when() {
     assert_eq!(rows(&db.session("OWNER"), gathered).unwrap(), ["NULL,NULL"], "a new storage, none gathered");
 }
 
-/// Verifies: [DESIGN] RULES.md D520, D990: the owner sees every column's
+/// Verifies: [DESIGN] RULES.md D520, D990. The owner sees every column's
 /// row; another user those of the columns on which it holds a privilege,
 /// SELECT on the table being on each; one granted the owner's role
-/// MONITOR every one. Pairs: (owner, privilege, role) = (yes, -, -), (no,
+/// MONITOR every one. The cases of (owner, privilege, role) are (yes, -, -), (no,
 /// none, none), (no, UPDATE of C, none), (no, SELECT, none), (no, none,
 /// MONITOR).
 #[test]
@@ -153,8 +154,8 @@ fn a_user_sees_the_columns_it_holds_a_privilege_on() {
     assert_eq!(rows(&y, sql).unwrap().len(), 6, "MONITOR shows them all");
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D990: the view
-/// cannot be written: a DELETE from it, by the database's owner, is
+/// Verifies: [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md D990. The view
+/// cannot be written. A DELETE from it, by the database's owner, is
 /// refused for want of the privilege (SQLSTATE 42000, SQLCODE -104).
 #[test]
 fn the_view_cannot_be_written() {
@@ -163,9 +164,9 @@ fn the_view_cannot_be_written() {
     assert_eq!((err.code, err.sqlstate().as_str(), err.sqlcode()), (Code::Privilege, "42000", -104), "{err}");
 }
 
-/// Verifies: [DESIGN] RULES.md D992: INDEX_STATISTICS shows the distinct
-/// keys an index counts, as the planner reads them: near 100 of S_I's
-/// 100 keys.
+/// Verifies: [DESIGN] RULES.md D992. INDEX_STATISTICS shows the distinct
+/// keys an index counts, as the planner reads them. That is near 100 of
+/// S_I's 100 keys.
 #[test]
 fn an_indexs_distinct_keys_are_shown() {
     let (db, _clock) = owned();

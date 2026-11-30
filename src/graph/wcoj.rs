@@ -1,6 +1,6 @@
-//! \[EXTENSION\] [GS §16 R16.2] A worst-case optimal join (RULES.md D148):
-//! the matches of rigid path patterns whose node patterns make a cycle,
-//! by generic join over the adjacency.
+//! \[EXTENSION\] [GS §16 R16.2] A worst-case optimal join (RULES.md D148).
+//! It finds the matches of rigid path patterns whose node patterns make a
+//! cycle, by generic join over the adjacency.
 //!
 //! The vertex variables are bound one at a time, each next the one most
 //! edge patterns tie to those bound. Its candidates are the intersection
@@ -8,7 +8,7 @@
 //! triangle reads no pair of edges that does not close. A component's
 //! first vertex is one of its path's starts. The edges are bound last,
 //! those between each pair of bound vertices, then each path's binding is
-//! made and kept once, as a search keeps it [P1 §6.5]: the paths' matches
+//! made and kept once, as a search keeps it [P1 §6.5]. The paths' matches
 //! are joined on their shared variables as searched ones are.
 
 use std::collections::BTreeSet;
@@ -138,9 +138,9 @@ impl<'a> Rigid<'a> {
             Restrictor::Acyclic => binding.is_acyclic(),
             Restrictor::Simple => binding.is_simple(),
         };
-        match &pattern.postfilter {
-            Some(hook) if restricted => (hook.0)(binding),
-            Some(_) | None => Ok(restricted),
+        match (&pattern.postfilter, restricted) {
+            (Some(hook), true) => (hook.0)(binding),
+            (Some(_), false) | (None, _) => Ok(restricted),
         }
     }
 }
@@ -214,8 +214,8 @@ impl Run<'_, '_> {
         Ok(())
     }
 
-    /// The vertices every tie of `node` to a bound vertex reaches,
-    /// sorted: the intersection of their neighbour lists.
+    /// The vertices every tie of `node` to a bound vertex reaches, sorted.
+    /// That is the intersection of their neighbour lists.
     fn intersected(&self, node: usize, bound: &[Option<ElementId>]) -> Result<Vec<ElementId>> {
         let mut out: Option<Vec<ElementId>> = None;
         let mut hops = Vec::new();

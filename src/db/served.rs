@@ -1,32 +1,33 @@
 //! \[EXTENSION\] The connections of a server that serves the database
-//! (RULES.md D42), as SQL reaches them: END CONNECTION and CANCEL
-//! CONNECTION (`parser/served.rs`), by the database's owner. The database
-//! knows nothing of a server: one serving it registers what ends and
-//! cancels its connections, `ServedConnections`, an extension point; with
-//! none registered, no connection is served.
+//! (RULES.md D42), as SQL reaches them by END CONNECTION and CANCEL
+//! CONNECTION (`parser/served.rs`), run by the database's owner. The
+//! database knows nothing of a server. One serving it registers what ends
+//! and cancels its connections, `ServedConnections`, an extension point.
+//! With none registered, no connection is served.
 
-use std::sync::{Arc, PoisonError};
+use std::sync::Arc;
 
 use super::{Completion, Database, Session};
 use crate::ast::ServedStatement;
 use crate::diagnostics::{Event, Extension};
 use crate::error::{Code, Result, SqlError, SqlState, fail};
+use crate::sync::{read, write};
 
 /// \[EXTENSION\] What ends a server's connections, or cancels what they
-/// run, by their IDs in INFORMATION_SCHEMA.CONNECTIONS: an extension point
-/// (RULES.md D42), registered by the server that serves the database.
+/// run, by their IDs in INFORMATION_SCHEMA.CONNECTIONS. It is an extension
+/// point (RULES.md D42), registered by the server that serves the database.
 ///
-/// Contract (RULES.md R-SAFE-3): `end` and `cancel` return at once, false
-/// if no connection of `id` is served, waiting for nothing: what they ask
-/// is done on the connection's own time. `end` cancels what the connection
-/// runs, then closes it, its session rolled back; `cancel` cancels the
-/// statement it runs, if one runs (RULES.md D44), and its session goes on.
-/// Neither calls back into the database (R-ERR-4).
+/// The contract (RULES.md R-SAFE-3) is this. `end` and `cancel` return at
+/// once, false if no connection of `id` is served, and wait for nothing.
+/// What they ask is done on the connection's own time. `end` cancels what
+/// the connection runs, then closes it, its session rolled back. `cancel`
+/// cancels the statement it runs, if one runs (RULES.md D44), and its
+/// session goes on. Neither calls back into the database (R-ERR-4).
 pub trait ServedConnections: Send + Sync {
     /// Its name, for diagnostics.
     fn name(&self) -> &'static str;
     /// \[DESIGN\] Itself as it declares settings and is told them
-    /// (`Configurable`, RULES.md D36), if it has any. Default: none.
+    /// (`Configurable`, RULES.md D36), if it has any. By default it has none.
     fn configurable(&self) -> Option<&dyn crate::settings::Configurable> {
         None
     }
@@ -39,8 +40,8 @@ pub trait ServedConnections: Send + Sync {
 
 impl Database {
     /// \[EXTENSION\] Sets what ends and cancels the connections of the
-    /// server that serves the database, in place of any set before; its
-    /// settings declared and told it (`Configurable`).
+    /// server that serves the database, in place of any set before. Its
+    /// settings are declared and told it (`Configurable`).
     ///
     /// # Errors
     ///
@@ -49,19 +50,23 @@ impl Database {
     pub fn set_served_connections(&self, served: Box<dyn ServedConnections>) -> Result<()> {
         let served: Arc<dyn ServedConnections> = Arc::from(served);
         self.declare_plugin(served.name(), served.configurable())?;
-        *self.served_slot().write().unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&served));
+        *write(self.served_slot())? = Some(Arc::clone(&served));
         self.emit(&Event::Registered { kind: Extension::ServedConnections, name: served.name().to_owned() });
         self.tell_plugin(served.configurable())
     }
 
     /// What ends and cancels the served connections, if it was set.
-    pub(super) fn served_connections(&self) -> Option<Arc<dyn ServedConnections>> {
-        self.served_slot().read().unwrap_or_else(PoisonError::into_inner).clone()
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -910 if its lock is poisoned (RULES.md R-ERR-4).
+    pub(super) fn served_connections(&self) -> Result<Option<Arc<dyn ServedConnections>>> {
+        Ok(read(self.served_slot())?.clone())
     }
 }
 
 impl Session {
-    /// \[EXTENSION\] Runs `stmt`: by the database's owner only, in a
+    /// \[EXTENSION\] Runs `stmt`, by the database's owner only, in a
     /// transaction or not, as it changes no definition and is not logged.
     ///
     /// # Errors
@@ -76,7 +81,7 @@ impl Session {
         if self.db.owner()?.as_deref() != Some(self.auth().as_str()) {
             return fail(Code::Privilege, format!("[EXTENSION] only the database's owner runs {what}, and {} is not it", self.auth()));
         }
-        let served = self.db.served_connections();
+        let served = self.db.served_connections()?;
         let done = served.is_some_and(|s| match stmt {
             ServedStatement::End { .. } => s.end(id),
             ServedStatement::Cancel { .. } => s.cancel(id),

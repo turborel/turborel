@@ -18,7 +18,7 @@ fn refused(s: &Session, sql: &str) -> i32 {
     code
 }
 
-/// Verifies: [EXTENSION] vector_standard §7.2, §13 R13.1: an index of
+/// Verifies: [EXTENSION] vector_standard §7.2, §13 R13.1. An index of
 /// each method keeping PQ codes, of the bytes PQ_BYTES asks, serves
 /// FETCH APPROX of its metric, most of its rows those FETCH EXACT finds.
 #[test]
@@ -41,7 +41,7 @@ fn each_method_serves_searches_by_pq_codes_7_2() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard §8 R8.2, §7.2: an index of a
+/// Verifies: [EXTENSION] vector_standard §8 R8.2, §7.2. An index of a
 /// metric or quantizer the database does not know is refused, SQLCODE
 /// -103; of a metric that does not measure its column's format, SQLCODE
 /// -900.

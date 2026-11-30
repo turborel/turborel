@@ -10,8 +10,8 @@ const VERTICES: usize = 5_000;
 /// Its edges.
 const EDGES: usize = 20_000;
 
-/// Every algorithm's result on `g` at `width`, as text: floats by their
-/// bits, so equal text is equal to the bit.
+/// Every algorithm's result on `g` at `width`, as text. Floats are shown
+/// by their bits, so equal text is equal to the bit.
 fn everything(g: &Graph<'_>, width: usize) -> Vec<String> {
     with(width, |c| {
         let u = g.undirected(c)?;

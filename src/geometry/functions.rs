@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::model::{self, Kind};
+use super::routines::geodetic::distance_in;
 use super::{Geometry, UNSPECIFIED_SRID, data_type, data_type_of, invalid, kind, unsupported};
 use crate::error::{Code, Result, SqlError};
 use crate::functions::{ScalarFunction, ScalarRef};
@@ -13,22 +14,22 @@ use crate::spatial::formats::wkt;
 use crate::value::lob::{Lob, LobKind};
 use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 
-/// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.47] CHARACTER LARGE
+/// [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.57] CHARACTER LARGE
 /// OBJECT(ST_MaxGeometryAsText), what ST_AsText returns and the
 /// well-known text constructors take.
 pub(crate) const TEXT: DataType =
     DataType::Lob { kind: LobKind::Character, length: MAX_REPRESENTATION, units: crate::value::CharUnits::Characters };
-/// [§5.1.48] BINARY LARGE OBJECT(ST_MaxGeometryAsBinary), what
+/// [§5.1.59] BINARY LARGE OBJECT(ST_MaxGeometryAsBinary), what
 /// ST_AsBinary returns and the well-known binary constructors take.
 pub(crate) const BINARY: DataType =
     DataType::Lob { kind: LobKind::Binary, length: MAX_REPRESENTATION, units: crate::value::CharUnits::Characters };
-/// ST_MaxGeometryAsText and ST_MaxGeometryAsBinary: the codecs' limit.
+/// ST_MaxGeometryAsText and ST_MaxGeometryAsBinary, the codecs' limit.
 pub(crate) const MAX_REPRESENTATION: u64 = 16 * 1024 * 1024;
 const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 const COORDINATE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
 const TYPE_NAME_LENGTH: u32 = 32;
 /// The most octets of a large object a constructor reads (RULES.md D85).
-const MAX_LOB_INPUT: u64 = 16 * 1024 * 1024;
+pub(crate) const MAX_LOB_INPUT: u64 = 16 * 1024 * 1024;
 const TWO_ARGS: usize = 2;
 const THREE_ARGS: usize = 3;
 const FOUR_ARGS: usize = 4;
@@ -212,7 +213,7 @@ impl ScalarFunction for GeometryFunction {
             return Ok(Value::Null);
         }
         let measured = self.pair(&Geometry::from_value(left)?, &Geometry::from_value(right)?)?;
-        in_unit(measured, left, unit, cx.spatial())
+        distance_in(measured, (left, right), unit, cx.spatial())
     }
 
     fn spatial_operation(&self) -> Option<super::SpatialOperation> {
@@ -306,9 +307,9 @@ impl ScalarFunction for GeometryFunction {
             return None;
         }
         let input = self.input();
-        // Keep an already constrained geometry's descriptor: assigning
-        // it to plain GEOMETRY adds a fallible wrapper and erases the
-        // column reference proof needed for spatial candidates (D85).
+        // Keep an already constrained geometry's descriptor. Assigning it
+        // to plain GEOMETRY adds a fallible wrapper and erases the column
+        // reference proof that spatial candidates need (RULES.md D85).
         let constrained =
             known.get(position).and_then(Option::as_ref).filter(|t| input.kind().comparable(t) && super::fixed_srid(t).is_some());
         Some(constrained.cloned().unwrap_or(input))
@@ -362,7 +363,7 @@ impl ScalarFunction for GeometryFunction {
             let measured = self.pair(&Geometry::from_value(left)?, &Geometry::from_value(right)?)?;
             return match unit {
                 [] => Ok(measured),
-                [unit] => in_unit(measured, left, unit, None),
+                [unit] => distance_in(measured, (*left, *right), unit, None),
                 _ => Err(signature(self.name())),
             };
         }
@@ -393,9 +394,9 @@ impl GeometryFunction {
     }
 
     /// What an observer reads of the payload of `g` alone, of a value of
-    /// any type: its type, SRID and well-known binary representation, or
-    /// it relabelled. ST_AsText of a type D85 does not write is the
-    /// formats' writer's (RULES.md D124).
+    /// any type. That is its type, SRID and well-known binary
+    /// representation, or the value relabelled. ST_AsText of a type that
+    /// D85 does not write is the formats' writer's (RULES.md D124).
     fn of_payload(self, g: &Value, rest: &[Value]) -> Result<Option<Value>> {
         let bytes = kind::payload(g).ok_or_else(|| invalid("expected a geometry value"))?;
         let (srid, wkb) = model::header(bytes)?;
@@ -474,7 +475,7 @@ impl GeometryFunction {
                 let measured = self.pair(&g, &Geometry::from_value(right)?)?;
                 match unit {
                     [] => Ok(measured),
-                    [unit] => in_unit(measured, &g.to_value(), unit, None),
+                    [unit] => distance_in(measured, (&g.to_value(), right), unit, None),
                     _ => Err(signature(self.name())),
                 }
             }
@@ -483,9 +484,10 @@ impl GeometryFunction {
     }
 }
 
-/// The functions of D85, ST_OrderingEquals and the observers of a
-/// collection's elements, built in: ST_Geometries as ST_GeomCollection
-/// declares it, which a function call of a collection takes.
+/// Every geometry routine built in as a function. Of the routines of a
+/// collection's elements it takes the first three, with ST_Geometries as
+/// ST_GeomCollection declares it, which a function call of any collection
+/// takes.
 pub(crate) fn functions() -> Vec<Arc<dyn ScalarFunction>> {
     // ST_Point is a constructor of more forms than D85's (`mutators::Constructor`).
     let d85 = FUNCTIONS.iter().filter(|f| !matches!(f, GeometryFunction::Point));
@@ -530,22 +532,13 @@ impl GeometryFunction {
     }
 }
 
-/// ST_Distance(g, g, unit): the distance in the unit named [ISO/IEC
-/// 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description 4], of the systems
-/// `systems` defines beside those supplied.
-fn in_unit(measured: Value, subject: &Value, unit: &Value, systems: Option<&crate::catalog::SpatialCatalog>) -> Result<Value> {
-    let (Value::Approx(distance), Value::Char(name)) = (&measured, unit) else { return Ok(measured) };
-    let srid = Geometry::from_value(subject)?.srid();
-    super::routines::length_in(*distance, (srid, systems), name).map(Value::Approx)
-}
-
 /// The named linear unit's length in the numbers of a value of SRID
-/// `srid`, by which ST_Distance's unit form scales a distance (`in_unit`):
-/// what a distance window divides its limit by (RULES.md D135).
+/// `srid`, by which ST_Distance's unit form scales a distance (`distance_in`).
+/// A distance window divides its limit by it (RULES.md D135).
 ///
 /// # Errors
 ///
-/// As the unit form raises: an unknown unit, or a system without a
+/// As the unit form raises, for an unknown unit or a system without a
 /// linear unit.
 pub(crate) fn unit_scale(srid: i32, systems: Option<&crate::catalog::SpatialCatalog>, unit: &str) -> Result<f64> {
     super::routines::length_in(1.0_f64, (srid, systems), unit)
@@ -565,7 +558,7 @@ fn rectangle(args: &[Value]) -> Result<Value> {
         .map(|g| g.to_value())
 }
 
-/// Its well-known text, a CHARACTER LARGE OBJECT [§5.1.47].
+/// Its well-known text, a CHARACTER LARGE OBJECT [§5.1.57].
 fn text(g: &Geometry) -> Result<Value> {
     let text = g.to_wkt();
     if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_REPRESENTATION {
@@ -574,7 +567,7 @@ fn text(g: &Geometry) -> Result<Value> {
     Ok(Value::Lob(Lob::of_text(&text)))
 }
 
-/// Its well-known binary representation, a BINARY LARGE OBJECT [§5.1.48].
+/// Its well-known binary representation, a BINARY LARGE OBJECT [§5.1.59].
 fn binary(g: &Geometry) -> Value {
     Value::Lob(Lob::of_octets(&g.to_wkb()))
 }

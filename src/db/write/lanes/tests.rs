@@ -37,10 +37,10 @@ fn by_column(table: &str, rows: usize) -> usize {
     BY_COLUMN.with(std::cell::Cell::get).saturating_sub(before)
 }
 
-/// Verifies: [DESIGN] RULES.md D1148: a load by column into a table of the
-/// column store that qualifies goes in by column, a CHECK and a default
-/// with it, and, by RULES.md D1235, a primary key; one into a table of
-/// the row store, or set to load through its tree, goes in as rows; so do
+/// Verifies: [DESIGN] RULES.md D1148. A load by column into a table of the
+/// column store that qualifies goes in by column, with a CHECK and a
+/// default, and, by RULES.md D1235, with a primary key. One into a table of
+/// the row store, or set to load through its tree, goes in as rows. So do
 /// more rows than a group takes.
 #[test]
 fn a_load_goes_by_column_only_where_nothing_needs_a_row() {

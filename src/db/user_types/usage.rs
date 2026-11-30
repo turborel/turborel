@@ -1,11 +1,12 @@
 //! USAGE on a distinct type and EXECUTE on its routines [ISO/IEC
-//! 9075-2:2023 §12.2, §12.3, §12.7]: granted, and revoked, with what a
-//! revoke abandons [§12.7 GR12]. A schema whose owner is left with no
-//! USAGE loses each column of a type based on the type [GR12h ii] and
-//! each type based on it [GR12j], dropped with CASCADE [GR12ag]; and each
-//! view, constraint, assertion and generation expression whose owner
-//! needs what it no longer holds, found by binding each again as the
-//! revoke leaves the privileges (`user_types/uses.rs`).
+//! 9075-2:2023 §12.2, §12.3, §12.7]. They are granted, and revoked with what
+//! a revoke abandons [§12.7 GR12]. A schema whose owner is left with no
+//! USAGE loses each column of a type based on the type [GR12h ii]. It loses
+//! each type based on it [GR12j], dropped with CASCADE [GR12ag]. It also
+//! loses each view, constraint, assertion and generation expression whose
+//! owner needs what it does not hold after the revoke. These are found by
+//! binding each again as the revoke leaves the privileges
+//! (`user_types/uses.rs`).
 
 use std::sync::Arc;
 
@@ -27,7 +28,7 @@ enum Held {
     Execute(Routine),
 }
 
-/// What a GRANT or REVOKE names: its object, its kind, its routine's
+/// What a GRANT or REVOKE names. It is its object, its kind, its routine's
 /// `<data type list>` if written, and its actions, or ALL PRIVILEGES.
 type Named<'a> = (&'a TableName, PrivilegeObject, Option<&'a [TypeName]>, Option<&'a [Action]>);
 
@@ -66,26 +67,28 @@ fn described(desc: &UserTypeDesc, held: Held) -> String {
 
 /// A privilege on a distinct type or its routine as a REVOKE leaves it.
 struct Revoked {
-    /// The type's descriptor, the grants revoked and those they took gone.
+    /// The type's descriptor, without the grants revoked and those they
+    /// took.
     desc: UserTypeDesc,
     /// Which privilege of it.
     held: Held,
-    /// A grantee named held no grant of it from the revoker [§12.7 GR4].
+    /// Whether a grantee named held no grant of it from the revoker
+    /// [§12.7 GR4].
     warned: bool,
-    /// Grants not named went with those that were [GR9].
+    /// Whether grants not named went with those that were [GR9].
     lost: bool,
     /// The views, constraints, assertions and generated columns abandoned.
     abandoned: Abandoned,
     /// The types based on it of the schemas whose owners hold no USAGE
-    /// on it now [GR12j].
+    /// on it after the revoke [GR12j].
     types: Vec<QualifiedName>,
 }
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §12.2] GRANT USAGE ON TYPE, or EXECUTE on one of
     /// a distinct type's routines, `p` by `auth`, its names in schema
-    /// `schema`: granted if `auth` holds it grantably, else a warning
-    /// \[GR9\].
+    /// `schema`. It is granted if `auth` holds it grantably, else the
+    /// statement raises a warning \[GR9\].
     ///
     /// # Errors
     ///
@@ -96,7 +99,7 @@ impl State {
             return granted;
         }
         let named = (&p.table, p.object, p.parameters.as_deref(), p.actions.as_deref());
-        // [ISO/IEC 9075-2:2023 §10.6 SR3b] a method FOR its type.
+        // [ISO/IEC 9075-2:2023 §10.6 SR3b] A method is named FOR its type.
         if let Some(udt) = &p.udt
             && let Some(method) = self.method_designated((auth, schema), named, udt)?
         {
@@ -105,7 +108,7 @@ impl State {
         if p.object == PrivilegeObject::Type && self.catalog.structured_type(&qualify(&p.table, schema)).is_some() {
             return self.grant_on_structured(auth, schema, p);
         }
-        // [ISO/IEC 9075-2:2023 §10.6] of an SQL routine, if one is named.
+        // [ISO/IEC 9075-2:2023 §10.6] An SQL routine, if one is named.
         if let Some(routine) = self.sql_routine_named((auth, schema), named)? {
             return self.grant_on_routine(auth, routine, p);
         }
@@ -133,10 +136,11 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §12.7] REVOKE USAGE ON TYPE, or EXECUTE on one of
     /// a distinct type's routines, `r` by `auth`, its names in schema
-    /// `schema`: the grants `auth` made those it names, or their grant
-    /// option alone, gone; with CASCADE, what that abandons gone too, the
-    /// columns it loses gone already (`Session::dropping_generations`). A
-    /// warning if `auth` granted it to one it names not \[GR4\].
+    /// `schema`. The grants `auth` made those it names go, or only their
+    /// grant option. With CASCADE what that abandons goes too, and the
+    /// columns it loses are gone already (`Session::dropping_generations`).
+    /// The statement raises a warning if a grantee it names holds no grant
+    /// of it from `auth` \[GR4\].
     ///
     /// # Errors
     ///
@@ -169,8 +173,13 @@ impl State {
             let what = match (revoked.types.first(), lost.first()) {
                 (Some(t), _) => format!("type {t}"),
                 (None, Some((t, c))) => format!("column {t}.{c}"),
-                (None, None) if revoked.abandoned.is_empty() => "a grant of it".to_owned(),
-                (None, None) => revoked.abandoned.first(),
+                (None, None) => {
+                    if revoked.abandoned.is_empty() {
+                        "a grant of it".to_owned()
+                    } else {
+                        revoked.abandoned.first()
+                    }
+                }
             };
             let msg = format!(
                 "[ISO/IEC 9075-2:2023 §12.7 GR12q] revoking {} abandons {what}: revoke it with CASCADE",
@@ -181,7 +190,8 @@ impl State {
         self.put_type(revoked.desc);
         let (mut dropped, locks) = self.destroy(Arc::clone(&self.catalog), &revoked.abandoned)?;
         let mut locks = locks;
-        // [GR12ag] DROP TYPE CASCADE of each type abandoned.
+        // [GR12ag] Each type abandoned is dropped as DROP TYPE CASCADE
+        // drops it.
         for t in revoked.types.iter().filter(|t| self.catalog.user_type(t).is_some()).cloned().collect::<Vec<_>>() {
             let taken = self.drop_user_type(&t, true)?;
             locks.extend(taken.names.iter().cloned().map(|name| (name, crate::txn::LockMode::Exclusive)));
@@ -192,15 +202,15 @@ impl State {
     }
 
     /// The columns REVOKE `r` by `auth` of a privilege on a distinct type
-    /// or its routine, its names in schema `schema`, loses: those of a
-    /// type based on it of the tables of each schema whose owner it leaves
-    /// with no USAGE [§12.7 GR12h ii], and the generated columns whose
-    /// generation expressions need what is revoked [GR12h iv], or name a
-    /// type it abandons.
+    /// or its routine, its names in schema `schema`, loses. These are those
+    /// of a type based on it, of the tables of each schema whose owner it
+    /// leaves with no USAGE [§12.7 GR12h ii]. They are also the generated
+    /// columns whose generation expressions need what is revoked [GR12h iv],
+    /// or name a type it abandons.
     ///
     /// # Errors
     ///
-    /// As `revoke_on_type`, but for RESTRICT's.
+    /// As `revoke_on_type` fails, but for the refusal of RESTRICT.
     pub(in crate::db) fn type_columns_revoked(&self, (auth, schema): (&str, &str), r: &RevokeStatement) -> Result<Vec<Column>> {
         if let Some(columns) = self.attribute_routine_columns((auth, schema), r) {
             return columns;
@@ -255,8 +265,9 @@ impl State {
         } else {
             grants_mut(&mut desc, held).retain(|u| !named(u));
         }
-        // [GR9] a grant whose grantor holds no grant option is abandoned;
-        // each pass takes one at least, so there are no more than grants.
+        // [GR9] A grant whose grantor holds no grant option is abandoned.
+        // Each pass but the last takes one at least, so there are no more
+        // passes than grants.
         for _ in 0..before.len() {
             let kept = desc.clone();
             grants_mut(&mut desc, held).retain(|u| holds(&kept, held, sole(&*self.catalog, &u.grantor), &owner).1);
@@ -315,10 +326,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §10.6] The routine `qn` designates, of the
-    /// kind `object`: by its specific name \[SR1\]; else by its name, the one
-    /// function of it, or the one whose parameter's type is that of the
-    /// `<data type list>` `parameters` [SR3c, §9.30], each type in it named
-    /// as `auth` may.
+    /// kind `object`. It is the one of its specific name \[SR1\]. Else it is
+    /// the one function of its name, or the one whose parameter's type is
+    /// that of the `<data type list>` `parameters` [SR3c, §9.30], each type
+    /// in it named as `auth` may.
     fn routine_designated(
         &self,
         qn: &QualifiedName,
@@ -331,6 +342,7 @@ impl State {
             PrivilegeObject::Table
             | PrivilegeObject::Domain
             | PrivilegeObject::Collation
+            | PrivilegeObject::CharacterSet
             | PrivilegeObject::Sequence
             | PrivilegeObject::Module
             | PrivilegeObject::Graph
@@ -346,14 +358,16 @@ impl State {
             None => None,
         };
         let found = self.type_functions(qn, (specific, routine_type), types.as_deref());
-        match found.as_slice() {
-            [one] => Ok(one.clone()),
-            [] if specific => Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR1] there is no routine of specific name {qn}"))),
-            _ => Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR3c] {qn} designates not exactly one function"))),
+        if let [one] = found.as_slice() {
+            return Ok(one.clone());
         }
+        if specific && found.is_empty() {
+            return Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR1] there is no routine of specific name {qn}")));
+        }
+        Err(rule(format!("[ISO/IEC 9075-2:2023 §10.6 SR3c] {qn} designates not exactly one function")))
     }
 
-    /// `desc`, recorded.
+    /// Records `desc`.
     fn put_type(&mut self, desc: UserTypeDesc) {
         let mut catalog = self.catalog.duplicate();
         catalog.put_user_type(desc);

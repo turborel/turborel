@@ -1,13 +1,14 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.5, §11.3.16] The rings
 //! of signed edges round faces, traced on the next left and next right
-//! edges, and what is made of them: the edges of a face in
-//! counterclockwise order, and the geometry of a face.
+//! edges. From them come the edges of a face in counterclockwise order and
+//! the geometry of a face.
 //!
-//! A ring walks each edge with the face on its left: forward if the face
-//! is its left face, backward if its right. An edge with the face on both
-//! sides is walked both ways in one ring. Such an edge bounds no area, so
-//! a face's geometry leaves it out: taking out the two walks of such an
-//! edge from a ring leaves two rings, or one if the edge dangled.
+//! A ring walks each edge with the face on its left. It walks forward if
+//! the face is the edge's left face, and backward if it is its right. An
+//! edge with the face on both sides is walked both ways in one ring. Such
+//! an edge bounds no area, so a face's geometry leaves it out. Taking out
+//! the two walks of such an edge from a ring leaves two rings, or one if
+//! the edge dangled.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,8 +17,8 @@ use super::{Point, Topology, UNIVERSAL_FACE, damaged, fault, line_of};
 use crate::error::{Result, SqlState};
 use crate::geometry::model::{Body, Dims, Geom, Surface};
 
-/// The rings of one face's geometry: those whose area is on their left,
-/// and the holes.
+/// The rings of one face's geometry, split into those whose area is on
+/// their left and the holes.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Shape {
     /// The rings that turn counterclockwise.
@@ -27,8 +28,9 @@ pub(super) struct Shape {
 }
 
 impl Shape {
-    /// Where `p` lies against the face: inside its one shell and outside
-    /// its holes. A face of no single shell holds no point.
+    /// Where `p` lies against the face. It is inside when it is inside the
+    /// one shell and outside every hole. A face of no single shell holds no
+    /// point.
     pub fn side(&self, p: Point) -> Side {
         let [shell] = self.shells.as_slice() else { return Side::Outside };
         match side(p, shell) {
@@ -141,9 +143,9 @@ impl Topology {
 }
 
 /// The rings left of `ring` when each edge walked both ways in it is taken
-/// out, with both its walks: the part between the two walks becomes a
-/// ring of its own, so a bridge to a hole leaves the shell and the hole,
-/// and a dangling edge leaves nothing of itself.
+/// out with both its walks. The part between the two walks becomes a ring
+/// of its own. So a bridge to a hole leaves the shell and the hole, and a
+/// dangling edge leaves nothing of itself.
 fn unspiked(ring: Vec<i32>) -> Vec<Vec<i32>> {
     let mut work = vec![ring];
     let mut out = Vec::new();
@@ -178,12 +180,13 @@ fn bounded(topo: &Topology, face: i32, rule: &str) -> Result<()> {
     Ok(())
 }
 
-/// [§11.3.5] ST_GetFaceEdges: the signed edges bounding face `face`, each
-/// negative if the face is on its right, counterclockwise round the face.
-/// Reading: a face of several rings gives each ring in turn, each from its
-/// least signed edge, the rings in the order of those, so the least of all
-/// comes first [Description 2e i 2]. An edge with the face on both sides
-/// is given twice, once each way, as the ring walks it.
+/// [§11.3.5] ST_GetFaceEdges, the signed edges bounding face `face`,
+/// counterclockwise round the face. An edge is negative if the face is on
+/// its right. A face of several rings gives each ring in turn. Each ring
+/// starts at its least signed edge, and the rings go in the order of
+/// those, so the least of all comes first [Description 2e i 2]. An edge
+/// with the face on both sides is given twice, once each way, as the ring
+/// walks it.
 ///
 /// # Errors
 ///
@@ -198,10 +201,10 @@ pub fn face_edges(topo: &Topology, face: i32) -> Result<Vec<i32>> {
     Ok(rings.concat())
 }
 
-/// [§11.3.16] ST_GetFaceGeometry: the polygon of face `face`, of x and y,
-/// its exterior ring the one ring that turns counterclockwise and its
-/// interior rings those that turn clockwise; the empty polygon if no valid
-/// polygon is made of its rings [Description 2e iii 4B].
+/// [§11.3.16] ST_GetFaceGeometry, the polygon of face `face`, of x and y.
+/// Its exterior ring is the one ring that turns counterclockwise, and its
+/// interior rings are those that turn clockwise. It is the empty polygon
+/// if no valid polygon is made of its rings [Description 2e iii 4B].
 ///
 /// # Errors
 ///
@@ -213,7 +216,8 @@ pub fn face_geometry(topo: &Topology, face: i32) -> Result<Geom> {
     Ok(polygon(&shape, topo.srid_or_unknown()).unwrap_or_else(|| empty_polygon(topo.srid_or_unknown())))
 }
 
-/// The polygon of `shape`, if it has one shell and every hole is inside it.
+/// The polygon of `shape`, if it has one shell and no hole has a point
+/// outside it.
 pub(super) fn polygon(shape: &Shape, srid: i32) -> Option<Geom> {
     let [shell] = shape.shells.as_slice() else { return None };
     let inside = |hole: &Vec<Point>| hole.iter().all(|p| side(*p, shell) != Side::Outside);
@@ -230,7 +234,7 @@ fn empty_polygon(srid: i32) -> Geom {
 }
 
 /// [§11.3.12 Description 2h ix 3E] The minimum bounding rectangle of
-/// `shape`, an ST_Polygon; none if it has no shell.
+/// `shape`, an ST_Polygon. It is none unless the shape has one shell.
 pub(super) fn mbr(shape: &Shape, srid: i32) -> Option<Geom> {
     let [shell] = shape.shells.as_slice() else { return None };
     let [x0, y0, x1, y1] = predicates::bounds(shell)?;

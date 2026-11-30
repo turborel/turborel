@@ -1,13 +1,14 @@
-//! Function calls typed [XQueryFS §4.1.5]: each argument converted by its
-//! parameter's type, atomized and its untyped values cast if the
-//! parameter is atomic, then of a type that can be promoted to it
-//! [XQueryFS §8.5.1]; the call of the function's result type. The
+//! Function calls typed [XQueryFS §4.1.5]. Each argument is converted by
+//! its parameter's type. It is atomized and its untyped values cast if the
+//! parameter is atomic, and then it must be of a type that can be promoted
+//! to it [XQueryFS §8.5.1]. The call is of the function's result type. The
 //! functions [XQueryFS §7.2] gives rules of their own are typed by them.
 //!
-//! A declared function's parameters and result are its declaration's; a
-//! built-in function's its signature's (`statics/signatures.rs`); a
-//! plug-in's those it registers (`XQueryFunction::parameters`).
+//! A declared function's parameters and result are its declaration's. A
+//! built-in function's are its signature's (`statics/signatures.rs`). A
+//! plug-in's are those it registers (`XQueryFunction::parameters`).
 
+use super::super::error::missing;
 use super::super::functions::{FN_NAMESPACE, XQueryFunction};
 use super::super::plan::{CallOp, Callee, Op};
 use super::operators::{numeric_at, rank};
@@ -44,9 +45,9 @@ enum Special {
     Error,
     /// fn:min and fn:max [XQueryFS §7.2.10].
     MinMax,
-    /// fn:avg.
+    /// fn:avg [XQueryFS §7.2.10].
     Avg,
-    /// fn:sum.
+    /// fn:sum [XQueryFS §7.2.10].
     Sum,
     /// fn:remove [XQueryFS §7.2.11].
     Remove,
@@ -60,7 +61,7 @@ enum Special {
 }
 
 /// [XQueryFS §7.2] The functions of rules of their own, by local name.
-const SPECIALS: [(&str, Special); 23] = [
+const SPECIALS: [(&str, Special); 25] = [
     (POSITION, Special::Focus),
     (LAST, Special::Focus),
     ("abs", Special::Rounding),
@@ -83,6 +84,8 @@ const SPECIALS: [(&str, Special); 23] = [
     ("remove", Special::Remove),
     ("subsequence", Special::Subsequence),
     ("insert-before", Special::InsertBefore),
+    ("zero-or-one", Special::Cardinality(Occ::Optional)),
+    ("one-or-more", Special::Cardinality(Occ::Plus)),
     ("exactly-one", Special::Cardinality(Occ::One)),
 ];
 
@@ -92,9 +95,6 @@ pub const DATA: &str = "data";
 pub const LAST: &str = "last";
 /// [XQueryFS §7.2.2] fn:position.
 pub const POSITION: &str = "position";
-
-/// [XQueryFS §7.2.16] The other two cardinality functions.
-const CARDINALITY: [(&str, Occ); 2] = [("zero-or-one", Occ::Optional), ("one-or-more", Occ::Plus)];
 
 /// [XQueryFS §7.2.10] The types fn:min and fn:max give.
 const MIN_MAX: [AtomicType; 10] = [
@@ -145,9 +145,9 @@ impl Statics<'_> {
         }
         match &call.callee {
             Callee::Declared(at) => {
-                let Some((parameters, result)) = self.functions.get(*at).cloned() else { return Ok(Type::None) };
-                converted(&args, &parameters, "a declared function")?;
-                Ok(result)
+                let Some((parameters, result)) = self.functions.get(*at) else { return Err(missing("function")) };
+                converted(&args, parameters, "a declared function")?;
+                Ok(result.clone())
             }
             Callee::Library(f) => {
                 if let Some(local) = builtin_name(&**f) {
@@ -165,7 +165,6 @@ impl Statics<'_> {
 /// or its signature.
 fn builtin(local: &str, call: &CallOp, args: &[Type], frame: &Frame) -> Result<Type> {
     let special = SPECIALS.iter().find(|(n, _)| *n == local).map(|(_, s)| *s);
-    let special = special.or_else(|| CARDINALITY.iter().find(|(n, _)| *n == local).map(|(_, o)| Special::Cardinality(*o)));
     let first = args.first().cloned().unwrap_or(Type::Empty);
     Ok(match special {
         Some(Special::Focus) => {
@@ -214,9 +213,9 @@ fn builtin(local: &str, call: &CallOp, args: &[Type], frame: &Frame) -> Result<T
     })
 }
 
-/// [XQueryFS §7.2.10] An aggregate's type: its argument atomized, its
-/// untyped values doubles, each promoted to the first type of the
-/// function's list all can be; of fn:sum's second argument too.
+/// [XQueryFS §7.2.10] An aggregate's type. Its argument is atomized and its
+/// untyped values made doubles. Each is promoted to the first type of the
+/// function's list all can be, and so is fn:sum's second argument.
 fn aggregate(special: Option<Special>, local: &str, args: &[Type]) -> Result<Type> {
     by_signature(local, args)?;
     let first = data(args.first().unwrap_or(&Type::Empty))?;
@@ -249,10 +248,10 @@ fn aggregate(special: Option<Special>, local: &str, args: &[Type]) -> Result<Typ
     Err(type_error(&format!("fn:{local} of values of {first} is of no type [XQueryFS §7.2.10]")))
 }
 
-/// [XQueryFS §7.2.13] fn:subsequence: of its first item, by the literal
-/// 1, of a non-empty sequence its prime type; of an item by a numeric
-/// literal, fn:last() or fn:position(), of length 1, optional; else
-/// optional and of the input's quantifier.
+/// [XQueryFS §7.2.13] fn:subsequence. Its first item, by the literal 1, of
+/// a non-empty sequence is of its prime type. An item picked by a numeric
+/// literal, fn:last() or fn:position(), of length 1, is optional. Else the
+/// type is optional and of the input's quantifier.
 fn subsequence(call: &CallOp, args: &[Type], local: &str) -> Result<Type> {
     by_signature(local, args)?;
     let first = args.first().cloned().unwrap_or(Type::Empty);
@@ -271,9 +270,9 @@ fn subsequence(call: &CallOp, args: &[Type], local: &str) -> Result<Type> {
     )
 }
 
-/// [XQueryFS §7.2.13] The type of an item picked of `t`: of the first of
-/// a sequence of one or more, `first`, its prime type; of any one,
-/// `single`, optional; else of `t`'s quantifier, optional.
+/// [XQueryFS §7.2.13] The type of what `picked` picks of `t`. The first of
+/// a sequence of one or more, `Pick::First`, is of its prime type. Any one,
+/// `Pick::One`, is optional. Else it is of `t`'s quantifier, optional.
 ///
 /// # Errors
 ///
@@ -314,9 +313,9 @@ pub fn is_one(op: &Op) -> bool {
 const ONE: &str = "1";
 
 /// [XQueryFS §7.2.3] A rounding function's type of an argument atomized to
-/// `t`: an optional atomic value, its untyped values doubles, promoted to
-/// the first of `xs:integer`, `xs:decimal`, `xs:float` and `xs:double` all
-/// can be, of `t`'s quantifier.
+/// `t`. It is an optional atomic value, its untyped values made doubles,
+/// promoted to the first of `xs:integer`, `xs:decimal`, `xs:float` and
+/// `xs:double` all can be, of `t`'s quantifier.
 fn rounded(t: &Type) -> Result<Type> {
     if quantifier(t)?.many() {
         return Err(type_error(&format!("a rounding function is given values of {t}, not one or none [XQueryFS §7.2.3]")));
@@ -355,7 +354,8 @@ fn extended(mut parameters: Vec<Type>, arity: usize) -> Vec<Type> {
 }
 
 /// The call of the built-in `fn:local` of `args` by its signature
-/// [XQueryFS §4.1.5]: its arguments converted, its result type.
+/// [XQueryFS §4.1.5]. Its arguments are converted, and it gives its result
+/// type.
 fn by_signature(local: &str, args: &[Type]) -> Result<Type> {
     let Some(s) = signature(local, args.len()) else {
         return Err(type_error(&format!("fn:{local} has no signature of {} arguments [XQueryFS §4.1.5]", args.len())));
@@ -366,9 +366,9 @@ fn by_signature(local: &str, args: &[Type]) -> Result<Type> {
 }
 
 /// [XQueryFS §4.1.5] Each of `args` converted by its parameter of
-/// `parameters`, `[Expr]FunctionArgument(SequenceType)`: of an atomic
-/// parameter, atomized and its untyped values cast to the parameter's
-/// type; then of a type that can be promoted to the parameter's.
+/// `parameters`, `[Expr]FunctionArgument(SequenceType)`. For an atomic
+/// parameter it is atomized and its untyped values cast to the parameter's
+/// type. Then it must be of a type that can be promoted to the parameter's.
 ///
 /// # Errors
 ///
@@ -390,9 +390,9 @@ fn converted(args: &[Type], parameters: &[Type], function: &str) -> Result<()> {
 }
 
 /// [XQueryFS §4.1.5, §7.1.2] What an untyped value is cast to for an
-/// atomic parameter of type `p`: its atomic type, a user-defined one too
-/// [XQuery §3.1.5], `xs:double` of a numeric one, itself of
-/// `xdt:anyAtomicType`.
+/// atomic parameter of type `p`. It is its atomic type, a user-defined one
+/// too [XQuery §3.1.5]. It is `xs:double` for a numeric one, and stays
+/// itself for `xdt:anyAtomicType`.
 fn target_of(p: &Type) -> Result<Type> {
     let items = prime(p)?;
     Ok(match items.as_slice() {

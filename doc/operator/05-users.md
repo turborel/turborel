@@ -142,7 +142,9 @@ connect as the owner.
 
 `turboreld --dir PATH user COMMAND` manages the users of a database no
 server holds, and so sets a database up before it is served. A password is
-typed without its echo at a terminal, or else read from standard input.
+typed without its echo at a terminal, or else read from standard input,
+or from a file `--password-file` names ([Passwords from a
+file](#passwords-from-a-file)).
 
 | Command | Does |
 |---|---|
@@ -166,14 +168,16 @@ A name is an identifier, so `ann` is ANN. Each change of a user, or of
 the owner, is told to the diagnostics, as `user_changed` and
 `owner_changed`. No verifier ever is.
 
-## The owner of a database kept nowhere
+## The owner as the server starts
+
+`--owner NAME` makes NAME the database's first user, and so its owner,
+as the server starts, if the database has no owner yet. Its password is
+typed without its echo at a terminal, or else read from standard input,
+as `user add` reads one, or from a file `--password-file` names.
 
 A database kept nowhere, served by `turboreld --memory`, has no
-directory to set up first. `--owner NAME` makes NAME its first user, and
-so its owner, as the server starts. Its password is typed without its
-echo at a terminal, or else read from standard input, as `user add`
-reads one. Without it, such a database has no user, and so no owner, and
-no one could manage its users or set its settings in SQL.
+directory to set up first. Without `--owner` it has no user, and so no
+owner, and no one could manage its users or set its settings in SQL.
 
 ```
 $ turboreld --memory --owner ann --set SERVER.SOCKET=/run/turborel/socket
@@ -181,6 +185,44 @@ password:
 turboreld: listening at 127.0.0.1:7422, /run/turborel/socket
 ```
 
-`--owner` is for `--memory`, and for a replicated database made as its
-group starts ([Replication](09-replication.md)). Any other database kept
-in a directory is given its owner by `user add NAME --owner`.
+A database kept in a directory is given its owner the same way, as the
+run that creates it starts. So a server in a container, started over an
+empty volume with no shell to run `user add` first, serves a database
+its owner can log in to. A database that has an owner keeps it, and the
+server tells the diagnostics so, `owner_kept`, naming the user asked for
+and the owner kept. It is never an error, so a server restarted with the
+same command line starts as before. The owner is changed, and passwords
+too, in SQL or by `turboreld user`, never by `--owner`.
+
+```
+$ turboreld --dir /var/lib/turborel/main --owner ann --password-file /run/secrets/ann --log /var/log/turborel.log
+turboreld: listening at 127.0.0.1:7422
+```
+
+A replicated database is given its owner as its group is made
+([Replication](09-replication.md)).
+
+## Passwords from a file
+
+`--password-file FILE` gives the password of `--owner`, `user add` or
+`user password` from a file, as an orchestrator mounts a secret, where no
+one is there to type it. The whole file is the password, but for one
+line end at its close, `\n` or `\r\n`, which `echo` and editors leave.
+A line end within it is the password's own.
+
+```
+$ turboreld --dir /var/lib/turborel/main --password-file /run/secrets/bob user add bob
+user BOB added
+```
+
+The file is refused, saying why, if it cannot be read, holds no
+password, or is not UTF-8. On Unix it is refused if others may read it,
+as every account on the machine could then read the password. Its
+owner may read it, and its group may, as a volume mounted for a group gives it. No
+message, and no line of the diagnostics, holds what the file holds.
+
+```
+$ chmod 644 /run/secrets/bob
+$ turboreld --dir /var/lib/turborel/main --password-file /run/secrets/bob user password bob
+turboreld: the password file /run/secrets/bob is one others may read: let its owner alone read it, as chmod 600 does
+```

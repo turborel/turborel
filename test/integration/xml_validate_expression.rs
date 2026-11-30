@@ -1,6 +1,6 @@
 //! XQuery's validate expression [XQuery §3.13] evaluated by XMLQUERY
 //! [ISO/IEC 9075-14:2006 draft §6.18], against the in-scope schema
-//! definitions [§10.20 SR2e]: the registered XML Schemas the current user
+//! definitions [§10.20 SR2e]. The registered XML Schemas the current user
 //! may use, of each namespace the one of the least name.
 
 use turborel::db::Session;
@@ -33,7 +33,7 @@ fn code(s: &Session, query: &str, xml: &str) -> String {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.20 SR2e] [XQuery §3.13] a
 /// document node or an element node validated, strict by default, against
 /// the registered XML Schema of its element's namespace, of no namespace
-/// too: a new node, of no parent, whose elements are typed, so their typed
+/// too, gives a new node, of no parent, whose elements are typed, so their typed
 /// values are numbers.
 #[test]
 fn strict_validation_types_its_result_3_13() {
@@ -50,7 +50,7 @@ fn strict_validation_types_its_result_3_13() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQuery §3.13] what
-/// validate raises, SQLSTATE 10000: a node not valid err:XQDY0027; in
+/// validate raises, SQLSTATE 10000. A node not valid err:XQDY0027; in
 /// strict mode an element of no top-level declaration, or of a namespace
 /// no registered XML Schema in scope has, err:XQDY0084; an operand not one
 /// document or element node err:XQTY0030; a document node of two elements
@@ -70,7 +70,7 @@ fn what_validate_raises_3_13() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.20 SR2e] [XQuery §3.13]
-/// [Schema1 §5.2 item 3] lax validation: an
+/// [Schema1 §5.2 item 3] lax validation. An
 /// element of no top-level declaration, of a namespace with or without a
 /// registered XML Schema in scope, is laxly assessed, annotated
 /// `xs:anyType`, its untyped children too, with no error; a child that is
@@ -91,7 +91,7 @@ fn lax_validation_3_13() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.20 SR2e, §11.6 AR1]
-/// implementation-defined: a registered XML Schema the current user may
+/// implementation-defined. A registered XML Schema the current user may
 /// not use is not in scope, so strict validation by it is err:XQDY0084 and
 /// lax validation types nothing; of two of one namespace, the one of the
 /// least name is in scope.
@@ -141,7 +141,7 @@ const TYPINGS: &str = r#"<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" 
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR2, §6.20] [XQuery
 /// §2.4.2, §3.13] [XQueryDM §3.3.1.2, §5.15, §6.2.4] the typed value of a
-/// validated element, as fn:data gives it: of a list type, an atomic
+/// validated element, as fn:data gives it. Of a list type, an atomic
 /// value of its item type for each item; of empty content, and of a
 /// nilled element, the empty sequence; by the validate expression and by
 /// XMLVALIDATE alike.
@@ -194,7 +194,7 @@ fn qualified_names_keep_their_namespaces_10_22() {
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §4.2.6 Table 1, §10.20 SR2e,
 /// §22.1] the permanently registered XML Schemas are in scope of each
-/// namespace no other registered XML Schema has: a schema document is
+/// namespace no other registered XML Schema has. A schema document is
 /// validated by the Schema for Schemas, its declarations' defaults added;
 /// an `sqlxml:sqltype` by SQL/XML's, its attributes typed; and a
 /// registered XML Schema's document imports SQL/XML's namespace, whose

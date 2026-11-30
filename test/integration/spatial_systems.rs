@@ -1,21 +1,15 @@
 //! The spatial reference systems a database defines, read by the
 //! routines that look one up [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §5.1.6, §5.1.30, §5.1.41, §7.1.2, §8.1.2, §20.3]: the unit forms of
+//! §5.1.6, §5.1.30, §5.1.41, §7.1.2, §8.1.2, §20.3]. The unit forms of
 //! the measures and of ST_Buffer, and ST_Transform, in the statement's
 //! catalog, before a commit and after a reopening; and the columns
 //! registered with a system, which hold only its values [§4.11, §20.2].
 
-use turborel::db::{Database, OpenOptions, Session};
+use turborel::db::{OpenOptions, Session};
 use turborel::error::Code;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, rows, state};
-
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
 
 /// World Mercator in international feet, SRID 900002.
 const DEFINE: &str = "CALL ST_DEFINESRS('MERCATOR FEET', 900002, 'ACME', 2, 'PROJCS[\"Mercator feet\",GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Mercator_1SP\"],UNIT[\"foot\",0.3048]]', 'feet')";
@@ -118,7 +112,7 @@ fn systems_defined_are_read_after_reopening() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.11, §20.2] a
-/// column registered with a system holds only its values: an INSERT or
+/// column registered with a system holds only its values. An INSERT or
 /// UPDATE of another SRID is refused (SQLSTATE 23000), and so is the
 /// registration of a column that holds one; a column of a type naming an
 /// SRID no system has holds its values, as no rule asks it defined.
@@ -145,7 +139,7 @@ fn registered_columns_hold_their_systems_values() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.6 Description
-/// 3c, 3d] ST_Transform moves every point of a value of each kind: the
+/// 3c, 3d] ST_Transform moves every point of a value of each kind, the
 /// elements of collections, the curves of compounds and curve polygons,
 /// the patches of polyhedral surfaces and TINs, the shells of a solid and
 /// the control points of a NURBS curve; a curve not given by points alone
@@ -196,4 +190,23 @@ fn transforms_move_every_kind_of_value() {
         assert_eq!(state(&a, &format!("VALUES ST_TRANSFORM(ST_GEOMFROMTEXT('{text}', 4326), 3857)")), "2FF15", "{text}");
     }
     assert_eq!(state(&a, "VALUES ST_TRANSFORM(ST_POINT(1, 0, 4326), 'x')"), "42000");
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §7.1.3 Description
+/// 4, §5.1.42 Description 4] a unit form of a measure in space reads the
+/// systems the statement's catalog defines, and of a system unknown
+/// raises 2FF59. Regression test. The routines in space read only the
+/// systems supplied, so a value of SRID 900002 was taken as metres, and
+/// before the system was defined its length came back unconverted.
+#[test]
+fn measures_in_space_read_systems_defined() {
+    let db = database();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let line = "ST_GEOMFROMTEXT('LINESTRING Z (0 0 0, 1000 0 0)', 900002)";
+    assert_eq!(state(&a, &format!("VALUES ST_3DLENGTH({line}, 'METRE')")), "2FF59");
+    a.run(DEFINE).unwrap();
+    assert_eq!(one(&a, &format!("ST_3DLENGTH({line}, 'METRE')")), "3.048E2");
+    let (near, far) = ("ST_GEOMFROMTEXT('POINT Z (0 0 0)', 900002)", "ST_GEOMFROMTEXT('POINT Z (0 3000 4000)', 900002)");
+    assert_eq!(one(&a, &format!("ST_3DDISTANCE({near}, {far}, 'METRE')")), "1.524E3");
 }

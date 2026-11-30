@@ -1,9 +1,9 @@
-//! \[DESIGN\] The random choices of the algorithms that make them, which
-//! vertices a sampled betweenness starts from and the order Louvain
-//! visits vertices in: a SplitMix64 sequence (Steele, Lea and Flood,
-//! "Fast Splittable Pseudorandom Number Generators", OOPSLA 2014) of the
-//! caller's seed, so a seed gives the same choices on every run and
-//! platform.
+//! \[DESIGN\] The random choices of the algorithms that make them. They
+//! are which vertices a sampled betweenness starts from and the order
+//! Louvain visits vertices in. Each is drawn from a SplitMix64 sequence
+//! (Steele, Lea and Flood, "Fast Splittable Pseudorandom Number
+//! Generators", OOPSLA 2014) of the caller's seed, so a seed gives the
+//! same choices on every run and platform.
 
 use super::csr::{Vertex, vertex};
 

@@ -1,5 +1,5 @@
 //! Character and entity references [XML §4.1 \[66\] to \[68\]], and what an
-//! entity reference expands to: a predefined entity's character [XML
+//! entity reference expands to. That is a predefined entity's character [XML
 //! §4.6], or an internal entity's replacement text [XML §4.4.2], each
 //! checked by the constraints on where entities may be referenced.
 
@@ -15,6 +15,17 @@ const HEX: u32 = 16;
 /// The base of a decimal one.
 const DECIMAL: u32 = 10;
 
+// [XML §4.6] The predefined entities.
+/// The name of the entity of `<`.
+const LT: &str = "lt";
+/// The name of the entity of `&`.
+const AMP: &str = "amp";
+/// Each predefined entity, by its name, and its character.
+const PREDEFINED: [(&str, char); 5] = [(LT, '<'), ("gt", '>'), (AMP, '&'), ("apos", '\''), ("quot", '"')];
+/// The predefined entities declared as a character reference alone, as
+/// their character is markup.
+pub(super) const REFERENCED_ONLY: [&str; 2] = [LT, AMP];
+
 /// What an entity reference expands to.
 #[derive(Debug)]
 pub(super) enum Expansion {
@@ -28,14 +39,7 @@ pub(super) enum Expansion {
 /// The character the predefined entity `name` stands for, if it is one
 /// [XML §4.6].
 pub(crate) fn predefined(name: &str) -> Option<char> {
-    match name {
-        "lt" => Some('<'),
-        "gt" => Some('>'),
-        "amp" => Some('&'),
-        "apos" => Some('\''),
-        "quot" => Some('"'),
-        _ => None,
-    }
+    PREDEFINED.iter().find(|&&(entity, _)| entity == name).map(|&(_, c)| c)
 }
 
 impl Parser {

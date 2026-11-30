@@ -1,16 +1,16 @@
 //! \[EXTENSION\] The key parts of an index that are expressions (RULES.md
-//! D92), as the index is defined and whenever it enters a
-//! catalog: their places among its columns, and each bound over its
-//! table's row, of the table as it is then.
+//! D92). Their places among the index's columns are fixed as the index is
+//! defined. Each is bound over its table's row, as the table is then,
+//! whenever the index enters a catalog.
 
 use crate::binder::bind_key;
 use crate::catalog::{EXPRESSION_PART, IndexDesc, KeyExpression, TableDesc};
 use crate::db::{State, api};
 use crate::error::Result;
 
-/// The positions of the key parts of an index on `desc`: of each column
-/// of `columns`, in order, and `EXPRESSION_PART` at the place of each
-/// expression of `expressions`.
+/// The positions of the key parts of an index on `desc`. Each column of
+/// `columns` gives its position, in order. The place of each expression of
+/// `expressions` gives `EXPRESSION_PART`.
 ///
 /// # Errors
 ///
@@ -42,8 +42,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// As `binder::bind_key`: an expression that no longer binds, or that
-    /// a change of its columns' types lets raise.
+    /// As `binder::bind_key`. An expression may no longer bind, or a change
+    /// of its columns' types may let it raise.
     pub(crate) fn bound_keys(&self, mut ix: IndexDesc, table: &TableDesc) -> Result<IndexDesc> {
         for e in &mut ix.expressions {
             e.bound = Some(bind_key(self, table, (&ix.name, &e.text))?);

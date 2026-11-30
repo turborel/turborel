@@ -7,7 +7,7 @@ use turborel::optimizer::{PUSH_FILTER_THROUGH_SET_OPERATION, PUSH_FILTER_THROUGH
 use super::{alike, left, tables};
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR3b iii]; [DESIGN] RULES.md
-/// D374: a filter over UNION ALL, UNION, INTERSECT and EXCEPT, with ALL
+/// D374. A filter over UNION ALL, UNION, INTERSECT and EXCEPT, with ALL
 /// and without, of rows with duplicates and nulls, keeps the same rows
 /// moved into the operands; one that can raise over UNION ALL and UNION
 /// raises alike. LIKE, which can tell rows not distinct apart, over UNION,
@@ -37,7 +37,7 @@ fn filters_go_into_set_operations() {
     left(&s, PUSH_FILTER_THROUGH_SET_OPERATION, collated);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR3]; [DESIGN] RULES.md D374: a
+/// Verifies: [ISO/IEC 9075-2:2023 §7.15 GR3]; [DESIGN] RULES.md D374. A
 /// conjunct over a window's partitioning columns goes below it, of
 /// ROW_NUMBER, RANK, aggregates over ROWS and RANGE frames, LAG and of
 /// windows one over another, each function's value alike; one over
@@ -65,7 +65,7 @@ fn filters_go_below_window_partitions() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR6, GR7]; [DESIGN] RULES.md
-/// D374: FETCH FIRST over UNION ALL, sorted or not, with OFFSET or
+/// D374. FETCH FIRST over UNION ALL, sorted or not, with OFFSET or
 /// without, gives each operand the rows it needs, and the same rows;
 /// WITH TIES, PERCENT and a FETCH FIRST over UNION are left.
 #[test]

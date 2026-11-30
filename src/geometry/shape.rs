@@ -1,5 +1,6 @@
 //! \[DESIGN\] The representation shared by WKT, WKB and SQL geometries.
-//! Only the readers construct it: depth and size are bounded there.
+//! The readers and the model's linear form (`planar.rs`) construct it, and
+//! both bound its depth and size.
 
 use super::{invalid, unsupported};
 use crate::error::Result;
@@ -7,7 +8,7 @@ use crate::spatial::{Bounds, DIMENSIONS};
 
 pub(super) type Point = [f64; DIMENSIONS];
 
-/// OGC 06-103r4 §8.2.3, Table 7: the seven basic XY geometry codes.
+/// The seven basic XY geometry codes of OGC 06-103r4 §8.2.3, Table 7.
 pub(super) const POINT: u32 = 1;
 pub(super) const LINE: u32 = 2;
 pub(super) const POLYGON: u32 = 3;
@@ -60,8 +61,8 @@ impl Shape {
         usize::try_from(self.code().saturating_sub(1)).ok().and_then(|i| NAMES.get(i)).copied().unwrap_or_default()
     }
 
-    /// The coordinates it holds, counted without recursion: each part's
-    /// waits on a stack, as the readers bound how many there are.
+    /// The coordinates it holds, counted without recursion. Each part
+    /// waits on a stack, and the readers bound how many there are.
     pub(super) fn vertices(&self) -> usize {
         let (mut count, mut waiting) = (0_usize, vec![self]);
         while let Some(shape) = waiting.pop() {

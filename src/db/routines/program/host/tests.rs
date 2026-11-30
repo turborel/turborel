@@ -1,4 +1,4 @@
-//! Unit tests: which statements of a program kept keep their plans
+//! Unit tests of which statements of a program kept keep their plans
 //! (RULES.md D406, D792, R-TEST-8).
 
 use std::collections::HashSet;
@@ -12,12 +12,12 @@ fn parsed(text: &str) -> SqlStatement {
     Parser::for_procedure(text, false, declared).unwrap().sql_statement().unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D792: a SELECT ... INTO whose one table
+/// Verifies: [DESIGN] RULES.md D792. A SELECT ... INTO whose one table
 /// reference is the delta table of a searched UPDATE, a searched DELETE or
 /// an INSERT keeps that statement's plan, as the statement alone does.
-/// MC/DC pairs of keeping: the delta table of a searched UPDATE, kept; of
-/// a MERGE, not; a SELECT ... INTO of a base table, not; two table
-/// references, one a delta table, not.
+/// The MC/DC pairs of keeping are these. The delta table of a searched
+/// UPDATE is kept, and that of a MERGE is not. A SELECT ... INTO of a base
+/// table is not kept. Two table references, one a delta table, are not.
 #[test]
 fn a_select_into_keeps_the_plan_of_its_delta_tables_change() {
     let update = "SELECT Q INTO X FROM FINAL TABLE (UPDATE S SET Q = Q - N WHERE W = N)";

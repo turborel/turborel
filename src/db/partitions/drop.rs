@@ -1,6 +1,6 @@
 //! \[EXTENSION\] DROP TABLE of a partitioned table or a partition
 //! (RULES.md D153). A partitioned table's partitions are its rows, so each
-//! goes with it, CASCADE or not; a partition dropped alone takes its rows
+//! goes with it, CASCADE or not. A partition dropped alone takes its rows
 //! out of its tree, as DETACH and a drop would.
 
 use super::super::ddl::Dropped;
@@ -9,13 +9,13 @@ use crate::catalog::{QualifiedName, TableDesc};
 use crate::error::Result;
 
 impl State {
-    /// The partitions of `qn`, if it is partitioned, dropped first, each as
-    /// DROP TABLE drops it, `cascade` as given; of a partition, that no
-    /// foreign key references a table its rows are rows of.
+    /// Drops the partitions of `qn` first, if it is partitioned, each as
+    /// DROP TABLE drops it, `cascade` as given. Of a partition it checks
+    /// that no foreign key references a table its rows are rows of.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if one does; as each partition's drop.
+    /// SQLCODE -103 if one does. As each partition's drop.
     pub(in crate::db) fn drop_partitions(&mut self, qn: &QualifiedName, cascade: bool) -> Result<Dropped> {
         let p = self.catalog.partitioning();
         let above = p.ancestors(qn);

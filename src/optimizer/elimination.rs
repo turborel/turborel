@@ -8,10 +8,10 @@
 //! none [ISO/IEC 9075:1992 §7.5 GR1c, GR5]. It matches at most one when
 //! the other operand is one table, filtered or not, and the `<join
 //! condition>` equates a column of the preserved operand with each column
-//! of a unique key of that table: no two of its rows are equal in all of
-//! them [ISO/IEC 9075-2:2023 §11.7 GR2, §8.9]. Its key's columns must be
+//! of a unique key of that table, as no two of its rows are equal in all of
+//! them [ISO/IEC 9075-2:2023 §11.7 GR2, §8.11]. Its key's columns must be
 //! NOT NULL and the constraints not deferrable, as a deferred constraint
-//! may be violated until it is checked [§4.25.3.1]; each compared with no
+//! may be violated until it is checked [§4.25.3.1]. Each must compare with no
 //! collation of its own, as the comparison of the condition is then the
 //! one the key is unique by. The rest of the condition, and the table's
 //! filter, are evaluated on no row once the join is gone, so they must not
@@ -75,12 +75,12 @@ impl Rule for EliminateJoins {
     }
 }
 
-/// \[DESIGN\] RULES.md R-CF-6: the most projections of columns seen
-/// through below a projection.
+/// \[DESIGN\] The most projections of columns seen through below a
+/// projection (RULES.md R-CF-6).
 const MAX_PEELED: usize = 64;
 
 /// The projection `exprs` of `input` as a projection of what is below the
-/// projections of columns `input` begins with: each gives a row of each
+/// projections of columns `input` begins with. Each gives a row of each
 /// of its input's, so the projection's expressions are of those columns.
 fn peeled(mut exprs: Vec<Expr>, mut input: &LogicalPlan) -> (Vec<Expr>, &LogicalPlan) {
     for _ in 0..MAX_PEELED {
@@ -167,7 +167,7 @@ pub(super) fn table_of(plan: &LogicalPlan) -> Option<(&crate::catalog::Qualified
 /// The columns of the operand of `width` columns beginning at `start` that
 /// a conjunct of `cond` equates with a value of the other operand alone,
 /// a column or an expression of its columns, of no subquery, as that
-/// operand's own: each row of the other gives one value, which at most one
+/// operand's own. Each row of the other gives one value, which at most one
 /// row of a unique key equals.
 fn equated_columns(cond: &Cond, start: usize, width: usize) -> Vec<usize> {
     let own = |c: usize| c.checked_sub(start).filter(|at| *at < width);
@@ -200,7 +200,7 @@ pub(super) fn unique_key_covered(desc: &TableDesc, columns: &[usize]) -> bool {
 }
 
 /// Whether a unique key of `desc` whose constraint is not deferrable and
-/// of no period has its columns among `columns`: no two rows are equal in
+/// of no period has its columns among `columns`, so no two rows are equal in
 /// all of `columns`, nulls aside.
 pub(super) fn unique_within(desc: &TableDesc, columns: &[usize]) -> bool {
     desc.constraints.iter().any(|c| {
@@ -210,7 +210,7 @@ pub(super) fn unique_within(desc: &TableDesc, columns: &[usize]) -> bool {
 }
 
 /// Whether column `at` of `desc` holds no null whenever a statement reads
-/// it: NOT NULL, or of the PRIMARY KEY, by a constraint not deferrable.
+/// it, as NOT NULL or of the PRIMARY KEY, by a constraint not deferrable.
 pub(super) fn never_null(desc: &TableDesc, at: usize) -> bool {
     desc.constraints.iter().any(|c| {
         let constrained = match &c.kind {
@@ -231,7 +231,7 @@ pub(super) fn uncollated(desc: &TableDesc, at: usize) -> bool {
 }
 
 /// Whether `c`, its columns of the types `types` gives, can neither raise
-/// an error nor draw a value of a sequence generator: so evaluating it on
+/// an error nor draw a value of a sequence generator, so evaluating it on
 /// no row has the same effect as on any.
 pub(super) fn quiet(c: &Cond, types: Types<'_>) -> bool {
     let mut draws = false;

@@ -2,6 +2,7 @@
 
 use super::encoded::{ALP, CONSTANT, DICTIONARY, FIXED, FRAME, FSST, RUNS, VARYING};
 use super::*;
+use crate::engine::columns::fixture::INTEGER;
 use crate::value::{Decimal, Spelled};
 
 mod pinned;
@@ -33,7 +34,6 @@ fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
-const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
 const TEXT: DataType = DataType::varying(100);
 const CHAR: DataType = DataType::character(20);
 
@@ -46,10 +46,10 @@ fn round_trip(t: &DataType, values: &[Value]) -> Vec<String> {
     (0..chunk.len()).map(|n| chunk.value(n, t).unwrap().to_string()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, column chunks: values of a type of a
+/// Verifies: [DESIGN] RULES.md D31, column chunks. Values of a type of a
 /// fixed width in a record, and of one of variable width, read back as
-/// written, nulls among them, each found alone; nine values, so the nulls
-/// take a second byte.
+/// written, nulls among them, each found alone. There are nine values, so
+/// the nulls take a second byte.
 #[test]
 fn chunks_read_back() {
     let numbers: Vec<Value> = (0..9).map(|n| if n % 4 == 1 { Value::Null } else { int(n * 1000 - 3) }).collect();
@@ -65,9 +65,9 @@ fn chunks_read_back() {
     assert_eq!(fixed.first(), Some(&FIXED));
 }
 
-/// Verifies: [DESIGN] RULES.md D31, column chunks: as many values fit a
+/// Verifies: [DESIGN] RULES.md D31, column chunks. As many values fit a
 /// chunk as its capacity holds, from where asked, and at least one, so a
-/// value longer than a chunk has one of its own; a chunk of a part of the
+/// value longer than a chunk has one of its own. A chunk of a part of the
 /// values holds that part.
 #[test]
 fn values_fit_their_chunks() {
@@ -84,9 +84,10 @@ fn values_fit_their_chunks() {
     assert!(!long.is_empty());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, column chunks: bytes that are not a
-/// chunk are refused with SQLCODE -916: empty, of another kind, too short
-/// for their count, nulls or values; and a value past the end is.
+/// Verifies: [DESIGN] RULES.md D31, column chunks. Bytes that are not a
+/// chunk are refused with SQLCODE -916. They are bytes empty, of another
+/// kind, or too short for their count, nulls or values. A value past the
+/// end is refused too.
 #[test]
 fn malformed_chunks_are_refused() {
     let code = |bytes: &[u8]| Chunk::parse(bytes).err().map(|e| e.code);
@@ -108,19 +109,19 @@ fn malformed_chunks_are_refused() {
 fn compressed(t: &DataType, values: &[Value]) -> (u8, usize, Vec<String>) {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
     let bytes = fields.alone(t, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let back = (0..chunk.len()).map(|n| chunk.value(n, t).unwrap().to_string()).collect();
     (bytes[0], bytes.len(), back)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, compressed chunks: the values a chunk
+/// Verifies: [DESIGN] RULES.md D31, compressed chunks. The values a chunk
 /// holds are written in the encoding that takes fewest bytes, and read
-/// back as written, nulls among them: one value throughout, a constant;
-/// numbers near one another, a frame of reference, each in the bits their
-/// span needs; few texts, a dictionary, each code in the bits its
-/// entries need, of more than 256 entries too; values every one apart
-/// with no part alike, and numbers whose span needs 64 bits, as they are;
-/// and more values fit a page compressed.
+/// back as written, nulls among them. One value throughout is a constant.
+/// Numbers near one another are a frame of reference, each in the bits
+/// their span needs. Few texts are a dictionary, each code in the bits its
+/// entries need, of more than 256 entries too. Values every one apart with
+/// no part alike, and numbers whose span needs 64 bits, are kept as they
+/// are. More values fit a page compressed.
 #[test]
 fn chunks_are_compressed() {
     let check = |t: &DataType, values: Vec<Value>, kind: u8| {
@@ -140,7 +141,7 @@ fn chunks_are_compressed() {
     let hundreds: Vec<Value> = (0..3000_u32).map(|n| Value::Char(format!("v{}", n.checked_rem(300).unwrap()).into())).collect();
     // 3,375 bytes of codes, 300 entries' offsets and texts.
     assert!(check(&TEXT, hundreds, DICTIONARY) < 3375 + 300 * 9, "nine bits each");
-    // A character each: by a table of symbols each would be a code, and a chunk a byte longer than plain.
+    // A character each. By a table of symbols each would be a code, and a chunk a byte longer than plain.
     let apart: Vec<Value> = (b'A'..=b'r').map(|c| Value::Char(char::from(c).to_string().into())).collect();
     check(&TEXT, apart, VARYING);
     let spread: Vec<Value> = (0..50).map(|n| int(n * 10_000_000_000)).collect();
@@ -166,12 +167,12 @@ fn ints_of(values: &[Value], compress: bool, (from, to): (usize, usize)) -> Opti
     Some((made, read))
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a chunk's integers: every encoding of
+/// Verifies: [DESIGN] RULES.md D31, a chunk's integers. Every encoding of
 /// integers gives, of a range of its positions, the values read one at a
-/// time give, nulls as nulls: a frame of reference whose differences take
-/// 1, 2, 3, 4, 5 and 8 bytes, of negative numbers too; fixed fields; a
-/// constant, and one of nulls only; a dictionary of numbers far apart,
-/// whole and in part. A range past the chunk's end gives none.
+/// time give, nulls as nulls. The encodings are a frame of reference whose
+/// differences take 1, 2, 3, 4, 5 and 8 bytes, of negative numbers too,
+/// fixed fields, a constant, one of nulls only, and a dictionary of
+/// numbers far apart, whole and in part. A range past the chunk's end gives none.
 #[test]
 fn chunks_give_their_integers() {
     let with_nulls = |values: Vec<i128>| -> Vec<Value> {
@@ -210,7 +211,7 @@ fn chunks_give_their_integers() {
 fn gathered_of(t: &DataType, values: &[Value], asked: texts::Asked<'_>) -> Option<(Vec<String>, Vec<String>, bool)> {
     let fields = Fields::of(t, values.iter().cloned()).unwrap();
     let bytes = fields.alone(t, 0, (fields.len(), true)).unwrap();
-    let chunk = Chunk::parse(&bytes).unwrap();
+    let chunk = bytes.chunk().unwrap();
     let places: Vec<usize> = match asked {
         texts::Asked::Run(from, to) => (from..to).collect(),
         texts::Asked::At(places) => places.to_vec(),
@@ -229,11 +230,11 @@ fn texts_of(t: &DataType, values: &[Value], (from, to): (usize, usize)) -> Optio
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D1131 [X3.135-1986 §8.7 GR7b], a
-/// chunk's texts: every encoding of strings gives, of a range of its
-/// positions, the values read one at a time give, nulls as nulls: of
-/// varying fields, some not ASCII, some empty, some with a trailing space,
-/// judged UTF-8 once for the range; a dictionary; a constant; of VARCHAR
-/// as written, of CHARACTER padded to its length. Of an empty range it
+/// chunk's texts. Every encoding of strings gives, of a range of its
+/// positions, the values read one at a time give, nulls as nulls. The
+/// encodings are varying fields, some not ASCII, some empty, some with a
+/// trailing space, judged UTF-8 once for the range, a dictionary and a
+/// constant. VARCHAR reads as written, and CHARACTER padded to its length. Of an empty range it
 /// gives no text; of integers none, nor past its end.
 #[test]
 fn chunks_give_their_texts() {
@@ -268,11 +269,11 @@ fn chunks_give_their_texts() {
     assert_eq!(texts_of(&TEXT, &constant, (0, 21)), None, "past the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D1316, a dictionary's codes: a chunk
-/// of few strings, some not ASCII, nulls among them, gives of any of
-/// its positions, all or some, entries and each row's entry, which read
-/// as the values one at a time; a chunk of varying fields gives its
-/// texts with no codes, and a position past the end gives none.
+/// Verifies: [DESIGN] RULES.md D31, D1316, a dictionary's codes. A chunk
+/// of few strings, some not ASCII, nulls among them, gives of any of its
+/// positions, all or some, entries and each row's entry. They read as the
+/// values one at a time. A chunk of varying fields gives its texts with no
+/// codes, and a position past the end gives none.
 #[test]
 fn chunks_give_their_codes() {
     let few: Vec<Value> =
@@ -291,12 +292,11 @@ fn chunks_give_their_codes() {
     assert_eq!(gathered_of(&TEXT, &few, texts::Asked::At(&[300])), None, "past the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, runs of one value: a sorted column of
-/// few values, a null leading and nulls among them, is written as runs,
-/// in fewer bytes than a frame of reference, and reads back as written,
-/// one at a time and of any range of its positions; a run's bytes cut
-/// short, or of differences wider than 64 bits, are refused with SQLCODE
-/// -916.
+/// Verifies: [DESIGN] RULES.md D31, runs of one value. A sorted column of
+/// few values, a null leading and nulls among them, is written as runs, in
+/// fewer bytes than a frame of reference. It reads back as written, one at
+/// a time and of any range of its positions. A run's bytes cut short, or
+/// of differences wider than 64 bits, are refused with SQLCODE -916.
 #[test]
 fn sorted_chunks_are_runs() {
     let sorted: Vec<Value> = [Value::Null]
@@ -324,12 +324,12 @@ fn sorted_chunks_are_runs() {
 
 const DOUBLE: DataType = DataType::Approximate { precision: 53, spelled: Spelled::DoublePrecision };
 
-/// Verifies: [DESIGN] RULES.md D31, ALP: approximate numbers of two
+/// Verifies: [DESIGN] RULES.md D31, ALP. Approximate numbers of two
 /// decimal digits, nulls among them, are written as decimals in about the
-/// bits their digits need, and read back bit for bit; those that are not
-/// such decimals, -0 and a third among them, are kept as they are, and a
-/// range of them read at once gives what each read alone gives; values of
-/// no decimal at all are written otherwise.
+/// bits their digits need, and read back bit for bit. Those that are not
+/// such decimals, -0 and a third among them, are kept as they are. A range
+/// of them read at once gives what each read alone gives. Values of no
+/// decimal at all are written otherwise.
 #[test]
 fn approximate_numbers_are_decimals() {
     let bits = |values: &[Value]| -> Vec<String> {
@@ -393,16 +393,14 @@ fn texts_back(chunk: &Chunk<'_>) -> Vec<String> {
     (0..chunk.len()).map(|n| chunk.value(n, &TEXT).unwrap().to_string()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D1342, FSST: VARCHAR texts alike in
+/// Verifies: [DESIGN] RULES.md D31, D1342, FSST. VARCHAR texts alike in
 /// their parts, nulls among them, are written as codes of a table of
-/// their common parts, in fewer bytes than plain, the table their
-/// group's and none of it in the chunk, known of the fields only once a
-/// chunk is coded by it; they are read back as written by the table
-/// their zone holds, one at a time and of any range at once, and refused
-/// with SQLCODE -916 read with no table. The same texts as a chunk held
-/// them before, with its own table of 64 symbols at most, read the same
-/// with a zone's table or none. Bytes of a chunk whose own table is
-/// malformed, or whose codes are, are refused with SQLCODE -916.
+/// their common parts, in fewer bytes than plain. The table is their
+/// group's and none of it is in the chunk, and it is known of the fields
+/// only once a chunk is coded by it. The texts read back as written by the
+/// table their zone holds, one at a time and of any range at once. They
+/// are refused with SQLCODE -916 read with no table. So are bytes of a
+/// chunk whose codes are malformed.
 #[test]
 fn texts_are_compressed_by_their_parts() {
     let texts: Vec<Value> = (0..300_u32)
@@ -422,14 +420,6 @@ fn texts_are_compressed_by_their_parts() {
     for range in [(0, 300), (4, 6), (17, 260)] {
         assert_eq!(texts_of(&TEXT, &texts, range).map(|(a, b)| a == b), Some(true), "{range:?}");
     }
-    let before = fields.before(&TEXT, 0, (fields.len(), true)).unwrap();
-    let at = HEADER.saturating_add(nulls_len(300));
-    assert!((1..=64).contains(&before[at]), "a table of its own: {} symbols", before[at]);
-    assert_eq!(texts_back(&Chunk::parse(&before).unwrap()), wanted, "a chunk written before, by its own table");
-    assert_eq!(texts_back(&Chunk::parse_of(&before, &zone).unwrap()), wanted, "and in a group that holds a table");
-    let mut bad_table = before.clone();
-    bad_table[at.saturating_add(1)] = 9;
-    assert_eq!(Chunk::parse(&bad_table).err().map(|e| e.code), Some(Code::Corrupt), "a symbol of 9 bytes");
     let mut bad_codes = bytes.clone();
     let last = bad_codes.len().saturating_sub(1);
     bad_codes[last] = 255;
@@ -437,12 +427,13 @@ fn texts_are_compressed_by_their_parts() {
     assert_eq!(broken.value(299, &TEXT).err().map(|e| e.code), Some(Code::Corrupt), "an escape at the end");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D1171, runs of a chunk: of any range
-/// of a chunk of runs, its values, each read alone, and where each run
-/// ends, past a base, the last at the range's end, a run ending where the
-/// value held changes, a null continuing the run before it, a leading one
-/// the first; its nulls marked; of many widths; of a constant, one run;
-/// of another encoding nothing read; past the end, none.
+/// Verifies: [DESIGN] RULES.md D31, D1171, runs of a chunk. Any range of a
+/// chunk of runs gives its values, each as read alone, and where each run
+/// ends, past a base, the last at the range's end. A run ends where the
+/// value held changes, a null continuing the run before it and a leading
+/// one the first. Its nulls are marked. That holds of many widths. A
+/// constant gives one run. Another encoding has nothing read, and past the
+/// end none is.
 #[test]
 fn chunks_of_runs_give_their_values_and_where_each_run_ends() {
     let chunk_of = |values: &[Value]| {
@@ -496,8 +487,8 @@ fn chunks_of_runs_give_their_values_and_where_each_run_ends() {
 
 /// Verifies: [DESIGN] RULES.md D1340 a chunk of runs gives its values at
 /// positions that ascend, and whether each is null, as its values read
-/// one at a time give them, a null's run the one before it; a chunk of
-/// another encoding says it keeps no runs and pushes nothing; a position
+/// one at a time give them, a null's run the one before it. A chunk of
+/// another encoding says it keeps no runs and pushes nothing. A position
 /// past the end gives nothing.
 #[test]
 fn chunks_of_runs_give_their_values_at_positions() {
@@ -533,8 +524,8 @@ fn chunks_of_runs_give_their_values_at_positions() {
 /// encoding it is written in (all alike, a constant; nulls among them; of
 /// two values, fixed or a dictionary), gives as bits what its values read
 /// one at a time give, of ranges on and off a byte's edge, its nulls as
-/// its bitmap keeps them; and none of a chunk of integers, which are not
-/// truth values.
+/// its bitmap keeps them. A chunk of integers, which are not truth values,
+/// gives none.
 #[test]
 fn chunks_give_their_truth_values() {
     let truths =
@@ -559,14 +550,15 @@ fn chunks_give_their_truth_values() {
     assert_eq!(Chunk::parse(&bytes).unwrap().bools((0, 10), (&mut Mask::default(), &mut Mask::default())), None, "integers");
 }
 
-/// Verifies: [DESIGN] RULES.md D1144: a column's chunks, each sized once
-/// with the plan its fitting found, are byte for byte the chunks each
-/// fitting and then sizing again made: of integers in runs, of texts of
-/// few values and of many, nulls among them, compressed and plain, on
-/// pages too small for one chunk of all.
+/// Verifies: [DESIGN] RULES.md D1144. A column's chunks, each sized once
+/// with the plan its fitting found, are byte for byte the chunks that
+/// fitting and then sizing again would make. That holds of integers in
+/// runs, of texts of few values and of many, nulls among them, compressed
+/// and plain, on pages too small for one chunk of all.
 ///
-/// Decision `(n, fits)` in `fitting_planned`: the plan of the values that
-/// fit, of as many as fit; of one more, the chunk would pass its page.
+/// The decision `(n, fits)` in `fitting_planned` gives the plan of the
+/// values that fit, of as many as fit. Of one more, the chunk would pass
+/// its page.
 #[test]
 fn chunks_sized_once_are_the_chunks_sized_twice() {
     let ints: Vec<Value> = (0..3000_i128)

@@ -1,9 +1,9 @@
 //! Geodesic interpolation for ST_GeodesicString, ISO/IEC 13249-3:2016
-//! (DIS, SC32 N2593) §4.2.8: control points are joined by geodesics of
+//! (DIS, SC32 N2593) §4.2.8. Control points are joined by geodesics of
 //! the coordinate reference system's geoid or ellipsoid. The engines take
 //! the geodesic problem as a parameter, so an ellipsoidal solver plugs in
-//! without changing them. Two are built in: straight lines, the geodesics
-//! of a Cartesian system, and great circles of a sphere.
+//! without changing them. Two are built in. They are straight lines, the
+//! geodesics of a Cartesian system, and great circles of a sphere.
 
 use super::fault::{Fault, fault};
 use super::types::Coord;
@@ -27,7 +27,7 @@ pub trait Geodesy {
     fn along(&self, a: Coord, b: Coord, s: f64) -> Result<Coord>;
 }
 
-/// Straight segments: geodesics of a Cartesian coordinate system.
+/// Straight segments, the geodesics of a Cartesian coordinate system.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Planar;
 
@@ -43,7 +43,7 @@ impl Geodesy for Planar {
     }
 }
 
-/// Great circles of a sphere; x is longitude and y latitude, in degrees.
+/// Great circles of a sphere. x is longitude and y latitude, in degrees.
 #[derive(Clone, Copy, Debug)]
 pub struct Sphere {
     /// The sphere's radius, in the unit lengths are reported in.

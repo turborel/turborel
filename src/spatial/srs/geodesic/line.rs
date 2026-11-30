@@ -1,6 +1,6 @@
-//! The direct geodesic problem, Karney 2013 §2 and §6: a geodesic from a
-//! point and azimuth, and the point at any distance along it, with the
-//! reduced length and geodesic scale the point-to-segment search uses.
+//! The direct geodesic problem (Karney 2013 §2 and §6). It is a geodesic
+//! from a point and azimuth, and the point at any distance along it, with
+//! the reduced length and geodesic scale the point-to-segment search uses.
 
 use super::super::TWO;
 use super::Geodesic;

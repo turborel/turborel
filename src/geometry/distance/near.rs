@@ -4,9 +4,9 @@
 //! against edges whose envelopes come within the best measure so far,
 //! widened by more than any rounding of a measure. A skipped pair's true
 //! distance exceeds that best by more than its measure can be below its
-//! true distance, so the minimum is taken over every pair whose measure
-//! could be least, of the same per-pair measures the nested loops take:
-//! the result, to the bit, is theirs.
+//! true distance. So the minimum is taken over every pair whose measure
+//! could be least, of the same per-pair measures the nested loops take,
+//! and the result is theirs to the bit.
 
 use super::{between, reach, unit_of};
 use crate::geometry::crossing::segments;
@@ -51,7 +51,7 @@ fn widened(bounds: Bounds, reach: f64) -> Option<Bounds> {
 }
 
 /// A unit in the last place of the largest coordinate magnitude, or none
-/// for no points.
+/// if that magnitude is not finite.
 fn unit<'a>(points: impl Iterator<Item = &'a Point>) -> Option<f64> {
     unit_of(points.flatten().map(|v| v.abs()).fold(0.0_f64, f64::max))
 }

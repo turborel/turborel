@@ -1,10 +1,11 @@
-//! \[EXTENSION\] The indexes of a partitioned table (RULES.md D157, D158):
-//! templates, each made again as a real index on every partition that
-//! holds rows, present and future, of any index method. A template of a
-//! UNIQUE constraint whose key holds the partition key of every level
-//! makes a unique index on each partition, which then enforces the key
-//! for the whole tree; one whose key does not makes a plain index, and the
-//! key is checked across the partitions (`db/integrity/keys.rs`).
+//! \[EXTENSION\] The indexes of a partitioned table (RULES.md D157, D158).
+//! They are templates, each made again as a real index on every partition
+//! that holds rows, present and future, of any index method. A template
+//! of a UNIQUE constraint whose key holds the partition key of every level
+//! makes a unique index on each partition. That index then enforces the
+//! key for the whole tree. A template whose key does not makes a plain
+//! index, and the key is checked across the partitions
+//! (`db/integrity/keys.rs`).
 
 use std::sync::Arc;
 
@@ -39,11 +40,11 @@ impl State {
         out
     }
 
-    /// The templates of the partitioned table `qn` made again of its UNIQUE
+    /// Makes the templates of the partitioned table `qn` again of its UNIQUE
     /// constraints, as ALTER TABLE left them, and each partition's indexes
-    /// of them: one of a template taken away dropped, one of a template
-    /// added built of its rows (`made`'s if given), noted in `built`. What
-    /// it dropped.
+    /// of them. An index of a template taken away is dropped. One of a
+    /// template added is built of its rows (`made`'s if given) and noted in
+    /// `built`. It gives what it dropped.
     ///
     /// # Errors
     ///
@@ -94,8 +95,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if a template's method is not registered; the
-    /// method's, making the structure.
+    /// SQLCODE -910 if a template's method is not registered. The method's
+    /// errors, making the structure.
     pub(in crate::db) fn derive_indexes(
         &mut self,
         catalog: &mut dyn Catalog,
@@ -125,7 +126,7 @@ impl State {
         self.index_structure(&*method, (ix, desc), &types)
     }
 
-    /// `ix` bound over `desc`'s row, its collations its columns'.
+    /// `ix` bound over `desc`'s row, with its collations its columns'.
     pub(in crate::db) fn bound_derived(&self, ix: IndexDesc, desc: &TableDesc) -> Result<IndexDesc> {
         let nulls = ix.nulls;
         let ix = self.with_derived(ix, desc)?;
@@ -134,7 +135,7 @@ impl State {
 }
 
 /// The indexes, unbound, `table` has of the templates of the tables it is
-/// a partition of: none if it is not one, or holds no rows.
+/// a partition of. There are none if it is not one, or holds no rows.
 pub(in crate::db) fn derived_of(catalog: &dyn Catalog, table: &QualifiedName) -> Vec<IndexDesc> {
     let p = catalog.partitioning();
     if p.of(table).is_none() || p.is_partitioned(table) {
@@ -168,7 +169,7 @@ pub(in crate::db) fn derived(t: &IndexTemplate, table: &QualifiedName, unique: b
 
 /// Whether `columns`, a key of `owner`'s, hold every column of the
 /// partition key of each table from `owner` down to the partition
-/// `table`'s parent, none of them an expression: two rows of one key are
+/// `table`'s parent, none of them an expression. Two rows of one key are
 /// then always in one partition.
 pub(in crate::db) fn covers(catalog: &dyn Catalog, table: &QualifiedName, owner: &QualifiedName, columns: &[usize]) -> bool {
     let p = catalog.partitioning();

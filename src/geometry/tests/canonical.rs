@@ -12,9 +12,9 @@ fn stored(bytes: &[u8]) -> Value {
 }
 
 /// The model's parse-and-rewrite rule, reading any well-known binary
-/// representation, is an independent acceptance oracle; it also checks
-/// all ordinary representation errors. A value of the seven kinds D85
-/// reads itself reads alike there.
+/// representation, is an independent acceptance oracle. It also checks
+/// all ordinary representation errors. A value of the seven kinds of D85
+/// reads the same through the planar reader.
 fn equivalent(bytes: &[u8]) {
     let interchange = model::read_wkb(bytes, 17);
     let expected = interchange.as_ref().is_ok_and(|g| model::write_wkb(g) == bytes);
@@ -33,7 +33,7 @@ fn equivalent(bytes: &[u8]) {
     }
 }
 
-/// Verifies: [DESIGN] D85: strict stored decoding has the same acceptance
+/// Verifies: [DESIGN] D85. Strict stored decoding has the same acceptance
 /// rule as parsing then comparing the canonical writer, for all seven
 /// kinds, empty components, every truncation and single-bit mutation.
 #[test]
@@ -70,9 +70,10 @@ fn canonical_reader_equals_parse_and_rewrite() {
     }
 }
 
-/// Verifies: [DESIGN] D85: little-endian is required independently at
+/// Verifies: [DESIGN] D85. Little-endian is required independently at
 /// every stored component; interchange accepts both byte orders.
-/// MC/DC: strict/lax with XDR, strict with NDR, and invalid order tags.
+/// The MC/DC cases are strict and lax with XDR, strict with NDR, and
+/// invalid order tags.
 #[test]
 fn canonical_reader_rejects_big_endian_at_every_level() {
     let mut big = vec![0];
@@ -90,9 +91,9 @@ fn canonical_reader_rejects_big_endian_at_every_level() {
     equivalent(&big);
 }
 
-/// Verifies: [DESIGN] D85: signed zero is normalized on interchange and
+/// Verifies: [DESIGN] D85. Signed zero is normalized on interchange and
 /// rejected in stored bytes on either axis of points, lines and rings.
-/// MC/DC: positive zero and nonzero are accepted, negative zero refused
+/// For MC/DC, positive zero and nonzero are accepted, negative zero refused
 /// only when the reader's canonical mode is enabled.
 #[test]
 fn canonical_reader_rejects_signed_zero_in_every_coordinate() {
@@ -113,10 +114,10 @@ fn canonical_reader_rejects_signed_zero_in_every_coordinate() {
     }
 }
 
-/// Verifies: [DESIGN] D85: EMPTY accepts any NaN pair on interchange but
+/// Verifies: [DESIGN] D85. EMPTY accepts any NaN pair on interchange but
 /// only the writer's quiet NaN pair in storage. Either ordinate alone
-/// determines rejection; payload, sign and signalling bits are covered.
-/// MC/DC: canonical and other NaNs in both reader modes vary the two
+/// determines rejection. Payload, sign and signalling bits are covered.
+/// For MC/DC, canonical and other NaNs in both reader modes vary the two
 /// conditions of the empty point's canonical-representation check.
 #[test]
 fn canonical_reader_rejects_alternate_empty_nan_bits() {
@@ -134,7 +135,7 @@ fn canonical_reader_rejects_alternate_empty_nan_bits() {
     }
 }
 
-/// Verifies: [DESIGN] D53, D85: strict validation retains representation
+/// Verifies: [DESIGN] D53, D85. Strict validation retains representation
 /// limits and corruption categories at value, record, key and wire boundaries.
 #[test]
 fn canonical_reader_preserves_limits_and_boundary_errors() {

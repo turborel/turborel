@@ -29,18 +29,17 @@
 use std::sync::Arc;
 
 use super::encoded::{Body, between};
+use super::fsst::PAD;
 use super::packed::{dense, get, unpack_words};
 use super::{BITS, Chunk, WORD, bit_of, read_word};
 use crate::kernels::Kernels;
 use crate::storage::{Coded, Mask, Texts};
 
-/// The octet a CHARACTER string is padded with as it is read, a space.
-const PAD: u8 = b' ';
 /// The bits of an octet that tell whether it goes on with a character of
 /// UTF-8, and what they are of one that does (RFC 3629 §3).
 const CONTINUES: (u8, u8) = (0xC0, 0x80);
 
-/// No entry given of a code yet: no run has as many entries.
+/// No entry given of a code yet, as no run has as many entries.
 const NONE: u32 = u32::MAX;
 
 /// The rows asked of a chunk, by their positions in it.
@@ -149,7 +148,7 @@ impl Gathered {
         Some(())
     }
 
-    /// Adds a null row: an empty entry while rows are entries, as a
+    /// Adds a null row. It is an empty entry while rows are entries, as a
     /// null's text is empty, and entry 0 once rows have codes.
     fn null(&mut self) -> Option<()> {
         match &mut self.codes {
@@ -200,10 +199,10 @@ impl Gathered {
     }
 
     /// \[DESIGN\] (RULES.md D360) Unpacks the codes of the rows `asked`
-    /// of a dictionary whose codes are `packed`, each of `bits`: those of
-    /// the span from the first position asked to the last at once, unless
-    /// positions are few of their span (`packed::dense`), each then read
-    /// alone.
+    /// of a dictionary whose codes are `packed`, each of `bits`. Those of
+    /// the span from the first position asked to the last are unpacked at
+    /// once, unless positions are few of their span (`packed::dense`), each
+    /// then read alone.
     fn unpack(&mut self, (packed, bits): (&[u8], u32), asked: Asked<'_>) -> Option<()> {
         let (codes, first) = &mut self.unpacked;
         codes.clear();
@@ -263,8 +262,8 @@ impl Gathered {
 
     /// The place of the entry of `code` of the dictionary being read by
     /// the entries its rows use, its entries `bytes` that `offsets`
-    /// place: the one given when a row before used the code, else a new
-    /// one, the entry's octets added, padded to `pad` characters if
+    /// place. It is the one given when a row before used the code, else a
+    /// new one, the entry's octets added, padded to `pad` characters if
     /// given. `first` is how many entries were held before the chunk.
     fn used(&mut self, (offsets, bytes): (&[u8], &[u8]), (code, first): (usize, usize), pad: Option<usize>) -> Option<u32> {
         let held = *self.given.get(code)?;
@@ -278,8 +277,8 @@ impl Gathered {
         Some(place)
     }
 
-    /// \[DESIGN\] (RULES.md D1252) The texts gathered, of `rows` rows:
-    /// the octets judged UTF-8 once by `kernels` and made the text, the
+    /// \[DESIGN\] (RULES.md D1252) The texts gathered, of `rows` rows. The
+    /// octets are judged UTF-8 once by `kernels` and made the text, the
     /// vector itself, each entry's end on a character's boundary. None if
     /// the rows gathered are not `rows` or the octets are no text.
     pub(super) fn finish(self, kernels: &dyn Kernels) -> Option<Texts> {
@@ -339,9 +338,9 @@ impl Chunk<'_> {
 
     /// \[DESIGN\] (RULES.md D1316) Adds the rows `asked` of a dictionary
     /// whose entries are `bytes` that `offsets` place, their codes
-    /// unpacked in `into`: its entries whole if the rows are no fewer
-    /// than they, else those the rows use, and each row's code among the
-    /// run's entries, a null's 0.
+    /// unpacked in `into`. It adds its entries whole if the rows are no
+    /// fewer than they, else those the rows use, and each row's code among
+    /// the run's entries, a null's 0.
     fn dictionary(&self, (offsets, bytes): (&[u8], &[u8]), asked: Asked<'_>, pad: Option<usize>, into: &mut Gathered) -> Option<()> {
         let count = offsets.len().checked_div(WORD)?.checked_sub(1)?;
         into.coded()?;
@@ -379,8 +378,8 @@ impl Chunk<'_> {
     }
 
     /// \[DESIGN\] (RULES.md D1131) Adds the rows `asked` of varying
-    /// fields of `values` that `offsets` place, each an entry of its own:
-    /// of a run padded to nothing, by one copy of its octets, a null's
+    /// fields of `values` that `offsets` place, each an entry of its own. A
+    /// run padded to nothing is added by one copy of its octets, a null's
     /// field being empty as it is written.
     fn varying(&self, (offsets, values): (&[u8], &[u8]), asked: Asked<'_>, pad: Option<usize>, into: &mut Gathered) -> Option<()> {
         if let (Asked::Run(from, to), None) = (asked, pad) {
@@ -403,8 +402,8 @@ impl Chunk<'_> {
     }
 
     /// \[DESIGN\] (RULES.md D1316) Adds the rows `asked` of a chunk of
-    /// the one value `field`: one entry, if a row asked is not null, and
-    /// its code of each such row, a null's 0.
+    /// the one value `field`. It adds one entry, if a row asked is not null,
+    /// and its code of each such row, a null's 0.
     fn constant(&self, field: &[u8], asked: Asked<'_>, pad: Option<usize>, into: &mut Gathered) -> Option<()> {
         into.coded()?;
         let mut held = None;
@@ -441,9 +440,9 @@ impl Chunk<'_> {
     }
 }
 
-// Unit tests: each encoding's rows gathered as their values, as a run and
-// at positions, with nulls, the empty string and padding; rows across
-// encodings; entries whole and by use; octets no text holds (RULES.md
-// R-TEST-1, R-TEST-2).
+// Unit tests of each encoding's rows gathered as their values, as a run and
+// at positions, with nulls, the empty string and padding. They test rows
+// across encodings, entries whole and by use, and octets no text holds
+// (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

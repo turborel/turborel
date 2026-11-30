@@ -1,12 +1,12 @@
-//! \[DESIGN\] A geometry value taken apart for the 3D engine: its points,
-//! its segments, the triangles of its surfaces and the closed, outward
-//! triangle meshes of its solids, all in x, y and z (z zero without one,
-//! m dropped). Curves are taken by their linear form (`Geom::linear`);
-//! each surface patch is triangulated in its own plane
-//! ([`super::triangulate`]); a
-//! solid's shells are turned so the exterior faces out and each interior
-//! shell faces into its cavity, away from the material. Then
-//! [`Cells::exact`] gives the plane-based pieces of one shared [`Scale`].
+//! \[DESIGN\] A geometry value taken apart for the 3D engine. Its parts
+//! are its points, its segments, the triangles of its surfaces and the
+//! closed, outward triangle meshes of its solids, all in x, y and z (z
+//! zero without one, m dropped). Curves are taken by their linear form
+//! (`Geom::linear`). Each surface patch is triangulated in its own plane
+//! ([`super::triangulate`]). A solid's shells are turned so the exterior
+//! faces out and each interior shell faces into its cavity, away from the
+//! material. Then [`Cells::exact`] gives the plane-based pieces of one
+//! shared [`Scale`].
 
 use super::exact::Scale;
 use super::kernel::{Hom, Vector};
@@ -54,6 +54,12 @@ pub fn rings_of(rings: &Rings, dims: Dims) -> Vec<Vec<P3>> {
 /// Whether two points are the same, bit for bit.
 pub fn same(a: P3, b: P3) -> bool {
     a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+/// The segment of a window of two points, if it has positive length.
+fn edge(w: &[P3]) -> Option<[P3; 2]> {
+    let [a, b] = w else { return None };
+    (!same(*a, *b)).then_some([*a, *b])
 }
 
 impl Cells {
@@ -125,10 +131,7 @@ impl Cells {
     fn line(&mut self, coords: &Coords, dims: Dims) {
         let points = points_of(coords, dims);
         let before = self.segments.len();
-        self.segments.extend(points.windows(2).filter_map(|w| match w {
-            [a, b] if !same(*a, *b) => Some([*a, *b]),
-            _ => None,
-        }));
+        self.segments.extend(points.windows(2).filter_map(edge));
         if self.segments.len() == before {
             self.points.extend(points.first());
         }
@@ -146,10 +149,7 @@ impl Cells {
         let triangles = polygon(rings)?;
         if triangles.is_empty() {
             for ring in rings {
-                self.segments.extend(ring.windows(2).filter_map(|w| match w {
-                    [a, b] if !same(*a, *b) => Some([*a, *b]),
-                    _ => None,
-                }));
+                self.segments.extend(ring.windows(2).filter_map(edge));
             }
         }
         self.triangles.extend(triangles);
@@ -164,7 +164,7 @@ impl Cells {
             part.add(shell)?;
             let mut triangles = part.triangles;
             let outward = signed_volume(&triangles) >= 0.0_f64;
-            // [§9.2.1 D9] The exterior shell bounds the material from
+            // [§9.2.1 Description 9] The exterior shell bounds the material from
             // outside, an interior shell from inside its cavity.
             if outward != (at == 0) {
                 for triangle in &mut triangles {
@@ -235,9 +235,9 @@ impl Pieces {
     }
 }
 
-/// The patches of surface `s`, each its rings as points: a polygon, a
-/// triangle, each patch of a polyhedral surface, each triangle of a TIN,
-/// and the patches of each part of a compound surface. A curve polygon
+/// The patches of surface `s`, each its rings as points. They are a
+/// polygon, a triangle, each patch of a polyhedral surface, each triangle
+/// of a TIN, and the patches of each part of a compound surface. A curve polygon
 /// has its rings' points, as the linear form gives them.
 pub fn patches(s: &Surface, dims: Dims) -> Vec<Vec<Vec<P3>>> {
     let mut out = Vec::new();
@@ -276,8 +276,9 @@ fn ring_points(c: &Curve, dims: Dims) -> Option<Vec<P3>> {
     }
 }
 
-/// The signed volume a closed triangle mesh bounds: positive when it
-/// faces out (the divergence theorem over tetrahedra from the origin).
+/// The signed volume a closed triangle mesh bounds, positive when it
+/// faces out, by the divergence theorem over tetrahedra from its first
+/// vertex.
 pub fn signed_volume(triangles: &[[P3; 3]]) -> f64 {
     let sixth = 1.0_f64 / 6.0_f64;
     let origin = triangles.first().map_or([0.0_f64; 3], |t| t[0]);

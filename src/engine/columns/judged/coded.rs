@@ -3,16 +3,16 @@
 //! Boncz, Neumann and Leis, "FSST" (PVLDB 2020), §5, compare a constant
 //! with compressed strings. FSST encodes the constant with the same table
 //! and compares the code strings, which is exact only for strings compared
-//! octet by octet; SQL compares strings padded with spaces to one length
+//! octet by octet. SQL compares strings padded with spaces to one length
 //! [X3.135-1986 §5.11 GR5], so `'a'` equals `'a '`, whose codes need not
-//! begin with `'a'`'s. Each text's symbols are compared instead with the
-//! constant's bytes as they are read, the first that differs deciding
-//! (`Symbols::compare_padded`), which orders as `compare_strings` does and
-//! reads, of most texts, a code or two. A constant compared unpadded, as
-//! a collation of NO PAD that orders strings as their octets do compares
+//! begin with `'a'`'s. So each text's symbols are compared instead with
+//! the constant's bytes as they are read, the first that differs deciding
+//! (`Symbols::compare_padded`). That orders as `compare_strings` does and
+//! reads a code or two of most texts. A constant compared unpadded, as a
+//! collation of NO PAD that orders strings as their octets do compares
 //! (RULES.md D1183), is compared the same way with no pad
-//! (`Symbols::compare_unpadded`), by no dictionary's order and no sketch,
-//! which are of the padded order.
+//! (`Symbols::compare_unpadded`). It uses no dictionary's order and no
+//! sketch, because those are of the padded order.
 //!
 //! A chunk of a dictionary in order is judged by its codes instead, of a
 //! column of any character string type (`sorted.rs`). Of a group with a
@@ -23,8 +23,8 @@
 //!
 //! \[DESIGN\] (RULES.md D1251) A LIKE or NOT LIKE of a constant pattern
 //! of no `_` is judged in place too (`liked`). FSST gives no way to
-//! match a pattern on codes, as a piece of it is coded in as many ways as
-//! there are octets before it. The pattern's machine over octets
+//! match a pattern on codes, because a piece of it is coded in as many
+//! ways as there are octets before it. The pattern's machine over octets
 //! (`value/like/machine.rs`) is stepped instead, a code at a time, by a
 //! table of the state after each state and code made once for the
 //! pattern and the group's table of symbols (`fsst/stepped.rs`). LIKE
@@ -44,7 +44,7 @@ use std::cell::Cell;
 use super::super::encoded::Body;
 use super::super::fsst::Stepped;
 use super::super::group::{Group, Seal, Zone};
-use super::super::scan::Reading;
+use super::super::scan::{Reading, touches};
 use super::super::sketch::{Verdict, Verdicts};
 use super::super::{Chunk, padding};
 use super::{Against, KEPT_SHARE, Pred, Reach, entries, lengths, sketched, sorted, text_keeps};
@@ -57,13 +57,13 @@ use crate::value::like::Searched;
 use std::cmp::Ordering;
 
 /// The rows of `given`, places from `from`, or of all of the run `from` to
-/// `to` of `group`, that `pred` keeps, of a column of type `t`, if every
-/// chunk the run reads of it is coded by symbols or a dictionary in order
-/// and the conjunct is judged of text (`text_keeps`): none if not, the
-/// column then decoded. With them, how far the conjunct itself was
-/// evaluated of the rows asked (RULES.md D1266): of every one, or, if a
-/// sketch's codes answered for some, which is a summary's word for the
-/// row's text, of a part.
+/// `to` of `group`, that `pred` keeps, of a column of type `t`. They are
+/// given if every chunk the run reads of it is coded by symbols or a
+/// dictionary in order and the conjunct is judged of text (`text_keeps`).
+/// None if not, and the column is then decoded. With them comes how far
+/// the conjunct itself was evaluated of the rows asked (RULES.md D1266).
+/// That is every one, or a part if a sketch's codes, a summary's word for
+/// the row's text, answered for some.
 ///
 /// # Errors
 ///
@@ -78,12 +78,12 @@ pub(super) fn kept<S: Seal>(
     if padding(t).is_none() || text_keeps(&pred.conjunct, &|_| Some(Ordering::Equal)).is_none() {
         return Ok(None);
     }
-    // Of a column the scan gives measured, by the lengths it takes (RULES.md D1267): the conjunct itself of each row
-    // asked, as a string's octets order against none as its length does against 0 (RULES.md D1266).
+    // A column the scan gives measured is judged by its lengths (RULES.md D1267). That is the conjunct itself of each
+    // row asked, because a string's octets order against none as its length does against 0 (RULES.md D1266).
     if let Some(rows) = lengths::kept(group, (pages, &mut *prepared), (pred, t), (from, to), given)? {
         return Ok(Some((rows, Reach::Every)));
     }
-    // Symbols of VARCHAR alone, never padded, as the table codes no other.
+    // Only VARCHAR is coded by symbols, because the table codes no padded type.
     let symbols = padding(t) == Some(None);
     let Some(zones) = group.zones(pred.column)? else { return Ok(None) };
     let all = super::rows(usize::try_from(to.saturating_sub(from)).unwrap_or(0), given);
@@ -105,12 +105,12 @@ pub(super) fn kept<S: Seal>(
 }
 
 /// Each chunk of `zones` the run `from` to `to` reads, with the rows of
-/// `all`, places from `from`, ascending, that lie in it, but a chunk
-/// none of them lies in.
+/// `all`, places from `from`, ascending, that lie in it. A chunk none of
+/// them lies in is left out.
 fn parted<'z, 'r>(zones: &'z [Zone], all: &'r [u32], (from, to): (u32, u32)) -> Vec<(&'z Zone, &'r [u32])> {
     let mut rest = all;
     let mut out = Vec::new();
-    for zone in zones.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in zones.iter().filter(|z| touches(z, (from, to))) {
         let end = zone.run.first.saturating_add(zone.run.rows).saturating_sub(from);
         let (these, after) = rest.split_at(rest.partition_point(|&r| r < end));
         rest = after;
@@ -123,16 +123,16 @@ fn parted<'z, 'r>(zones: &'z [Zone], all: &'r [u32], (from, to): (u32, u32)) -> 
 
 /// \[DESIGN\] (RULES.md D1251) The rows of `given`, places from `from`,
 /// or of all of the run `from` to `to` of `group`, that the LIKE `like`
-/// of `pred` keeps, of a VARCHAR column of type `t`, each text matched
-/// where it lies, none decoded, a chunk at a time. The rows of a chunk
-/// it cannot judge so are all kept, for the filter to judge, and so are
-/// the rows of the chunks left once the run is seen to be one given
-/// whole (`whole_by`). None, of a column of another type, as a
-/// CHARACTER string is padded as it is read, which no chunk holds. With
-/// the rows, how far the LIKE was evaluated of those asked (RULES.md
-/// D1266): of every one; of those before the first row of the chunks
-/// left when the judging stopped, which are kept unjudged; or, if a chunk
-/// gave way, of a part.
+/// of `pred` keeps, of a VARCHAR column of type `t`. Each text is matched
+/// where it lies, none decoded, a chunk at a time. The rows of a chunk it
+/// cannot judge so are all kept, for the filter to judge, and so are the
+/// rows of the chunks left once the run is seen to be one given whole
+/// (`whole_by`). None of a column of another type, because a CHARACTER
+/// string is padded as it is read, which no chunk holds. With the rows
+/// comes how far the LIKE was evaluated of those asked (RULES.md D1266).
+/// That is every one, or those before the first row of the chunks left
+/// when the judging stopped, which are kept unjudged, or a part if a
+/// chunk gave way.
 ///
 /// # Errors
 ///
@@ -158,7 +158,7 @@ pub(super) fn liked<S: Seal>(
     for (zone, these) in chunks.by_ref() {
         let (first, before) = (zone.run.first, out.len());
         let judged = prepared.with(pages, (pred.column, zone, t), |chunk, _| {
-            // A dictionary by its entries, where the rows asked are no fewer (RULES.md D1253).
+            // A dictionary is judged by its entries where the rows asked are no fewer (RULES.md D1253).
             Ok(entries::liked(chunk, (like, pages.kernels), (first, from), these, &mut out)
                 .or_else(|| liked_of(chunk, (pred.at, (like, pages.kernels), &mut stepped), (first, from), these, &mut out)))
         });
@@ -183,8 +183,9 @@ pub(super) fn liked<S: Seal>(
 }
 
 /// \[DESIGN\] (RULES.md D1266) How far a LIKE was judged of the rows
-/// asked of a run: `every` chunk read was judged, none giving way, and
-/// `unjudged` is the first row of the chunks left unread, if any were.
+/// asked of a run. `every` says each chunk read was judged, none giving
+/// way, and `unjudged` is the first row of the chunks left unread, if any
+/// were.
 fn reach(every: bool, unjudged: Option<u32>) -> Reach {
     match (every, unjudged) {
         (true, None) => Reach::Every,
@@ -195,12 +196,12 @@ fn reach(every: bool, unjudged: Option<u32>) -> Reach {
 
 /// \[DESIGN\] (RULES.md D1251) Whether a run of `rows` rows, of which
 /// `all` are asked, is seen to be one given whole, so the rows not yet
-/// judged are kept unjudged: `kept` of the first `asked` of them were
+/// judged are kept unjudged. Of the first `asked` of them, `kept` were
 /// kept. A run is given whole, and the filter judges every row of it
 /// again, once one row in `KEPT_SHARE` of it is kept, so judging more of
-/// such a run is work twice done. The rate kept so far, carried to all
-/// the rows asked, tells it, once at least one in `KEPT_SHARE` of the
-/// rows asked are judged: of fewer, even every one kept leaves the run
+/// such a run is work done twice. The rate kept so far, carried to all
+/// the rows asked, tells it once at least one in `KEPT_SHARE` of the rows
+/// asked are judged. Of fewer, even every one kept could leave the run
 /// short of that share.
 fn whole_by((kept, asked): (usize, usize), (all, rows): (usize, usize)) -> bool {
     let sampled = asked.saturating_mul(KEPT_SHARE) >= all;
@@ -208,11 +209,12 @@ fn whole_by((kept, asked): (usize, usize), (all, rows): (usize, usize)) -> bool 
 }
 
 /// What judging a chunk gave of `these`, pushed to `out` past its first
-/// `before` rows: as it is, if the chunk was judged; else every row of
-/// `these` in the place of those pushed before the chunk gave way, as
-/// the filter judges what the scan does not. Whether the chunk was
-/// judged: the rows of one that gave way are kept unjudged, so the LIKE
-/// is not judged exactly of the run (RULES.md D1266).
+/// `before` rows. It stays as it is if the chunk was judged. If not, every
+/// row of `these` takes the place of those pushed before the chunk gave
+/// way, because the filter judges what the scan does not. It returns
+/// whether the chunk was judged. The rows of one that gave way are kept
+/// unjudged, so the LIKE is not judged exactly of the run (RULES.md
+/// D1266).
 fn or_all(judged: Option<()>, these: &[u32], (before, out): (usize, &mut Vec<u32>)) -> bool {
     if judged.is_none() {
         out.truncate(before);
@@ -223,15 +225,15 @@ fn or_all(judged: Option<()>, these: &[u32], (before, out): (usize, &mut Vec<u32
 
 /// Pushes to `out` the rows of `these`, places from `from`, that `like`,
 /// the LIKE at place `at` of the scan's condition, keeps of `chunk`,
-/// whose first row is `first`: none of a null, of which it is unknown
-/// [X3.135-1986 §5.14 GR4]. Texts coded by symbols are matched by the
-/// pattern's machine stepped over their codes, those it reads in its
-/// start skipped by `kernels` (RULES.md D1359), and texts kept as they
-/// were written, each alone, once for the chunk or as a dictionary's
-/// entries, by the pattern's pieces searched for in their octets by
-/// `kernels` (RULES.md D1358). None if the chunk holds no texts, or a
-/// text's codes or place are malformed, so it is decoded and raises what
-/// is malformed as it would have.
+/// whose first row is `first`. No null is kept, because the LIKE is
+/// unknown of it [X3.135-1986 §5.14 GR4]. Texts coded by symbols are
+/// matched by the pattern's machine stepped over their codes, those it
+/// reads in its start skipped by `kernels` (RULES.md D1359). Texts kept as
+/// they were written, each alone, once for the chunk or as a dictionary's
+/// entries, are matched by the pattern's pieces searched for in their
+/// octets by `kernels` (RULES.md D1358). None if the chunk holds no texts,
+/// or a text's codes or place are malformed, so it is decoded and raises
+/// what is malformed as it would have.
 pub(super) fn liked_of(
     chunk: &Chunk<'_>,
     (at, (like, kernels), stepped): (usize, (&Liked, &dyn Kernels), &mut Stepped),
@@ -270,7 +272,7 @@ pub(super) fn liked_of(
 const SPARSE: usize = 8;
 
 /// The codes of the sketch of `pred`'s column of the rows `from` to `to`
-/// of `group`, and what each says of it, made once a group; none if the
+/// of `group`, and what each says of it, made once a group. None if the
 /// group has no sketch of the column or the conjunct is not judged by one.
 ///
 /// # Errors
@@ -289,7 +291,7 @@ fn sketch_of<S: Seal>(
 
 /// Pushes to `out` the rows of `these`, places from `from`, that `pred`
 /// keeps of `chunk`, whose first row is `first`, by the codes of their
-/// sketch first, if given, each code as `sketch` says: none if it is not
+/// sketch first, if given, each code as `sketch` says. None if it is not
 /// coded by symbols, or a text's codes are malformed, so it is decoded
 /// and raises what is malformed as it would have.
 fn judged(
@@ -338,7 +340,7 @@ fn judged(
     Some(())
 }
 
-// Unit tests: a LIKE judged of a group's texts in place, and where it
-// gives way (RULES.md R-TEST-1, R-TEST-2).
+// Unit tests of a LIKE judged of a group's texts in place, and of where
+// it gives way (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

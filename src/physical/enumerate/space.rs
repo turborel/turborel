@@ -1,12 +1,12 @@
 //! \[DESIGN\] The search space every enumeration fills (RULES.md D300,
-//! D302, D303): the dynamic programming table, of each connected set of
+//! D302, D303). The dynamic programming table, of each connected set of
 //! relations its estimated rows and its best plans, and the join of two
 //! sets, made only if an edge joins them and the operators it applies
 //! allow it (`enumerate/conflicts.rs`).
 //!
 //! A set keeps its cheapest plan, and the cheapest plan of each order a
-//! later merge join or the order asked of the chain may use: Selinger's
-//! interesting orders ("Access Path Selection in a Relational Database
+//! later merge join or the order asked of the chain may use. These are
+//! Selinger's interesting orders ("Access Path Selection in a Relational Database
 //! Management System", 1979, §5), kept across the enumeration, so a plan
 //! dearer than another may still win once its order spares a sort.
 
@@ -34,15 +34,15 @@ pub(super) enum Method {
     Range,
 }
 
-/// A plan in the table: a relation read, in an order or not, or a join of
-/// two plans, its operands' sets, and the non-inner operator it applies.
+/// A plan in the table. It is a relation read, in an order or not, or a
+/// join of two plans, its operands' sets, and the non-inner operator it applies.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Tree {
     Leaf { rel: usize, order: Order },
     Join { how: Method, op: Option<usize>, left: usize, right: usize, sets: (Set, Set) },
 }
 
-/// A plan of a set: its cost, the order of its rows, and its tree.
+/// A plan of a set, its cost, the order of its rows, and its tree.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Cand {
     pub(super) cost: f64,
@@ -50,7 +50,7 @@ pub(super) struct Cand {
     pub(super) tree: usize,
 }
 
-/// A set's entry: its estimated rows, at most its bound (RULES.md D385),
+/// A set's entry, its estimated rows, at most its bound (RULES.md D385),
 /// and its plans, the cheapest of each order.
 #[derive(Debug, Clone)]
 pub(super) struct Entry {
@@ -76,7 +76,8 @@ impl Entry {
         self.cands.iter().find(|c| c.order == cand.order).is_none_or(|kept| cand.cost < kept.cost)
     }
 
-    /// Adds `cand` if it is the cheapest of its order; whether it was.
+    /// Adds `cand` if it is the cheapest of its order, and gives whether it
+    /// was.
     fn offer(&mut self, cand: Cand) -> bool {
         if let Some(kept) = self.cands.iter_mut().find(|c| c.order == cand.order) {
             if kept.cost <= cand.cost {
@@ -90,9 +91,9 @@ impl Entry {
     }
 }
 
-/// What a join of two sets applies: the operator other than an inner join,
-/// with the sets that are its left and right operands, if one; else the
-/// conjuncts of inner joins it judges, either set the left.
+/// What a join of two sets applies. It is the operator other than an inner
+/// join, with the sets that are its left and right operands, if one. Else
+/// it is the conjuncts of inner joins it judges, either set the left.
 #[derive(Debug, Clone)]
 pub(super) struct Applied {
     pub(super) op: Option<usize>,
@@ -107,7 +108,7 @@ pub(super) struct Space<'m> {
     pub(super) model: &'m Model,
     pub(super) table: HashMap<Set, Entry, Xxh3BuildHasher>,
     pub(super) trees: Vec<Tree>,
-    /// The joins tried that the operators allowed: the work done.
+    /// The joins tried that the operators allowed, the work done.
     pub(super) pairs: usize,
     /// Whether it costs the FROM clause's tree, which is planned as
     /// written, a product where no conjunct reads both operands, so no
@@ -143,9 +144,9 @@ impl<'m> Space<'m> {
     }
 
     /// What a join of `s1` and `s2` applies, if they are disjoint, an edge
-    /// joins them, and its operators allow it: at most one operator other
-    /// than an inner join, reading both, and no conjunct of an inner join
-    /// with it; each operator whose edge joins them obeying its rules.
+    /// joins them, and its operators allow it. They allow it if at most one
+    /// operator other than an inner join reads both, with no conjunct of an
+    /// inner join, and each operator whose edge joins them obeys its rules.
     pub(super) fn applies(&self, s1: Set, s2: Set) -> Option<Applied> {
         let s = s1 | s2;
         if s1 & s2 != 0 || !self.graph.connected(s1, s2) {
@@ -176,9 +177,9 @@ impl<'m> Space<'m> {
 
     /// The rows of the join of `s1` and `s2` applying `applied`, and its
     /// bound by the equalities `keys` of the left's columns and the
-    /// right's, if both have entries: the set's, if it has one already, so
-    /// that every plan of a set is costed by the same rows; else of this
-    /// pair, the rows at most the bound.
+    /// right's, if both have entries. They are the set's, if it has one
+    /// already, so that every plan of a set is costed by the same rows. Else
+    /// they are of this pair, the rows at most the bound.
     pub(super) fn rows_of(&self, applied: &Applied, keys: &[(usize, usize)]) -> Option<(f64, f64)> {
         let s = applied.left | applied.right;
         if let Some(entry) = self.table.get(&s) {
@@ -192,7 +193,7 @@ impl<'m> Space<'m> {
     }
 
     /// The rows of the join `applied` gives, as `rows_of` says, its bound
-    /// found only where it could lower them: every bound of a join is at
+    /// found only where it could lower them. Every bound of a join is at
     /// least the lesser of its sides' and their product, as a column's
     /// most rows of one value are at least one (`Model::joined_upper`).
     pub(super) fn estimate_of(&self, applied: &Applied) -> Option<f64> {
@@ -209,7 +210,8 @@ impl<'m> Space<'m> {
     }
 
     /// Joins `s1` and `s2` if they may be, offering each plan of the join
-    /// to their union's entry (`enumerate/methods.rs`); whether they were.
+    /// to their union's entry (`enumerate/methods.rs`). It gives whether
+    /// they were.
     pub(super) fn join(&mut self, s1: Set, s2: Set) -> bool {
         let Some(applied) = self.applies(s1, s2) else { return false };
         // The keys of one side's columns and the other's, found once for
@@ -236,8 +238,8 @@ impl<'m> Space<'m> {
         true
     }
 
-    /// The best plan of the set `s`, and its cost; of the order `want`
-    /// if it has one cheaper than its best and a sort of its rows.
+    /// The best plan of the set `s`, and its cost. It is of the order `want`
+    /// if it has one no dearer than its best and a sort of its rows.
     pub(super) fn chosen(&self, s: Set, want: Order) -> Option<Cand> {
         let entry = self.table.get(&s)?;
         let best = entry.best()?;

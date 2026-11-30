@@ -1,10 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §9.2.1 Description 9, §9.2.2]
-//! The constructors of a B-rep solid: ST_BRepSolid(), the empty solid;
-//! of a representation [Description 1 to 8] (`represented.rs`); and of
-//! shells, ST_BRepSolid(ST_Surface [, ST_Surface ARRAY] [, INTEGER])
-//! [Description 9 to 16]. A solid of shells is made empty, of the SRID
-//! given or 0, and given its exterior shell and then its interior shells
-//! by the mutators, which check them.
+//! The constructors of a B-rep solid. ST_BRepSolid() is the empty solid.
+//! One reads a representation [Description 1 to 8] (`represented.rs`).
+//! One takes shells, ST_BRepSolid(ST_Surface [, ST_Surface ARRAY] [,
+//! INTEGER]) [Description 9 to 16]. A solid of shells is made empty, of
+//! the SRID given or 0. The mutators then give it its exterior shell and
+//! its interior shells, and check them.
 
 use super::represented::{appended, is_representation, own, read, representation_type};
 use super::shells::{array, replaced};

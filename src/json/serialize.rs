@@ -1,9 +1,10 @@
 //! An SQL/JSON item serialized as JSON text [ISO/IEC 9075-2:2023 §9.43],
-//! FORMAT JSON, to a character string type.
+//! FORMAT JSON, to a character string type. Of RETURNING JSON, the item
+//! is held as a value of the JSON type instead.
 //!
 //! [§9.43 GR2a ii] The text is implementation-dependent (UV097), so long
 //! as it is a JSON text that parses [§9.42], WITHOUT UNIQUE KEYS, to an
-//! item equivalent to the one serialized. \[DESIGN\] turborel writes:
+//! item equivalent to the one serialized. \[DESIGN\] turborel writes
 //!
 //! - no insignificant white space [RFC 8259 §2];
 //! - an object's members in the order the item keeps them, those of one
@@ -13,14 +14,15 @@
 //!   escaped, as the two-character escape it has of one (`\b`, `\f`, `\n`,
 //!   `\r`, `\t`), else as a `\u` escape of four lower case hexadecimal
 //!   digits; no other character is escaped, a solidus neither;
-//! - an exact or approximate number as CAST writes it as a character
-//!   string [§6.13 GR11, GR12]: an exact number's digits and its scale's,
-//!   an approximate number's shortest `<approximate numeric literal>`,
-//!   both JSON numbers [RFC 8259 §6] that parse to equal numbers
-//!   [§9.42 GR3a iii 3 A IV]; a decimal floating-point number plain,
-//!   without an exponent, where CAST may write one (IV110), since a JSON
-//!   number with an exponent parses to an approximate number, which may
-//!   not equal it;
+//! - an exact number as CAST writes it as a character string [§6.13
+//!   GR11], its digits and its scale's;
+//! - an approximate number as CAST writes it [§6.13 GR12], its shortest
+//!   `<approximate numeric literal>`, which like an exact number's is a
+//!   JSON number [RFC 8259 §6] that parses to an equal number [§9.42 GR3a
+//!   iii 3 A IV];
+//! - a decimal floating-point number plain, without the exponent CAST may
+//!   write (IV110), since a JSON number with an exponent parses to an
+//!   approximate number, which may not equal it;
 //! - true, false and the SQL/JSON null as their literal names.
 //!
 //! \[GR2a ii\] No JSON text parses to a datetime, nor to an approximate
@@ -61,19 +63,19 @@ pub fn serialize(item: &Item) -> Result<String> {
 }
 
 /// [§9.43] `item` serialized \[GR2a ii\] as a value of the character
-/// string type `target`, its TARGET TYPE: of CHARACTER, padded with
+/// string type `target`, its TARGET TYPE. Of CHARACTER it is padded with
 /// spaces to its length, which are insignificant white space
-/// [RFC 8259 §2].
+/// [RFC 8259 §2]. Of JSON it is `item` held as a value of the JSON type.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if `target` is no string type \[SR2a\]; -900 if it is a
+/// SQLCODE -103 if `target` is no string type or JSON \[SR2a\]; -900 if it is a
 /// binary string type, whose encodings turborel does not implement
 /// (RULES.md D18); SQLSTATE 22001 if the text is longer than `target`'s
 /// length or maximum length \[GR2a iii\]; else as `serialize`.
 pub fn serialize_as(item: &Item, target: &DataType) -> Result<Value> {
-    // [§6.34 GR5b, §6.35 GR5a, §10.11 GR] Of RETURNING JSON, the item
-    // itself, a value of the JSON type, no text.
+    // [§6.34 GR5b, §6.35 GR5a, §10.11 GR6a] Of RETURNING JSON, the result
+    // is the item itself, a value of the JSON type, and no text.
     if let DataType::Json = target {
         return crate::value::json::Json::of_item(item).map(Value::Json);
     }
@@ -91,7 +93,7 @@ pub fn serialize_as(item: &Item, target: &DataType) -> Result<Value> {
 }
 
 /// [§9.43 SR2a] That `target` is a character string type, which JSON text
-/// is serialized as.
+/// is serialized as, or JSON.
 ///
 /// # Errors
 ///
@@ -188,17 +190,22 @@ fn write_object(members: &[Member], out: &mut String, depth: usize) -> Result<()
     Ok(())
 }
 
-/// The JSON value of the SQL/JSON scalar `value`.
+/// The JSON value of the SQL/JSON scalar `value`, of which `textless`
+/// says whether there is one.
 fn write_scalar(value: &Value, out: &mut String) -> Result<()> {
+    if let Some(what) = textless(value) {
+        return Err(no_text(what));
+    }
     match value {
         Value::Char(s) => write_string(s, out),
         Value::Bool(truth) => out.push_str(if *truth { TRUE } else { FALSE }),
         Value::Exact(d) => out.push_str(&d.to_string()),
-        Value::Approx(x) => out.push_str(&approximate(*x)?),
+        // CAST's `<approximate numeric literal>` [§6.13 GR12b], of a
+        // finite number.
+        Value::Approx(x) => out.push_str(&approximate_literal(*x)),
         Value::DecFloat(d) => out.push_str(&d.numeral()),
-        Value::Datetime(_) => return Err(no_text("a datetime")),
-        // [§4.48.3] No SQL/JSON scalar is of another type (`Scalar::new`).
-        Value::Null
+        Value::Datetime(_)
+        | Value::Null
         | Value::Binary(_)
         | Value::Interval(_)
         | Value::Lob(_)
@@ -214,13 +221,28 @@ fn write_scalar(value: &Value, out: &mut String) -> Result<()> {
     Ok(())
 }
 
-/// CAST's `<approximate numeric literal>` of `x` [§6.13 GR12b].
-///
-/// # Errors
-///
-/// SQLSTATE 22032 if `x` is not finite \[GR2a ii\].
-fn approximate(x: f64) -> Result<String> {
-    if x.is_finite() { Ok(approximate_literal(x)) } else { Err(no_text("an approximate number that is not finite")) }
+/// [§9.43 GR2a ii] What the SQL/JSON scalar `value` is if no JSON text
+/// parses to it: a datetime, or an approximate number that is not finite;
+/// none if one does. \[§4.48.3\] No SQL/JSON scalar is of a type other
+/// than those `write_scalar` writes (`Scalar::new`).
+pub(super) fn textless(value: &Value) -> Option<&'static str> {
+    match value {
+        Value::Datetime(_) => Some("a datetime"),
+        Value::Approx(x) => (!x.is_finite()).then_some("an approximate number that is not finite"),
+        Value::Char(_) | Value::Bool(_) | Value::Exact(_) | Value::DecFloat(_) => None,
+        Value::Null
+        | Value::Binary(_)
+        | Value::Interval(_)
+        | Value::Lob(_)
+        | Value::Array(_)
+        | Value::Multiset(_)
+        | Value::Row(_)
+        | Value::Structured(_)
+        | Value::Reference(_)
+        | Value::Json(_)
+        | Value::Xml(_)
+        | Value::Extension(_) => Some("a value of no SQL/JSON scalar's type"),
+    }
 }
 
 /// [RFC 8259 §7] `string`, of the characters of `s`.

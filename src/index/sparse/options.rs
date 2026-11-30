@@ -3,10 +3,10 @@
 //! its own quantization, so blocks written before a change are read as
 //! they were written, and maintenance stores them again as set.
 //!
-//! * INVERTED.QUANTIZATION: how weights are stored, FLOAT32, FLOAT16 or
-//!   UINT8 (`engine/sparse/block.rs`); the vector design's §7.2 names
+//! * INVERTED.QUANTIZATION says how weights are stored, FLOAT32, FLOAT16
+//!   or UINT8 (`engine/sparse/block.rs`). The vector design's §7.2 names
 //!   index compression, which for sparse weights is this.
-//! * INVERTED.BLOCK_SIZE: the postings of a block, §10.2's
+//! * INVERTED.BLOCK_SIZE is the postings of a block, §10.2's
 //!   `PARAMETERS (TYPE INVERTED, BLOCK_SIZE n)`, 128 by default (§10.4).
 
 use crate::bytes::{Put, Reader};
@@ -24,7 +24,8 @@ pub const QUANTIZATION_OPTION: &str = "INVERTED.QUANTIZATION";
 pub const BLOCK_SIZE_OPTION: &str = "INVERTED.BLOCK_SIZE";
 /// The name of the type an inverted index indexes.
 pub const VECTOR_TYPE: &str = "VECTOR";
-/// The format of a locator: the format, then the tree's meta page.
+/// The version of a locator's format. A locator is the version, then the
+/// tree's meta page.
 const LOCATOR_VERSION: u8 = 1;
 
 /// The options its indexes take (RULES.md D41).

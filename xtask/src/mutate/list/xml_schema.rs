@@ -433,7 +433,7 @@ pub const XML_SCHEMA: [Mutation; 51] = [
         package: Package::Core,
         breaks: "a permanently registered XML Schema indicated has no components",
         file: "src/db/definitions/xml_schemas/according.rs",
-        original: "            (p.target_namespace.to_owned(), components(p.target_namespace).ok_or_else(not_read)?)",
+        original: "            (p.target_namespace.to_owned(), components(p.target_namespace)?.ok_or_else(not_read)?)",
         replacement: "            (p.target_namespace.to_owned(), return Err(not_read()))",
         integration: &[
             "xml_validate::who_may_validate_by_a_schema_11_6",

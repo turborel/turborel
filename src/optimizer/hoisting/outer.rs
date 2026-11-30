@@ -1,11 +1,11 @@
-//! \[DESIGN\] Outer joins for `hoist_raising_expressions` (RULES.md D373):
-//! a LEFT join of a chain of products whose condition reads one operand of
-//! the chain moved onto that operand, and the parts of an ON condition
-//! over both operands made columns of one (`hoisting.rs`).
+//! \[DESIGN\] Outer joins for `hoist_raising_expressions` (RULES.md D373).
+//! A LEFT join of a chain of products whose condition reads one operand of
+//! the chain is moved onto that operand. The parts of an ON condition over
+//! both operands are made columns of one (`hoisting.rs`).
 //!
 //! The chain's rows are each a row of every operand. A LEFT join keeps
 //! each of them once for each row of the other operand its condition is
-//! true of, or once with nulls [ISO/IEC 9075:1992 §7.5 GR1c, GR5]; when
+//! true of, or once with nulls [ISO/IEC 9075:1992 §7.5 GR1c, GR5]. When
 //! the condition reads, of the chain, the columns of operand X alone, the
 //! rows it is true of depend on X's part of the row alone, so the join is
 //! the chain with X replaced by X's LEFT join, its columns in their
@@ -14,8 +14,8 @@
 //! `SINGLE`, which raises of a group of more than one row, then reads one
 //! operand of the chain, the group's, and is hoisted. The condition is
 //! then evaluated once for each row of X and the other's, not once for
-//! each of them and each row of the other operands, so it must neither
-//! raise nor change its value from one evaluation to the next: of the
+//! each of them and each row of the other operands. So it must neither
+//! raise nor change its value from one evaluation to the next. By the
 //! declared types it cannot raise (`logical/raises.rs`), and it has no
 //! subquery and nothing `found.rs` finds impure.
 
@@ -77,8 +77,8 @@ impl Join<'_> {
         Some(LogicalPlan::Project { exprs: columns, input: Box::new(product) })
     }
 
-    /// Whether the condition, evaluated fewer times, has the same effect:
-    /// it cannot raise, has no subquery, and is pure.
+    /// Whether the condition, evaluated fewer times, has the same effect,
+    /// as it cannot raise, has no subquery, and is pure.
     fn steady(&self, catalog: &dyn Catalog) -> bool {
         let join = LogicalPlan::OuterJoin {
             kind: self.kind,
@@ -94,8 +94,8 @@ impl Join<'_> {
     /// The join with the parts of its condition over both operands made
     /// columns of one, if one has a part to take and the condition is then
     /// left raising nothing. A part of the operand that supplies nulls is
-    /// taken over a guard of the other; of a preserved one, only a sort
-    /// key that cannot raise, which needs none.
+    /// taken over a guard of the other. Of a preserved one only a sort key
+    /// that cannot raise is taken, which needs none.
     pub(super) fn hoisted(&self, catalog: &dyn Catalog) -> Option<LogicalPlan> {
         let kind = self.kind;
         let operands = Operands::new(vec![self.left, self.right]);

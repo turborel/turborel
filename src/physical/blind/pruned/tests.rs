@@ -1,5 +1,5 @@
 //! Unit tests of the pruning of the columns no one reads (RULES.md
-//! D1167): each operator's, over plans built by hand of tables T (A, B,
+//! D1167), each operator's, over plans built by hand of tables T (A, B,
 //! C), U (D, E, F) and V (G, H).
 
 use std::sync::Arc;
@@ -47,7 +47,7 @@ fn project(columns: &[usize], input: Plan) -> Plan {
     Plan::Project { exprs: columns.iter().map(|&c| Expr::Column(c)).collect(), detail: String::new(), input: Box::new(input) }
 }
 
-/// The keys of a join: pairs of a left and a right column.
+/// The keys of a join, pairs of a left and a right column.
 fn keys(pairs: &[(usize, usize)]) -> Vec<JoinKey> {
     pairs.iter().map(|&(left, right)| JoinKey { left, right, nulls: false }).collect()
 }
@@ -76,7 +76,7 @@ fn read(plan: &Plan, t: &str) -> Option<Vec<usize>> {
     found
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a scan reads only the columns read
+/// Verifies: [DESIGN] RULES.md D1167. A scan reads only the columns read
 /// above it, and the plan's own columns are as they were.
 #[test]
 fn a_scan_reads_only_what_is_read_above_it() {
@@ -87,9 +87,9 @@ fn a_scan_reads_only_what_is_read_above_it() {
     assert_eq!(planner.sized(&plan).width, Some(2));
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a column its filter alone reads is
+/// Verifies: [DESIGN] RULES.md D1167. A column its filter alone reads is
 /// given null to the join above it, on the built side and on the probing
-/// side; a join's key is read of both.
+/// side. A join's key is read of both.
 #[test]
 fn a_filters_own_column_is_given_null_to_the_join_above_it() {
     let plan = project(&[0, 3], join(filter(1, scan("T", &[0, 1, 2])), filter(2, scan("U", &[0, 1, 2])), &[(2, 1)]));
@@ -98,7 +98,7 @@ fn a_filters_own_column_is_given_null_to_the_join_above_it() {
     assert!(shown.contains("Project U.D, U.E, NULL"), "{shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a join's keys read by nothing above
+/// Verifies: [DESIGN] RULES.md D1167. A join's keys read by nothing above
 /// it are given null to the join above, which carries only the columns
 /// read of it.
 #[test]
@@ -108,7 +108,7 @@ fn a_joins_keys_are_given_null_after_it() {
     assert!(shown.contains("Project T.A, NULL, NULL, NULL, NULL, U.F"), "{shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a sort carries only its keys and
+/// Verifies: [DESIGN] RULES.md D1167. A sort carries only its keys and
 /// the columns read above it.
 #[test]
 fn a_sort_carries_only_its_keys_and_what_is_read_above_it() {
@@ -122,7 +122,7 @@ fn a_sort_carries_only_its_keys_and_what_is_read_above_it() {
     assert!(shown.contains("Project T.A, NULL, T.C"), "{shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: a grouping's input carries only its
+/// Verifies: [DESIGN] RULES.md D1167. A grouping's input carries only its
 /// groups' columns and its set functions'.
 #[test]
 fn a_groupings_input_carries_only_what_it_reads() {
@@ -152,7 +152,7 @@ fn a_groupings_input_carries_only_what_it_reads() {
     assert_eq!(read(&PhysicalPlanner::new(&st).pruned(grouping), "T"), Some(vec![1]));
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: an outer join's, a product's and a
+/// Verifies: [DESIGN] RULES.md D1167. An outer join's, a product's and a
 /// semi join's operands carry only the columns read of them.
 #[test]
 fn every_joins_operands_carry_only_what_is_read_of_them() {
@@ -188,9 +188,9 @@ fn every_joins_operands_carry_only_what_is_read_of_them() {
     assert!(semi_shown.contains("Project T.A, NULL, T.C") && semi_shown.contains("Project NULL, U.E, NULL"), "{semi_shown}");
 }
 
-/// Verifies: [DESIGN] RULES.md D1167: an expression not read above still
+/// Verifies: [DESIGN] RULES.md D1167. An expression not read above still
 /// reads its columns, so no error it raises is lost, and a column already
-/// read above is not nulled; nothing is pruned that is read.
+/// read above is not nulled. Nothing is pruned that is read.
 #[test]
 fn a_computed_column_unread_above_still_reads_its_columns() {
     let st = state();
@@ -202,9 +202,9 @@ fn a_computed_column_unread_above_still_reads_its_columns() {
     assert!(!whole.explain().contains("NULL"), "{}", whole.explain());
 }
 
-/// Verifies: [DESIGN] RULES.md D1185, D1167: a sort by the key a
+/// Verifies: [DESIGN] RULES.md D1185, D1167. A sort by the key a
 /// projection makes of a column under a collation by octets reads the
-/// column itself, and the key's place, read by none, is given null; under
+/// column itself, and the key's place, read by none, is given null. Under
 /// FETCH FIRST WITH TIES, which reads the key to find the peers, the key
 /// stays made.
 #[test]
@@ -241,11 +241,11 @@ fn windowed(kind: WindowKind) -> Plan {
     project(&[0, 3], plan)
 }
 
-/// Verifies: [DESIGN] RULES.md D1245: a window's input reads its
+/// Verifies: [DESIGN] RULES.md D1245. A window's input reads its
 /// partitioning's columns and those read above it alone, and its rows
-/// carry those alone: the scan put under a projection of them, the
+/// carry those alone. The scan is put under a projection of them, and the
 /// window's partitioning, its sort's key and the call's column above it
-/// numbered anew, the plan's own columns as they were.
+/// are numbered anew. The plan's own columns are as they were.
 #[test]
 fn a_windows_scan_reads_only_what_it_and_those_above_read() {
     let st = state();
@@ -263,7 +263,7 @@ fn a_windows_scan_reads_only_what_it_and_those_above_read() {
     assert!(plan.explain().contains("Project T.A, T.B"), "{}", plan.explain());
 }
 
-/// Verifies: [DESIGN] RULES.md D1245: a column a window's call alone
+/// Verifies: [DESIGN] RULES.md D1245. A column a window's call alone
 /// reads is read though nothing above reads the call, so no error its
 /// call raises is lost.
 #[test]

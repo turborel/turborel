@@ -14,7 +14,7 @@ pub(super) fn opened(dir: &Path, crashed: bool) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D159: a partitioned table, its
+/// Verifies: [EXTENSION] RULES.md D159. A partitioned table, its
 /// partitions, a template's indexes, a partition attached and one detached
 /// are the same after recovery from the log alone and after a checkpoint,
 /// their rows routed and read as before.

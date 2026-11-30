@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9] The routines of
-//! ST_DistanceExp: its sixteen constructors, its observers and mutators,
-//! and the functions of its text and GML.
+//! ST_DistanceExp. They are its sixteen constructors, its observers and
+//! mutators, and the functions of its text and GML.
 
 use super::super::args::{Args, P, lr_out, or_null, text};
 use super::super::routine::{Routine, called, null_call};
@@ -23,8 +23,8 @@ fn out(d: Option<DistanceExp>) -> Result<Value> {
     lr_out(d.map(LrValue::DistanceExp))
 }
 
-/// The referents named by the `count` arguments after the first: none,
-/// the "from" referent, or both.
+/// The referents named by the `count` arguments after the first. They are
+/// none, the "from" referent, or both.
 fn names(a: &Args<'_>, count: usize) -> Result<ReferentNames> {
     let mut n = ReferentNames::default();
     if count >= 2 {

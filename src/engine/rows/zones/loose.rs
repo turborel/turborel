@@ -1,10 +1,10 @@
-//! \[DESIGN\] Of the zones (see the module's documentation), which of a
-//! zone's columns may be wider than its rows (RULES.md D770): a write
-//! loosens only the columns whose bound the value it replaced may have
-//! been all that reached, and a sum up decodes only those columns of its
-//! rows' newest versions, one value at a time and with no row made,
-//! keeping the other columns' bounds. A zone a write stales for one column is summed
-//! up for that column alone, so the sum costs what the writes changed.
+//! \[DESIGN\] Which of a zone's columns may be wider than its rows
+//! (RULES.md D770). A write loosens only the columns whose bound the value
+//! it replaced may have been all that reached. A sum up decodes only those
+//! columns of its rows' newest versions, one value at a time and with no
+//! row made, and keeps the other columns' bounds. So a zone a write stales
+//! for one column is summed up for that column alone, and the sum costs
+//! what the writes changed.
 
 use std::cmp::Ordering;
 
@@ -12,13 +12,13 @@ use super::{Replaced, Zone, Zones, widened};
 use crate::storage::Row;
 use crate::value::{Value, compare};
 
-/// \[DESIGN\] The last bit of a zone's loose columns: it stands for the
+/// \[DESIGN\] The last bit of a zone's loose columns. It stands for the
 /// column kept at its place and for every one past it, so a table keeping
 /// more columns than a word has bits sums those up together.
 const LAST: u32 = u64::BITS.saturating_sub(1);
 
-/// Every column loose: of a zone not known, or a change whose values are
-/// not.
+/// Every column loose, as of a zone not known, or of a change whose values
+/// are not known.
 pub(super) const ALL: u64 = u64::MAX;
 
 /// The bit of the column kept at `place`.
@@ -27,18 +27,18 @@ pub(super) fn bit(place: usize) -> u64 {
     1_u64.checked_shl(shift).unwrap_or(0)
 }
 
-/// The bit of the column kept at `place` alone, none of one past a word's
-/// bits, which `bit` gives the last together.
+/// The bit of the column kept at `place` alone. It is none for a place past
+/// a word's bits, which `bit` gives the last bit together.
 fn own_bit(place: usize) -> u64 {
     u32::try_from(place).ok().and_then(|shift| 1_u64.checked_shl(shift)).unwrap_or(0)
 }
 
 /// \[DESIGN\] Whether each of a zone's `bounds` is still reached once a
-/// row's value `was` is replaced by `now`, none of a deletion: a bound
-/// `was` lies strictly inside of, or one `now` passes, as the zone is
-/// widened to hold it. A value growing past the greatest, as a
-/// count or a running total does, then leaves its zone as narrow as its
-/// rows, not stale (RULES.md D476).
+/// row's value `was` is replaced by `now`, which is none of a deletion. A
+/// bound is still reached if `was` lies strictly inside it, or if `now`
+/// passes it, as the zone is widened to hold `now`. So a value growing past
+/// the greatest, as a count or a running total does, leaves its zone as
+/// narrow as its rows, not stale (RULES.md D476).
 fn reached((least, greatest): &(Value, Value), was: &Value, now: Option<&Value>) -> bool {
     let moved = now.and_then(|now| compare(now, was));
     let low = compare(least, was) == Some(Ordering::Less) || moved == Some(Ordering::Less);
@@ -51,7 +51,7 @@ impl Zone {
     /// written over a version that held the same value in each column of
     /// `unchanged`, a bit each by its place. A zone known holds its rows'
     /// newest versions, so the value replaced lies within its bounds, and
-    /// a column that keeps it is not compared with them again: an update
+    /// a column that keeps it is not compared with them again. So an update
     /// costs the comparisons of the columns it changed.
     pub(super) fn hold_changed<'v>(&mut self, columns: usize, values: impl Iterator<Item = &'v Value>, unchanged: u64) {
         let skipped = if self.known { unchanged } else { 0 };
@@ -94,12 +94,12 @@ impl Zones {
 
     /// The columns of `zone` that `row`, or a deletion, written over what
     /// was `replaced`, may leave wider than its rows, of those not loose
-    /// already: of each column kept, unless the replaced value is the new
-    /// one, or each bound is still reached (`reached`), so the one null, if
-    /// any, is still there too. A column not loose has each bound reached
+    /// already. A column kept is loosened unless its replaced value is the
+    /// new one, or each bound is still reached (`reached`), so the one null,
+    /// if any, is still there too. A column not loose has each bound reached
     /// by a row's newest version, as `reached` relies on. A zone keeping no
-    /// column has no bound to narrow. With them, the columns whose replaced
-    /// value is the new one (`Zone::hold_changed`).
+    /// column has no bound to narrow. The second answer is the columns whose
+    /// replaced value is the new one (`Zone::hold_changed`).
     pub(super) fn loosened(&self, zone: &Zone, row: Option<&Row>, replaced: Replaced<'_>) -> (u64, u64) {
         if self.kept.is_empty() {
             return (0, 0);
@@ -126,9 +126,9 @@ impl Zones {
     }
 
     /// Makes `summed`, the sum up of the columns `loose` of `zone`, the
-    /// zone's: those columns' bounds and nulls replaced by the sum's, the
-    /// others' kept, and its rows and looseness as the sum found them:
-    /// none loose, as it read every row's only readable version.
+    /// zone's. Those columns' bounds and nulls are replaced by the sum's,
+    /// and the others' kept. Its rows and looseness become what the sum
+    /// found, none loose, as it read every row's only readable version.
     pub(super) fn apply(&self, zone: &mut Zone, mut summed: Zone, loose: u64) {
         let columns = self.kept.len();
         if (0..columns).all(|place| loose & bit(place) != 0) {

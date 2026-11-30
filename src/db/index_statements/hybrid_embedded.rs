@@ -1,14 +1,14 @@
-//! \[EXTENSION\] A hybrid index that embeds its text itself (the vector
-//! design document §11.1): CREATE HYBRID VECTOR INDEX `i` ON `t` (`text`)
-//! with a MODEL, and a CHUNKER and a MODE if any. "The index stores: a
-//! full-text index on body, the chunks, their embeddings and an ANN index
-//! over the embeddings", kept as the text changes, synchronously or after
-//! commit (R12.6).
+//! \[EXTENSION\] A hybrid index that embeds its text itself, of the vector
+//! design document §11.1. It is made by CREATE HYBRID VECTOR INDEX `i` ON
+//! `t` (`text`) with a MODEL, and a CHUNKER and a MODE if any. The design
+//! document says "The index stores: a full-text index on body, the chunks,
+//! their embeddings and an ANN index over the embeddings". They are kept
+//! as the text changes, synchronously or after commit (R12.6).
 //!
 //! It is made of what the embedding models' design gives (`db/embedding.rs`).
-//! The hybrid index `i` is of `t`'s text alone, its full-text part, so
-//! CONTAINS and RANK of the text read it, a document at a time, and it
-//! keeps the options given, so INFORMATION_SCHEMA shows its model. A table
+//! The hybrid index `i` is of `t`'s text alone, as its full-text part, so
+//! CONTAINS and RANK of the text read it, a document at a time. It keeps
+//! the options given, so INFORMATION_SCHEMA shows its model. A table
 //! `i_CHUNKS` (DOC_ID, CHUNK_ID, CHUNK_TEXT, EMBEDDING) holds the chunks,
 //! of the types CHUNK_TEXT and EMBED of the model give. An index
 //! `i_VECTORS` of the vector part's method and options orders their
@@ -34,8 +34,8 @@ use crate::catalog::{IndexDesc, QualifiedName};
 use crate::db::embedding::{delimited, model_named, written};
 use crate::error::{Code, Result, SqlError};
 use crate::index::vector::hybrid::{
-    CHUNKER_OPTION, CHUNKS_SUFFIX, HYBRID_METHOD, MODE_OPTION, MODEL_OPTION, PIPELINE_SUFFIX, STATE_OPTION, STATES, VECTORS_SUFFIX, embeds,
-    vector_part,
+    BUILDING, CHUNKER_OPTION, CHUNKS_SUFFIX, DROPPING, HYBRID_METHOD, MODE_OPTION, MODEL_OPTION, PIPELINE_SUFFIX, STATE_OPTION,
+    VECTORS_SUFFIX, embeds, vector_part,
 };
 use crate::value::Value;
 use crate::vector::chunk::{Spec, quote};
@@ -52,8 +52,9 @@ pub(super) fn text_of<'o>(options: &'o [(String, Value)], name: &str) -> Option<
         .filter(|s| !s.is_empty())
 }
 
-/// What the index `name` of a table of schema `schema` keeps beside it:
-/// its table of chunks, its pipeline, and its vector index's name.
+/// What the index `name` of a table of schema `schema` keeps beside it.
+/// These are its table of chunks, its pipeline, and its vector index's
+/// name.
 pub(super) fn kept(name: &str, schema: &str) -> (QualifiedName, QualifiedName, String) {
     let of = |suffix: &str| QualifiedName { auth: schema.to_owned(), ident: format!("{name}{suffix}") };
     (of(CHUNKS_SUFFIX), of(PIPELINE_SUFFIX), format!("{name}{VECTORS_SUFFIX}"))
@@ -66,8 +67,8 @@ fn in_state(options: &[(String, Value)], state: &str) -> Vec<(String, Value)> {
     set
 }
 
-/// What an index that embeds its text is made of: its table's key and
-/// text columns, and its model.
+/// What an index that embeds its text is made of. These are its table's
+/// key and text columns, and its model.
 pub(super) struct Embedding {
     pub(super) key: String,
     pub(super) text: String,
@@ -98,8 +99,8 @@ fn statements(spec: &IndexSpec, of: &Embedding) -> [String; 2] {
     ]
 }
 
-/// The index of the chunks' embeddings of the index `spec` describes: of
-/// its vector part's method and options.
+/// The index of the chunks' embeddings of the index `spec` describes. It
+/// is of the vector part's method and options.
 fn vectors_of(spec: &IndexSpec) -> IndexSpec {
     let (chunks, _, vectors) = kept(&spec.name, &spec.table.auth);
     let desc = IndexDesc {
@@ -118,14 +119,14 @@ fn vectors_of(spec: &IndexSpec) -> IndexSpec {
 }
 
 impl Session {
-    /// The index `spec` describes made, on `st`: of a hybrid index that
-    /// embeds its text, with what it keeps beside it.
+    /// Makes the index `spec` describes, on `st`. A hybrid index that
+    /// embeds its text is made with what it keeps beside it.
     ///
     /// # Errors
     ///
-    /// Those of `Database::make_index`; SQLCODE -103 if HYBRID.STATE is
-    /// given, or a hybrid index of no MODEL has a CHUNKER or a MODE, and
-    /// those of `embedding`; -900 if one of no MODEL names one column.
+    /// Those of `Database::make_index`. SQLCODE -103 if HYBRID.STATE is
+    /// given, or a hybrid index of no MODEL has a CHUNKER or a MODE. Those
+    /// of `embedding`. SQLCODE -900 if one of no MODEL names one column.
     pub(super) fn index_made(&self, st: &State, spec: &IndexSpec) -> Result<()> {
         if spec.method != HYBRID_METHOD {
             return self.db.noted(self.db.make_index(spec));
@@ -170,8 +171,8 @@ impl Session {
         Ok(Embedding { key, text: text.clone(), model: qualify(&model, &self.default_schema()) })
     }
 
-    /// Whether a name of what the index `spec` describes keeps beside it
-    /// is taken on `st`.
+    /// Checks that no name of what the index `spec` describes keeps beside
+    /// it is taken on `st`.
     ///
     /// # Errors
     ///
@@ -187,28 +188,33 @@ impl Session {
         Ok(())
     }
 
-    /// The index `spec` describes, of a MODEL, made BUILDING, then what it
-    /// keeps, then set READY; if one fails, what was made dropped.
+    /// Makes the index `spec` describes, of a MODEL. It is made BUILDING,
+    /// then what it keeps is made, then it is set READY. If one fails, what
+    /// was made is dropped.
     fn embedded_made(&self, spec: &IndexSpec, of: &Embedding) -> Result<()> {
         Session::kept_free(&*self.db.snapshot()?, spec)?;
-        let building = IndexSpec { options: in_state(&spec.options, STATES[1]), ..spec.clone() };
+        let building = IndexSpec { options: in_state(&spec.options, BUILDING), ..spec.clone() };
         self.db.noted(self.db.make_index(&building))?;
         let made = self.kept_made(spec, of).and_then(|()| self.state_set(&spec.name, None));
         if made.is_err() {
+            // The making's error is the one returned. What an undo that
+            // fails too leaves is not READY, so the next opening drops it
+            // (`hybrid_settled.rs`).
             let _ = self.kept_undone(&spec.name, &spec.table.auth);
         }
         made
     }
 
-    /// HYBRID.STATE of the index `name` set to `state`, READY if none.
+    /// Sets HYBRID.STATE of the index `name` to `state`, or to READY if
+    /// none.
     pub(super) fn state_set(&self, name: &str, state: Option<&str>) -> Result<()> {
         let value = state.map(|s| Value::Char(s.into()));
         self.db.noted(self.db.alter_index(name, &[(STATE_OPTION.to_owned(), value)]))
     }
 
-    /// What the index `spec` describes keeps beside it, made: its table of
-    /// chunks, the vector index of their embeddings, then the pipeline,
-    /// which fills the table of the rows there.
+    /// Makes what the index `spec` describes keeps beside it. That is its
+    /// table of chunks, the vector index of their embeddings, then the
+    /// pipeline, which fills the table of the rows there.
     pub(super) fn kept_made(&self, spec: &IndexSpec, of: &Embedding) -> Result<()> {
         let [table, pipeline] = statements(spec, of);
         self.kept_run(&[table])?;
@@ -216,8 +222,8 @@ impl Session {
         self.kept_run(&[pipeline])
     }
 
-    /// The index `ix` dropped: of one that embeds its text, set DROPPING,
-    /// then what it keeps dropped, then it.
+    /// Drops the index `ix`. One that embeds its text is set DROPPING, then
+    /// what it keeps is dropped, then the index itself.
     ///
     /// # Errors
     ///
@@ -227,12 +233,12 @@ impl Session {
         if !embeds(&ix.method, &ix.options) {
             return self.db.drop_index(&ix.name);
         }
-        self.state_set(&ix.name, Some(STATES[2]))?;
+        self.state_set(&ix.name, Some(DROPPING))?;
         self.kept_undone(&ix.name, &ix.table.auth)
     }
 
-    /// What the index `name` of schema `schema` keeps beside it dropped,
-    /// each if it is there, the pipeline first, then the index.
+    /// Drops what the index `name` of schema `schema` keeps beside it, each
+    /// if it is there, the pipeline first, and then the index.
     pub(super) fn kept_undone(&self, name: &str, schema: &str) -> Result<()> {
         self.kept_dropped(name, schema)?;
         if self.db.snapshot()?.catalog.index(name).is_some() {
@@ -241,8 +247,8 @@ impl Session {
         Ok(())
     }
 
-    /// What the index `name` of schema `schema` keeps beside it dropped,
-    /// each if it is there, the pipeline first.
+    /// Drops what the index `name` of schema `schema` keeps beside it, each
+    /// if it is there, the pipeline first.
     pub(super) fn kept_dropped(&self, name: &str, schema: &str) -> Result<()> {
         let (chunks, pipeline, vectors) = kept(name, schema);
         let st = self.db.snapshot()?;
@@ -258,13 +264,15 @@ impl Session {
         Ok(())
     }
 
-    /// `statements` run, then committed, in a session of this session's
-    /// user, as this one runs none while its index statement runs; rolled
-    /// back if one fails. An error is placed at none of its text.
+    /// Runs `statements`, then commits, in a session of this session's
+    /// user, because this one runs none while its index statement runs. It
+    /// rolls back if one fails. An error is placed at none of its text.
     pub(super) fn kept_run(&self, statements: &[String]) -> Result<()> {
         let other = self.db.session(&self.auth());
         let ran = statements.iter().try_for_each(|sql| other.run(sql).map(|_| ())).and_then(|()| other.run("COMMIT").map(|_| ()));
         if ran.is_err() {
+            // The statement's error is the one returned, and the session is
+            // dropped here, which ends its transaction anyway.
             let _ = other.run("ROLLBACK");
         }
         ran.map_err(|e| SqlError { pos: None, ..e })

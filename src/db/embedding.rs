@@ -1,7 +1,7 @@
 //! \[EXTENSION\] Embedding models and vector pipelines as objects of a
-//! schema (the vector design's §12.1, §12.5): CREATE, ALTER and DROP
-//! EMBEDDING MODEL, CREATE and DROP VECTOR PIPELINE, and EXECUTE on a model
-//! granted and revoked (`grants.rs`).
+//! schema (the vector design's §12.1, §12.5). This holds CREATE, ALTER and
+//! DROP EMBEDDING MODEL and CREATE and DROP VECTOR PIPELINE. EXECUTE on a
+//! model is granted and revoked in `grants.rs`.
 //!
 //! A model is bound to the plug-in its TYPE names, which the host
 //! registers (`Database::register_embedder`). CREATE and ALTER refuse a
@@ -53,7 +53,7 @@ pub(super) fn drop_target(kind: VectorObject, qn: QualifiedName) -> DropTarget {
     }
 }
 
-/// The model a string names, as EMBED's first argument does: an
+/// The model a string names, as EMBED's first argument does. It is an
 /// identifier, or two with a period between, each regular or delimited.
 pub(crate) fn model_named(text: &str) -> Option<TableName> {
     let tokens = lex(text).ok()?;
@@ -73,7 +73,7 @@ pub(crate) fn delimited(text: &str) -> String {
     format!("\"{}\"", text.replace('"', "\"\""))
 }
 
-/// `qn` as written in a statement: two delimited identifiers.
+/// `qn` as written in a statement, as two delimited identifiers.
 pub(crate) fn written(qn: &QualifiedName) -> String {
     format!("{}.{}", delimited(&qn.auth), delimited(&qn.ident))
 }
@@ -82,8 +82,8 @@ fn refused(detail: impl std::fmt::Display) -> SqlError {
     rule(format!("[EXTENSION] {detail}"))
 }
 
-/// FROM BLOB's octets of `d`, if written: a binary string literal, as
-/// `blob_given` leaves a parameter.
+/// FROM BLOB's octets of `d`, if written. They are a binary string
+/// literal, as `blob_given` leaves a parameter.
 ///
 /// # Errors
 ///
@@ -125,7 +125,7 @@ pub(super) fn blob_given(stmt: Arc<SqlStatement>, params: &Params) -> Result<Arc
 
 /// The plug-in `options` name by TYPE.
 fn plugin_of(options: &[ModelOption]) -> Result<String> {
-    let found = options.iter().find(|o| o.name == TYPE).ok_or_else(|| refused("a model's options name its plug-in as TYPE".to_owned()))?;
+    let found = options.iter().find(|o| o.name == TYPE).ok_or_else(|| refused("a model's options name its plug-in as TYPE"))?;
     Ok(found.value.trim().to_uppercase())
 }
 
@@ -175,9 +175,9 @@ impl State {
         self.catalog.embeddings().model(qn).cloned().ok_or_else(|| refused(format!("there is no embedding model {qn}")))
     }
 
-    /// The shape of a model of plug-in `plugin`, FROM FILE's `file` or
-    /// FROM BLOB's octets and `options`, configured; of a plug-in not registered, the shape
-    /// `options` write, else `kept`.
+    /// The shape of a model of plug-in `plugin`, configured with FROM
+    /// FILE's file or FROM BLOB's octets and `options`. A plug-in not
+    /// registered gives the shape `options` write, else `kept`.
     fn model_shape(
         &self,
         (plugin, from): (&str, (Option<&str>, Option<&[u8]>)),
@@ -221,9 +221,9 @@ impl State {
         Ok(Defined::default())
     }
 
-    /// ALTER EMBEDDING MODEL `d`: its options merged into the model's, a
-    /// new TYPE its plug-in. A model whose version changes has its
-    /// columns' vectors made again (`queue.rs`).
+    /// ALTER EMBEDDING MODEL `d`. Its options are merged into the model's,
+    /// and a new TYPE names its plug-in. A model whose version changes has
+    /// its columns' vectors made again (`queue.rs`).
     ///
     /// # Errors
     ///
@@ -300,8 +300,8 @@ impl State {
         self.catalog = Arc::from(catalog);
     }
 
-    /// The views that call model `qn`: those that bind no more without it,
-    /// and so those that read them.
+    /// The views that call model `qn`. These are the views that no longer
+    /// bind without it, and so the views that read them too.
     fn views_embedding(&self, qn: &QualifiedName) -> Vec<QualifiedName> {
         let mut after = self.clone();
         after.remove_model(qn);
@@ -356,9 +356,9 @@ impl State {
 
 impl Session {
     /// The text logged of CREATE EMBEDDING MODEL `statement`, in schema
-    /// `schema`, if it writes no SHAPE: its name
-    /// qualified, and the shape its plug-in gives as SHAPE after its
-    /// options (`State::model_shape`).
+    /// `schema`, if it writes no SHAPE. Its name is qualified, and the shape
+    /// its plug-in gives follows its options as SHAPE
+    /// (`State::model_shape`).
     ///
     /// # Errors
     ///
@@ -377,6 +377,7 @@ impl Session {
             (Some(f), _) => format!(" FROM FILE {}", quote(f)),
             (None, Some(b)) => {
                 let hex = b.iter().fold(String::new(), |mut hex, o| {
+                    // Writing to a String cannot fail.
                     let _ = write!(hex, "{o:02X}");
                     hex
                 });
@@ -415,10 +416,10 @@ impl Session {
 impl Database {
     /// \[EXTENSION\] Registers `embedder`, a model plug-in, which a model of
     /// the catalog names by its option TYPE, and EMBED and CHUNK_TEXT by
-    /// its name (R12.2). Its contract is `Embedder`'s. A model of the
-    /// catalog bound to it before is bound again as a statement next names
-    /// it, and the queue after commit runs a round, so vectors waiting for
-    /// it are given.
+    /// its name (the vector design's §12.2). Its contract is `Embedder`'s.
+    /// A model of the catalog bound to it before is bound again as a
+    /// statement next names it. The queue after commit runs a round, so
+    /// vectors waiting for it are given.
     ///
     /// # Errors
     ///

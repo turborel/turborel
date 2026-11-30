@@ -33,7 +33,7 @@ pub(super) fn text_order(text: &str, constant: Against<'_>) -> Ordering {
 /// \[DESIGN\] Whether `conjunct` is true of a text not null, each
 /// constant's order against it as `order` gives it, as `matches_key`
 /// judges it of the text's value (`value::compare` of two strings is
-/// `compare_strings`); none if a constant is neither a string nor a null.
+/// `compare_strings`). None if a constant is neither a string nor a null.
 pub(super) fn text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
     match conjunct {
         // Each operand of one column, never itself an OR (`judged_conjunct`).
@@ -49,7 +49,7 @@ pub(super) fn text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Opt
 
 /// As `text_keeps`, of a conjunct not an OR.
 fn leaf_text_keeps(conjunct: &Conjunct, order: &dyn Fn(Against<'_>) -> Option<Ordering>) -> Option<bool> {
-    // Of a string, as it compares; of a null, never; of another, not known.
+    // A string gives its comparison, a null never holds, and another value is not known.
     let of = |v: &Value, truth: &dyn Fn(Option<Ordering>) -> bool| {
         if let Value::Char(c) = v { Some(truth(order(Against::Padded(c)))) } else { v.is_null().then_some(false) }
     };

@@ -1,6 +1,6 @@
 //! A comparison of a column with a constant that the bounds of a column
 //! store's parts prove true of every row frozen in them is not judged by
-//! the scan [X3.135-1986 §5.11; RULES.md D1293]: the rows given are those
+//! the scan [X3.135-1986 §5.11; RULES.md D1293]. The rows given are those
 //! the comparison is true of all the same, of rows as frozen and of rows
 //! changed, deleted and added since.
 
@@ -15,7 +15,7 @@ use crate::common::{exec, rows};
 const MANY: i64 = 8192;
 
 /// Tables R, of the row store, and C, of the column store in groups of
-/// 2,048 rows, alike: V the row's key K, so each part holds V from its
+/// 2,048 rows, alike. V is the row's key K, so each part holds V from its
 /// first key to its last, N null of one row in 3,000 and else K, and P a
 /// text of the row's own. Written, then frozen.
 fn tables() -> (Database, Session) {
@@ -41,12 +41,12 @@ fn tables() -> (Database, Session) {
     (db, a)
 }
 
-/// N of row `k` as written: null of one row in 3,000.
+/// N of row `k` as written, null of one row in 3,000.
 fn n_of(k: i64) -> String {
     if k % 3000 == 1500 { "NULL".to_owned() } else { k.to_string() }
 }
 
-/// The ways a filter over a scan runs: by batches, a row at a time, and
+/// The ways a filter over a scan runs, by batches, a row at a time, and
 /// in parallel; each the settings of a session of its own.
 const WAYS: [&[&str]; 3] = [
     &[],
@@ -54,7 +54,7 @@ const WAYS: [&[&str]; 3] = [
     &["SET EXECUTOR.DEGREE = 4", "SET EXECUTOR.MORSEL_ROWS = 256", "SET EXECUTOR.PARALLEL_MIN_ROWS = 0"],
 ];
 
-/// The comparisons asked, each with what it is true of a value: the
+/// The comparisons asked, each with what it is true of a value. The
 /// bounds of every part prove the first five of the rows as frozen; a
 /// strict one fails the part's first or last row alone; the others are
 /// proved of some parts, judged of one and false of the rest.
@@ -93,11 +93,11 @@ fn each_case(db: &Database, held: &[(i64, Option<i64>, Option<i64>)], when: &str
 /// Verifies: [X3.135-1986 §5.11 GR1, GR2] (RULES.md D1293, D360) a
 /// comparison the bounds of a part prove of its frozen rows gives the
 /// rows it is true of, as the row store gives them and each way a filter
-/// runs: at the least and the greatest value a part holds, strict and
+/// runs. It does so at the least and the greatest value a part holds, strict and
 /// not, of a column with a null in a part, and of a range that holds
 /// some groups whole, cuts one and leaves the rest out. Then, with rows
 /// of parts whose bounds prove the comparison changed since the freeze,
-/// the same: a row updated to a value the comparison is false of is not
+/// the same holds. A row updated to a value the comparison is false of is not
 /// given, though its part's stored bounds still prove it of the frozen
 /// row; one updated to a value past every bound is given where that
 /// value satisfies; a row deleted is not given; a row updated to null is

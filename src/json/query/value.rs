@@ -1,6 +1,6 @@
-//! JSON_VALUE [ISO/IEC 9075-2:2023 §6.28], `<JSON value function>`: an
-//! SQL value of a predefined type taken of JSON text; and an SQL/JSON
-//! sequence cast to an SQL type [§9.48], as it is cast.
+//! JSON_VALUE [ISO/IEC 9075-2:2023 §6.28], `<JSON value function>`, an
+//! SQL value of a predefined type taken of a JSON value or text. An
+//! SQL/JSON sequence cast to an SQL type [§9.48] is here too.
 
 use super::{CommonSyntax, Warned, caught, exception, process};
 use crate::error::{Code, Result, SqlError, SqlState};
@@ -9,7 +9,7 @@ use crate::value::datetime::Moment;
 use crate::value::{DataType, Value, cast_warned};
 
 /// [§6.28] A `<JSON value empty behavior>` or `<JSON value error
-/// behavior>`: what JSON_VALUE gives of an empty SQL/JSON sequence, or in
+/// behavior>`, what JSON_VALUE gives of an empty SQL/JSON sequence, or in
 /// place of an exception condition. \[SR4, SR5\] Without one, NULL is
 /// implicit, `ValueBehavior::Null`, ON EMPTY and ON ERROR alike.
 #[derive(Debug, Clone)]
@@ -23,8 +23,9 @@ pub enum ValueBehavior {
     Default(Value),
 }
 
-/// [§6.13 SR7] What a value of an SQL/JSON scalar's type may be cast to:
-/// the kinds of type JSON_VALUE returns \[§6.28 SR2\].
+/// The kinds of type JSON_VALUE returns \[§6.28 SR2\], as the table of
+/// §6.13 SR7 names them, which a value of an SQL/JSON scalar's type may
+/// be cast to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Target {
     /// A character string type: C.
@@ -41,8 +42,8 @@ enum Target {
     Timestamp,
 }
 
-// [§6.13 SR7] The table's rows of the SQL/JSON scalars' types: the kinds
-// of target type each is cast to.
+// [§6.13 SR7] The table's rows of the SQL/JSON scalars' types, each the
+// kinds of target type that type is cast to.
 /// C: to all.
 const FROM_CHARACTER: [Target; 6] = [Target::Character, Target::Numeric, Target::Boolean, Target::Date, Target::Time, Target::Timestamp];
 /// EN, AN, DF: to C, EN, AN and DF.
@@ -56,8 +57,8 @@ const FROM_TIME: [Target; 3] = [Target::Character, Target::Time, Target::Timesta
 /// TS: to C, D, T and TS.
 const FROM_TIMESTAMP: [Target; 4] = [Target::Character, Target::Date, Target::Time, Target::Timestamp];
 
-/// [§6.28 SR2] The kind of `to` if it is a type JSON_VALUE returns: a
-/// predefined character string, numeric, Boolean or datetime type.
+/// [§6.28 SR2] The kind of `to` if it is a type JSON_VALUE returns, which
+/// is a predefined character string, numeric, Boolean or datetime type.
 fn target(to: &DataType) -> Option<Target> {
     match to {
         DataType::Character { .. } | DataType::Varying { .. } => Some(Target::Character),
@@ -112,9 +113,10 @@ fn targets(value: &Value) -> &'static [Target] {
 /// [§6.28 GR] JSON_VALUE of the `<JSON API common syntax>` `common`, its
 /// `<JSON returning clause>`'s `<data type>` `returning` (without one,
 /// `query::IMPLICIT_RETURNING` \[SR1\]), and its ON EMPTY and ON ERROR
-/// behaviours: the null value if the context item is \[GR2\]; else the
-/// SQL/JSON sequence of the common syntax \[GR3\] cast to `returning`
-/// (`cast_sequence`) \[GR5\], and the warning the cast raised, if any.
+/// behaviours. It is the null value if the context item is \[GR2\]. Else
+/// it is the SQL/JSON sequence of the common syntax \[GR3\] cast to
+/// `returning` (`cast_sequence`) \[GR5\], and the warning the cast raised,
+/// if any.
 ///
 /// # Errors
 ///
@@ -134,9 +136,9 @@ pub fn json_value(common: &CommonSyntax<'_>, returning: &DataType, on_empty: &Va
     cast_to(status, on_empty, on_error, (returning, kind))
 }
 
-/// [§9.48 GR4c iii, GR5d] Which result JSON_VALUE takes: the value its
-/// rules give, or the DEFAULT of ON EMPTY or of ON ERROR, whose value is
-/// evaluated only then.
+/// [§9.48 GR4c iii, GR5d] Which result JSON_VALUE takes. It is the value
+/// its rules give, or the DEFAULT of ON EMPTY or of ON ERROR, whose value
+/// is evaluated only then.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Taken {
     /// The value `json_value` gives, a behavior's NULL among them.
@@ -149,7 +151,7 @@ pub enum Taken {
 
 /// [§6.28 GR] Which result JSON_VALUE takes of `common`, `returning`,
 /// `on_empty` and `on_error`, as `json_value` takes them, without taking
-/// the DEFAULT of either: a `ValueBehavior::Default`'s value is not read.
+/// the DEFAULT of either. A `ValueBehavior::Default`'s value is not read.
 /// So the SQL layer evaluates a DEFAULT's `<value expression>` only when
 /// its behavior is taken, as §9.48 evaluates it \[GR4c iii, GR5d\].
 ///
@@ -179,10 +181,10 @@ pub fn json_value_taken(
 
 /// [§9.48] The SQL value of type `to` the SQL/JSON sequence of `status`,
 /// STATUS IN and SQL/JSON SEQUENCE, casts to, and the warning the cast
-/// raised, if any: its one item cast \[GR4b\], of none as `on_empty` says
-/// \[GR4c\]. An exception condition, of `status`, the rules or a cast, is
-/// replaced as `on_error` says \[GR5\]; an error not one is raised
-/// (`query::is_exception`).
+/// raised, if any. It is its one item cast \[GR4b\], or of none as
+/// `on_empty` says \[GR4c\]. An exception condition, of `status`, the
+/// rules or a cast, is replaced as `on_error` says \[GR5\]. An error not
+/// one is raised (`query::is_exception`).
 ///
 /// # Errors
 ///

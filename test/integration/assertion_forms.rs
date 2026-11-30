@@ -1,17 +1,18 @@
 //! Assertions checked from the rows a statement changed, of the forms
 //! beyond `NOT EXISTS` and COUNT(*) [ISO/IEC 9075:1992 §6.5, §11.34 GR2]
-//! (RULES.md D51): COUNT, COUNT DISTINCT, MAX and MIN, equal or unequal
-//! too, of arguments null or never null, a view's projection, and deferred
-//! forms of no row passing from the rows its transaction wrote. Each answers as the same assertion checked whole, which `AND 1 =
-//! 1` makes it: the same statements fail, with the same SQLCODE, and the
-//! same warnings are raised.
+//! (RULES.md D51). These are COUNT, COUNT DISTINCT, MAX and MIN, equal or
+//! unequal too, of arguments null or never null, a view's projection, and
+//! deferred forms of no row passing, checked from the rows their
+//! transaction wrote. Each answers as the same assertion checked whole,
+//! which `AND 1 = 1` makes it. The same statements fail, with the same
+//! SQLCODE, and the same warnings are raised.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::{Code, SqlState};
 
 use crate::common::{Rng, exec, rows};
 
-/// Schema A: table T (K INTEGER NOT NULL PRIMARY KEY, N INTEGER, M INTEGER
+/// Schema A, of table T (K INTEGER NOT NULL PRIMARY KEY, N INTEGER, M INTEGER
 /// NOT NULL, S VARCHAR(6)) of rows K 1 to 10, N K, M K * 5; table U (K
 /// INTEGER, R INTEGER REFERENCES T ON DELETE CASCADE) of rows K 1 to 10, R
 /// K; view W (K, D, M), D N * 2, of T's rows K < 35, not merged into a
@@ -35,9 +36,9 @@ fn schema() -> (Database, Session) {
     (db, s)
 }
 
-/// The assertions of `asserted`, made in `s` and committed: checked whole
-/// if `whole`, by a conjunct `1 = 1` of no form.
-fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
+/// Makes the assertions of `asserted` in `s` and commits them. If `whole`,
+/// each gets a conjunct `1 = 1` of no form, so it is checked whole.
+pub(crate) fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
     for (name, condition, attributes) in asserted {
         let condition = if whole { format!("{condition} AND 1 = 1") } else { (*condition).to_owned() };
         s.run(&format!("CREATE ASSERTION {name} CHECK ({condition}) {attributes}")).unwrap();
@@ -45,7 +46,7 @@ fn assert_all(s: &Session, asserted: &[(&str, &str, &str)], whole: bool) {
     s.commit().unwrap();
 }
 
-/// Two databases of `schema`, of the assertions `asserted`: the first
+/// Two databases of `schema`, of the assertions `asserted`. The first
 /// checks them from changes where their forms allow, the second whole.
 fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Session)) {
     let (changed, whole) = (schema(), schema());
@@ -54,16 +55,17 @@ fn twins(asserted: &[(&str, &str, &str)]) -> ((Database, Session), (Database, Se
     (changed, whole)
 }
 
-/// `sql`'s outcome in `a` and in `b`, which must be the same, warnings
-/// among it: the outcome.
-fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
+/// The outcome of `sql` in `a`, after checking that `a` and `b` give the
+/// same outcome and the same warning.
+pub(crate) fn same(a: &Session, b: &Session, sql: &str, step: usize) -> Result<Completion, Code> {
     let (checked, whole) = (exec(a, sql), exec(b, sql));
     assert_eq!(checked, whole, "step {step}: {sql}");
     assert_eq!(a.warning(), b.warning(), "step {step}: {sql}");
     checked
 }
 
-/// The assertions of the random test: each name, condition and attributes.
+/// The assertions of the random test, each a name, a condition and
+/// attributes.
 const ASSERTED: [(&str, &str, &str); 19] = [
     ("COUNTED", "(SELECT COUNT(M) FROM T WHERE N > 20) <= 9", ""),
     ("REJECTED", "(SELECT COUNT(N) FROM T WHERE N > 30) < 7", ""),
@@ -87,7 +89,7 @@ const ASSERTED: [(&str, &str, &str); 19] = [
         "NOT EXISTS (SELECT * FROM T WHERE N > 45 AND M < 5) AND (SELECT MAX(M) FROM T WHERE K > 35) < 95",
         "DEFERRABLE INITIALLY DEFERRED",
     ),
-    // Checked whole: a SUM.
+    // A SUM is checked whole.
     ("TOTAL", "(SELECT SUM(M) FROM T) < 3000", ""),
 ];
 
@@ -108,13 +110,13 @@ fn change(rng: &mut Rng) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §6.5 GR1b, GR2b iii,
-/// §11.34 GR2, §14.3 GR4]; [DESIGN] RULES.md D15, D51, R-TEST-5: random
+/// §11.34 GR2, §14.3 GR4]; [DESIGN] RULES.md D15, D51, R-TEST-5. Random
 /// transactions of random statements under assertions of COUNT, COUNT
 /// DISTINCT, MAX and MIN, equal and unequal too, of values null or never
 /// null, through views, raising errors, deferred, and a SUM, checked from
-/// their changes, answer as the same assertions
-/// checked whole: each statement and each commit the same outcome, its
-/// SQLCODE and warning, at SERIALIZABLE and at READ COMMITTED.
+/// their changes, answer as the same assertions checked whole. Each
+/// statement and each commit has the same outcome, SQLCODE and warning,
+/// at SERIALIZABLE and at READ COMMITTED, and the tables end alike.
 #[test]
 fn forms_checked_from_changes_answer_as_checked_whole() {
     let ((changed, a), (whole, b)) = twins(&ASSERTED);
@@ -146,10 +148,10 @@ fn forms_checked_from_changes_answer_as_checked_whole() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, GR2a, §11.34 GR2];
-/// [DESIGN] RULES.md D51: COUNT of a column NOT NULL, or of one its filter
-/// rejects null of, is held from the change, raising no warning; MAX of
-/// one that may be null raises the warning of a null eliminated once one
-/// is, from the change of a null, else checked whole, as it does.
+/// [DESIGN] RULES.md D51. COUNT of a column NOT NULL, or of one its filter
+/// rejects null of, is held from the change, raising no warning. MAX of
+/// one that may be null raises the warning of a null eliminated once a
+/// null is inserted, as the whole check does.
 #[test]
 fn a_set_function_warns_as_checked_whole_6_5() {
     let asserted = [
@@ -168,7 +170,7 @@ fn a_set_function_warns_as_checked_whole_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b i, iii, §11.34 GR2];
-/// [DESIGN] RULES.md D51: MAX below a bound and MIN above one are broken
+/// [DESIGN] RULES.md D51. MAX below a bound and MIN above one are broken
 /// by a row past it, inserted or updated, a null not counting, and hold of
 /// no row, the result null; MAX above a bound holds if a row changed is
 /// past it, is broken by a row put into a set that was empty, and checks a
@@ -204,7 +206,7 @@ fn a_greatest_or_least_is_held_to_its_bound_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b iii, §6.12, §11.34
-/// GR2]; [DESIGN] RULES.md D15, D51: an argument that overflows or
+/// GR2]; [DESIGN] RULES.md D15, D51. An argument that overflows or
 /// divides by zero, and a view's column that does, raise the error as the
 /// whole check does, though the row is past no bound or the view's column
 /// is not compared; a SUM that overflows is checked whole.
@@ -234,12 +236,12 @@ fn a_change_raises_what_the_whole_check_raises_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §14.2 GR3, §14.3 GR4,
-/// GR5a]; [DESIGN] RULES.md D51: a deferred `NOT EXISTS` is checked, when
+/// GR5a]; [DESIGN] RULES.md D51. A deferred `NOT EXISTS` is checked, when
 /// made immediate or at commit, from the rows written while it was
-/// deferred, as each is then: a row mended or deleted before breaks
-/// nothing; one that still breaks it fails SET CONSTRAINTS, or rolls the
-/// commit back; and a deferrable one made deferred within its transaction
-/// alike.
+/// deferred, as each is then. A row mended or deleted before breaks
+/// nothing. One that still breaks it fails SET CONSTRAINTS, or rolls the
+/// commit back. A deferrable one made deferred within its transaction is
+/// checked alike.
 #[test]
 fn a_deferred_assertion_is_checked_from_its_rows_14_3() {
     let asserted = [
@@ -275,12 +277,12 @@ fn a_deferred_assertion_is_checked_from_its_rows_14_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, §14.1 GR5]; [DESIGN]
-/// RULES.md D29, D51: a greatest no row of a change passes is held from
+/// RULES.md D29, D51. A greatest no row of a change passes is held from
 /// the change only in a transaction that reads at one snapshot. Read at a
 /// snapshot of each statement, the rows others deleted meanwhile are gone
-/// from it, with the transaction's own, whole; at one snapshot the change
-/// is checked alone, and the transaction fails at commit, what it read for
-/// its first check changed.
+/// from it, and the transaction's own are checked whole. At one snapshot
+/// the change is checked alone, and the transaction fails at commit, as
+/// what it read for its first check changed.
 #[test]
 fn a_greatest_read_at_each_statement_is_checked_whole_6_5() {
     for level in ["READ COMMITTED", "SERIALIZABLE"] {
@@ -293,23 +295,24 @@ fn a_greatest_read_at_each_statement_is_checked_whole_6_5() {
         s.run("INSERT INTO T VALUES (30, 30, 10, 'S')").unwrap();
         other.run("DELETE FROM T WHERE K < 11").unwrap();
         other.commit().unwrap();
-        // Of no row under 12.
+        // Read at each statement, the one row under 12 left is its own, of M 10.
         let unchanged = exec(&s, "UPDATE T SET S = 'X' WHERE K = 30");
         if level == "READ COMMITTED" {
             assert_eq!(unchanged, Err(Code::Constraint), "{level}: its own row alone, at 10");
         } else {
             assert!(unchanged.is_ok(), "{level}: {unchanged:?}");
-            assert!(s.commit().is_err(), "{level}: T changed since its first check");
+            assert_eq!(s.commit().map_err(|e| e.code), Err(Code::Conflict), "{level}: T changed since its first check");
         }
         s.rollback().unwrap();
     }
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34, §11.35 GR1, §14.3
-/// GR4]; [DESIGN] RULES.md D51: the rows a deferred assertion's checks
-/// wait for are checked by the assertion as it is: by one made again of
-/// its name, whole, as it is made, and not again at commit, its totals
-/// kept counting them once; not at all if it was dropped.
+/// GR4]; [DESIGN] RULES.md D51. The rows a deferred assertion's checks
+/// wait for are checked by the assertion as it is. One made again of its
+/// name checks them whole as it is made, and not again at commit, its
+/// totals counting them once. If it was dropped they are not checked at
+/// all.
 #[test]
 fn a_deferred_assertion_made_again_is_checked_as_it_is_14_3() {
     let (_db, s) = schema();
@@ -331,7 +334,7 @@ fn a_deferred_assertion_made_again_is_checked_as_it_is_14_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR2b iii, §8.2 GR1a,
-/// §11.34 GR2]; [DESIGN] RULES.md D51: MAX equal to a bound is broken by a
+/// §11.34 GR2]; [DESIGN] RULES.md D51. MAX equal to a bound is broken by a
 /// row past it, holds of a row changed reaching it, and checks the rest
 /// whole; MIN unequal to one holds of a row changed past it, or of rows
 /// only added on its side, and checks a row leaving whole.
@@ -361,7 +364,7 @@ fn a_greatest_or_least_equal_or_unequal_to_a_bound_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, GR2, §11.34 GR2];
-/// [DESIGN] RULES.md D51: COUNT DISTINCT holds of rows changed keeping
+/// [DESIGN] RULES.md D51. COUNT DISTINCT holds of rows changed keeping
 /// their values, checks a value changed whole, and an argument that may be
 /// null raises the warning of a null eliminated as the whole check does,
 /// from the change when it has a null.
@@ -388,7 +391,7 @@ fn a_count_of_distinct_values_answers_as_checked_whole_6_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §6.5 GR1b, §14.2
-/// GR3, §14.3 GR4]; [DESIGN] RULES.md D15, D51: a deferred assertion of
+/// GR3, §14.3 GR4]; [DESIGN] RULES.md D15, D51. A deferred assertion of
 /// forms of no row passing, MAX bounded among them, is checked from the
 /// rows written while it was deferred; one whose steps can raise an error,
 /// or whose argument may be null, whole, raising what the whole check

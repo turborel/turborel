@@ -6,7 +6,7 @@
 use std::io::{BufRead, Cursor, IsTerminal};
 use std::process::ExitCode;
 
-use turboreld::{Command, UserCommand};
+use turboreld::Command;
 
 // \[DESIGN\] The program allocates through jemalloc, its feature
 // `jemalloc` on by default, wherever jemalloc builds, and through the
@@ -58,7 +58,8 @@ fn main() -> ExitCode {
         }
         Command::Serve(mut config) => {
             if config.owner.is_some() {
-                turboreld::read_owner_password(&mut config, &mut *password_input(true)?)?;
+                let mut input = password_input(config.password_file.is_none())?;
+                turboreld::read_owner_password(&mut config, &mut *input)?;
             }
             let signals = (turboreld::signalled(), turboreld::signalled());
             turboreld::run(&config, |at| eprintln!("turboreld: listening at {}", at.join(", ")), signals)
@@ -67,8 +68,7 @@ fn main() -> ExitCode {
         Command::Rekey(config) => turboreld::run_rekey(&config, &mut std::io::stdout()),
         Command::Backup(config, backup) => turboreld::run_backup(&config, &backup, &mut std::io::stdout()),
         Command::User(config, user) => {
-            let takes_one = matches!(user, UserCommand::Add { .. } | UserCommand::Password { .. });
-            let mut input = password_input(takes_one)?;
+            let mut input = password_input(user.takes_password() && config.password_file.is_none())?;
             turboreld::run_user(&config, &user, (&mut *input, &mut std::io::stdout()))
         }
     });
@@ -82,9 +82,9 @@ fn main() -> ExitCode {
 }
 
 /// Where a password is read from. It is typed without its echo at a
-/// terminal, if one is taken (`takes_one`) and standard input is one
-/// (RULES.md D43).
-/// Else it is standard input, as a program gives it.
+/// terminal, if one is taken (`takes_one`), from no `--password-file`
+/// (RULES.md D1449), and standard input is one (D43). Else it is standard
+/// input, as a program gives it.
 fn password_input(takes_one: bool) -> Result<Box<dyn BufRead>, String> {
     if !(takes_one && std::io::stdin().is_terminal()) {
         return Ok(Box::new(std::io::stdin().lock()));

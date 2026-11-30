@@ -1,6 +1,6 @@
 //! The Snowball stemmers [ISO/IEC 13249-2:2002 (CD, SC32 N0640)
-//! §4.2.3.4]: a word's base reduced form in each language Snowball has an
-//! algorithm for, by that algorithm's own program (snowballstem.org,
+//! §4.2.3.4]. They give a word's base reduced form in each language
+//! Snowball has an algorithm for, by that algorithm's own program (snowballstem.org,
 //! release 3.2.0), run by an interpreter of the Snowball language
 //! (RULES.md D320).
 //!
@@ -37,7 +37,7 @@ impl Stemmer {
         Ok(Stemmer { program: parse::parse(lex::lex(source)?)? })
     }
 
-    /// The stem of `word`: the word as the routine `stem` leaves it. A run
+    /// The stem of `word`. It is the word as the routine `stem` leaves it. A run
     /// that stops, as a damaged program's may, leaves the word as it is.
     pub fn stem(&self, word: &str) -> String {
         run::stem(&self.program, word)

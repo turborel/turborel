@@ -5,8 +5,8 @@ use super::{bank, refused, rows};
 
 /// Verifies: [EXTENSION] [GS §6.9] a path function in a prefilter is of
 /// the path so far, its element the last, of a path or a subpath
-/// variable, and is tested before the selector; the path kept crosses no
-/// unbounded quantifier outside every restrictor (GRF-0032).
+/// variable. It is tested before the selector. The path it reads crosses
+/// no unbounded quantifier outside every restrictor (GRF-0032).
 #[test]
 fn path_functions_in_a_prefilter_6_9() {
     let (_db, s) = bank();
@@ -56,8 +56,8 @@ fn prefilters_reading_later_variables_6_8() {
 }
 
 /// Verifies: [EXTENSION] [GS §6.8] a prefilter reading a variable of
-/// another path pattern is tested with each binding of it, that pattern
-/// searched first, before its own selector; two reading each other's are
+/// another path pattern is tested with each binding of it, before its own
+/// selector. That pattern is searched first. Two reading each other's are
 /// refused.
 #[test]
 fn prefilters_reading_other_path_patterns_6_8() {
@@ -82,7 +82,7 @@ fn prefilters_reading_other_path_patterns_6_8() {
 
 /// Verifies: [EXTENSION] [GS §11.2] EXISTS IN PATH p matches its pattern
 /// along p's elements in path order, as FOR EACH SEGMENT of the opposite
-/// condition (T22); its edges' directions are as p follows them; its
+/// condition does (T22). Its edges' directions are as p follows them. Its
 /// variables are its own.
 #[test]
 fn exists_in_path_11_2() {

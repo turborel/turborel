@@ -1,6 +1,6 @@
 //! The defaults of the storage foundation's table trait (RULES.md D30,
 //! R-SAFE-3), as an engine keeping neither versions, order, statistics
-//! nor large objects of its own has them: checked on the tests'
+//! nor large objects of its own has them, checked on the tests'
 //! `MemoryTable`, which overrides none of them.
 
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use turborel::value::lob::Lob;
 
 use crate::common::MemoryTable;
 
-/// Verifies: [DESIGN] RULES.md D30: by default a table gives no ordered
+/// Verifies: [DESIGN] RULES.md D30. By default a table gives no ordered
 /// scan, rows or batches; writes its newest version as an update or a
 /// delete, whatever was seen; analyzes, preserves and rolls back to a
 /// savepoint as nothing to do; has no row every snapshot sees, and takes
@@ -36,7 +36,7 @@ fn a_tables_defaults_do_nothing_of_their_own() {
     t.rollback(1).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D79: by default a table keeps a row's
+/// Verifies: [DESIGN] RULES.md D30, D79. By default a table keeps a row's
 /// large objects as they are, logging none; refuses an object the log
 /// gives it (SQLCODE -910), as it keeps none; notes no stale object; ends
 /// recovery with nothing to free and has none awaiting collection.
@@ -53,7 +53,7 @@ fn a_table_keeps_no_large_objects_by_default() {
     assert_eq!(logged, 0);
     assert_eq!(row[0].to_string(), "kept as it is");
     assert_eq!(t.apply_lob(7, b"body").unwrap_err().code, Code::Api);
-    t.note_stale_lobs(&[1, 2]);
+    t.note_stale_lobs(&[1, 2]).unwrap();
     t.recovered().unwrap();
     assert_eq!(t.stale_lobs().unwrap(), Vec::<u64>::new());
 }

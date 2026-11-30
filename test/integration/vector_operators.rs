@@ -1,4 +1,4 @@
-//! \[DESIGN\] Operators over a stream's vectors (RULES.md D31, D38): a
+//! \[DESIGN\] Operators over a stream's vectors (RULES.md D31, D38). A
 //! sort, EXCEPT and INTERSECT read their operands by batch, and grouping
 //! past the work area writes its rows by batch; each answers as row by row
 //! does (EXECUTOR.BATCHES OFF), in memory and spilled, of a table of the
@@ -11,9 +11,9 @@ use turborel::threads::JobPolicy;
 use crate::common::{both_ways, exec, rows, sorted};
 use crate::spilling::{SMALL, bytes};
 
-/// The rows written: K, a key; G, one of 7, null every 11th; D, a
+/// The rows written. K is a key; G, one of 7, null every 11th; D, a
 /// DECIMAL(9, 2) of either sign, null every 13th; F, a DOUBLE PRECISION,
-/// null every 17th; A, a CHAR(12) of 30 values; V, a VARCHAR(16): A's with
+/// null every 17th; A, a CHAR(12) of 30 values; V, a VARCHAR(16). A's with
 /// a trailing space, texts longer than a sort's prefix, others, some not
 /// ASCII, null every 19th.
 const ROWS: i64 = 6000;
@@ -34,7 +34,7 @@ fn row(k: i64) -> String {
 }
 
 /// Tables R, of the row store, and C, of the column store in groups of
-/// 2048, of schema A, alike: written, C's rows frozen, then some changed,
+/// 2048, of schema A, alike. They are written, C's rows frozen, then some changed,
 /// deleted and added, in each.
 pub(crate) fn both(db: &Database) -> Session {
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -61,7 +61,7 @@ pub(crate) fn both(db: &Database) -> Session {
     a
 }
 
-/// Sorts, each by K last, so each order is one: `{t}` the table.
+/// Sorts, each by K last, so each order is one, `{t}` the table.
 const SORTS: [&str; 9] = [
     "SELECT G, K FROM {t} ORDER BY G, K",
     "SELECT G, K FROM {t} ORDER BY G DESC, K DESC",
@@ -75,7 +75,7 @@ const SORTS: [&str; 9] = [
 ];
 
 /// The rows of each of `queries` of table `t`, in their order, read by
-/// batches where they can be and row by row: asserted alike.
+/// batches where they can be and row by row, asserted alike.
 fn in_order(s: &Session, queries: &[&str], t: &str) -> Vec<Vec<String>> {
     queries
         .iter()
@@ -91,9 +91,9 @@ fn in_order(s: &Session, queries: &[&str], t: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §8.3 GR3b]: a sort of
+/// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §8.3 GR3b]. A sort of
 /// a stream's batches gives the rows, in the order, row by row gives them,
-/// of a table of each store, in memory and past a work area of its least:
+/// of a table of each store, in memory and past a work area of its least,
 /// ascending and DESC, nulls among them, of integers, decimals,
 /// approximate numbers, CHARACTER and VARYING texts, padded alike, longer
 /// than a prefix, filtered or not, frozen rows changed among them; the
@@ -129,7 +129,7 @@ const SETS: [&str; 8] = [
 ];
 
 /// The rows, sorted, of each of `SETS` of tables `t` and `o`, read by
-/// batches where they can be and row by row: asserted alike.
+/// batches where they can be and row by row, asserted alike.
 fn sets_of(s: &Session, (t, o): (&str, &str)) -> Vec<Vec<String>> {
     SETS.iter()
         .map(|q| {
@@ -141,10 +141,10 @@ fn sets_of(s: &Session, (t, o): (&str, &str)) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38 [ISO/IEC 9075:1992 §7.10 GR1b]:
+/// Verifies: [DESIGN] RULES.md D31, D38 [ISO/IEC 9075:1992 §7.10 GR1b].
 /// EXCEPT and INTERSECT, ALL or not, of operands read by batch, give the
 /// rows row by row gives, in memory and partitioned past a work area of
-/// its least, of tables of either store, each the other's operand: values
+/// its least, of tables of either store, each the other's operand. Values
 /// equal by comparison one row, 1.5 and 1.500, 'a1' and 'a1 ', CHARACTER
 /// and VARYING, nulls identical.
 #[test]
@@ -173,10 +173,10 @@ const GROUPS: [&str; 4] = [
 ];
 
 /// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §5.22, §5.8]
-/// [ISO/IEC 9075:1992 §6.5 GR1b]: groups past a work area of its least,
+/// [ISO/IEC 9075:1992 §6.5 GR1b]. Groups past a work area of its least,
 /// their rows written by batch and grouped again by batch, give what row
 /// by row gives, in the order the groups held in memory come, whatever
-/// SPILL.PARTITIONS and SPILL.PARTITION_DEPTH: partitioned again, and made
+/// SPILL.PARTITIONS and SPILL.PARTITION_DEPTH, partitioned again and made
 /// in passes; grouped by integers, decimals, approximate numbers and
 /// texts, nulls a group; a null a set function takes out warns 01003 as
 /// row by row; the areas spilled to given back.
@@ -209,9 +209,9 @@ fn groups_past_the_work_area_by_batch_answer_as_row_by_row() {
     assert_eq!(sorted(&a, &GROUPS[2].replace("{t}", "C")), sorted(&a, &GROUPS[2].replace("{t}", "R")));
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D31: an error raised of a stream's
+/// Verifies: [DESIGN] RULES.md D15, D31. An error raised of a stream's
 /// rows under a sort, EXCEPT or INTERSECT read by batch, is the one row by
-/// row raises: of a filter, and of a projection.
+/// row raises, of a filter and of a projection.
 #[test]
 fn errors_under_vector_operators_are_raised_as_row_by_row() {
     let db = Database::new();

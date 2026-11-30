@@ -222,7 +222,7 @@ these:
 | Function | Value |
 |---|---|
 | SUBSTRING(s FROM start [FOR length] [USING units]) | the characters of s from start, counting from 1, length of them or the rest; of a binary string, its octets |
-| UPPER(s), LOWER(s) | s in upper or lower case |
+| UPPER(s), LOWER(s) | s with every character that has a case in upper or lower case |
 | TRIM([[LEADING \| TRAILING \| BOTH] [c] FROM] s) | s without the character c, a space if not written, at its start, end or both, the default |
 | LTRIM(s [, set]), RTRIM(s [, set]), BTRIM(s [, set]) | s without any of the characters of set, a space if not written, at its start, its end or both |
 | LPAD(s, n [, pad]), RPAD(s, n [, pad]) | s brought to n characters, cut if longer, else with pad, a space if not written, repeated before it or after it; '' if n is less than 1 |
@@ -263,6 +263,33 @@ VALUES (LTRIM('xxyAda', 'xy'), RTRIM('Ada...', '.'), '[' || BTRIM('  Ada  ') || 
 --------+--------+-----------+--------+----------+------
  Ada    | Ada    | [Ada]     | 000042 | Ada.-.-. | Love
 (1 row)
+```
+
+UPPER and LOWER fold every character that has a case, not the Latin
+letters alone, by the full case mappings of Unicode 13.0. So `é` becomes
+`É`, `ß` becomes `SS`, and `İ` becomes `i` and a combining dot above.
+The mappings that depend on a language or on the characters around one
+are not taken, so `Σ` always becomes `σ`. A fold is of its string's
+type, and a fold longer than that type is cut to its length, with the
+warning 01004 if a character cut is not a space. A literal is as long
+as it is written, so `UPPER('Straße')` is `STRASS`. Cast a string to a
+longer type first to keep its whole fold. A fold too long for the
+column it is stored in is refused with SQLSTATE 22001.
+
+```sql
+VALUES (UPPER('déjà vu'), LOWER('ÉCOLE'), UPPER(CAST('Straße' AS VARCHAR(10))));
+VALUES (UPPER('Straße'), LOWER('İ'));
+```
+
+```
+         |       |
+---------+-------+------------
+ DÉJÀ VU | école | STRASSE
+(1 row)
+        |
+--------+---
+ STRASS | i
+(1 row, with a warning: SQLSTATE 01004)
 ```
 
 ```sql
@@ -392,9 +419,10 @@ SELECT ID,
 ```
 
 A simple CASE's WHEN may also be the second part of a predicate, its
-first part the CASE's value. It may be a comparison such as `> 8000`, BETWEEN, IN,
-LIKE, IS NULL, a quantified comparison or MATCH, with NOT where the
-predicate takes one. Values and predicates mix in one list. The CASE's
+first part the CASE's value. It may be a comparison such as `> 8000`,
+BETWEEN, IN, LIKE, SIMILAR, IS NULL, IS NORMALIZED, a quantified
+comparison or MATCH, with NOT where the predicate takes one. Values and
+predicates mix in one list. The CASE's
 value may be a row, such as `(A, B)`, compared with rows, and a pair of
 datetimes is compared by OVERLAPS, every WHEN then being OVERLAPS.
 
@@ -412,6 +440,23 @@ SELECT ID,
             2 | top    | late
             3 | mid    | late
             4 | unpaid | early
+(4 rows)
+```
+
+```sql
+SELECT ID,
+       CASE NAME WHEN SIMILAR TO '(Ada|Grace)' THEN 'pioneer' WHEN NOT SIMILAR TO '%a' THEN 'not -a' ELSE 'ends in a' END AS KIND,
+       CASE NAME WHEN IS NOT NFC NORMALIZED THEN 'mixed' ELSE 'NFC' END AS FORM
+  FROM STAFF ORDER BY ID;
+```
+
+```
+           ID | KIND      | FORM
+--------------+-----------+-------
+            1 | pioneer   | NFC
+            2 | pioneer   | NFC
+            3 | not -a    | NFC
+            4 | ends in a | NFC
 (4 rows)
 ```
 

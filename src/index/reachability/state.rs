@@ -1,8 +1,9 @@
-//! \[DESIGN\] What a reachability index's labels are now (RULES.md D150):
-//! not made yet, made and exact, or dropped, as an edge was taken back or
-//! the memory budget refused them (D38). Unmade, they are made as first
-//! read; dropped, by maintenance, at once after a removal, and after a
-//! refusal only once as many edges were added as they held, so
+//! \[DESIGN\] What a reachability index's labels are now (RULES.md D150).
+//! They are not made yet, made and exact, or dropped, as an edge was taken
+//! back or the memory budget refused them (D38). Unmade labels are made as
+//! first read. Dropped ones are made by maintenance, at once after a
+//! removal. After a refusal they are made only once as many edges were
+//! added as the megabytes refused, and at least `LEAST_ADDED`, so
 //! maintenance does not read the index whole again for nothing.
 
 use std::sync::Arc;
@@ -84,7 +85,7 @@ impl Labels {
         }
     }
 
-    /// The last version of an edge taken back: the labels may claim a
+    /// The last version of an edge taken back. The labels may claim a
     /// path that is gone, so they are dropped.
     pub(super) fn removed(&mut self) {
         if matches!(self.state, State::Made(..)) {

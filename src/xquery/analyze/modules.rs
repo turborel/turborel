@@ -1,23 +1,25 @@
-//! Library modules [XQuery §4.2] and module imports [XQuery §4.11]: the
+//! Library modules [XQuery §4.2] and module imports [XQuery §4.11], the
 //! Module Feature [XQuery §5.2.5]. A library module is a registered XQuery
 //! module (`LibraryModule`), analysed as it is registered
 //! (`library_module`) and again, in its own static context, within each
 //! query that imports it, into that query's plan (`analyze/linked.rs`).
 //!
-//! \[DESIGN\] Implementation-defined, RULES.md D106: a module import
+//! \[DESIGN\] Implementation-defined, RULES.md D106. A module import
 //! imports one module of its target namespace [XQuery §4.11], of those
-//! the importing module may import: of the main module, the registered
-//! XQuery modules the current user may use; of a library module, those it
-//! imported as it was registered, so a library module imports what it was
-//! analysed with, whoever imports it. Of these, the one whose location, or
-//! whose name, alone or qualified by its schema's, is a location hint, else
-//! the one of the least name; a library module importing its own target
-//! namespace imports another of it. A module is analysed once in a query,
-//! however many modules import it: its functions and variables are given
-//! their places first (`Analysis::reserve`), so a module it imports that
-//! imports it back, in a cycle of modules of one namespace [XQuery §4.11],
-//! finds them; a cycle of modules not all of one namespace is
-//! err:XQST0073 (`Linked::cycle`).
+//! the importing module may import. The main module may import the
+//! registered XQuery modules the current user may use. A library module may
+//! import those it imported as it was registered. So a library module
+//! imports what it was analysed with, whoever imports it. Of these, the
+//! import takes the one whose location, or whose name, alone or qualified
+//! by its schema's, is a location hint. Else it takes the one of the least
+//! name. A library module importing its own target namespace imports
+//! another of it.
+//!
+//! A module is analysed once in a query, however many modules import it.
+//! Its functions and variables are given their places first
+//! (`Analysis::reserve`). So a module it imports that imports it back, in a
+//! cycle of modules of one namespace [XQuery §4.11], finds them. A cycle of
+//! modules not all of one namespace is err:XQST0073 (`Linked::cycle`).
 
 use std::sync::Arc;
 
@@ -31,8 +33,9 @@ use super::{Analysis, Environment, InScopeSchema, Own};
 use crate::error::Result;
 use crate::xml::Version;
 
-/// [XQuery §4.11] A registered XQuery module, as a module import finds it:
-/// a library module, and what it was analysed with as it was registered.
+/// [XQuery §4.11] A registered XQuery module, as a module import finds it.
+/// It is a library module, and what it was analysed with as it was
+/// registered.
 #[derive(Debug, Clone)]
 pub struct LibraryModule {
     /// Its name, as the catalog writes a qualified name.
@@ -41,7 +44,7 @@ pub struct LibraryModule {
     pub ident: String,
     /// Its location URI, the zero-length string if it has none.
     pub location: String,
-    /// Its text, parsed: a library module.
+    /// Its text, parsed, which is a library module.
     pub module: Arc<Module>,
     /// The names of the registered XQuery modules its module imports
     /// imported as it was registered.
@@ -72,8 +75,8 @@ impl LibraryModule {
     }
 }
 
-/// [XQuery §4.2] A library module analysed as it is registered: its text
-/// parsed, its target namespace, and what its imports imported.
+/// [XQuery §4.2] A library module analysed as it is registered. It holds
+/// its text parsed, its target namespace, and what its imports imported.
 #[derive(Debug)]
 pub struct Analysed {
     /// Its text, parsed.
@@ -90,10 +93,10 @@ pub struct Analysed {
 }
 
 /// [XQuery §4.2, §4.11] The library module `text` is, of the name `name`
-/// and its identifier `ident`, analysed in its own static context: of
-/// `env`'s functions and collations, its schema imports and in-scope
-/// schema definitions `env`'s, and its module imports importing among
-/// `env`'s modules.
+/// and its identifier `ident`, analysed in its own static context. That
+/// context has `env`'s functions and collations. Its schema imports and
+/// in-scope schema definitions are `env`'s, and its module imports import
+/// among `env`'s modules.
 ///
 /// # Errors
 ///
@@ -130,8 +133,8 @@ pub fn library_module(text: &str, (name, ident): (&str, &str), location: &str, e
 
 impl<'e> Analysis<'e> {
     /// The analysis of `library`, `depth` imports from the main module,
-    /// its declarations to be added to `linked`: its static context its
-    /// own [XQuery §4.11], its module declaration's prefix bound to its
+    /// its declarations to be added to `linked`. Its static context is its
+    /// own [XQuery §4.11]. Its module declaration's prefix is bound to its
     /// target namespace [XQuery §4.2].
     fn library(env: &'e Environment<'e>, library: &'e LibraryModule, linked: Linked, depth: usize) -> Analysis<'e> {
         let known = |n: &String| env.modules.iter().chain(&env.linked).find(|m| m.name == *n);
@@ -144,8 +147,8 @@ impl<'e> Analysis<'e> {
         analysis
     }
 
-    /// The analysis of the library module begun: its functions and
-    /// variables given their places, and it noted as being analysed.
+    /// The analysis of the library module begun. Its functions and
+    /// variables are given their places, and it is noted as being analysed.
     ///
     /// # Errors
     ///
@@ -158,11 +161,11 @@ impl<'e> Analysis<'e> {
     }
 
     /// Places for the functions and variables the library module's prolog
-    /// declares, before it is analysed, each its name resolved by the
+    /// declares, before it is analysed. Each name is resolved by the
     /// prefixes and default function namespace its prolog's first part
-    /// declares, which the parser has kept to one binding each; and what
-    /// they are as it exports them. A name that does not resolve gets none,
-    /// as its analysis refuses it.
+    /// declares, which the parser has kept to one binding each. Also gives
+    /// what they are as it exports them. A name that does not resolve gets
+    /// none, as its analysis refuses it.
     fn reserve(&mut self) -> (Reserved, Exports) {
         let (mut reserved, mut exports) = (Reserved::default(), Exports::default());
         let Some(ModuleBody::Library(_, prolog)) = self.own.library.map(|l| &l.module.body) else { return (reserved, exports) };
@@ -219,8 +222,9 @@ impl<'e> Analysis<'e> {
         Function { name: name.clone(), parameters: vec![SeqType::ANY; arity], result: SeqType::ANY, implementation, module: self.module }
     }
 
-    /// The library module analysed [XQuery §4.2]: its prolog, then its
-    /// static context kept for the evaluation; what it exports.
+    /// The library module analysed [XQuery §4.2]. Its prolog is analysed,
+    /// then its static context is kept for the evaluation. Gives what it
+    /// exports.
     fn exported(&mut self) -> Result<Exports> {
         let Some(ModuleBody::Library(_, prolog)) = self.own.library.map(|l| &l.module.body) else { return Ok(Exports::default()) };
         self.setup(&prolog.setup)?;
@@ -230,9 +234,9 @@ impl<'e> Analysis<'e> {
         Ok(exports)
     }
 
-    /// [XQuery §4.11] `import` applied: a registered XQuery module of its
-    /// target namespace imported, its prefix bound to that namespace, and
-    /// its functions and variables added to the module's function
+    /// [XQuery §4.11] `import` applied. A registered XQuery module of its
+    /// target namespace is imported and its prefix bound to that namespace.
+    /// Its functions and variables are added to the module's function
     /// signatures and in-scope variables.
     ///
     /// # Errors
@@ -276,8 +280,9 @@ impl<'e> Analysis<'e> {
         Ok(())
     }
 
-    /// What `found` exports, analysed into the query once: of one being
-    /// analysed, through a cycle of imports, the places reserved for it.
+    /// What `found` exports, analysed into the query once. Of one being
+    /// analysed, through a cycle of imports, it is the places reserved for
+    /// it.
     ///
     /// # Errors
     ///
@@ -290,9 +295,11 @@ impl<'e> Analysis<'e> {
         }
         let depth = self.own.depth.saturating_add(1);
         let mut analysis = Analysis::library(self.env, found, std::mem::take(&mut self.linked), depth);
-        analysis.begin()?;
-        let exports = analysis.exported()?;
+        // What the modules analysed so far declare comes back whether the
+        // analysis of `found` succeeds or not.
+        let analysed = analysis.begin().and_then(|()| analysis.exported());
         self.linked = analysis.linked;
+        let exports = analysed?;
         self.linked.close(&found.name, exports.clone());
         Ok(exports)
     }

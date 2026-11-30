@@ -1,89 +1,76 @@
 //! \[EXTENSION\] An assertion checked from the rows a statement changed
-//! [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2] (RULES.md D51), where its form
-//! makes that the same as checking its whole condition; else whole.
+//! [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2] (RULES.md D51). This is done
+//! where its form makes it the same as checking its whole condition. Else
+//! it is checked whole.
 //!
 //! An immediate assertion is checked at the end of each statement that
-//! changes a table it reads [§4.10.1], so it was satisfied as the statement
-//! began: the statement before it was checked, or the assertion was
-//! checked as it was made or made immediate, and a statement that
-//! breaks it is undone. The forms of a conjunct of its condition checked
-//! from the change alone (`forms.rs`) are each over the rows of one table
-//! T that pass steps of conditions and expressions of the row alone:
-//! columns, constants, arithmetic, comparisons, IS NULL, LIKE and CASE, no
-//! function, CAST, subquery or outer reference. Such a step gives the same
-//! truth, or the same error, every time it is evaluated on a row, and
-//! raises no warning; it depends on nothing but the row, so not on the
-//! time, the session, nor a function a plug-in may replace. Each row of T
-//! was evaluated without an error as it was written, or as the assertion
-//! was checked whole: a whole check that finds it satisfied has evaluated
-//! every row.
+//! changes a table it reads [§4.10.1]. So it was satisfied as the statement
+//! began, since the statement before was checked, or the assertion was
+//! checked as it was made or made immediate, and a statement that breaks it
+//! is undone. Each form of a conjunct checked from the change alone
+//! (`forms.rs`) is over the rows of one table T that pass steps of the row
+//! alone. A step is made of columns, constants, arithmetic, comparisons, IS
+//! NULL, LIKE and CASE, with no function, CAST, subquery or outer
+//! reference. It gives the same truth, or the same error, each time it is
+//! evaluated on a row, and raises no warning. It depends on nothing but the
+//! row, so not on the time, the session, or a function a plug-in may
+//! replace. Each row of T was evaluated without an error as it was written,
+//! or as the assertion was checked whole, since a whole check that finds it
+//! satisfied has evaluated every row.
 //!
-//! - No row passes (`NOT EXISTS`; MAX or MIN bounded, its step `NOT (x op
-//!   k)`): as the statement began none did. A row the statement did not
-//!   change gives what it gave; one it deleted is gone. So the conjunct is
-//!   false after it exactly when a row it inserted or updated passes, and
-//!   those rows alone are evaluated. Rows are independent of one another,
-//!   so what other transactions write cannot combine with them: each
-//!   transaction's rows are checked as it writes them, as a table's CHECK
-//!   is. NOT EXISTS stops at the first row passing, as EXISTS does (RULES.md
-//!   D15); a set function evaluates every row.
-//! - A count compared with a constant: judged of the count kept, with the
-//!   change's, the rows passing now less those that passed before
-//!   (`kept.rs`).
-//! - A count of distinct values compared with one: a row passing before
-//!   and now with the same value, as DISTINCT takes it (`norm_row`),
-//!   changes nothing; a row passing now otherwise may add a value, one
-//!   passing before may take one away, whether others have it only reading
-//!   T would tell. A count no greater satisfies `<` and `<=` if the count
-//!   before did, one no smaller `>` and `>=`, one equal any of them; a
-//!   change that may move it the other way is checked whole. The count
-//!   before is the one this transaction sees, so this holds only for one
-//!   that reads at one snapshot, its own: one reading at a snapshot of each
-//!   statement checks whole. Whatever others commit meanwhile, a
-//!   transaction whose change cannot move the count the wrong way leaves
-//!   any state that satisfies it satisfying it once it commits; one whose
-//!   change can reads T whole, its reads checked at commit (RULES.md D29).
-//! - MAX or MIN reached (`MAX(x) > k`): true after the statement if a row it
-//!   inserted or updated passes with `x op k` true, whatever the others; if
-//!   no row it changed passed before or passes now, the greatest or least is
-//!   the one before, at one snapshot as a count is; else checked whole.
-//! - MAX or MIN apart (`MAX(x) <> k`): true if a row inserted or updated
-//!   passes beyond k. Else, if rows were only added, no row changed having
-//!   passed before, each short of k, the greatest after is the one before,
-//!   on its side of k, or one of them, short of it: so it holds at one
-//!   snapshot, as a count does; else checked whole.
+//! - No row passes (`NOT EXISTS`, or MAX or MIN bounded, its step `NOT (x
+//!   op k)`). None did as the statement began, and a row it did not change
+//!   gives what it gave. So the conjunct is false exactly when a row it
+//!   inserted or updated passes. Rows are independent, so other
+//!   transactions' rows cannot combine with them. NOT EXISTS stops at the
+//!   first row passing, as EXISTS does (RULES.md D15). A set function
+//!   evaluates every row.
+//! - A count compared with a constant is judged of the count kept, changed
+//!   by the rows passing now less those that passed before (`kept.rs`).
+//! - A count of distinct values compared with one. A row passing before and
+//!   now with the same value (`norm_row`) changes nothing. Any other row
+//!   may add or take away a value. A count that cannot have grown satisfies
+//!   `<` and `<=` if the count before did. One that cannot have shrunk
+//!   satisfies `>` and `>=`, and one unchanged any of them. Else it is
+//!   checked whole. The count before is the one this transaction sees, so
+//!   this holds only in a transaction that reads at one snapshot. Others
+//!   check whole. Under one snapshot, a change that cannot move the count
+//!   the wrong way keeps any state satisfying it, whatever others commit.
+//!   One that can reads T whole, its reads checked at commit (RULES.md D29).
+//! - MAX or MIN reached (`MAX(x) > k`). It is true if a row the statement
+//!   inserted or updated passes with `x op k` true. If no row it changed
+//!   passed before or passes now, the greatest or least is the one before,
+//!   at one snapshot as for a count. Else it is checked whole.
+//! - MAX or MIN apart (`MAX(x) <> k`). It is true if a row inserted or
+//!   updated passes beyond k. If rows were only added, each short of k, and
+//!   none changed had passed before, the extreme stays on its side of k at
+//!   one snapshot. Else it is checked whole.
 //!
-//! Every form is evaluated on the change, as AND evaluates both its
-//! operands, so an error any raises is raised (RULES.md D15); the condition
-//! is false when one of them is. Where a set function's argument may be
-//! null, the whole check raises the warning of a null eliminated [§6.5
-//! GR1b] if any row passing has it null: a row of the change shows that,
-//! and then the warning is raised; with none, it is checked whole, as only
-//! every row tells. Any other form is checked whole.
+//! Every form is evaluated on the change, as AND evaluates both operands,
+//! so an error any raises is raised (RULES.md D15). Where a set function's
+//! argument may be null, the whole check would raise the warning of a null
+//! eliminated [§6.5 GR1b]. A row of the change that shows it lets the
+//! warning be raised. With none, it is checked whole. Any other form is
+//! checked whole.
 //!
 //! Forms of no row passing, and MAX or MIN bounded, may be of a query's
-//! rows, inner joins or a grouping, checked by the query run over the rows
-//! changed (`queried.rs`, `delta.rs`). SUM and AVG of exact numbers are
-//! judged of the totals the assertion keeps, and so are the nulls of a
-//! table's form whose argument may be null (`kept.rs`): those of a change
-//! are then known whatever rows it changed.
+//! rows, inner joins or a grouping. These are checked by the query run over
+//! the rows changed (`queried.rs`, `delta.rs`). SUM and AVG of exact
+//! numbers are judged of the totals the assertion keeps (`kept.rs`). So are
+//! the nulls of a table's form whose argument may be null, so a change's
+//! nulls are known whatever rows it changed.
 //!
-//! A deferred assertion whose forms are each of no row passing is checked,
-//! when it is, from each row the transaction wrote while it was deferred
-//! (`Check::AssertedRow`): it held as it was deferred, as it was immediate
-//! then, or as each transaction before checked it, and rows are
-//! independent. These checks stop at the first row breaking it, so this is
-//! for one NOT EXISTS, which stops so too, or for forms, MAX or MIN bounded
-//! among them, of steps that raise no error and arguments never null:
-//! whichever row comes first, none raises an error or a warning. One of
-//! any other forms, of a query's rows among them, is checked once every
-//! row written is read, from them all together, each form evaluated, as an
-//! immediate one is from a statement's: each row once, with what it was
-//! before its first change while deferred, kept where a form reads it (a
-//! count, a greatest reached or unequal, a grouping). As it held then, a
-//! count's change is the rows passing now less those passing then, so at
-//! one snapshot, as an immediate count is. Any other deferred assertion is
-//! checked whole.
+//! A deferred assertion whose forms are each of no row passing is checked
+//! from each row the transaction wrote while it was deferred
+//! (`Check::AssertedRow`). It held as it was deferred, and rows are
+//! independent. These checks stop at the first row breaking it. So they
+//! serve one NOT EXISTS, which stops so too, or forms whose steps raise no
+//! error and whose arguments are never null. Other forms, a query's among
+//! them, are checked once every row written is read, from them all
+//! together, as an immediate one is from a statement's change. Each row is
+//! taken once, with what it was before its first change while deferred
+//! where a form reads it (a count, a greatest reached or unequal, a
+//! grouping). Any other deferred assertion is checked whole.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -125,8 +112,8 @@ pub(super) struct Seen {
     reached: bool,
     /// A row passing now has `Kind::Apart`'s `within` not true.
     outside: bool,
-    /// Of `Kind::Distinct`: a row passing now that did not before with the
-    /// same value; one passing before that does not now with it.
+    /// Of `Kind::Distinct`, a row passing now that did not before with the
+    /// same value, and one passing before that does not now with it.
     values: Sides,
     /// A row passing the steps before the argument's has it null.
     pub(super) null: bool,
@@ -220,7 +207,8 @@ enum Made {
 }
 
 /// The rows written while an assertion was deferred, as its checks are
-/// read: of each table, each row's id, once, and the rows before kept.
+/// read. Of each table it holds each row's id, once, and the rows before
+/// kept.
 struct Written {
     rows: HashMap<QualifiedName, OfTable>,
     held: Held,
@@ -231,10 +219,10 @@ struct Written {
 type OfTable = (HashSet<RowId>, Vec<(RowId, Option<Row>)>);
 
 impl Written {
-    /// Takes in row `id` of `table`, as it was `before` if kept: once, as it
-    /// was before its first change while deferred, so a row changed again
-    /// counts once, from what it was to what it is; none once more are
-    /// written than are held.
+    /// Takes in row `id` of `table`, as it was `before` if kept. It is taken
+    /// once, as it was before its first change while deferred, so a row
+    /// changed again counts once, from what it was to what it is. None is
+    /// taken once more are written than are held.
     fn push(&mut self, st: &State, (table, id): (&QualifiedName, RowId), before: Option<&Row>) {
         if self.held.over {
             return;
@@ -263,8 +251,9 @@ impl Changes for Effects<'_> {
 impl State {
     /// [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2] That assertion `name`,
     /// immediate, so satisfied as the statement that did `effects` began,
-    /// is not false after it, as transaction `tx` sees what it reads: from
-    /// the rows the statement changed, where its form allows, else whole.
+    /// is not false after it, as transaction `tx` sees what it reads. It is
+    /// checked from the rows the statement changed where its form allows,
+    /// else whole.
     ///
     /// # Errors
     ///
@@ -293,13 +282,13 @@ impl State {
     }
 
     /// What the change `changes` shows of assertion `name`, whose condition
-    /// is the conjunction of `forms`: each evaluated, those keeping totals
-    /// judged of them (`kept.rs`), whose changes are then appended unless
-    /// it is false. Where an argument may be null, it holds only if a row
-    /// of the change, or the nulls kept, show the warning raised of a null
-    /// eliminated, which it raises then, as the whole check would; or if a
-    /// warning is raised already, which the statement completes with, as
-    /// only the first is kept (`Warnings`).
+    /// is the conjunction of `forms`. Each is evaluated, and those keeping
+    /// totals are judged of them (`kept.rs`), whose changes are then
+    /// appended unless it is false. Where an argument may be null, it holds
+    /// only if a row of the change, or the nulls kept, show the warning of a
+    /// null eliminated. That warning is then raised, as the whole check
+    /// would raise it. It also holds if a warning is raised already, which
+    /// the statement completes with, as only the first is kept (`Warnings`).
     fn verdict(self: &Arc<Self>, tx: &Txn, (name, forms): (&QualifiedName, &[Form]), changes: &mut dyn Changes) -> Result<Verdict> {
         let kept = Some(kept_name(name)).filter(|t| self.catalog.table(t).is_some());
         let (mut verdict, mut null, mut unsure, mut appended) = (Verdict::Holds, false, false, Vec::new());
@@ -361,7 +350,7 @@ impl State {
     }
 
     /// What the rows of `table` changed, as `changes` holds them, show of
-    /// `form`, of the rows of that table: each now and before.
+    /// `form`, of the rows of that table, each now and before.
     fn table_seen(&self, tx: &Txn, (form, table): (&Form, &QualifiedName), changes: &mut dyn Changes) -> Result<Seen> {
         let storage = self.storage_of(table)?;
         // But of no row passing, every form looks at the rows before too.
@@ -385,14 +374,15 @@ impl State {
     }
 
     /// Of assertion `name`, deferred, at the end of the statement that did
-    /// `effects`: if its condition is of forms, as `deferred_forms` finds,
-    /// the check of each row the statement changed in each form's tables,
-    /// added to `out`, with the row before where a form reads it (a count,
-    /// a greatest reached or unequal, a grouping); whether it was.
+    /// `effects`. If its condition is of forms, as `deferred_forms` finds,
+    /// the check of each row the statement changed in each form's tables is
+    /// added to `out`. It carries the row before where a form reads it (a
+    /// count, a greatest reached or unequal, a grouping). Returns whether
+    /// the checks were added.
     ///
     /// # Errors
     ///
-    /// Its condition does not bind; the spill area's.
+    /// Its condition does not bind, or the spill area fails.
     pub(in crate::db) fn defer_asserted_rows(
         &self,
         name: &QualifiedName,
@@ -421,14 +411,15 @@ impl State {
     }
 
     /// The forms of assertion `name`'s condition, if each has one, and
-    /// whether they are checked of each row alone: each of no row passing,
-    /// MAX or MIN bounded too, of a table's rows, one NOT EXISTS, which
-    /// stops at its first row as EXISTS does, or forms of steps that raise
-    /// no error and arguments never null, so whichever row is evaluated
-    /// first, none raises an error or a warning. Else of the rows written
-    /// together, each form evaluated (`Made::Written`): a count, or a
-    /// greatest reached or unequal, from each row as it was before its
-    /// first change while deferred, as it held then.
+    /// whether they are checked of each row alone. That is so when each is
+    /// of no row passing, MAX or MIN bounded too, of a table's rows, and they
+    /// are one NOT EXISTS, which stops at its first row as EXISTS does, or
+    /// forms of steps that raise no error and arguments never null. Then
+    /// whichever row is evaluated first, none raises an error or a warning.
+    /// Else they are checked of the rows written together, each form
+    /// evaluated (`Made::Written`). A count, or a greatest reached or
+    /// unequal, is judged from each row as it was before its first change
+    /// while deferred, as it held then.
     fn deferred_forms(&self, name: &QualifiedName) -> Result<Option<(Vec<Form>, bool)>> {
         let Some(a) = self.catalog.assertion(name) else { return Ok(None) };
         let forms = forms_of(&self.assertion_plan(a)?, &self.known()).unwrap_or_default();
@@ -448,10 +439,11 @@ impl State {
 
     /// [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2] That row `id` of `table`, as
     /// transaction `tx` sees it, written while assertion `name` was
-    /// deferred, leaves it not false: by its forms, kept in `made` for the
-    /// rows after it; or taken in with the rows written, `before` it what
-    /// it was if kept, to be checked once all are (`end_asserted`); or, if
-    /// it has neither of that table now, whole, once.
+    /// deferred, leaves it not false. It is checked by its forms, kept in
+    /// `made` for the rows after it. Or it is taken in with the rows written,
+    /// `before` it what it was if kept, to be checked once all are
+    /// (`end_asserted`). If it has neither of that table now, it is checked
+    /// whole, once.
     ///
     /// # Errors
     ///
@@ -496,11 +488,11 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2] Once every check of the
-    /// deferred assertions in `made` is read: that each taken in with its
-    /// rows written (`Made::Written`) is not false, as transaction `tx`
-    /// sees what it reads, from them all together, as an immediate one is
-    /// from a statement's change; or whole, if they tell nothing, or were
-    /// more than are held. In the order of their names.
+    /// deferred assertions in `made` is read. Each taken in with its rows
+    /// written (`Made::Written`) is not false, as transaction `tx` sees what
+    /// it reads. It is checked from them all together, as an immediate one
+    /// is from a statement's change, or whole if they tell nothing or were
+    /// more than are held. They are checked in the order of their names.
     ///
     /// # Errors
     ///
@@ -516,7 +508,7 @@ impl State {
         written.sort_by_key(|(name, ..)| name.to_string());
         for (name, forms, mut rows) in written {
             let verdict = if rows.held.over {
-                // Its rows past what is held: its totals put right whole.
+                // Its rows are past what is held, so its totals are put right whole.
                 self.rebuild_totals(tx, &name)?;
                 Verdict::Unknown
             } else {
@@ -533,9 +525,9 @@ impl State {
 }
 
 /// Whether `form` reads the rows of `table` as they were before they were
-/// changed: of a count, a greatest or least reached or unequal, which
-/// compare them with the rows now; of totals kept, whose change they are;
-/// of a grouping of `table`, whose groups they were in.
+/// changed. A count, and a greatest or least reached or unequal, compare
+/// them with the rows now. Totals kept take their change from them. A
+/// grouping of `table` reads the groups they were in.
 fn keeps_before(form: &Form, table: &QualifiedName) -> bool {
     if keeps(form) {
         return true;
@@ -549,8 +541,8 @@ fn keeps_before(form: &Form, table: &QualifiedName) -> bool {
     }
 }
 
-/// What a form's truth after a change shows: false, broken; true or
-/// unknown, it holds [ISO/IEC 9075:1992 §11.34 GR2].
+/// What a form's truth after a change shows. False is broken, and true or
+/// unknown holds [ISO/IEC 9075:1992 §11.34 GR2].
 fn of_truth(truth: Truth) -> Verdict {
     if truth == Truth::False { Verdict::Broken } else { Verdict::Holds }
 }
@@ -559,7 +551,7 @@ fn of_truth(truth: Truth) -> Verdict {
 ///
 /// # Errors
 ///
-/// A step's evaluation's.
+/// As a step's evaluation fails.
 pub(super) fn passes(steps: &[Step], row: &Row, tx: &Txn) -> Result<bool> {
     let heard = Heard(tx.stop.warnings());
     for step in steps {

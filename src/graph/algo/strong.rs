@@ -1,5 +1,5 @@
-//! \[EXTENSION\] SCC (the graph standard's §18, `GRAPH_ALGO.SCC(g)`): the
-//! strongly connected components, each vertex labelled by its
+//! \[EXTENSION\] SCC (the graph standard's §18, `GRAPH_ALGO.SCC(g)`) finds
+//! the strongly connected components, each vertex labelled by its
 //! component's least vertex.
 //!
 //! On one thread it is Tarjan's algorithm ("Depth-first search and
@@ -10,13 +10,13 @@
 //! On more it is the colouring algorithm (Orzan, "On distributed
 //! verification and verified distribution", 2004, §4; Slota, Rajamanickam
 //! and Madduri, "BFS and coloring-based parallel algorithms for strongly
-//! connected components", IPDPS 2014): the vertices of no edge in or out
-//! among those left are trimmed, each its own component; then each vertex
+//! connected components", IPDPS 2014). The vertices of no edge in or out
+//! among those left are trimmed, each its own component. Then each vertex
 //! left takes the least number of the vertices that reach it, spread
-//! along edges until nothing changes, and each vertex whose colour is its
-//! own is the least of its component, which is the vertices of its colour
-//! that reach it, found by a search back along edges. Those are taken out
-//! and the rest coloured again. Each component's label is its least
+//! along edges until nothing changes. A vertex whose colour is its own is
+//! the least of its component. That component is the vertices of its
+//! colour that reach it, found by a search back along edges. Those are
+//! taken out and the rest coloured again. Each component's label is its least
 //! vertex either way, so both give the same labels.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -30,7 +30,7 @@ use crate::error::Result;
 /// A vertex not yet numbered, or not yet labelled.
 const UNSET: Vertex = Vertex::MAX;
 
-/// The arrays of a vertex's numbers Tarjan's algorithm holds: its
+/// The arrays of a vertex's numbers Tarjan's algorithm holds. They are its
 /// number, its low link, its label, and its places on the two stacks.
 const TARJAN_ARRAYS: usize = 5;
 
@@ -165,14 +165,12 @@ fn coloured<C: Cancel>(g: &Graph<'_>, control: &Control<'_, C>) -> Result<Vec<Ve
         }
         colour(g, (&left, &labels, &colours), control)?;
         let roots: Vec<Vertex> = left.iter().copied().filter(|&v| load(&colours, v) == v).collect();
-        let found = morsels(control, (roots.len(), 1), |r| {
-            Ok(roots.get(r).unwrap_or_default().iter().map(|&root| (root, back(g, root, &labels, &colours))).collect::<Vec<_>>())
-        })?;
-        for (root, members) in found.into_iter().flatten() {
-            for v in members {
-                store(&labels, v, root);
+        morsels(control, (roots.len(), 1), |r| {
+            for &root in roots.get(r).unwrap_or_default() {
+                back(g, root, &labels, &colours);
             }
-        }
+            Ok(())
+        })?;
     }
     if (0..n).map(vertex).any(|v| unlabelled(&labels, v)) {
         return Err(unsettled("SCC's colouring"));
@@ -198,8 +196,8 @@ fn unlabelled(labels: &[AtomicU32], v: Vertex) -> bool {
 }
 
 /// Labels each vertex left of no edge from or to a vertex left but
-/// itself as its own component, again until none is: none such is on a
-/// cycle (the trimming of McLendon and others, "Finding strongly
+/// itself as its own component, again until none is. No such vertex is on
+/// a cycle (the trimming of McLendon and others, "Finding strongly
 /// connected components in distributed graphs", JPDC 65, 2005).
 fn trim(g: &Graph<'_>, labels: &[AtomicU32]) {
     let live = |v: Vertex, ends: &[Vertex]| ends.iter().any(|&u| u != v && unlabelled(labels, u));
@@ -214,8 +212,8 @@ fn trim(g: &Graph<'_>, labels: &[AtomicU32]) {
 }
 
 /// Gives each vertex of `left` the least vertex of `left` that reaches
-/// it: its own number, then the least of its in-neighbours' colours,
-/// spread until no colour changes.
+/// it. Each starts with its own number and then takes the least of its
+/// in-neighbours' colours, spread until no colour changes.
 fn colour<C: Cancel>(
     g: &Graph<'_>,
     (left, labels, colours): (&[Vertex], &[AtomicU32], &[AtomicU32]),
@@ -245,24 +243,26 @@ fn colour<C: Cancel>(
     Ok(())
 }
 
-/// Lowers `w`'s colour to `to`: whether it was higher.
+/// Lowers `w`'s colour to `to`, and says whether it was higher.
 fn lower(colours: &[AtomicU32], w: Vertex, to: Vertex) -> bool {
     colours.get(ix(w)).is_some_and(|c| c.fetch_min(to, Ordering::AcqRel) > to)
 }
 
-/// The vertices of `root`'s colour that reach it: its component.
-fn back(g: &Graph<'_>, root: Vertex, labels: &[AtomicU32], colours: &[AtomicU32]) -> Vec<Vertex> {
+/// Labels `root` the vertices of its colour that reach it, which are its
+/// component. A vertex is labelled as it is found, so the label marks it
+/// seen. No other root's walk reads it, since each walk reads only the
+/// vertices of its own colour.
+fn back(g: &Graph<'_>, root: Vertex, labels: &[AtomicU32], colours: &[AtomicU32]) {
+    store(labels, root, root);
     let mut members = vec![root];
-    let mut seen = std::collections::HashSet::from([root]);
     let mut k = 0;
     while let Some(&v) = members.get(k) {
         k = k.saturating_add(1);
         for &u in g.ins(v) {
-            if load(colours, u) == root && unlabelled(labels, u) && !seen.contains(&u) {
-                seen.insert(u);
+            if load(colours, u) == root && unlabelled(labels, u) {
+                store(labels, u, root);
                 members.push(u);
             }
         }
     }
-    members
 }

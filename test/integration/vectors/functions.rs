@@ -3,7 +3,7 @@
 
 use super::{error, got, near, number, table};
 
-/// Verifies: [EXTENSION] vector_standard §6.4: VECTOR_NORM by each norm
+/// Verifies: [EXTENSION] vector_standard §6.4. VECTOR_NORM by each norm
 /// written as a key word or a string, VECTOR_NORMALIZE, VECTOR_ELEMENT,
 /// VECTOR_SLICE, VECTOR_CONCAT and VECTORPROPERTY of [3, -4].
 #[test]
@@ -40,7 +40,7 @@ fn arithmetic_operators() {
     assert_eq!(error(&a, "SELECT V / 0 FROM T"), (-301, "22012".to_owned()));
 }
 
-/// Verifies: [EXTENSION] vector_standard §6.5, R6.10: AVG and SUM of
+/// Verifies: [EXTENSION] vector_standard §6.5, R6.10. AVG and SUM of
 /// vectors are element-wise, as VECTOR_AVG and VECTOR_SUM; VECTOR_MIN and
 /// VECTOR_MAX too; of sparse vectors the sum stays sparse; of no row,
 /// NULL.
@@ -60,9 +60,9 @@ fn aggregates_are_element_wise() {
     assert_eq!(got(&a, "SELECT AVG(V) FROM T WHERE G = 2"), ["NULL"]);
 }
 
-/// Verifies: [EXTENSION] vector_standard §7.1: VECTOR_QUANTIZE to INT8,
+/// Verifies: [EXTENSION] vector_standard §7.1. VECTOR_QUANTIZE to INT8,
 /// BINARY and FLOAT16, and VECTOR_DEQUANTIZE back; the format named as a
-/// key word: the bits of [-1, 0.5, 2, 0, 1, 1, 1, 1] above 0 are
+/// key word. The bits of [-1, 0.5, 2, 0, 1, 1, 1, 1] above 0 are
 /// 01101111, 111.
 #[test]
 fn quantize_and_dequantize() {

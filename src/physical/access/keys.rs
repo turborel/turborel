@@ -1,7 +1,8 @@
 //! \[DESIGN\] The probes of an index's key columns that a query's
-//! comparisons answer: equalities of its first columns, then a bound, a
-//! range or an OR of ranges of the next (`PhysicalPlanner::access`); and
-//! whether reading such an index in key order gives the order asked.
+//! comparisons answer. They are equalities of its first columns, then a
+//! bound, a range or an OR of ranges of the next (`PhysicalPlanner::access`).
+//! The module also tells whether reading such an index in key order gives
+//! the order asked.
 
 use super::Candidate;
 use crate::index::Probe;
@@ -13,9 +14,10 @@ use crate::physical::probe::{Alternatives, Compared, probes_of_any};
 use crate::value::{CompOp, DataType, Value};
 
 /// The probes of an index on `columns`, of types `types`, that the
-/// comparisons `compared` and their ORs `ors` answer: the equalities of
-/// its first columns, as many as there are, then each comparison of the
-/// next column, a lower and an upper bound of it, each OR of it, or none.
+/// comparisons `compared` and their ORs `ors` answer. They are the
+/// equalities of its first columns, as many as there are, then each
+/// comparison of the next column, a lower and an upper bound of it, each OR
+/// of it, or none.
 /// Values are those an index places as SQL compares them (`coerce`). An
 /// index on one column is asked with `Probe::Compare`, which every method
 /// answers that supports the operator. A `?`'s value stands in a probe
@@ -44,16 +46,16 @@ pub(super) fn probes(
     }
     let fixed = held.equal.len();
     let mut out: Vec<Candidate> = on(fixed).filter(|(_, op, _)| *op != CompOp::Eq || fixed == 0).map(|b| held.then(b, known)).collect();
-    // [ISO/IEC 9075:1992 §8.3 GR1] a lower and an upper bound of the next
-    // column, as of BETWEEN: one range, the keys past the upper not read.
+    // [ISO/IEC 9075:1992 §8.3 GR1] A lower and an upper bound of the next
+    // column, as of BETWEEN, make one range, the keys past the upper not read.
     let bound =
         |below: bool| on(fixed).find(|(_, op, _)| matches!(op, CompOp::Lt | CompOp::Le) == below && *op != CompOp::Eq && *op != CompOp::Ne);
     if let (Some(low), Some(high)) = (bound(false), bound(true)) {
         out.push(held.between(low, high, known));
     }
-    // An OR of the next column's ranges, an IN list among them: a probe of
-    // each range. Of no `?` among the equal values, which each probe holds,
-    // and a kept plan's `?`s stand in one probe alone.
+    // An OR of the next column's ranges, an IN list among them, makes a
+    // probe of each range. It is made only of no `?` among the equal values,
+    // which each probe holds, as a kept plan's `?`s stand in one probe alone.
     for any in ors.iter().filter(|a| Some(a.column) == columns.get(fixed).copied() && held.slots.is_empty()) {
         let Some(probes) = types.get(fixed).and_then(|t| probes_of_any(&held.equal, t, any)) else { continue };
         let used = if any.exact { [held.used.as_slice(), &[any.at]].concat() } else { held.used.clone() };
@@ -65,9 +67,9 @@ pub(super) fn probes(
     out
 }
 
-/// The equalities of an index's first columns a probe holds: their values,
-/// the conjuncts they answer, the `?`s among them, and the rows they are
-/// guessed to keep.
+/// The equalities of an index's first columns a probe holds. It holds their
+/// values, the conjuncts they answer, the `?`s among them, and the rows
+/// they are guessed to keep.
 struct Held {
     equal: Vec<Value>,
     used: Vec<usize>,
@@ -75,12 +77,12 @@ struct Held {
     guess: f64,
 }
 
-/// A comparison of an index's column, placed (`Compared::placed`): the
-/// comparison, and the operator and value it is placed as.
+/// A comparison of an index's column, placed (`Compared::placed`), with the
+/// operator and value it is placed as.
 type Bound<'c> = (&'c Compared, CompOp, Value);
 
 impl Held {
-    /// The conjuncts answered: of the equalities, and of `also` if exactly.
+    /// The conjuncts answered by the equalities, and by `also` if exactly.
     fn with(&self, also: &[&Compared]) -> Vec<usize> {
         [self.used.clone(), also.iter().filter(|c| c.exact).map(|c| c.at).collect()].concat()
     }
@@ -100,8 +102,8 @@ impl Held {
     /// and `high`.
     fn between(&self, (lo_c, lo_op, lo): Bound<'_>, (hi_c, hi_op, hi): Bound<'_>, known: Known<'_>) -> Candidate {
         let (a, b) = (estimate::compare((lo_c.column, lo_op, &lo), known), estimate::compare((hi_c.column, hi_op, &hi), known));
-        // Of one column, both hold where either does not fail: a + b - 1,
-        // if the statistics know; else as if independent.
+        // Of one column, both hold where neither fails, so on at least
+        // a + b - 1 of the rows, and on no fewer than if independent.
         let guess = self.guess * (a + b - 1.0_f64).max(a * b);
         let mut slots = self.slots.clone();
         slots.extend(lo_c.slot_at(Place::Low).into_iter().chain(hi_c.slot_at(Place::High)));
@@ -122,13 +124,14 @@ impl Held {
 }
 
 /// Whether reading an index on `columns` in key order, its first `fixed`
-/// held equal by its probe, gives rows in the order of `want`: once the
-/// keys of the columns held equal are left out, the rest are the index's
-/// next columns, in order, all ascending, or all descending, when it is
-/// read backward. Some(backward) if so. Any null ordering is kept, as an
-/// index read in key order gives no null in them: its probe is true of no
-/// null, and a column it does not test is NOT NULL (`candidate_path`). Function
-/// lookups that may keep nulls are excluded by `candidate_path` (D34).
+/// held equal by its probe, gives rows in the order of `want`. It does once
+/// the keys of the columns held equal are left out and the rest are the
+/// index's next columns, in order, all ascending, or all descending, when
+/// it is read backward. It gives Some(backward) if so. Any null ordering is
+/// kept, as an index read in key order gives no null in them. Its probe is
+/// true of no null, and a column it does not test is NOT NULL
+/// (`candidate_path`). Function lookups that may keep nulls are excluded
+/// by `candidate_path` (D34).
 pub(super) fn index_order(columns: &[usize], fixed: usize, want: &[SortKey]) -> Option<bool> {
     let (held, free) = columns.split_at(fixed.min(columns.len()));
     let keys: Vec<&SortKey> = want.iter().filter(|k| !held.contains(&k.column)).collect();

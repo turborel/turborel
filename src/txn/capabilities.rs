@@ -47,6 +47,23 @@ pub enum Persistence {
     None,
 }
 
+impl Persistence {
+    /// \[DESIGN\] Whether a table of it keeps state outside its database's
+    /// directory and log, which no state transfer carries, so a replicated
+    /// database holds no such table (RULES.md D57). A logged table is
+    /// carried by the log, kept from where it is durable through
+    /// (`TableStorage::durable_through`), and by the database's files. A
+    /// forced or external one keeps what it makes durable where its engine
+    /// chooses, and a scratch one keeps nothing. It is what `TableStorage`
+    /// declares by default (`TableStorage::kept_elsewhere`).
+    pub fn kept_elsewhere(self) -> bool {
+        match self {
+            Persistence::Logged | Persistence::None => false,
+            Persistence::Forced | Persistence::External => true,
+        }
+    }
+}
+
 /// What an engine does for transactions itself, and what it leaves to the
 /// coordinator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

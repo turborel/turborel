@@ -10,8 +10,8 @@ use super::compile::{Code, Instr};
 use super::{MAX_STEPS, Mapped, beyond};
 use crate::error::Result;
 
-/// A quantifier's counter: the iterations begun, and the position the
-/// latest began at.
+/// A quantifier's counter. It holds the iterations begun, and the position
+/// the latest began at.
 #[derive(Debug, Clone, Copy, Default)]
 struct Slot {
     count: u64,
@@ -59,7 +59,7 @@ impl<'a> Search<'a> {
     ///
     /// # Errors
     ///
-    /// `holds`'s; \[DESIGN\] SQLCODE -900 past `MAX_STEPS`.
+    /// Those of `holds`, and \[DESIGN\] SQLCODE -900 past `MAX_STEPS`.
     pub(super) fn run<H>(mut self, holds: &mut H) -> Result<Option<Vec<Mapped>>>
     where
         H: FnMut(usize, &[Mapped]) -> Result<bool>,
@@ -190,11 +190,11 @@ impl<'a> Search<'a> {
         holds(mapped.variable, &self.path)
     }
 
-    /// [§9.41 GR6b iii, GR6c iii] Between a quantifier's iterations, the
-    /// choice of another, preferred if greedy, or none, preferred if
-    /// `reluctant`, where the bounds allow both. Fewer than `min` done, the
-    /// bounds allow another, as `max` is never below `min` [§7.9 SR20], and
-    /// one below is read as `min` (`Pattern::Repeat`).
+    /// [§9.41 GR6b iii, GR6c iii] The choice, between a quantifier's
+    /// iterations, of another or none, where the bounds allow both. Another
+    /// is preferred if greedy, and none if `reluctant`. While fewer than
+    /// `min` are done, the bounds allow another. `max` is never below `min`
+    /// [§7.9 SR20], and one below is read as `min` (`Pattern::Repeat`).
     fn choose(&mut self, choice: Choice, reluctant: bool) -> Next {
         let count = self.slot(choice.slot).count;
         if count < choice.min {

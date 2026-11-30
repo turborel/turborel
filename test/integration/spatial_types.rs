@@ -1,24 +1,18 @@
 //! SQL/MM Spatial's type family [ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §4.2]: its 27 types as SQL type names, subtyping, Table 4 casts, TREAT
+//! §4.2]. Its 27 types as SQL type names, subtyping, Table 4 casts, TREAT
 //! and IS OF, the ordering EQUALS ONLY BY RELATIVE, values of every type
 //! through well-known binary, collections of geometry values, and their
 //! life across reopening and recovery (RULES.md D119,
 //! D120).
 
-use turborel::db::{Database, OpenOptions};
+use turborel::db::OpenOptions;
 use turborel::error::Code;
-use turborel::value::Value;
 
+use crate::common::made::calling as database;
 use crate::common::{Scratch, after_crash, exec, rows, state};
 
-fn database() -> Database {
-    let db = Database::new();
-    db.set_setting("SQL.FUNCTION_CALLS", &Value::Char("ON".into())).unwrap();
-    db
-}
-
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2] [ISO/IEC
-/// 9075-2:2023 §9.2 SR2] every geometry type is a column's type; a value
+/// 9075-2:2023 §9.2 SR3] every geometry type is a column's type; a value
 /// of a subtype is stored to a column of a supertype, a value of a
 /// supertype to one of a subtype only through TREAT, which fails at run
 /// time of a value of another type (SQLSTATE 0D000).
@@ -137,7 +131,7 @@ fn collections_of_geometry_values() {
     assert_eq!(exec(&a, "INSERT INTO T (ID, PTS) VALUES (2, ARRAY[ST_GEOMFROMTEXT('POINT (1 1)')])").err(), Some(Code::SyntaxRule));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D119: values of the new
+/// Verifies: [DESIGN] RULES.md D25, D119. Values of the new
 /// types and the types of their columns survive a checkpoint, a reopen and
 /// a crash, an uncommitted change lost.
 #[test]
@@ -191,7 +185,7 @@ fn constructors_take_large_objects() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §19, §20] the
-/// SQL/MM Spatial Information Schema: the geometry columns a user sees,
+/// SQL/MM Spatial Information Schema. It covers the geometry columns a user sees,
 /// with the system each type names; the systems, units and sizings
 /// supplied; the short name views; and a Definition Schema no statement
 /// reads.
@@ -222,4 +216,20 @@ fn the_spatial_information_schema() {
     assert_eq!(rows(&a, "SELECT * FROM ST_DEFINITION_SCHEMA.ST_SIZINGS").unwrap_err(), Code::SyntaxRule);
     let listed = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'ST_INFORMTN_SCHEMA' ORDER BY TABLE_NAME";
     assert_eq!(rows(&a, listed).unwrap().len(), 9);
+}
+
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.65 Description
+/// 2a] two values with z are ordering-equal only when ST_3DEquals holds,
+/// so points that differ only in z are not equal. A value with z and one
+/// without compare by ST_Equals. Regression test. Every pair compared by
+/// x and y alone, so the two points were equal.
+#[test]
+fn values_with_z_compare_in_space() {
+    let db = database();
+    db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
+    let a = db.session("A");
+    let (low, high) = ("ST_GEOMFROMTEXT('POINT Z (1 2 3)')", "ST_GEOMFROMTEXT('POINT Z (1 2 4)')");
+    let flat = "ST_GEOMFROMTEXT('POINT (1 2)')";
+    let sql = format!("VALUES (ST_ORDERINGEQUALS({low}, {high}), ST_ORDERINGEQUALS({low}, {low}), ST_ORDERINGEQUALS({low}, {flat}))");
+    assert_eq!(rows(&a, &sql).unwrap(), ["1,0,0"]);
 }

@@ -1,52 +1,25 @@
-//! Unit tests of a row table's sizes: a sum near what a count holds, and
-//! a group's columns by encoding with the table of symbols it holds of
-//! one (RULES.md D1165, D1342, R-TEST-1).
-
-use std::borrow::Cow;
+//! Unit tests of a row table's sizes (RULES.md D1165, D1342, R-TEST-1).
+//! They check a sum near what a count holds, and a group's columns by
+//! encoding with the table of symbols it holds of one.
 
 use super::{Held, LENGTHS, add_column, add_table, within};
-use crate::engine::columns::group::{Group, Pages, Seal};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
-use crate::memory::MemoryBudget;
+use crate::engine::columns::fixture::{INTEGER, file, plain_pages};
+use crate::engine::columns::group::{Group, Pages};
 use crate::storage::{ColumnSizes, Row};
-use crate::value::{DataType, Decimal, Spelled, Value};
-
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
+use crate::value::{DataType, Decimal, Value};
 
 /// Verifies: [DESIGN] RULES.md D1342, D1165, a column's bytes by
-/// encoding: of a group whose texts are coded by its table of symbols,
-/// the bytes shown of that encoding are its chunks' and the table's, once
-/// a group, though many chunks are read by it, and the bytes of pages
-/// are the chunks' pages alone; a column that holds no table shows its
-/// chunks' bytes; a table of no bytes adds nothing and makes no row, and
-/// one of a column with no chunk of the encoding yet is shown with none.
+/// encoding. In a group whose texts are coded by its table of symbols, the
+/// bytes shown of that encoding are its chunks' and the table's. The table
+/// counts once a group, though many chunks are read by it. The bytes of
+/// pages are the chunks' pages alone. A column that holds no table shows
+/// its chunks' bytes. A table of no bytes adds nothing and makes no row.
+/// One of a column with no chunk of the encoding yet is shown with none.
 #[test]
 fn a_groups_table_of_symbols_is_counted_once_with_its_chunks() {
-    let (pool, file) = memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "sizes").unwrap();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
-    let types = [DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }, DataType::varying(200)];
+    let (pool, file) = file();
+    let pages = Pages { imprints: false, ..plain_pages(&pool, file, 1024) };
+    let types = [INTEGER, DataType::varying(200)];
     let address = |n: u32| Value::Char(format!("https://www.example{}.org/catalog/item-{n}.html", n % 40).into());
     let rows: Vec<Row> = (0..1500_u32).map(|n| vec![Value::Exact(Decimal::new(i128::from(n), 0)), address(n)]).collect();
     let ids: Vec<u64> = (1..=1500).collect();
@@ -73,8 +46,8 @@ fn a_groups_table_of_symbols_is_counted_once_with_its_chunks() {
     assert_eq!((alone.chunks, alone.rows, alone.bytes, alone.page_bytes), (Some(0), 0, Some(300), Some(0)));
 }
 
-/// Verifies: [DESIGN] RULES.md D1165, a sum of bytes up to the largest a
-/// `BIGINT` holds kept, one past it or overflowed none.
+/// Verifies: [DESIGN] RULES.md D1165. A sum of bytes up to the largest a
+/// `BIGINT` holds is kept, and one past it or overflowed is none.
 #[test]
 fn a_sum_past_a_count_is_none() {
     let largest = u64::try_from(i64::MAX).expect("a largest BIGINT is a u64");

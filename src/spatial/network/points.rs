@@ -1,9 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §12.3] The geometry the
-//! network routines read and make: a curve's end points, equality of
-//! points as ST_Equals finds it, a point within a link, a curve cut at a
-//! point, and two curves joined end to end.
+//! network routines read and make. That is a curve's end points, equality
+//! of points as ST_Equals finds it, a point within a link, a curve cut at
+//! a point, and two curves joined end to end.
 //!
-//! Reading: a link is cut and joined on its linear form (`Geom::linear`),
+//! A link is cut and joined on its linear form (`Geom::linear`),
 //! as a topology's edges are, so the parts of a link that is not a
 //! linestring are linestrings through its linearized points.
 
@@ -22,7 +22,8 @@ use crate::spatial::planar::{Point, orient2d};
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if `g` is no curve; a curve's that is not well formed.
+/// SQLCODE -916 if `g` is no curve, and the error of a curve that is not
+/// well formed.
 pub(super) fn ends(g: &Geom) -> Result<Option<(Geom, Geom)>> {
     let Body::Curve(c) = &g.body else { return Err(damaged("a link's geometry is no curve")) };
     let Some(p) = path(&from_model(c, g.dims), &Planar)? else { return Ok(None) };
@@ -43,7 +44,7 @@ pub(super) fn equal(a: &Geom, b: &Geom) -> Result<bool> {
 ///
 /// # Errors
 ///
-/// SQLCODE -916 if `g` is no curve; the linearizer's.
+/// SQLCODE -916 if `g` is no curve, and the linearizer's errors.
 pub(super) fn coords_of(g: &Geom) -> Result<Coords> {
     match g.linear()?.body {
         Body::Curve(Curve::LineString(c)) => Ok(c),
@@ -81,13 +82,13 @@ fn on_segment(p: Point, a: Point, b: Point) -> bool {
     orient2d(a, b, p) == Ordering::Equal && between(px, ax, bx) && between(py, ay, by)
 }
 
-/// [§5.1.53] Where point `p` lies within the linear curve of points
-/// `coords`: the index of the first segment it is on. None if it is on
-/// none or is one of the curve's ends. Reading: the ends of a curve that
-/// is not closed are its boundary [§7.1.1], so not within it; those of a
-/// closed one are within it, but a split there would make a part of no
-/// length, which is no curve, so the point is not on the link for the
-/// split either way.
+/// [§5.1.52] Where point `p` lies within the linear curve of points
+/// `coords`, as the index of the first segment it is on. It is none if
+/// the point is on no segment or is one of the curve's ends. The ends of
+/// a curve that is not closed are its boundary [§7.1.1], so not within
+/// it. Those of a closed one are within it, but a split there would make
+/// a part of no length, which is no curve. So the point is not on the
+/// link for the split either way.
 pub(super) fn within(p: Point, coords: &Coords, dims: Dims) -> Option<usize> {
     let points: Vec<Point> = coords.chunks_exact(dims.stride()).map(xy).collect();
     if same(*points.first()?, p) || same(*points.last()?, p) {
@@ -97,8 +98,9 @@ pub(super) fn within(p: Point, coords: &Coords, dims: Dims) -> Option<usize> {
 }
 
 /// The ordinates, all of `dims`, of the point at `p` within the segment
-/// from `a` to `b`: those of `given` if it has the dimensions, else x and
-/// y of `p` and the rest interpolated by the distance along the segment.
+/// from `before` to `after`. They are those of `given` if it has the
+/// dimensions. Otherwise they are x and y of `p` and the rest
+/// interpolated by the distance along the segment.
 fn vertex(p: Point, (before, after): (&[f64], &[f64]), given: &Geom, dims: Dims) -> Vec<f64> {
     if given.dims == dims
         && let Body::Point(c) = &given.body
@@ -118,8 +120,8 @@ fn vertex(p: Point, (before, after): (&[f64], &[f64]), given: &Geom, dims: Dims)
 }
 
 /// [§12.3.10 Description 2f iv 6] The linear curve of points `coords`
-/// broken at `point`, which lies on its segment `k`: the part before and
-/// the part after, each holding the point.
+/// broken at `point`, which lies on its segment `k`. It returns the part
+/// before and the part after, each holding the point.
 pub(super) fn cut(coords: &Coords, dims: Dims, k: usize, point: &Geom) -> (Coords, Coords) {
     let p = point_xy(point).unwrap_or_default();
     let points: Vec<&[f64]> = coords.chunks_exact(dims.stride()).collect();
@@ -141,9 +143,9 @@ pub(super) fn reversed(c: &Coords, dims: Dims) -> Coords {
     points.into_iter().rev().flatten().copied().collect()
 }
 
-/// [§12.3.12 Description 2f v 7] `a` connected to `b`: `b`'s first point
-/// left out where it is `a`'s last in x, y and z, else a segment between
-/// them.
+/// [§12.3.12 Description 2f v 7] `a` connected to `b`. Where `b`'s first
+/// point is `a`'s last in x, y and z it is left out, and otherwise a
+/// segment joins them.
 pub(super) fn joined(a: Coords, b: &Coords, dims: Dims) -> Coords {
     let stride = dims.stride();
     let last = a.len().checked_sub(stride).and_then(|k| a.get(k..));

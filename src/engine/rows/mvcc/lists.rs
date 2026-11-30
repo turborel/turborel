@@ -1,19 +1,20 @@
 //! \[DESIGN\] A transaction's changes to a table, and the garbage commits
-//! make, as lists that spill (`spill/list.rs`, RULES.md D38): what each
-//! holds in memory, and its record.
+//! make, as lists that spill (`spill/list.rs`, RULES.md D38). This file
+//! gives what each holds in memory, and its record. Every number is
+//! little-endian.
 //!
 //! ```text
 //! change:  row id u64, or object id; flags u8, 1 if it has a position
-//!          appended, 2 if it made an object, 4 a group; the position u64
-//!          if it has one; the columns kept u64; the objects it dropped,
-//!          their count u32 and each id u64; then the entry it replaced, if
-//!          its own; 8 if it has where it left the row's entry, its leaf
-//!          u64 and the tree's stamp u64 after the flags
-//! garbage: kind u8, then by kind: 0 own version, its row id, the columns
-//!          kept u64 and its bytes; 1 older version, its row id, position
-//!          and the columns kept u64; 2 deletion, its row
-//!          id; 3 undone, its position; 4 objects dropped, their count u32
-//!          and each id u64 (little-endian)
+//!          appended, 2 if it made an object, 4 if it made a group, 8 if
+//!          it knows where it left the row's entry; with 8, its leaf u64
+//!          and the tree's stamp u64; the position u64 if it has one; the
+//!          columns kept u64; the objects it dropped, their count u32 and
+//!          each id u64; then the entry it replaced, if its own
+//! garbage: kind u8, then by kind: 0 own version, its row id u64, the
+//!          columns kept u64 and its bytes; 1 older version, its row id
+//!          u64, position u64 and the columns kept u64; 2 deletion, its row
+//!          id u64; 3 undone, its position u64; 4 objects dropped, their
+//!          count u32 and each id u64
 //! ```
 
 use super::{Change, Dead};
@@ -23,7 +24,8 @@ use crate::error::Result;
 use crate::log::Lsn;
 use crate::spill::ListItem;
 
-/// The bytes of a change, or of garbage, beside the entry it holds.
+/// The bytes a change, or garbage, is counted as holding beside the entry
+/// it holds. It covers the largest fixed part of a change's record.
 pub(super) const FIXED: usize = 48;
 
 impl ListItem for Change {
@@ -146,14 +148,14 @@ pub(super) fn decode_dead(record: &[u8]) -> Result<Dead> {
     Ok(dead)
 }
 
-// Unit tests: each record read back as written (RULES.md R-TEST-1).
+// Unit tests that each record is read back as written (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::error::Code;
 
-    /// Verifies: [DESIGN] RULES.md D38: each kind of change and of garbage
-    /// is read back from its record as it was written; a record of no kind
+    /// Verifies: [DESIGN] RULES.md D38. Each kind of change and of garbage
+    /// is read back from its record as it was written. A record of no kind
     /// of garbage is SQLCODE -916.
     #[test]
     fn records_are_read_back_as_written() {

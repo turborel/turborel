@@ -150,8 +150,8 @@ pub(super) fn error_of(text: &str) -> SqlError {
 }
 
 /// The code of the XQuery error `text` fails with, as its message names
-/// it, `err:` and the code's local name; the whole message of an error
-/// that names none.
+/// it, `err:` and the code's local name. Of an error that names none it is
+/// the whole message.
 pub(super) fn code_of(text: &str) -> String {
     let message = error_of(text).msg;
     let code = message.split_whitespace().find(|w| w.starts_with("err:")).map(|w| w.trim_end_matches(':').to_owned());

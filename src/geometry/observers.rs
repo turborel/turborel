@@ -1,11 +1,10 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.13, §5.1.15, §7, §8]
 //! The methods of curves and surfaces over the engines of
-//! `crate::spatial::curves`, each an `Observer` run as a routine of SELF
-//! and its other arguments, in the coordinate plane: the curve observers
-//! of §7.1 and those of each curve type (`observers/curves.rs`), the
-//! surface measures, rings, patches and parts of §8
-//! (`observers/surfaces.rs`) and the measure locators (RULES.md
-//! D124).
+//! `crate::spatial::curves`. Each is an `Observer` run as a routine of SELF
+//! and its other arguments, in the coordinate plane. They are the curve
+//! observers of §7.1 and those of each curve type (`observers/curves.rs`),
+//! the surface measures, rings, patches and parts of §8
+//! (`observers/surfaces.rs`), and the measure locators (RULES.md D124).
 
 mod curves;
 mod measures;
@@ -23,21 +22,20 @@ use super::model::{Dims, Geom, Kind};
 use super::{data_type, data_type_of, kind};
 use crate::error::{Code, Result, SqlError, SqlState};
 use crate::functions::ScalarFunction;
+use crate::geometry::Systems;
 use crate::spatial::curves::observe::Position;
 use crate::spatial::formats::model::{from_geom, to_geom};
 use crate::spatial::formats::tree::{Body, Geometry};
+use crate::spatial::srs::geodetic::Geodetic;
+use crate::system::UNIT_NAME_LENGTH;
 use crate::value::{DOUBLE_PRECISION, DataType, Decimal, Spelled, Value};
 
 /// INTEGER.
 pub(crate) const INTEGER: DataType = DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer };
 /// DOUBLE PRECISION.
 pub(crate) const DOUBLE: DataType = DataType::Approximate { precision: DOUBLE_PRECISION, spelled: Spelled::DoublePrecision };
-/// The length of ST_SpiralType's CHARACTER VARYING result.
-const SPIRAL_TYPE_LENGTH: u32 = 128;
-/// ST_MaxUnitNameLength, implementation-defined [§5.1.30 DR 1].
-const UNIT_NAME_LENGTH: u32 = 128;
 
-/// The most coordinates of a point: x, y, z and m.
+/// The most coordinates of a point, which are x, y, z and m.
 const COORDINATES: u32 = 4;
 
 /// The result of a call and the warning it raises, if one.
@@ -90,7 +88,7 @@ impl Returns {
         match self {
             Self::Integer => INTEGER,
             Self::Double => DOUBLE,
-            Self::Text => DataType::Varying { length: SPIRAL_TYPE_LENGTH, units: crate::value::CharUnits::Characters },
+            Self::Text => DataType::Varying { length: super::model::SPIRAL_TYPE_LENGTH, units: crate::value::CharUnits::Characters },
             Self::Of(k) => data_type_of(k),
             Self::Array(k) => DataType::array(data_type_of(k), super::MAX_GEOMETRY_ARRAY_ELEMENTS),
             Self::Support(s) => super::support::data_type(s),
@@ -110,9 +108,6 @@ pub enum Unit {
     /// Its DOUBLE PRECISION argument after SELF is a length in the unit.
     Argument,
 }
-
-/// The reference systems a unit form reads: the statement's catalog.
-type Systems<'a> = Option<&'a crate::catalog::SpatialCatalog>;
 
 /// A method of a curve or a surface.
 pub trait Observer: Copy + std::fmt::Debug + Send + Sync + 'static {
@@ -135,6 +130,17 @@ pub trait Observer: Copy + std::fmt::Debug + Send + Sync + 'static {
     /// The engines' exceptions; SQLCODE -103 of an argument of a wrong
     /// type.
     fn of(self, g: &Geom, value: &Geometry, rest: &[Value]) -> Result<Warned>;
+    /// Its unit form's result of SELF `g`, read as `value`, of a geographic
+    /// system measured by `geo`, its lengths in metres. None if it has no
+    /// geodetic form, which leaves the unit form unsupported.
+    ///
+    /// # Errors
+    ///
+    /// As `of`.
+    fn geodetic(self, g: &Geom, value: &Geometry, rest: &[Value], geo: &Geodetic) -> Result<Option<Warned>> {
+        let _ = (g, value, rest, geo);
+        Ok(None)
+    }
 }
 
 /// An observer as a routine.
@@ -209,6 +215,11 @@ impl<T: Observer> Routine<T> {
         let (given, unit) = rest.split_at_checked(self.0.parameters().len()).unwrap_or((rest, &[]));
         let [Value::Char(unit)] = unit else { return self.0.of(&g, &value, rest) };
         let of = (g.srid, systems);
+        if let Some(geo) = super::routines::geodetic::of(g.srid, systems)?
+            && let Some(warned) = self.geodetic(&g, &value, (given, unit), &geo)?
+        {
+            return Ok(warned);
+        }
         match self.0.unit() {
             Unit::None => Err(signature(self.0.name())),
             Unit::Result => {
@@ -219,6 +230,24 @@ impl<T: Observer> Routine<T> {
             Unit::Argument => {
                 let distance = super::routines::length_of(number(given.first(), self.0.name())?, of, unit)?;
                 self.0.of(&g, &value, &[Value::Approx(distance)])
+            }
+        }
+    }
+}
+
+impl<T: Observer> Routine<T> {
+    /// The geodetic unit form of `g` in the unit `name`, none if it has none.
+    fn geodetic(&self, g: &Geom, value: &Geometry, (given, name): (&[Value], &str), geo: &Geodetic) -> Result<Option<Warned>> {
+        match self.0.unit() {
+            Unit::None => Ok(None),
+            Unit::Result => {
+                let Some((result, warning)) = self.0.geodetic(g, value, given, geo)? else { return Ok(None) };
+                let Value::Approx(metres) = result else { return Ok(Some((result, warning))) };
+                Ok(Some((Value::Approx(super::routines::metres_in(metres, name)?), warning)))
+            }
+            Unit::Argument => {
+                let metres = super::routines::metres_of(number(given.first(), self.0.name())?, name)?;
+                self.0.geodetic(g, value, &[Value::Approx(metres)], geo)
             }
         }
     }
@@ -259,7 +288,7 @@ pub(crate) fn part(g: &Geom, dims: Dims, body: Body) -> Result<Value> {
     Ok(to_geom(&Geometry { dims, body }, g.srid)?.to_value())
 }
 
-/// The value of a lookup at a position: null and 01F01 when outside.
+/// The value of a lookup at a position, null and 01F01 when outside.
 pub(crate) fn found<T>(at: Position<T>, value: impl FnOnce(T) -> Result<Value>) -> Result<Warned> {
     match at {
         Position::Empty => Ok((Value::Null, None)),

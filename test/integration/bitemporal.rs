@@ -1,16 +1,16 @@
-//! Bitemporal tables [ISO/IEC 9075-2:2023 §4.17.2, §4.17.2.3]: a table of
-//! an application-time period and a system-time period, system-versioned.
-//! Each statement of the one keeps the other: UPDATE and DELETE FOR
-//! PORTION OF the application-time period keep the rows they change as
-//! historical rows, and stamp the parts they keep; a key WITHOUT OVERLAPS
-//! and a temporal foreign key judge the current rows alone; FOR
-//! SYSTEM_TIME reads what was recorded at a time, of the periods it
-//! recorded.
+//! Bitemporal tables [ISO/IEC 9075-2:2023 §4.17.2, §4.17.2.3] have an
+//! application-time period and a system-time period, and are
+//! system-versioned. Each statement of the one keeps the other. UPDATE
+//! and DELETE FOR PORTION OF the application-time period keep the rows
+//! they change as historical rows, and stamp the parts they keep. A key
+//! WITHOUT OVERLAPS and a temporal foreign key judge the current rows
+//! alone. FOR SYSTEM_TIME reads what was recorded at a time, of the
+//! periods it recorded.
 
 use turborel::db::{Database, Session};
 use turborel::error::{Code, SqlError};
 
-use crate::common::{Scratch, rows};
+use crate::common::{Scratch, query};
 
 /// A database of schema A.
 fn database() -> Database {
@@ -39,11 +39,6 @@ fn refused_by(s: &Session, sql: &str, (code, cited): (Code, &str)) {
     let e = refused(s, sql);
     assert_eq!(e.code, code, "{sql}: {e}");
     assert!(e.to_string().contains(cited), "{sql}: {e} does not cite {cited}");
-}
-
-/// The rows of `sql` in `s`.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// A bitemporal table of who works where, when.
@@ -119,7 +114,7 @@ fn a_portion_changed_keeps_its_history_15_14() {
     ok(&s, &["DELETE FROM STAFF FOR PORTION OF VALID FROM DATE '2020-01-01' TO DATE '2021-01-01'"]);
     assert_eq!(query(&s, &format!("SELECT COUNT(*) FROM STAFF {EVER}")), ["5"]);
     assert_eq!(query(&s, "SELECT MIN(VF) FROM STAFF"), ["2021-01-01"]);
-    // Begun and changed in one transaction: no historical row.
+    // Begun and changed in one transaction, the row leaves no historical row.
     ok(
         &s,
         &[
@@ -131,7 +126,7 @@ fn a_portion_changed_keeps_its_history_15_14() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 GR2c ii 1, §8.20] What was
-/// recorded at a system time is read of its application-time periods: a
+/// recorded at a system time is read of its application-time periods. A
 /// period predicate reads either period, of current and historical rows.
 #[test]
 fn both_times_are_read_at_once_7_6() {
@@ -177,7 +172,7 @@ fn keys_judge_the_current_rows_11_7() {
     ok(&s, &["INSERT INTO STAFF (ID, DEPT, VF, VT) VALUES (1, 'A', DATE '2020-01-01', DATE '2021-01-01')"]);
     let e = refused(&s, "INSERT INTO STAFF (ID, DEPT, VF, VT) VALUES (1, 'A', DATE '2020-06-01', DATE '2020-07-01')");
     assert_eq!(e.code, Code::Constraint, "{e}");
-    // The department's period, cut, no longer covers the staff's.
+    // Cut, the department's period would not cover the staff's.
     let e = refused(&s, "DELETE FROM DEPTS FOR PORTION OF DP FROM DATE '2029-01-01' TO DATE '2030-01-01'");
     assert_eq!(e.code, Code::Constraint, "{e}");
     ok(&s, &["DELETE FROM STAFF FOR PORTION OF VALID FROM DATE '2029-01-01' TO DATE '2030-01-01'"]);
@@ -187,9 +182,9 @@ fn keys_judge_the_current_rows_11_7() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.7 SR3, §11.8 SR18a i, §14.9 SR7a,
 /// §14.14 SR7a, §11.28 SR2d, GR1d] SYSTEM_TIME, a reserved word, names
-/// no application-time period of a key, a foreign key or FOR PORTION OF;
-/// a period predicate references it, and refuses DROP PERIOD FOR
-/// SYSTEM_TIME RESTRICT.
+/// no application-time period of a key, a foreign key or FOR PORTION OF.
+/// A view's period predicate references it, so DROP PERIOD FOR
+/// SYSTEM_TIME RESTRICT is refused, and CASCADE drops the view.
 #[test]
 fn system_time_is_no_application_time_period_11_7() {
     let db = database();

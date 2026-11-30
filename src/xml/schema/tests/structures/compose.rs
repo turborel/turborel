@@ -13,7 +13,7 @@ fn document(tns: Option<&str>, body: &str) -> String {
 
 /// Verifies: [EXTENSION] [Schema1 §4.2.1 src-include.2.3, 3.2] a document
 /// of no target namespace included in one of a namespace is read into
-/// it: its components are of that namespace, and its references of no
+/// it. Its components are of that namespace, and its references of no
 /// namespace name them there.
 #[test]
 fn an_included_document_takes_its_includers_namespace() {
@@ -54,8 +54,23 @@ fn imports_resolve_among_the_library() {
     assert!(own.to_string().contains("src-import.1.1"), "{own}");
 }
 
+/// Verifies: [EXTENSION] [Schema1 §4.2.3 src-import.3.1, 3.2] a schema
+/// location naming a document of another namespace than the one imported
+/// breaks 3.1, and one of a namespace where none is imported breaks 3.2.
+/// Regression: both cited 3.1.
+#[test]
+fn imports_of_another_namespace_cite_their_clause() {
+    let other = source(&document(Some("urn:o"), ""), Some("o.xsd"));
+    let library = Library::new(vec![other]);
+    let main = |import: &str| source(&document(Some("urn:m"), import), None);
+    let named = read(&main(r#"<xs:import namespace="urn:p" schemaLocation="o.xsd"/>"#), &library).unwrap_err();
+    assert!(named.to_string().contains("src-import.3.1"), "{named}");
+    let unnamed = read(&main(r#"<xs:import schemaLocation="o.xsd"/>"#), &library).unwrap_err();
+    assert!(unnamed.to_string().contains("src-import.3.2"), "{unnamed}");
+}
+
 /// Verifies: [EXTENSION] [Schema1 §4.2.2 src-redefine] the redefinition
-/// example of [Schema1 §4.2.2]: v2 redefines personName of v1 by
+/// example of [Schema1 §4.2.2]. v2 redefines personName of v1 by
 /// extending it, so both v1's addressee and v2's author are of the
 /// redefined type, whose base is v1's definition, now anonymous.
 #[test]
@@ -184,6 +199,7 @@ fn namespace_constraints_combine_as_the_text_says() {
     assert!(set(&[None]).allows(None) && !set(&[None]).allows(Some("a")));
     assert!(set(&[Some("b")]).subset_of(&not_a) && !set(&[Some("a")]).subset_of(&not_a) && not_a.subset_of(&any));
     assert!(!not_a.subset_of(&not_b) && !any.subset_of(&not_a));
+    assert!(!set(&[None]).subset_of(&not_a) && !set(&[None, Some("b")]).subset_of(&not_a));
 }
 
 /// Verifies: [EXTENSION] [Schema1 §3.10.6 cos-aw-union, cos-aw-intersect]
@@ -202,5 +218,7 @@ fn namespace_constraints_unite_and_intersect() {
     assert_eq!(not_a.intersection(&set(&[Some("a"), Some("b")])), Some(set(&[Some("b")])));
     assert_eq!(any.intersection(&not_a), Some(not_a.clone()));
     assert_eq!(not_a.intersection(&not_b), None);
+    assert_eq!(not_a.intersection(&set(&[None, Some("b")])), Some(set(&[Some("b")])));
+    assert!(!not_a.overlaps(&set(&[None])));
     assert!(not_a.overlaps(&not_b) && !set(&[Some("a")]).overlaps(&set(&[Some("b")])));
 }

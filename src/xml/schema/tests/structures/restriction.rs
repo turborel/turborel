@@ -1,5 +1,5 @@
-//! Tests of Particle Valid (Restriction) [Schema1 §3.9.6]: each case of
-//! its table, met and broken, as a complex type restricting another's
+//! Tests of Particle Valid (Restriction) [Schema1 §3.9.6]. Each case of
+//! its table is met and broken, by a complex type restricting another's
 //! content model.
 
 use super::*;
@@ -119,7 +119,7 @@ fn recurse_is_checked() {
 /// Verifies: [EXTENSION] [Schema1 §3.9.6 rcase-RecurseLax] a choice
 /// restricts a choice by an order-preserving mapping within its range;
 /// a member of a substitution group restricts its head, a choice of the
-/// group's members [§3.9.6 clause 2.1].
+/// group's members [Schema1 §3.9.6 clause 2.1].
 #[test]
 fn recurse_lax_and_substitution_groups_are_checked() {
     let abc = r#"<xs:choice><xs:element name="a"/><xs:element name="b"/><xs:element name="c"/></xs:choice>"#;

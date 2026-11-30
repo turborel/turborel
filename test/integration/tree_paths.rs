@@ -1,4 +1,4 @@
-//! The B-link tree's paths of RULES.md D840: writers that find their leaf
+//! The B-link tree's paths of RULES.md D840. Writers that find their leaf
 //! from its parent and change it through the frame they own, readers that
 //! search nodes over their slots and descend through inner copies kept
 //! with their headers parsed, all at once in a pool far smaller than the
@@ -19,7 +19,7 @@ use turborel::engine::tree::{BLinkTree, Direction};
 
 use crate::common::{Scratch, after_crash, crc32c, number, small_pool, sorted};
 
-/// The frames of the pool the threads share: a small part of the tree's
+/// The frames of the pool the threads share, a small part of the tree's
 /// pages, so owned and latched frames meet evictions.
 const FRAMES: usize = 96;
 
@@ -33,13 +33,13 @@ fn value(n: u64, round: u64) -> Vec<u8> {
     format!("{n} {}", "v".repeat(usize::try_from((n + round * 13) % 60).unwrap())).into_bytes()
 }
 
-/// `0..n` in a scattered order: 7919 is prime, so coprime to `n` unless a
+/// `0..n` in a scattered order. 7919 is prime, so coprime to `n` unless a
 /// multiple.
 fn scattered(n: u64) -> impl Iterator<Item = u64> {
     (0..n).map(move |i| (i * 7919) % n)
 }
 
-/// Verifies: [DESIGN] RULES.md D840, D31, D814: in a pool of a few frames
+/// Verifies: [DESIGN] RULES.md D840, D31, D814. In a pool of a few frames
 /// of a tree larger than the pool, writers insert their own keys in a scattered
 /// order, replace them with longer and shorter values, so leaves split
 /// and are built again, and remove most again, so leaves merge and are
@@ -145,7 +145,7 @@ fn answers(s: &Session) -> Vec<Vec<String>> {
     .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D840, D25, D814: a table and its index
+/// Verifies: [DESIGN] RULES.md D840, D25, D814. A table and its index
 /// filled, so their leaves split, checkpointed; then updated in place and
 /// to longer values, through the frames their writers own, rows deleted
 /// so leaves merge, and more inserted, and checkpointed again mid-way;

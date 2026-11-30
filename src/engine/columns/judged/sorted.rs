@@ -3,10 +3,10 @@
 //! (`encoded/dictionary.rs`), by its codes alone. Between the places
 //! where the entries equal to each constant of the conjunct begin and
 //! end, found by binary search, every entry orders alike against every
-//! constant, so the conjunct is true of all of them or of none: it is
+//! constant. So the conjunct is true of all of them or of none. It is
 //! judged of one entry of each span, and a row is kept if its code is in
-//! a span kept. A comparison, a range, a LIKE prefix (as its bounds), IN
-//! and NOT IN judge a few entries, not all of them.
+//! a span kept. A comparison, IN, NOT IN and an OR of these judge a few
+//! entries, not all of them.
 
 use std::cmp::Ordering;
 
@@ -21,7 +21,7 @@ use crate::value::{Value, compare_strings};
 
 /// Pushes to `out` the rows of `these`, places from `from`, that `pred`
 /// keeps of `chunk`, whose first row is `first`, by the codes of its
-/// dictionary in order: none, nothing pushed, if it is not one, or an
+/// dictionary in order. None, with nothing pushed, if it is not one, or an
 /// entry or a code is malformed.
 pub(super) fn judged(chunk: &Chunk<'_>, pred: &Pred, (first, from): (u32, u32), these: &[u32], out: &mut Vec<u32>) -> Option<()> {
     let Body::Dictionary { bits, sorted: true, offsets, entries, codes } = &chunk.body else { return None };
@@ -35,7 +35,7 @@ pub(super) fn judged(chunk: &Chunk<'_>, pred: &Pred, (first, from): (u32, u32), 
     let at = |r: u32| index(from.saturating_add(r).saturating_sub(first));
     let (Some(&low), Some(&high)) = (these.first(), these.last()) else { return Some(()) };
     let (low, high) = (at(low), at(high));
-    // Codes dense in their span unpacked at once, else each read alone.
+    // Codes dense in their span are unpacked at once, and others read alone.
     let mut held = Vec::new();
     let unpacked = dense(these.len(), high.checked_sub(low)?.saturating_add(1));
     if unpacked {
@@ -62,7 +62,7 @@ pub(super) fn judged(chunk: &Chunk<'_>, pred: &Pred, (first, from): (u32, u32), 
 
 /// The spans of codes of the entries `pred` keeps of a dictionary in
 /// order of `count` entries, each as `entry` gives it, adjacent spans
-/// joined: none if an entry is malformed, or the conjunct is not judged
+/// joined. None if an entry is malformed, or the conjunct is not judged
 /// of text (`text_keeps`) or by constants.
 fn kept_codes<'e>(pred: &Pred, count: usize, entry: &dyn Fn(usize) -> Option<&'e str>) -> Option<Vec<std::ops::Range<usize>>> {
     let mut constants = Vec::new();
@@ -90,8 +90,9 @@ fn kept_codes<'e>(pred: &Pred, count: usize, entry: &dyn Fn(usize) -> Option<&'e
     Some(spans)
 }
 
-/// The first of `0..count` `holds` is true of, it being false of those
-/// before and true of those after, or `count`: none if it is none of one.
+/// The first of `0..count` that `holds` is true of, it being false of
+/// those before and true of those after, or `count`. None if `holds` gives
+/// none of one it is asked of.
 fn first_where(count: usize, holds: &dyn Fn(usize) -> Option<bool>) -> Option<usize> {
     let (mut low, mut high) = (0_usize, count);
     while low < high {
@@ -105,11 +106,11 @@ fn first_where(count: usize, holds: &dyn Fn(usize) -> Option<bool>) -> Option<us
     Some(low)
 }
 
-/// The strings `conjunct` compares a text with, pushed to `out`: none,
-/// of a bound a sort raises as it runs, as no constant holds it, and of a
+/// The strings `conjunct` compares a text with, pushed to `out`. None of a
+/// bound a sort raises as it runs, because no constant holds it. None of a
 /// constant compared unpadded, which a dictionary in the padded order and
-/// a sketch of it place no code by (RULES.md D1183), and of a LIKE, which
-/// no order against a constant judges.
+/// a sketch of it place no code by (RULES.md D1183). None of a LIKE, which
+/// no order against a constant judges, nor of a join's keys.
 pub(super) fn constants_of<'c>(conjunct: &'c Conjunct, out: &mut Vec<&'c str>) -> Option<()> {
     let strings = |values: &'c [Value], into: &mut Vec<&'c str>| {
         into.extend(values.iter().filter_map(|v| if let Value::Char(c) = v { Some(c.as_str()) } else { None }));
@@ -126,7 +127,7 @@ pub(super) fn constants_of<'c>(conjunct: &'c Conjunct, out: &mut Vec<&'c str>) -
     Some(())
 }
 
-// Unit tests: dictionaries written in order and judged by their codes
+// Unit tests of dictionaries written in order and judged by their codes
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

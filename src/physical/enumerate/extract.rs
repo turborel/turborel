@@ -1,14 +1,14 @@
 //! \[DESIGN\] A chain of joins taken apart into the initial operator tree
-//! the enumeration starts from (RULES.md D300, D301): its relations, the
-//! operands that are no product, filter or outer join, each with the
-//! conjuncts of the filters above it that read it alone; its products,
-//! inner joins, each with the conjuncts that read both its operands and
-//! are below no other join that has all their columns; and its outer
-//! joins, each with its `<join condition>`, a RIGHT one as the LEFT one of
-//! its operands swapped; and its semi joins and antijoins, each with its
-//! condition, the columns of its right operand, which no node above
-//! reads, numbered past the chain's (RULES.md D540). Columns are the
-//! chain's, in the FROM clause's order.
+//! the enumeration starts from (RULES.md D300, D301). Its relations are the
+//! operands that are no product, filter or outer join. Each has the
+//! conjuncts of the filters above it that read it alone. Its products are
+//! inner joins. Each has the conjuncts that read both its operands and are
+//! below no other join that has all their columns. Each outer join has its
+//! `<join condition>`, and a RIGHT one is the LEFT one of its operands
+//! swapped. Each semi join and antijoin has its condition. The columns of
+//! its right operand, which no node above reads, are numbered past the
+//! chain's (RULES.md D540). Columns are the chain's, in the FROM clause's
+//! order.
 //!
 //! A conjunct goes down into an outer join's preserved operand only
 //! (the optimizer's `push_filter_into_outer_join` has moved the rest
@@ -28,8 +28,8 @@ use crate::logical::{
 };
 use crate::optimizer::is_guarded;
 
-/// A relation of the chain: its plan, its own filter's conjuncts within,
-/// and its first column in the chain's columns, and how many it has.
+/// A relation of the chain. It holds its plan, its own filter's conjuncts
+/// within, its first column in the chain's columns, and how many it has.
 #[derive(Debug, Clone)]
 pub(super) struct Leaf {
     pub(super) plan: LogicalPlan,
@@ -37,7 +37,7 @@ pub(super) struct Leaf {
     pub(super) width: usize,
 }
 
-/// A node of the initial tree: a relation, or an operator.
+/// A node of the initial tree, a relation or an operator.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Node {
     Leaf(usize),
@@ -66,8 +66,8 @@ enum Raw {
     Outer(Kind, Cond, Box<Raw>, Box<Raw>),
 }
 
-/// Whether `plan` is a chain: a product, an outer join, or a filter over a
-/// chain, not over a guard (`optimizer::is_guarded`).
+/// Whether `plan` is a chain. A chain is a product, an outer join, a semi
+/// join, or a filter over a chain, not over a guard (`optimizer::is_guarded`).
 pub(super) fn is_chain(plan: &LogicalPlan) -> bool {
     match plan {
         LogicalPlan::Filter { input, .. } => !is_guarded(plan) && is_chain(input),
@@ -93,7 +93,7 @@ pub(super) fn is_chain(plan: &LogicalPlan) -> bool {
 }
 
 /// Whether `c`, over the chain's columns of the types `types` gives,
-/// cannot be moved: it can raise an error, or compares sort keys.
+/// cannot be moved, because it can raise an error or compares sort keys.
 fn fixed(c: &Cond, types: Types<'_>) -> bool {
     let mut keyed = false;
     c.for_each_expr(&mut |e| keyed = keyed || matches!(e, Expr::SortKey(..)));
@@ -161,8 +161,8 @@ fn unfixed(cond: Cond, types: Types<'_>) -> Option<Vec<Cond>> {
     (!conds.iter().any(|c| fixed(c, types))).then_some(conds)
 }
 
-/// What taking a chain apart reads: the types of its columns, the catalog
-/// they are of, and how many it has.
+/// What taking a chain apart reads. It is the types of its columns, the
+/// catalog they are of, and how many it has.
 #[derive(Clone, Copy)]
 struct Cx<'a> {
     types: Types<'a>,
@@ -171,7 +171,7 @@ struct Cx<'a> {
 }
 
 /// The semi join or antijoin of `left` and `right` on `cond`, its left's
-/// columns beginning at `start`. The right's are none of the chain's: they
+/// columns beginning at `start`. The right's are none of the chain's. They
 /// are numbered past every column of a relation so far, and past the
 /// chain's (RULES.md D540).
 fn semi(
@@ -222,7 +222,7 @@ pub(super) fn extract(plan: &LogicalPlan, catalog: &dyn Catalog) -> Option<Query
     Some(query)
 }
 
-/// `plan` under the conjuncts `conds` too: in its own filter, unless that
+/// `plan` under the conjuncts `conds` too, in its own filter unless that
 /// is over a guard.
 fn filtered(plan: LogicalPlan, mut conds: Vec<Cond>) -> LogicalPlan {
     if conds.is_empty() {
@@ -277,9 +277,9 @@ impl Query {
         }
     }
 
-    /// A product of `l` and `r`: each pending conjunct down to the operand
-    /// holding its columns, or this inner join's; one of no column down
-    /// the left.
+    /// A product of `l` and `r`. Each pending conjunct goes down to the
+    /// operand holding its columns, or is this inner join's. One of no
+    /// column goes down the left.
     fn product(&mut self, (l, r): (Raw, Raw), pending: Vec<Cond>, filters: &mut [Vec<Cond>]) -> Option<Node> {
         let (tl, tr) = (raw_tables(&l), raw_tables(&r));
         let (mut lefts, mut rights, mut own) = (Vec::new(), Vec::new(), Vec::new());
@@ -303,8 +303,8 @@ impl Query {
         Some(Node::Op(op))
     }
 
-    /// An outer join of `l` and `r` on `cond`: a pending conjunct down to
-    /// a LEFT join's preserved operand, or none placed.
+    /// An outer join of `l` and `r` on `cond`. A pending conjunct goes down
+    /// to a LEFT join's preserved operand, or none is placed.
     fn outer(&mut self, (kind, cond): (Kind, Cond), (l, r): (Raw, Raw), pending: Vec<Cond>, filters: &mut [Vec<Cond>]) -> Option<Node> {
         let (tl, tr) = (raw_tables(&l), raw_tables(&r));
         // Over a semi join or an antijoin a conjunct reads its left alone.
@@ -330,8 +330,8 @@ impl Query {
     }
 
     /// Whether `c` is not true of a row whose columns of relation `t` are
-    /// all null: a comparison, IN or IS NOT NULL of one of them, alone or
-    /// under AND, or under OR on both sides.
+    /// all null. It is so of a comparison, IN or IS NOT NULL of one of them,
+    /// alone or under AND, or under OR on both sides.
     fn rejects(&self, c: &Cond, t: usize) -> bool {
         let of = |e: &Expr| if let Expr::Column(col) = e { self.rel_of(*col) == Some(t) } else { false };
         match c {

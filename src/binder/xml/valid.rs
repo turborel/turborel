@@ -97,7 +97,7 @@ impl Binder<'_> {
     /// one chosen (this module's choice); and what a type's descriptor
     /// includes of the one indicated, if one is.
     fn valid_by(&self, according: Option<&XmlValidAccording>) -> Result<(ValidBy, Option<XmlSchemaNamed>)> {
-        let Some(according) = according else { return Ok((ValidBy::Namespaces(self.candidates()), None)) };
+        let Some(according) = according else { return Ok((ValidBy::Namespaces(self.candidates()?), None)) };
         // [ISO/IEC 9075-14:2006 draft §4.2.6] Of a definition bound again,
         // the one it indicated as it was created; noted, for one created.
         let pinned = pinned_according(according, self.horizon.pins(), &*self.db.catalog);
@@ -119,7 +119,11 @@ impl Binder<'_> {
     /// XML Schema the binder's cell may use of the least name, the
     /// permanently registered ones after the others. The in-scope schema
     /// definitions of XQuery are chosen alike (`binder/xml/query.rs`).
-    pub(super) fn candidates(&self) -> Vec<Candidate> {
+    ///
+    /// # Errors
+    ///
+    /// As `components`, of a permanently registered one.
+    pub(super) fn candidates(&self) -> Result<Vec<Candidate>> {
         let catalog = &*self.db.catalog;
         let mut usable: Vec<_> = catalog.xml_schemas().into_iter().filter(|d| may_use(catalog, &d.name, self.who()).is_ok()).collect();
         usable.sort_by(|a, b| a.name.cmp(&b.name));
@@ -131,11 +135,11 @@ impl Binder<'_> {
         }
         for p in &PERMANENT {
             if !out.iter().any(|c| c.namespace == p.target_namespace) {
-                let schema = components(p.target_namespace);
+                let schema = components(p.target_namespace)?;
                 out.push(Candidate { namespace: p.target_namespace.to_owned(), name: p.qualified().to_string(), schema });
             }
         }
-        out
+        Ok(out)
     }
 }
 

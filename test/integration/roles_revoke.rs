@@ -1,4 +1,4 @@
-//! [ISO/IEC 9075-2:2023 §12.6, §12.7] REVOKE of roles and DROP ROLE: the
+//! [ISO/IEC 9075-2:2023 §12.6, §12.7] REVOKE of roles and DROP ROLE. They cover the
 //! role authorizations identified, those abandoned, and the privileges and
 //! objects that stand on them no more, refused with RESTRICT and destroyed
 //! with CASCADE; and roles kept as the database is opened again.
@@ -45,10 +45,10 @@ fn holds(db: &Database) -> (bool, bool) {
     held
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR8, GR9, GR12q, GR12s ii]: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR8, GR9, GR12q, GR12s ii]. A
 /// privilege a role granted stands while it holds it grantably through its
 /// applicable roles; revoking the role that brought it abandons the
-/// privilege, of each kind, and what needs it: RESTRICT refuses (2B000),
+/// privilege, of each kind, and what needs it. RESTRICT refuses (2B000),
 /// CASCADE destroys them and the view. Revoking a role from the user who
 /// granted as it abandons nothing, the grantor being the role.
 #[test]
@@ -66,6 +66,21 @@ fn a_privilege_a_role_granted_falls_with_its_role_12_7() {
     assert_eq!(rows(&c, "SELECT K FROM C.V"), Err(Code::SyntaxRule), "the view was dropped");
 }
 
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12s ii]; [DESIGN]
+/// RULES.md D143. A property graph whose owner loses SELECT on what it
+/// reads, as a role's grant falls with the role, goes with CASCADE.
+/// Regression test. The graphs abandoned were dropped from what a role's
+/// revoke loses, so the graph stood.
+#[test]
+fn a_graph_falls_with_the_role_that_granted_what_it_reads_12_7() {
+    let db = chained();
+    committed(&db, "C", &["CREATE PROPERTY GRAPH C.G VERTEX TABLES (A.T)"]);
+    let graphs = "SELECT PROPERTY_GRAPH_NAME FROM INFORMATION_SCHEMA.PROPERTY_GRAPHS";
+    assert_eq!(rows(&db.session("C"), graphs), Ok(vec!["G".to_owned()]));
+    committed(&db, "OWNER", &["REVOKE R2 FROM R1 CASCADE"]);
+    assert_eq!(rows(&db.session("C"), graphs), Ok(Vec::new()), "the graph was dropped");
+}
+
 /// `owned`, with role R granted to B WITH ADMIN OPTION, and by B to C.
 fn administered() -> Database {
     let db = owned();
@@ -80,8 +95,8 @@ fn set(db: &Database) -> (Result<(), Code>, Result<(), Code>) {
     (set("B"), set("C"))
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 AR1b, GR1b, GR6, GR7, GR12s ii]:
-/// one revokes only a role it holds WITH ADMIN OPTION; ADMIN OPTION FOR
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 AR1b, GR1b, GR6, GR7, GR12s ii].
+/// One revokes only a role it holds WITH ADMIN OPTION; ADMIN OPTION FOR
 /// leaves the role, not grantable; a role authorization granted by that
 /// admin option is abandoned, destroyed with CASCADE and kept with
 /// RESTRICT, an independent node from then on, which a later CASCADE
@@ -105,7 +120,7 @@ fn admin_option_for_abandons_what_it_granted_12_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.6 AR1, GR1, GR2, NOTE 652]; [DESIGN]
-/// RULES.md D75: DROP ROLE needs its admin option; it is refused with
+/// RULES.md D75. DROP ROLE needs its admin option; it is refused with
 /// RESTRICT while the role granted a privilege, and for a role that owns a
 /// schema; with CASCADE every grant to it and by it goes, and its name is
 /// free again.
@@ -131,10 +146,10 @@ fn drop_role_takes_every_grant_naming_it_12_6() {
     assert_eq!(failure(o.run("DROP ROLE R1 CASCADE")), (Code::SyntaxRule, "2B000".to_owned()), "R1 owns a schema");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D75: roles, their authorizations, the
+/// Verifies: [DESIGN] RULES.md D25, D75. Roles, their authorizations, the
 /// right to create them, a schema a role owns, defined there as the role,
 /// and a privilege GRANTED BY CURRENT_ROLE, the log keeping the role
-/// beside each definition, are kept: replayed from the log after stopping without a clean
+/// beside each definition, are kept, replayed from the log after stopping without a clean
 /// close, and read from a checkpoint after one.
 #[test]
 fn roles_are_kept_as_the_database_opens_again() {

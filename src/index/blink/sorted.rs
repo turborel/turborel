@@ -1,6 +1,6 @@
-//! \[DESIGN\] A group's entries put in key order (RULES.md D1235): each
-//! encoded as `insert_from` encodes it, sorted, and written a leaf's run
-//! at a time (`BLinkTree::update_sorted`), each alone or not as
+//! \[DESIGN\] A group's entries put in key order (RULES.md D1235). Each is
+//! encoded as `insert_from` encodes it. They are sorted and written a
+//! leaf's run at a time (`BLinkTree::update_sorted`), each alone or not as
 //! `insert_from` says of it.
 
 use super::value::{count_of, hint_for, put_value_of};
@@ -10,8 +10,8 @@ use crate::index::Key;
 use crate::storage::RowId;
 
 impl BLinkIndex {
-    /// `insert_from` of each of `entries`, in key order: whether each, in
-    /// the order given, was alone.
+    /// `insert_from` of each of `entries`, in key order. It says whether
+    /// each, in the order given, was alone.
     pub(super) fn sorted(&self, entries: &[(Key, RowId)]) -> Result<Vec<bool>> {
         let encoded = entries.iter().map(|(key, row)| self.entry(key, *row)).collect::<Result<Vec<_>>>()?;
         let mut order: Vec<usize> = (0..entries.len()).collect();

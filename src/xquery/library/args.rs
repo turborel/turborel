@@ -4,6 +4,8 @@
 //! number promoted [XQuery Appendix B.1], a URI promoted to a string; and
 //! the values a function returns.
 
+use std::borrow::Cow;
+
 use super::super::collation::Collator;
 use super::super::error::{ErrorCode, beyond, error};
 use super::super::functions::Context;
@@ -333,10 +335,10 @@ pub fn context_node(focus: &Context<'_>) -> Result<Node> {
 /// # Errors
 ///
 /// err:FONC0001 if it is not given and there is no context item.
-pub fn or_context(args: &[Sequence], n: usize, focus: &Context<'_>) -> Result<Sequence> {
+pub fn or_context<'a>(args: &'a [Sequence], n: usize, focus: &Context<'_>) -> Result<Cow<'a, Sequence>> {
     match args.get(n) {
-        Some(given) => Ok(given.clone()),
-        None => Ok(Sequence::new(vec![context_item(focus)?.clone()])),
+        Some(given) => Ok(Cow::Borrowed(given)),
+        None => Ok(Cow::Owned(Sequence::new(vec![context_item(focus)?.clone()]))),
     }
 }
 
@@ -347,10 +349,10 @@ pub fn or_context(args: &[Sequence], n: usize, focus: &Context<'_>) -> Result<Se
 ///
 /// err:FONC0001 if it is not given and there is no context item;
 /// err:FOTY0011 if it is not given and the context item is no node.
-pub fn or_context_node(args: &[Sequence], n: usize, focus: &Context<'_>) -> Result<Sequence> {
+pub fn or_context_node<'a>(args: &'a [Sequence], n: usize, focus: &Context<'_>) -> Result<Cow<'a, Sequence>> {
     match args.get(n) {
-        Some(given) => Ok(given.clone()),
-        None => Ok(Sequence::new(vec![Item::Node(context_node(focus)?)])),
+        Some(given) => Ok(Cow::Borrowed(given)),
+        None => Ok(Cow::Owned(Sequence::new(vec![Item::Node(context_node(focus)?)]))),
     }
 }
 

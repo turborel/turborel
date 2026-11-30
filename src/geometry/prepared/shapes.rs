@@ -1,8 +1,8 @@
 //! A prepared polygon's edges, filed once in a grid over its envelope
 //! (`crossing/buckets.rs`), so each line or polygon tested against it probes
 //! only the filed edges near its own. The decision is the closed point
-//! sets' intersection: some pair of edges meets, or a first vertex of one
-//! shape is not outside the other, part by part.
+//! sets' intersection. They meet if some pair of edges meets, or if a first
+//! vertex of one shape is not outside the other, part by part.
 
 use std::sync::Arc;
 
@@ -19,9 +19,9 @@ pub(super) struct FiledEdges {
 }
 
 impl FiledEdges {
-    /// Files every edge of `shape`, a polygon or multipolygon with
-    /// envelope `envelope`; none for another kind, a grid that cannot be
-    /// exact, or a refused reservation.
+    /// Files every edge of `shape`, a polygon or multipolygon with envelope
+    /// `envelope`. None for another kind, a grid that cannot be exact, or a
+    /// refused reservation.
     pub(super) fn new(shape: &Shape, envelope: Bounds, budget: &Arc<MemoryBudget>) -> Option<Box<Self>> {
         let rings = rings(shape)?;
         let edges = rings.iter().map(|ring| ring.len().saturating_sub(1)).sum();
@@ -32,7 +32,7 @@ impl FiledEdges {
 
     /// Whether `other`, a line or polygon or a multi-part one of them,
     /// meets the prepared polygon `shape`, placing points in it by
-    /// `locate`; none for another kind or where the grid declines.
+    /// `locate`. None for another kind or where the grid declines.
     pub(super) fn meets(&self, shape: &Shape, other: &Shape, locate: &dyn Fn(Point) -> Location) -> Option<bool> {
         match other {
             Shape::Line(line) => {

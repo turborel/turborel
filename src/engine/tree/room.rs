@@ -5,10 +5,10 @@
 //! removed and added again, as a row's versions and its index entries
 //! are, would be built again at nearly every write, each change leaving a
 //! little more garbage than the room the next one needs. So garbage is
-//! reclaimed only once it is a share of the page worth a node built
-//! again, and a node short of that with no room splits, as one full of
-//! live entries does; its halves have room for many writes before either
-//! is built again or splits.
+//! reclaimed only once it is a share of the page worth building the node
+//! again. A node short of that with no room splits, as one full of live
+//! entries does. Its halves have room for many writes before either is
+//! built again or splits.
 
 use super::node::{self, Node};
 use super::{BLinkTree, NodeLock, Slot, starts_run};
@@ -16,11 +16,11 @@ use crate::error::Result;
 
 /// \[DESIGN\] The share of its page a node's garbage must reach before a
 /// write that needs the room builds the node again rather than splitting
-/// it: an eighth, so a node is built again at most once per eighth of a
-/// page of entries replaced or removed (`BLinkTree::reclaims`).
+/// it. It is an eighth, so a node is built again at most once per eighth of
+/// a page of entries replaced or removed (`BLinkTree::reclaims`).
 const RECLAIMED_SHARE: usize = 8;
 /// \[DESIGN\] The fewest entries a node splits with rather than being
-/// built again: a split needs two entries a side, the separator's and one
+/// built again. A split needs two entries a side, the separator's and one
 /// past it.
 const FEWEST_SPLIT: usize = 4;
 
@@ -34,19 +34,19 @@ pub(super) struct Room {
     pub(super) run: bool,
     /// Whether its garbage is reclaimed for the room (`reclaims`).
     pub(super) reclaim: bool,
-    /// Whether building it again gives it room for certain: its garbage
-    /// reclaimed, or its prefix shortened for the key. A prefix that may
+    /// Whether building it again gives it room for certain, as its garbage
+    /// is reclaimed or its prefix shortened for the key. A prefix that may
     /// be longer is looked for only once the entry does not fit
     /// (`compactable`).
     pub(super) rebuild: bool,
 }
 
 /// Whether building the node `page` holds again may give `slot`'s insert
-/// of `key` room: as `room` found, or its prefix longer, as keys added
-/// since it was built share more. Asked only of an entry that does not
-/// fit in place: the prefix a node built again would keep takes its first
-/// key, its last and `key` compared whole, two by two, which an insert
-/// that fits need not pay.
+/// of `key` room, as `room` found, or by a longer prefix, as keys added
+/// since it was built share more. It is asked only of an entry that does
+/// not fit in place. The prefix a node built again would keep takes its
+/// first key, its last and `key` compared whole, two by two, which an
+/// insert that fits need not pay.
 pub(super) fn compactable(page: &[u8], room: &Room, key: &[u8], slot: Slot) -> Result<bool> {
     if room.run || !matches!(slot, Slot::Insert(_)) {
         return Ok(false);
@@ -56,8 +56,8 @@ pub(super) fn compactable(page: &[u8], room: &Room, key: &[u8], slot: Slot) -> R
 
 impl BLinkTree {
     /// What `slot`'s change of `key` to `value` needs of node `node`,
-    /// owned as `held`; none if the value is written over in place, of
-    /// its length or shorter.
+    /// owned as `held`. None if the value is written over in place, as it
+    /// is of the old value's length or shorter.
     pub(super) fn room(&self, held: &NodeLock<'_>, node: &Node<'_>, (key, value): (&[u8], &[u8]), slot: Slot) -> Result<Option<Room>> {
         let stored = node::stored(node, key, value);
         // The node's keys grow by what its prefix loses, if the key does
@@ -81,17 +81,18 @@ impl BLinkTree {
     }
 
     /// \[DESIGN\] Whether node `node`'s garbage is reclaimed, by building it
-    /// again, when an entry needs the room: once it is `RECLAIMED_SHARE`
-    /// of the page, or the node has too few entries to split. A node built
-    /// again for less would be built again at nearly every write once
-    /// full, each replaced or removed entry leaving a little more.
+    /// again, when an entry needs the room. It is once the garbage is an
+    /// eighth of the page (`RECLAIMED_SHARE`), or once the node has too few
+    /// entries to split. A node built again for less would be built again
+    /// at nearly every write once full, each replaced or removed entry
+    /// leaving a little more.
     pub(super) fn reclaims(&self, node: &Node<'_>) -> bool {
         node.garbage().saturating_mul(RECLAIMED_SHARE) >= self.capacity || node.len() < FEWEST_SPLIT
     }
 
     /// Whether an entry of `key`, `added` bytes whole, fits the node `page`
     /// holds once it is built again, its garbage gone and its prefix what
-    /// its first and last keys now share (RULES.md D500); if it does, the
+    /// its first and last keys now share (RULES.md D500). If it does, the
     /// node is left built again.
     pub(super) fn fits_compacted(&self, page: &mut Vec<u8>, key: &[u8], added: usize) -> Result<bool> {
         let compacted = node::compact_in(page, self.capacity)?;

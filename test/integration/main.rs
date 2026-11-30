@@ -1,5 +1,5 @@
-//! Integration tests: the library seen from outside, through its public API
-//! only. One test binary, one module per area (see RULES.md, "Project
+//! Integration tests. They see the library from outside, through its public
+//! API only. One test binary, one module per area (see RULES.md, "Project
 //! layout"). Every test traces to its requirements with a
 //! `/// Verifies:` line.
 //!
@@ -33,6 +33,7 @@ mod adjacency_index;
 mod alike_runs;
 mod alter_columns;
 mod certified_columns;
+mod character_set_usage;
 mod collated_indexes;
 mod collation_derivation;
 mod collation_usage;
@@ -43,16 +44,15 @@ mod column_storage;
 mod commit_restore;
 mod commit_visibility;
 mod common;
+mod compiled_order_entry;
 mod compiled_points;
 mod compiled_procedures;
-mod compiled_tpcc;
 mod compiled_writes;
 mod composite_columns;
 mod computed_keys;
 mod concepts;
-/// The fixtures over a database and the suites every log passes, written
-/// once in `support/` for the tests of the replicated log too (RULES.md
-/// R-TEST-10), included so for the same reason.
+/// The fixtures over a database, written once in `support/` for the tests
+/// of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/database.rs"]
 mod database;
 /// The plug-in type of the tests, written once in `support/` (RULES.md
@@ -64,6 +64,8 @@ mod ident;
 /// in `support/` for a kernel crate's tests too (RULES.md R-TEST-10).
 #[path = "../../support/src/kernels.rs"]
 mod kernel_contract;
+/// The suites every log passes, written once in `support/` for the tests
+/// of the replicated log too (RULES.md R-TEST-10).
 #[path = "../../support/src/logs.rs"]
 mod logs;
 
@@ -100,6 +102,7 @@ mod call_modes;
 mod call_outputs;
 mod cancel;
 mod candidate_keys;
+mod case_folding;
 mod char_strings;
 mod check_rebind;
 mod checkpoint_phases;
@@ -269,6 +272,7 @@ mod log_buffer;
 mod log_durability;
 mod log_sync;
 mod looped_parts;
+mod made_discarded;
 mod manifest_settings;
 mod marked_semi;
 mod measured_columns;
@@ -407,6 +411,7 @@ mod settings;
 mod shared_groupings;
 mod short_name_views;
 mod sided_pairs;
+mod similar;
 mod simple_features;
 mod single_keys;
 mod sketches;
@@ -415,6 +420,7 @@ mod spatial_catalog;
 mod spatial_constructors;
 mod spatial_conversions;
 mod spatial_flat;
+mod spatial_geodetic;
 mod spatial_index;
 mod spatial_lr;
 mod spatial_lr_elements;

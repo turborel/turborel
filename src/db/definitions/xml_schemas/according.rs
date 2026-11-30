@@ -4,20 +4,20 @@
 //! XML type of XMLSCHEMA [§6.1 SR4], XMLVALIDATE [§6.20 SR2] and IS VALID
 //! [§8.5 SR4] name one.
 //!
-//! \[DESIGN\] Implementation-defined choices, RULES.md D106:
+//! \[DESIGN\] Implementation-defined choices (RULES.md D106).
 //!
-//! - Registered XML Schemas are identified by their names [§4.2.6], not by
-//!   target namespace and schema location, so `<XML valid according to
-//!   URI>` takes SR2b ii: of the registered XML Schemas of the target
+//! - Registered XML Schemas are identified by their names \[§4.2.6\], not
+//!   by target namespace and schema location. So `<XML valid according to
+//!   URI>` takes SR2b ii. Of the registered XML Schemas of the target
 //!   namespace that the user may use, and of the schema location if one
-//!   is written, the one of the least name, schema then identifier,
-//!   which is repeatable as the rule asks [SR2b ii 1]. The permanently
-//!   registered ones come last.
+//!   is written, it takes the one of the least name, schema then
+//!   identifier. That is repeatable, as the rule asks \[SR2b ii 1\]. The
+//!   permanently registered ones come last.
 //! - The registered XML Schema shall have the namespace the element clause
-//!   indicates, and the global element declaration it names [SR4b, SR4d
-//!   iii]: one that has not raises, as the type or clause is bound, the
-//!   exception GR1 would raise of it, SQLSTATE 2201M or 2201N, as no
-//!   registered XML Schema changes once registered.
+//!   indicates, and the global element declaration it names \[SR4b, SR4d
+//!   iii\]. One that has not raises the exception GR1 would raise of it,
+//!   SQLSTATE 2201M or 2201N, as the type or clause is bound. That is
+//!   sound because no registered XML Schema changes once registered.
 
 use std::sync::Arc;
 
@@ -75,18 +75,18 @@ impl State {
         })
     }
 
-    /// [§11.6] What `according` indicates, its `<registered XML Schema
+    /// \[§11.6\] What `according` indicates, its `<registered XML Schema
     /// name>` in schema `schema` if it names none, for the cell `who`, as
-    /// AR1 says which. Of a definition bound again, its URI was made the
-    /// ID of the one it indicated as it was created [§4.2.6]
+    /// AR1 says. For a definition bound again, its URI was made the ID of
+    /// the one it indicated as it was created \[§4.2.6\]
     /// (`binder/xml/pinned.rs`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it indicates no registered XML Schema [SR1, SR2c];
-    /// -104 if `who` may not use it \[AR1\]; SQLSTATE 2201M if it has no
-    /// namespace ENSURI, 2201N no global element declaration EN [SR4b,
-    /// SR4d iii, GR1].
+    /// SQLCODE -103 if it indicates no registered XML Schema \[SR1, SR2c\].
+    /// SQLCODE -104 if `who` may not use it \[AR1\]. SQLSTATE 2201M if it
+    /// has no namespace ENSURI, and 2201N if it has no global element
+    /// declaration EN \[SR4b, SR4d iii, GR1\].
     pub(crate) fn indicated(&self, according: &XmlValidAccording, (schema, who): (&str, Who<'_>)) -> Result<Indicated> {
         let name = match &according.what {
             XmlValidWhat::Id(written) => qualify(written, schema),
@@ -95,7 +95,7 @@ impl State {
         may_use(&*self.catalog, &name, who)?;
         let not_read = || SqlError::new(Code::Api, format!("[DESIGN] registered XML Schema {name} is not read"));
         let (target_namespace, read) = if let Some(p) = permanent(&name) {
-            (p.target_namespace.to_owned(), components(p.target_namespace).ok_or_else(not_read)?)
+            (p.target_namespace.to_owned(), components(p.target_namespace)?.ok_or_else(not_read)?)
         } else {
             let desc = self.catalog.xml_schema(&name).ok_or_else(|| missing(&name))?;
             (desc.target_namespace.clone(), desc.schema.clone().ok_or_else(not_read)?)
@@ -104,9 +104,14 @@ impl State {
         Ok(Indicated { name, schema: read, namespace, element })
     }
 
-    /// [§11.6 SR2b ii] The registered XML Schema of target namespace
+    /// \[§11.6 SR2b ii\] The registered XML Schema of target namespace
     /// `namespace`, and of schema location `location` if written, that
-    /// `who` may use, of the least name, the permanently registered last;
+    /// `who` may use. It is the one of the least name, the permanently
+    /// registered last.
+    ///
+    /// # Errors
+    ///
+    /// SQLCODE -103 if there is none.
     fn of_namespace(&self, (namespace, location): (&str, Option<&str>), who: Who<'_>) -> Result<QualifiedName> {
         let of = |target: &str, at: &str| target == namespace && location.is_none_or(|l| l == at);
         let catalog = &*self.catalog;
@@ -138,11 +143,11 @@ fn missing(name: &QualifiedName) -> SqlError {
     SqlError::new(Code::SyntaxRule, format!("[ISO/IEC 9075-14:2006 draft §11.6 SR1] there is no registered XML Schema {name}"))
 }
 
-/// [§11.6 SR4] The namespace ENSURI and NCName EN `according`'s element
-/// clause indicates of the registered XML Schema `name` of target
-/// namespace NSURI `target_namespace`, read as `read`: ENSURI the clause's,
-/// else NSURI \[SR4a\]; each that RXS has, as turborel requires \[SR4b,
-/// SR4d iii\], else the exception of GR1.
+/// \[§11.6 SR4\] The namespace ENSURI and NCName EN that `according`'s
+/// element clause indicates of the registered XML Schema `name`, of target
+/// namespace NSURI `target_namespace`, read as `read`. ENSURI is the
+/// clause's, or else NSURI \[SR4a\]. Each must be one RXS has, as turborel
+/// requires \[SR4b, SR4d iii\], or else the exception of GR1 is raised.
 fn element_clause(
     according: &XmlValidAccording,
     (name, target_namespace): (&QualifiedName, &str),

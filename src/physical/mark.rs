@@ -1,13 +1,13 @@
-//! \[DESIGN\] Mark joins planned (RULES.md D642): each row of the left
-//! operand, in its order, with its mark, true, false or unknown
-//! (`logical/mark.rs`).
+//! \[DESIGN\] Mark joins planned (RULES.md D642). A mark join gives each
+//! row of the left operand, in its order, with its mark, true, false or
+//! unknown (`logical/mark.rs`).
 //!
 //! * A hash mark join builds the right's rows by the equalities of a column
 //!   of each operand that its condition holds, its keys, and, when the
 //!   comparison it marks by is an AND of such equalities, as of IN, by
 //!   those too, its marks. A right row of a null mark value is kept apart
 //!   by its keys, on the null list of Neumann, Leis and Kemper (BTW 2017,
-//!   §5.6): it makes the comparison unknown, never false, for every left
+//!   §5.6). It makes the comparison unknown, never false, for every left
 //!   row of its keys (`exec/join/mark.rs`).
 //! * A nested-loop mark join, of a condition of no equality, holds the
 //!   right's rows and reads them for each left row until one makes the
@@ -51,7 +51,7 @@ pub struct MarkJoin {
     /// none.
     pub marks: Vec<JoinKey>,
     /// The comparison whose truth values the mark ORs, over the pair's
-    /// columns; none of EXISTS.
+    /// columns, or none of EXISTS.
     pub compared: Option<Cond>,
     /// The degrees of `left` and `right`.
     pub widths: (usize, usize),

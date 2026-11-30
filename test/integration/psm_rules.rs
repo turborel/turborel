@@ -1,19 +1,13 @@
 //! The Syntax and General Rules of SQL/PSM assignments, RETURN and SIGNAL
 //! [ISO/IEC 9075-4:2006 draft §14.5, §17.2; ISO/IEC 9075-2:2023 §6.25,
-//! §16.2] (Features P002, T051): a row assigned to a list of targets, a
+//! §16.2] (Features P002, T051). A row assigned to a list of targets, a
 //! field of a row variable assigned, and each refused as its rules say.
 
-use turborel::db::{Database, Session};
+use turborel::db::Session;
 use turborel::error::Code;
 
 use crate::common::failure;
-
-/// Schema A: T (K, N).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db
-}
+use crate::common::made::defined;
 
 /// The rows of `query` in `s`, each its values as text joined by commas.
 fn rows(s: &Session, query: &str) -> Vec<String> {
@@ -44,7 +38,7 @@ fn fields_and_rows_assigned_14_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.5 SR1b, GR4a,
-/// SR1f; ISO/IEC 9075-2:2023 §9.2 SR2, §6.25 SR1, SR2] refused: a field of
+/// SR1f; ISO/IEC 9075-2:2023 §9.2 SR3, §6.25 SR1, SR2] the rules refuse a field of
 /// a null row assigned (2202A); a field of a variable of no row type, or
 /// one its row type has not, a row of more values than targets, and a
 /// value its target cannot store (SQLCODE -103); a row subquery of two
@@ -63,7 +57,7 @@ fn assignments_refused_14_5() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §16.2 SR1, SR3; ISO/IEC
-/// 9075-4:2006 draft §17.2 SR1a ii, SR3] refused (SQLCODE -103): RETURN
+/// 9075-4:2006 draft §17.2 SR1a ii, SR3] refused (SQLCODE -103). RETURN
 /// outside a function's body, RETURN of a value of a type not the
 /// function's, SIGNAL of a condition not declared, and MESSAGE_TEXT set to
 /// a value not a character string.

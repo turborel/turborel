@@ -1,4 +1,5 @@
-//! Every node reachable: no back edge lost to contention or maintenance.
+//! Every node stays reachable, with no back edge lost to contention or
+//! maintenance.
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,7 +34,7 @@ fn churn(hnsw: &Hnsw, v: &[f32], i: usize) {
 }
 
 /// Verifies: [DESIGN] a back edge that keeps changing is kept, not
-/// dropped: four writers inserting into one small region at once, while
+/// dropped. Four writers inserting into one small region at once, while
 /// maintenance repairs tombstones and swaps in renumbered graphs, leave
 /// every live node reachable from the entry.
 #[test]
@@ -80,12 +81,12 @@ fn counted(hnsw: &Hnsw) -> bool {
 }
 
 /// Verifies: [DESIGN] a back edge's reselection never lets go of a
-/// node's last incoming edge (RULES.md D97): inserted one by one at M 2
+/// node's last incoming edge (RULES.md D97). Inserted one by one at M 2
 /// and 3, where a full list is chosen again at almost every insert, and
 /// then repaired, every live node stays reachable from the entry, and
-/// the incoming counts kept are those the lists give. A regression test,
-/// failing without the shelter, as a full list's reselection let go of
-/// nodes it alone linked to.
+/// the incoming counts kept are those the lists give. A regression test.
+/// Without the shelter, a full list's reselection lets go of nodes it alone
+/// links to, and this test fails.
 #[test]
 fn hnsw_reselection_keeps_every_node_reachable() {
     let dims = 8;

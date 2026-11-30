@@ -1,10 +1,10 @@
 //! Unit tests of the entries a forward scan copies at each read (RULES.md
-//! D855, `scan.rs`): one, then a few, then whole leaves, each entry given
+//! D855, `scan.rs`). One, then a few, then whole leaves, each entry given
 //! once and in order whatever is read again.
 
 use super::*;
 
-/// Verifies: [DESIGN] RULES.md D855: a forward scan copies one entry at
+/// Verifies: [DESIGN] RULES.md D855. A forward scan copies one entry at
 /// its first read, sixteen at its second, and the rest of the leaf at its
 /// third, giving every key once, in order; a scan of one key copies one
 /// entry and ends; a backward scan takes whole leaves.
@@ -33,7 +33,7 @@ fn a_forward_scan_copies_one_entry_then_a_few_then_leaves() {
     assert_eq!(back.count(), 299);
 }
 
-/// Verifies: [DESIGN] RULES.md D855, Lehman and Yao 1981 §4: a leaf that
+/// Verifies: [DESIGN] RULES.md D855, Lehman and Yao 1981 §4. A leaf that
 /// splits, or loses entries, between a scan's reads of it gives each key
 /// it still holds past the last one given once, in order, from it or from
 /// the leaves to its right.

@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The statistics a plug-in asks of the database (RULES.md
-//! D279): a table's and each of its columns', one column's, or an
-//! index's, as the newest state of the database keeps them, the same the
-//! planner reads. A table not analyzed, or an engine that keeps none,
-//! answers none known. Privileges are the pool's to check
-//! (`Pool::statistics`): a call that runs SQL is answered by its user's,
+//! D279). It may ask a table's and each of its columns', one column's, or
+//! an index's. They are as the newest state of the database keeps them,
+//! the same the planner reads. A table not analyzed, or an engine that
+//! keeps none, answers none known. The pool checks privileges
+//! (`Pool::statistics`). A call that runs SQL is answered by its user's,
 //! another by the server's, as extensions run (D173).
 
 use super::super::{Database, State, qualified_name};
@@ -13,8 +13,8 @@ use crate::plugin::host::Answered;
 use crate::plugin::payload::statistics::{Asked, IndexAnswer, TableAnswer, answer_of, or_unknown, put_index, put_table};
 
 impl Database {
-    /// Registers what answers the statistics plug-ins ask: the newest
-    /// state's, while the database is open.
+    /// Registers what answers the statistics plug-ins ask. It answers from
+    /// the newest state, while the database is open.
     pub(in crate::db) fn serve_statistics(&self) {
         let weak = self.downgrade();
         if let Ok(st) = self.snapshot() {

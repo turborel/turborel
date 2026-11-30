@@ -117,7 +117,7 @@ fn distances_bound_the_geometry_at_extreme_scales() {
 }
 
 /// Verifies: [DESIGN] Enlarging a node cannot increase its search lower
-/// bound: every sampled descendant remains reachable by distance pruning.
+/// bound. Every sampled descendant remains reachable by distance pruning.
 #[test]
 fn enclosing_bounds_do_not_prune_nearer_children() {
     let query = Bounds::point([-3.0_f64, 11.0_f64]).unwrap();

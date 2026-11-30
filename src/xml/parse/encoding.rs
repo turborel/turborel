@@ -1,15 +1,15 @@
-//! A binary string decoded to the characters it encodes [XML §4.3.3]: its
-//! encoding told by its byte order mark or its first octets [XML 1.0
+//! A binary string decoded to the characters it encodes [XML §4.3.3]. Its
+//! encoding is told by its byte order mark or its first octets [XML 1.0
 //! Appendix F.1] [XML 1.1 Appendix E.1], then by the encoding its
-//! declaration names, matched
-//! case-insensitively.
+//! declaration names, matched case-insensitively.
 //!
 //! turborel reads UTF-8 and UTF-16, as every processor does [XML §4.3.3],
-//! and UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII; another encoding is
+//! and UTF-16BE, UTF-16LE, ISO-8859-1 and US-ASCII. Another encoding is
 //! one it is unable to process, a fatal error [XML §4.3.3]. A text in
-//! UTF-16 begins with a byte order mark; one in UTF-16BE or UTF-16LE has
+//! UTF-16 begins with a byte order mark. One in UTF-16BE or UTF-16LE has
 //! none, and declares its encoding.
 
+use super::decl::{CLOSE, ENCODING, OPEN};
 use crate::xml::chars::is_space;
 
 /// The encodings read, by their IANA names.
@@ -40,9 +40,9 @@ const BIG_OPEN: [u8; 4] = [0, 0x3C, 0, 0x3F];
 /// `<?` in a little-endian one.
 const LITTLE_OPEN: [u8; 4] = [0x3C, 0, 0x3F, 0];
 /// The octets that begin a declaration in an encoding of ASCII's.
-const ASCII_OPEN: &[u8] = b"<?xml";
+const ASCII_OPEN: &[u8] = OPEN.as_bytes();
 /// The octets that end it.
-const ASCII_CLOSE: &[u8] = b"?>";
+const ASCII_CLOSE: &[u8] = CLOSE.as_bytes();
 /// The last octet of ASCII.
 const ASCII_LAST: u8 = 0x7F;
 
@@ -50,8 +50,9 @@ const ASCII_LAST: u8 = 0x7F;
 ///
 /// # Errors
 ///
-/// Why they encode none: an encoding not read, a declaration of another
-/// encoding than theirs, or octets not of their encoding [XML §4.3.3].
+/// Why they encode none. That is an encoding not read, a declaration of
+/// another encoding than theirs, or octets not of their encoding [XML
+/// §4.3.3].
 pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
     if UCS_4_MARKS.iter().any(|mark| bytes.starts_with(mark)) {
         return Err(unread("UCS-4"));
@@ -85,6 +86,11 @@ pub(super) fn decode(bytes: &[u8]) -> Result<String, String> {
         UTF_8 => utf8(bytes),
         ISO_8859_1 => Ok(bytes.iter().map(|&b| char::from(b)).collect()),
         US_ASCII => ascii(bytes),
+        // Read, but not from octets of an 8-bit encoding, which a text in
+        // one of them would not begin with.
+        UTF_16 | UTF_16BE | UTF_16LE => Err(format!(
+            "the binary string begins in an 8-bit encoding and declares the encoding '{name}', which its octets are not in [XML §4.3.3]"
+        )),
         _ => Err(unread(name)),
     }
 }
@@ -97,9 +103,9 @@ fn unread(name: &str) -> String {
 /// The encoding the declaration that begins `text` names, if it names
 /// one [XML §4.3.3 \[80\]].
 fn encoding_of(text: &str) -> Option<&str> {
-    let declaration = text.strip_prefix("<?xml").filter(|d| d.starts_with(is_space))?;
-    let declaration = declaration.split_once("?>").map_or(declaration, |(d, _)| d);
-    let value = declaration.split_once("encoding")?.1.trim_start_matches(is_space).strip_prefix('=')?.trim_start_matches(is_space);
+    let declaration = text.strip_prefix(OPEN).filter(|d| d.starts_with(is_space))?;
+    let declaration = declaration.split_once(CLOSE).map_or(declaration, |(d, _)| d);
+    let value = declaration.split_once(ENCODING)?.1.trim_start_matches(is_space).strip_prefix('=')?.trim_start_matches(is_space);
     let quote = value.chars().next().filter(|&q| q == '"' || q == '\'')?;
     value.get(1..)?.split_once(quote).map(|(name, _)| name)
 }

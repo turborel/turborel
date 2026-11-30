@@ -1,8 +1,9 @@
-//! Nearest ordering beyond ascending ST_DISTANCE with FETCH FIRST ONLY:
-//! WITH TIES, OFFSET, further sort keys, filters few rows pass, farthest
-//! first, and a nearest read for each outer row (D85, D135).
+//! Nearest ordering beyond ascending ST_DISTANCE with FETCH FIRST ONLY
+//! (D85, D135). The tests cover WITH TIES, OFFSET, further sort keys,
+//! filters few rows pass, farthest first, and a nearest read for each
+//! outer row.
 
-use super::populated;
+use super::{populated, same_unindexed};
 use crate::common::rows;
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -10,25 +11,15 @@ use turborel::params::Params;
 /// Each query's rows, its plan holding a nearest read of SHAPES_G or not
 /// as `nearest` says, then the same rows once the index is dropped.
 fn indexed_then_scanned(db: &Database, a: &Session, queries: &[(&str, bool)]) -> Vec<Vec<String>> {
-    let mut results = Vec::new();
-    for (query, nearest) in queries {
-        let plan = a.physical_plan(query, &Params::new()).unwrap();
-        assert_eq!(plan.contains("NearestScan A.SHAPES using SHAPES_G"), *nearest, "{query}\n{plan}");
-        results.push(rows(a, query).unwrap());
-    }
-    a.commit().unwrap();
-    db.drop_index("SHAPES_G").unwrap();
-    for ((query, _), expected) in queries.iter().zip(&results) {
-        assert!(!a.physical_plan(query, &Params::new()).unwrap().contains("SHAPES_G"));
-        assert_eq!(&rows(a, query).unwrap(), expected, "{query}");
-    }
-    results
+    let sql: Vec<&str> = queries.iter().map(|(query, _)| *query).collect();
+    let nearest = |at: usize, plan: &str| plan.contains("NearestScan A.SHAPES using SHAPES_G") == queries[at].1;
+    same_unindexed(db, a, ("SHAPES_G", &sql), (&nearest, &|plan| !plan.contains("SHAPES_G")))
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5] D85, D135: FETCH FIRST WITH
-/// TIES reads the nearest candidates as ONLY does, keeping every row tied
-/// with the last; OFFSET with FETCH, further sort keys and a filter few
-/// rows pass, the search going on until enough do, read them too.
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR5] D85, D135. FETCH FIRST WITH
+/// TIES reads the nearest candidates as ONLY does, and keeps every row tied
+/// with the last. OFFSET with FETCH, further sort keys, and a filter few
+/// rows pass read them too. The search goes on until enough rows pass.
 /// PERCENT needs the count of every row, so it reads the table. Dropping
 /// the index gives the same rows.
 #[test]
@@ -54,10 +45,10 @@ fn nearest_reads_serve_ties_offsets_keys_and_filters() {
     assert_eq!(results[4].len(), 21);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §10.10 GR3] D85, D135: ORDER BY
+/// Verifies: [ISO/IEC 9075-2:2023 §10.10 GR3] D85, D135. ORDER BY
 /// ST_DISTANCE DESC NULLS LAST with FETCH FIRST reads the R-tree farthest
 /// first, by the upper bounds of the distances, with ties, a filter and
-/// further keys; its NULL and empty rows come last. NULLS FIRST, which
+/// further keys. Its NULL and empty rows come last. NULLS FIRST, which
 /// would put them first, reads the table. Dropping the index gives the
 /// same rows.
 #[test]
@@ -81,7 +72,7 @@ fn farthest_first_reads_use_upper_bounds() {
     assert_eq!(results[4], ["2000", "2001", "0"]);
 }
 
-/// Verifies: [ISO/IEC 9075:1992 §7.11 GR2] D85, D135: a subquery ordered
+/// Verifies: [ISO/IEC 9075:1992 §7.11 GR2] D85, D135. A subquery ordered
 /// by the distance to its outer row's geometry, with FETCH FIRST, is
 /// bound to each outer row's value and so reads the R-tree for each, as a
 /// scalar subquery and as the IN subquery giving each row's nearest few.

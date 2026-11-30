@@ -40,7 +40,7 @@ pub(super) fn bank() -> (Arc<InMemoryGraph>, HashMap<ElementId, String>) {
     let p2 = g.vertex(2, &[PHONE]);
     names.insert(p1, "p1".to_owned());
     names.insert(p2, "p2".to_owned());
-    // Accounts by their number less one: t1 is a1 to a3.
+    // Accounts by their number less one, so t1 is a1 to a3.
     let transfers = [(0, 2, 8), (2, 1, 10), (1, 3, 10), (3, 5, 10), (5, 2, 10), (5, 4, 4), (2, 4, 6), (4, 0, 9)];
     for (i, &(from, to, amount)) in (1_u32..).zip(&transfers) {
         let t = g.edge(10, (a[from], a[to]), true, &[TRANSFER]);
@@ -58,13 +58,13 @@ pub(super) fn bank() -> (Arc<InMemoryGraph>, HashMap<ElementId, String>) {
     (Arc::new(g), names)
 }
 
-/// A vertex filter: property `name` is `value`; none if no name.
+/// A vertex filter that property `name` is `value`, none if no name.
 fn is(g: &Arc<InMemoryGraph>, name: &'static str, value: &'static str) -> Option<crate::graph::program::Filter> {
     let g = Arc::clone(g);
     (!name.is_empty()).then(|| filter(&[], move |b| Ok(g.text(b.element().unwrap(), name) == Some(value))))
 }
 
-/// T1's pattern under `restrictor` and `selector`: Dave's transfers to Aretha.
+/// T1's pattern under `restrictor` and `selector`, Dave's transfers to Aretha.
 fn dave_to_aretha(g: &Arc<InMemoryGraph>, restrictor: Restrictor, selector: Selector) -> PathPattern {
     let pattern = Pattern::Concat(vec![
         node(Some(0), None, is(g, "owner", "Dave")),
@@ -74,7 +74,7 @@ fn dave_to_aretha(g: &Arc<InMemoryGraph>, restrictor: Restrictor, selector: Sele
     PathPattern::new(variables(&["a", "b"], &["t"]), pattern).restrict(restrictor).select(selector)
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T1, T2, T3] [P1 §5.1]: TRAIL gives
+/// Verifies: [EXTENSION] [GS §23.2 T1, T2, T3] [P1 §5.1] TRAIL gives
 /// Dave's three trails to Aretha; ACYCLIC the first two, the third
 /// repeating a3; ANY SHORTEST with no restrictor the one shortest.
 #[test]
@@ -88,7 +88,7 @@ fn t1_t2_t3_restrictors_and_any_shortest() {
     assert_eq!(shortest, ["a6,t5,a3,t2,a2"]);
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T4] [GS §7.4 R7.3]: WALK with no
+/// Verifies: [EXTENSION] [GS §23.2 T4] [GS §7.4 R7.3] WALK with no
 /// selector is refused, GRF-0031, as a Syntax Rule.
 #[test]
 fn t4_walk_without_selector_is_grf_0031() {
@@ -99,7 +99,7 @@ fn t4_walk_without_selector_is_grf_0031() {
     assert!(err.msg.contains("GRF-0031"), "{}", err.msg);
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T5, T6] [P1 §4.5]: path pattern union
+/// Verifies: [EXTENSION] [GS §23.2 T5, T6] [P1 §4.5] path pattern union
 /// dedups c2, City and Country; multiset alternation keeps it twice.
 #[test]
 fn t5_t6_union_dedups_and_alternation_keeps() {
@@ -112,8 +112,8 @@ fn t5_t6_union_dedups_and_alternation_keeps() {
     assert_eq!(spelled(&alternation, &g, &names).unwrap(), ["c1", "c2", "c2"]);
 }
 
-/// T7's pattern: Scott through a blocked account to Charles, the edges
-/// passing `edge`, the blocked test a prefilter or, if `post`, not.
+/// T7's pattern, Scott through a blocked account to Charles. The edges pass
+/// `edge`, and the blocked test is a prefilter or, if `post`, a postfilter.
 fn scott_to_charles(g: &Arc<InMemoryGraph>, edge: Option<&crate::graph::program::Filter>, post: bool) -> PathPattern {
     let step = || times(right(None, None, edge.cloned()), 1, None);
     let q = node(Some(1), label(ACCOUNT), if post { None } else { is(g, "is_blocked", "yes") });
@@ -132,14 +132,14 @@ fn scott_to_charles(g: &Arc<InMemoryGraph>, edge: Option<&crate::graph::program:
     path.postfilter(Arc::new(move |b| Ok(g.text(b.singleton(1).unwrap(), "is_blocked") == Some("yes"))))
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T7, T8] [GS §6.8 R6.4] [P1 §5.2]: a
+/// Verifies: [EXTENSION] [GS §23.2 T7, T8] [GS §6.8 R6.4] [P1 §5.2] a
 /// prefilter is applied before ALL SHORTEST, a postfilter after.
 ///
 /// T7 as printed gives (a1,t1,a3,t2,a2,t3,a4,t4,a6,t5,a3,t7,a5), of 6
 /// edges, but the fixture's t6 (a6 to a5) makes
-/// (a1,t1,a3,t2,a2,t3,a4,t4,a6,t6,a5), of 5, the shortest through a4: it
+/// (a1,t1,a3,t2,a2,t3,a4,t4,a6,t6,a5), of 5, the shortest through a4. It
 /// is what the pattern selects. With the edges kept to amounts over 5M,
-/// dropping t6, the printed path is the one result. T8: the shortest
+/// dropping t6, the printed path is the one result. In T8 the shortest
 /// path, through a3, fails the postfilter, so none is left.
 #[test]
 fn t7_t8_prefilter_before_and_postfilter_after_selector() {
@@ -173,7 +173,7 @@ fn jays_loops(g: &Arc<InMemoryGraph>, multiset: bool) -> PathPattern {
     PathPattern::new(variables(&["a", "c"], &["b"]), pattern).restrict(Restrictor::Trail)
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T9] [P1 §6.1-§6.5]: the running
+/// Verifies: [EXTENSION] [GS §23.2 T9] [P1 §6.1-§6.5] the running
 /// example gives two reduced bindings, loops of 4 and 7 back to Jay, both
 /// ending at c2; with multiset alternation, four.
 #[test]
@@ -186,8 +186,8 @@ fn t9_running_example_reduces_and_deduplicates() {
     assert!(kept.iter().all(|p| p.ends_with("li4,c2")));
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T10] [GS §6.4]: a repeated variable
-/// joins: two accounts sharing a phone, one transferring to the other.
+/// Verifies: [EXTENSION] [GS §23.2 T10] [GS §6.4] a repeated variable
+/// joins. It finds two accounts sharing a phone, one transferring to the other.
 #[test]
 fn t10_repeated_variable_joins() {
     let (g, names) = bank();
@@ -209,7 +209,7 @@ fn t10_repeated_variable_joins() {
     assert_eq!(rows, ["p1,a5,t8,a1", "p2,a3,t2,a2"]);
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T11] [GS §6.3 R6.1]: an edge pattern of
+/// Verifies: [EXTENSION] [GS §23.2 T11] [GS §6.3 R6.1] an edge pattern of
 /// any orientation matches a directed edge once each way.
 #[test]
 fn t11_any_direction_matches_each_way() {
@@ -228,7 +228,7 @@ fn t11_any_direction_matches_each_way() {
     assert_eq!(ends, [(x, y), (y, x)]);
 }
 
-/// Verifies: [EXTENSION] [GS §23.2 T12] [GS §7.4 R7.4] [P1 §5.3]: an
+/// Verifies: [EXTENSION] [GS §23.2 T12] [GS §7.4 R7.4] [P1 §5.3] an
 /// aggregate of an unbounded group in a prefilter is GRF-0032; as a
 /// postfilter the query is allowed and gives nothing.
 #[test]
@@ -258,7 +258,7 @@ fn t12_aggregate_of_unbounded_group_in_prefilter() {
 }
 
 /// Verifies: [EXTENSION] [P1 §5.3] the fixes P1 offers for T12's
-/// prefilter: a restrictor in its brackets, or a bounded quantifier, so
+/// prefilter, a restrictor in its brackets or a bounded quantifier, so
 /// the group read is bounded; and [P1 §4.4] a group's aggregate in a
 /// prefilter reads the elements of its own match.
 #[test]

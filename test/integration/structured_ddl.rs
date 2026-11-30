@@ -1,5 +1,5 @@
 //! Structured types defined, altered and dropped [ISO/IEC 9075-2:2023
-//! §11.51 to §11.60, §11.62; RULES.md D81]: CREATE TYPE with attributes,
+//! §11.51 to §11.60, §11.62; RULES.md D81]. CREATE TYPE with attributes,
 //! a supertype, a reference representation and method specifications,
 //! ALTER TYPE, CREATE METHOD, DROP of a method and DROP TYPE, each refused
 //! by its rule with its SQLCODE and SQLSTATE. Casts, orderings and
@@ -8,6 +8,8 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
+use crate::common::committed_each;
+
 /// A database of schema A, and a session of A.
 fn database() -> (Database, Session) {
     let db = Database::new();
@@ -15,14 +17,6 @@ fn database() -> (Database, Session) {
     db.schema("CREATE SCHEMA AUTHORIZATION B").unwrap();
     let a = db.session("A");
     (db, a)
-}
-
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
 }
 
 /// The SQLCODE class, SQLSTATE and message of the refusal of `sql` in
@@ -48,7 +42,7 @@ fn refused_by(s: &Session, sql: &str, cited: &str) {
 #[test]
 fn a_structured_type_is_defined_11_51() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE POINT AS (X INTEGER, Y INTEGER DEFAULT 0) NOT FINAL",
@@ -60,13 +54,13 @@ fn a_structured_type_is_defined_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR3, SR4, SR6, SR8a, SR8e]
-/// CREATE TYPE of a structured type is refused: of a name a type has, an
+/// CREATE TYPE of a structured type is refused of a name a type has, an
 /// option written twice, FINAL with NOT INSTANTIABLE, a cast option of a
 /// distinct type, and no <finality>.
 #[test]
 fn a_definition_is_refused_by_its_options_11_51() {
     let (_db, a) = database();
-    ok(&a, &["CREATE TYPE POINT AS (X INTEGER) NOT FINAL"]);
+    committed_each(&a, &["CREATE TYPE POINT AS (X INTEGER) NOT FINAL"]);
     refused_by(&a, "CREATE TYPE POINT AS (Y INTEGER) NOT FINAL", "§11.51 SR3");
     refused_by(&a, "CREATE TYPE Q AS (Y INTEGER) NOT FINAL NOT FINAL", "§11.51 SR4");
     refused_by(&a, "CREATE TYPE Q AS (Y INTEGER) NOT INSTANTIABLE FINAL", "§11.51 SR6");
@@ -81,7 +75,7 @@ fn a_definition_is_refused_by_its_options_11_51() {
 #[test]
 fn attributes_and_supertypes_are_checked_11_51() {
     let (_db, a) = database();
-    ok(&a, &["CREATE TYPE POINT AS (X INTEGER) NOT FINAL", "CREATE TYPE LEAF AS (X INTEGER) FINAL"]);
+    committed_each(&a, &["CREATE TYPE POINT AS (X INTEGER) NOT FINAL", "CREATE TYPE LEAF AS (X INTEGER) FINAL"]);
     refused_by(&a, "CREATE TYPE Q AS (X INTEGER, X INTEGER) NOT FINAL", "§11.51 SR8f");
     refused_by(&a, "CREATE TYPE Q UNDER POINT AS (X INTEGER) NOT FINAL", "§11.51 SR8j v");
     refused_by(&a, "CREATE TYPE Q UNDER Q AS (Y INTEGER) NOT FINAL", "§11.51 SR8j i");
@@ -97,23 +91,23 @@ fn attributes_and_supertypes_are_checked_11_51() {
 #[test]
 fn under_is_needed_of_the_supertype_11_51() {
     let (db, a) = database();
-    ok(&a, &["CREATE TYPE POINT AS (X INTEGER) NOT FINAL"]);
+    committed_each(&a, &["CREATE TYPE POINT AS (X INTEGER) NOT FINAL"]);
     let b = db.session("B");
     let (code, _, msg) = refused(&b, "CREATE TYPE B.Q UNDER A.POINT AS (Y INTEGER) NOT FINAL");
     assert_eq!(code, Code::Privilege, "{msg}");
-    ok(&a, &["GRANT UNDER ON TYPE POINT TO B"]);
-    ok(&b, &["CREATE TYPE B.Q UNDER A.POINT AS (Y INTEGER) NOT FINAL"]);
+    committed_each(&a, &["GRANT UNDER ON TYPE POINT TO B"]);
+    committed_each(&b, &["CREATE TYPE B.Q UNDER A.POINT AS (Y INTEGER) NOT FINAL"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR8b, SR8h, SR8i, SR8k] a
-/// reference representation: REF USING an exact numeric type or a short
+/// reference representation, REF USING an exact numeric type or a short
 /// character string, REF FROM its attributes, REF IS SYSTEM GENERATED;
 /// refused of a subtype, of another type, of a name no attribute's, and
 /// casts to a reference type of no user-defined one.
 #[test]
 fn reference_representations_are_checked_11_51() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE U AS (X INTEGER) NOT FINAL REF USING INTEGER",
@@ -129,7 +123,7 @@ fn reference_representations_are_checked_11_51() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR9b ii, SR9b iii, SR9b viii,
-/// SR9b xi, SR9b xii, SR9b vii] method specifications are checked: STATIC
+/// SR9b xi, SR9b xii, SR9b vii] method specifications are checked. STATIC is
 /// not SELF AS RESULT, a constructor named as its type, parameters named
 /// apart and none SELF, SELF AS RESULT returning the type, no duplicate,
 /// none of an attribute's observer's signature, specific names apart.
@@ -137,7 +131,10 @@ fn reference_representations_are_checked_11_51() {
 fn method_specifications_are_checked_11_51() {
     let (_db, a) = database();
     let t = "CREATE TYPE Q AS (X INTEGER) NOT FINAL ";
-    ok(&a, &[&format!("{t} METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL, STATIC METHOD S () RETURNS INTEGER CONTAINS SQL")]);
+    committed_each(
+        &a,
+        &[&format!("{t} METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL, STATIC METHOD S () RETURNS INTEGER CONTAINS SQL")],
+    );
     let r = "CREATE TYPE R AS (X INTEGER) NOT FINAL ";
     refused_by(&a, &format!("{r} STATIC METHOD M () RETURNS R SELF AS RESULT CONTAINS SQL"), "§11.51 SR9b ii");
     refused_by(&a, &format!("{r} CONSTRUCTOR METHOD OTHER () RETURNS R SELF AS RESULT CONTAINS SQL"), "§11.51 SR9b iii");
@@ -161,8 +158,8 @@ fn method_specifications_are_checked_11_51() {
 #[test]
 fn overriding_methods_are_checked_11_51() {
     let (_db, a) = database();
-    ok(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL"]);
-    ok(&a, &["CREATE TYPE C UNDER P AS (Y INTEGER) NOT FINAL OVERRIDING METHOD M (N INTEGER) RETURNS INTEGER"]);
+    committed_each(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL"]);
+    committed_each(&a, &["CREATE TYPE C UNDER P AS (Y INTEGER) NOT FINAL OVERRIDING METHOD M (N INTEGER) RETURNS INTEGER"]);
     refused_by(&a, "CREATE TYPE D UNDER P AS (Y INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL", "§11.51 SR9b xiv 8");
     refused_by(&a, "CREATE TYPE D UNDER P AS (Y INTEGER) NOT FINAL OVERRIDING METHOD Z (N INTEGER) RETURNS INTEGER", "§11.51 SR9b xv 3");
     refused_by(&a, "CREATE TYPE D UNDER P AS (Y INTEGER) NOT FINAL OVERRIDING METHOD X () RETURNS INTEGER", "§11.51 SR9b xv 5");
@@ -176,7 +173,7 @@ fn overriding_methods_are_checked_11_51() {
 #[test]
 fn a_method_gets_its_body_11_60() {
     let (_db, a) = database();
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TYPE P AS (X INTEGER) NOT FINAL METHOD M (N INTEGER) RETURNS INTEGER CONTAINS SQL",
@@ -190,17 +187,17 @@ fn a_method_gets_its_body_11_60() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.54, §11.55, RULES.md D81] ALTER TYPE
-/// ADD and DROP ATTRIBUTE: refused while a column is of the type; DROP of
+/// ADD and DROP ATTRIBUTE, refused while a column is of the type; DROP of
 /// an inherited attribute, of the only one, or of one not there.
 #[test]
 fn attributes_are_added_and_dropped_11_54() {
     let (_db, a) = database();
-    ok(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TYPE C UNDER P AS (Y INTEGER) NOT FINAL"]);
-    ok(&a, &["ALTER TYPE P ADD ATTRIBUTE Z INTEGER", "ALTER TYPE P DROP ATTRIBUTE Z RESTRICT"]);
+    committed_each(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TYPE C UNDER P AS (Y INTEGER) NOT FINAL"]);
+    committed_each(&a, &["ALTER TYPE P ADD ATTRIBUTE Z INTEGER", "ALTER TYPE P DROP ATTRIBUTE Z RESTRICT"]);
     refused_by(&a, "ALTER TYPE P DROP ATTRIBUTE X RESTRICT", "§11.55 SR3");
     refused_by(&a, "ALTER TYPE C DROP ATTRIBUTE X RESTRICT", "§11.55 SR3");
     refused_by(&a, "ALTER TYPE P ADD ATTRIBUTE Y INTEGER", "§11.51 SR8j v");
-    ok(&a, &["CREATE TABLE T (K C)"]);
+    committed_each(&a, &["CREATE TABLE T (K C)"]);
     refused_by(&a, "ALTER TYPE P ADD ATTRIBUTE W INTEGER", "§11.54 SR4");
 }
 
@@ -209,10 +206,10 @@ fn attributes_are_added_and_dropped_11_54() {
 #[test]
 fn methods_are_added_and_dropped_11_56() {
     let (_db, a) = database();
-    ok(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "ALTER TYPE P ADD METHOD M () RETURNS INTEGER"]);
-    ok(&a, &["CREATE METHOD M () RETURNS INTEGER FOR P RETURN 1"]);
+    committed_each(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "ALTER TYPE P ADD METHOD M () RETURNS INTEGER"]);
+    committed_each(&a, &["CREATE METHOD M () RETURNS INTEGER FOR P RETURN 1"]);
     refused_by(&a, "ALTER TYPE P DROP METHOD M () RESTRICT", "§11.58 SR4");
-    ok(&a, &["DROP METHOD M () FOR P RESTRICT", "ALTER TYPE P DROP METHOD M () RESTRICT"]);
+    committed_each(&a, &["DROP METHOD M () FOR P RESTRICT", "ALTER TYPE P DROP METHOD M () RESTRICT"]);
     refused_by(&a, "ALTER TYPE P DROP METHOD M () RESTRICT", "§11.58 SR3c");
 }
 
@@ -222,9 +219,23 @@ fn methods_are_added_and_dropped_11_56() {
 #[test]
 fn a_structured_type_is_dropped_11_59() {
     let (_db, a) = database();
-    ok(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TYPE C UNDER P AS (Y INTEGER) NOT FINAL"]);
+    committed_each(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TYPE C UNDER P AS (Y INTEGER) NOT FINAL"]);
     refused_by(&a, "DROP TYPE P RESTRICT", "§11.59 SR4c");
-    ok(&a, &["DROP TYPE P CASCADE"]);
-    ok(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TABLE T (K P)"]);
+    committed_each(&a, &["DROP TYPE P CASCADE"]);
+    committed_each(&a, &["CREATE TYPE P AS (X INTEGER) NOT FINAL", "CREATE TABLE T (K P)"]);
     refused_by(&a, "DROP TYPE P RESTRICT", "§11.59 SR4");
+}
+
+/// Verifies: [ISO/IEC 9075-2:2023 §11.51 SR8k] a `<cast to ref>` of a type
+/// with no user-defined reference representation is refused at the cast.
+/// Regression test for a defect found in review. The error was placed at
+/// the start of the statement, as no `<reference type specification>` was
+/// written.
+#[test]
+fn a_cast_to_ref_of_no_user_defined_representation_is_placed_at_the_cast_11_51() {
+    let (_db, a) = database();
+    let sql = "CREATE TYPE Q AS (Y INTEGER) NOT FINAL CAST (SOURCE AS REF) WITH F";
+    let e = a.run(sql).err().unwrap_or_else(|| panic!("{sql} was not refused"));
+    assert_eq!(e.code, Code::SyntaxRule, "{e}");
+    assert_eq!(e.pos, sql.find("CAST"), "{e}");
 }

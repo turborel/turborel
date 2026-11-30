@@ -82,11 +82,11 @@ fn summed(table: &RowTable, horizon: u64) {
     while table.maintain(horizon, true).unwrap() {}
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D29, zone maps: a scan reads only the
-/// zones whose rows its conditions may match, every zone for a column not
-/// kept; a zone an update widened holds the old value while a reader of
-/// it is open, and once summed up after, only the new; a deletion's zone
-/// is narrowed alike; IS NULL reads no zone of no null.
+/// Verifies: [DESIGN] RULES.md D31, D29, zone maps. A scan reads only the
+/// zones whose rows its conditions may match, and every zone for a column
+/// not kept. A zone an update widened holds the old value while a reader
+/// of it is open, and once summed up after, only the new. A deletion's
+/// zone is narrowed alike. IS NULL reads no zone of no null.
 #[test]
 fn zones_skip_what_no_reader_can_match() {
     let files = files();
@@ -99,8 +99,8 @@ fn zones_skip_what_no_reader_can_match() {
     assert!(reads(&table, &text, far), "a column not kept");
     let null = Conjunction(vec![Conjunct::Null { column: 0, not: false }]);
     assert!(!reads(&table, &null, ids[10]), "no null");
-    // The share of the rows a scan reads: those of the zone of 10, out of
-    // the zones' rows; every row for a column not kept.
+    // The share of the rows a scan reads, those of the zone of 10 out of
+    // the zones' rows, and every row for a column not kept.
     let share = table.scan_share(&equal(0, 10));
     let in_zone = ids.iter().filter(|&&id| id.checked_div(ZONE_ROWS) == ids[10].checked_div(ZONE_ROWS)).count();
     let expected = f64::from(u32::try_from(in_zone).unwrap()) / 5000.0_f64;
@@ -131,8 +131,8 @@ fn zones_skip_what_no_reader_can_match() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, zone maps of a table opened whose
-/// zones no checkpoint saved: none is known, so a scan reads every zone,
-/// until the maintenance thread has summed each up; then it skips as
+/// zones no checkpoint saved. None is known, so a scan reads every zone
+/// until the maintenance thread has summed each up. Then it skips as
 /// before.
 #[test]
 fn an_opened_tables_zones_are_known_once_summed() {
@@ -156,7 +156,7 @@ fn an_opened_tables_zones_are_known_once_summed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, zone maps summed up as rows are
-/// written: a zone the maintenance thread sums up as a row is updated or
+/// written. A zone the maintenance thread sums up as a row is updated or
 /// inserted into it, by a transaction open, either reads the row's new
 /// version or is summed up again, so no scan told the row's value skips
 /// the zone that holds it. Each round sets the thread summing up as it
@@ -168,7 +168,7 @@ fn zones_summed_up_meanwhile_hold_every_row_written() {
     let files = files();
     let table = Arc::new(warmed(RowTable::create(&files, &TYPES, TableOptions::default()).unwrap()));
     let first = table.insert(NO_TRANSACTION, row(0)).unwrap();
-    // Rounds asked for, and done, by the thread summing up; 0 asks it to end.
+    // Rounds asked for, and done, by the thread summing up. 0 asks it to end.
     let (asked, done) = (Arc::new(AtomicU64::new(1)), Arc::new(AtomicU64::new(1)));
     let summing = {
         let (table, asked, done) = (Arc::clone(&table), Arc::clone(&asked), Arc::clone(&done));
@@ -213,9 +213,9 @@ fn zones_summed_up_meanwhile_hold_every_row_written() {
     assert_eq!(lost, Vec::<i128>::new(), "rows a scan told their values skips");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, zone maps of versions put back: a row a
+/// Verifies: [DESIGN] RULES.md D31, zone maps of versions put back. A row a
 /// transaction inserted, then deleted, has no version left in its zone
-/// once summed up; the deletion undone, to a savepoint or as a statement
+/// once summed up. The deletion undone, to a savepoint or as a statement
 /// fails, puts the row back and widens its zone to hold it, so a scan
 /// told its value finds it. Without the widening, the zone stayed summed
 /// up without the row (constraints::partial_matches_11_8, of a MATCH
@@ -235,12 +235,12 @@ fn a_version_put_back_is_held_by_its_zone() {
     assert_eq!(found(&table, tx, &equal(0, 77)), vec!["77"], "put back, and held by its zone");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, zone maps of an insert undone: the row
-/// taken out, its zone is stale, and once summed up no longer holds the
-/// row's value, so a scan told it skips the zone again; as a savepoint's
-/// insert is undone too.
+/// Verifies: [DESIGN] RULES.md D31, zone maps of an insert undone. With the
+/// row taken out its zone is stale, and once summed up no longer holds the
+/// row's value, so a scan told it skips the zone again. A savepoint's
+/// insert undone does the same.
 ///
-/// Regression test (R-TEST-7): an insert undone left its zone widened to
+/// Regression test (R-TEST-7). An insert undone left its zone widened to
 /// hold the row taken out, never marked stale, so the maintenance thread
 /// never narrowed it, and every scan told the value read the zone.
 #[test]
@@ -266,11 +266,11 @@ fn an_undone_inserts_zone_is_narrowed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D25, zone maps kept with the table's
-/// pages: saved, as a checkpoint saves them, a table opened knows its
-/// zones with no sum up due, so a scan skips at once; a zone stale when
-/// saved is stale once opened, and narrowed once summed up; a row
-/// recovery writes widens its zone (`apply`); a second save writes the
-/// changed zones again. Zones of row ids past those saved, reserved but
+/// pages. Saved as a checkpoint saves them, a table opened knows its zones
+/// with no sum up due, so a scan skips at once. A zone stale when saved is
+/// stale once opened, and narrowed once summed up. A row recovery writes
+/// widens its zone (`apply`). A second save writes the changed zones
+/// again. Zones of row ids past those saved, reserved but
 /// not saved, are not known, so read, until summed up.
 #[test]
 fn a_tables_zones_saved_are_known_once_opened() {
@@ -306,7 +306,7 @@ fn a_tables_zones_saved_are_known_once_opened() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.18 GR2], RULES.md D31,
-/// D33: a dropped table frees the pages its zone maps were saved in with
+/// D33. A dropped table frees the pages its zone maps were saved in with
 /// the rest, so every page it took is free once it goes.
 #[test]
 fn a_dropped_tables_saved_zones_are_freed() {
@@ -326,9 +326,9 @@ fn a_dropped_tables_saved_zones_are_freed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D48, zone maps saved of a table whose
-/// encodings cannot seal them, not registered: each segment is saved
-/// empty, so the table opened knows none of its zones and sums them up;
-/// a segment malformed, of other columns than the table keeps or sealed
+/// encodings, not registered, cannot seal them. Each segment is saved
+/// empty, so the table opened knows none of its zones and sums them up. A
+/// segment malformed, of other columns than the table keeps or sealed
 /// as no encoding reads, is refused as the table opens (SQLCODE -916).
 #[test]
 fn zones_unsealable_or_malformed_are_not_known() {
@@ -347,7 +347,7 @@ fn zones_unsealable_or_malformed_are_not_known() {
     summed(&opened, u64::MAX);
     assert!(!reads(&opened, &equal(0, -1), 0), "summed up");
     drop(opened);
-    // A segment sealed by no encoding, of 5 columns kept; then one naming
+    // A segment sealed by no encoding, of 5 columns kept, then one naming
     // more encodings than any pipeline holds.
     for stored in [vec![0_u8, 5, 0, 0, 0, 0, 0, 0, 0], vec![255_u8]] {
         *files.pool.write(files.file, segment).unwrap() = stored;
@@ -356,11 +356,11 @@ fn zones_unsealable_or_malformed_are_not_known() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D30, D38, zone maps saved, a failure:
-/// a save, as a checkpoint makes it, whose pool write fails, every frame
-/// held (SQLCODE -918), fails, and marks every segment to be saved again,
-/// that of the table's first rows and that of a row recovery wrote far
-/// past them; the next save writes them all, and the table opened knows
+/// Verifies: [DESIGN] RULES.md D31, D30, D38, a failure of zone maps saved.
+/// A save, as a checkpoint makes it, whose pool write fails with every
+/// frame held (SQLCODE -918), fails and marks every segment to be saved
+/// again. That covers the table's first rows and a row recovery wrote far
+/// past them. The next save writes them all, and the table opened knows
 /// the zones of both as saved, with no sum up.
 #[test]
 fn zones_a_failed_save_left_are_saved_by_the_next() {
@@ -391,13 +391,13 @@ fn zones_a_failed_save_left_are_saved_by_the_next() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D29, D770, zone maps summed up with
-/// no older version read back: a zone a transaction still open left
-/// stale is left as the write widened it, holding the old value and the
-/// new; rolled back, it is narrowed to the version put back; a commit
-/// after the horizon leaves it as it is until the horizon passes it. The
-/// undo store is never read.
+/// no older version read back. A zone a transaction still open left stale
+/// is left as the write widened it, holding the old value and the new.
+/// Rolled back, it is narrowed to the version put back. A commit after the
+/// horizon leaves it as it is until the horizon passes it. The undo store
+/// is never read.
 ///
-/// Regression test (R-TEST-7): a sum up went back through every version
+/// Regression test (R-TEST-7). A sum up went back through every version
 /// of its rows a reader might read, reading the undo store for each, so
 /// the maintenance thread made a share of all its reads under writes.
 #[test]
@@ -433,13 +433,13 @@ fn a_zone_is_summed_up_with_no_older_version_read() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, D29, zone maps summed up at a horizon
-/// read before a collection: the maintenance thread, given a horizon
+/// read before a collection. The maintenance thread, given a horizon
 /// before a commit, sums up a zone the commit's update made stale after
-/// the commit's garbage was collected and the undo store truncated; it
+/// the commit's garbage was collected and the undo store truncated. It
 /// reads at the table's latest collection instead, so it does not go back
 /// to the version removed.
 ///
-/// Regression test (R-TEST-7): it went back to the version removed
+/// Regression test (R-TEST-7). It went back to the version removed
 /// (SQLCODE -916), and that round of maintenance failed.
 #[test]
 fn a_zone_summed_up_at_a_horizon_before_a_collection_reads_at_the_collection() {
@@ -451,7 +451,7 @@ fn a_zone_summed_up_at_a_horizon_before_a_collection_reads_at_the_collection() {
     table.update(tx, id, row(2)).unwrap();
     table.validate(tx, 2).unwrap();
     table.commit(tx, 2);
-    // The horizon was read as 1; the collection at 2 comes first.
+    // The horizon was read as 1, and the collection at 2 comes first.
     table.gc(2, &mut |_, _, _| true).unwrap();
     assert_eq!(table.sum_zones(1, true).map_err(|e| e.code), Ok(true), "summed up, up to date");
     assert!(!reads(&table, &equal(0, 1), id), "narrowed to the commit's version");
@@ -468,13 +468,13 @@ fn zone_rows(table: &RowTable, id: RowId) -> u32 {
     lock_builtin(&table.zones.slots.get(super::zone_at(id)).unwrap().zone).rows
 }
 
-/// Verifies: [DESIGN] RULES.md D31, zone maps: a write stales its zone
+/// Verifies: [DESIGN] RULES.md D31, zone maps. A write stales its zone
 /// only if the version it replaced may leave the zone wider than its
 /// rows. MC/DC of `Zones::loosened`, stale unless the replaced value is
-/// the new one or lies strictly inside the bounds: the replaced value
-/// kept, on the least bound (not stale), against one changed on the
-/// greatest (stale), shows the first; one changed strictly inside (not
-/// stale), against that same change on the greatest, shows the second.
+/// the new one or lies strictly inside the bounds, shows the first by the
+/// replaced value kept on the least bound (not stale) against one changed
+/// on the greatest (stale). One changed strictly inside (not stale),
+/// against that same change on the greatest, shows the second.
 /// A deletion inside stales nothing, one of a bound does.
 #[test]
 fn a_write_inside_its_zones_bounds_stales_nothing() {
@@ -500,12 +500,13 @@ fn a_write_inside_its_zones_bounds_stales_nothing() {
     assert!(stale(&table), "the least value deleted");
 }
 
-/// Verifies: [DESIGN] RULES.md D476, zone maps: a value on the greatest
-/// grown past it, or on the least fallen past it, stales nothing, the zone
-/// widened; one on the greatest shrunk, or on the least grown, stales it; a
-/// bound kept, or a value inside made null, stales nothing; a bound made
-/// null, or a null a value, stales it. MC/DC of `reached`, of each bound:
-/// moved past (reached) against inside (not), a value against a null.
+/// Verifies: [DESIGN] RULES.md D476, zone maps. A value on the greatest
+/// grown past it, or on the least fallen past it, stales nothing, as the
+/// zone is widened. One on the greatest shrunk, or on the least grown,
+/// stales it. A bound kept, or a value inside made null, stales nothing. A
+/// bound made null, or a null made a value, stales it. MC/DC of `reached`,
+/// of each bound, pairs moved past (reached) against inside (not), and a
+/// value against a null.
 #[test]
 fn a_value_growing_past_its_zones_bound_stales_nothing() {
     let table = Arc::new(warmed(RowTable::create(&files(), &TYPES, TableOptions::default()).unwrap()));
@@ -534,9 +535,9 @@ fn a_value_growing_past_its_zones_bound_stales_nothing() {
     assert!(table.update(13, ids[50], row(50)).is_ok() && stale(&table), "a null changed to a value");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D34, zone maps: a zone a write left
+/// Verifies: [DESIGN] RULES.md D31, D34, zone maps. A zone a write left
 /// unsettled but not stale is settled from its rows' newest versions, its
-/// bounds kept, its rows counted again: a deletion inside the bounds
+/// bounds kept, its rows counted again. A deletion inside the bounds
 /// counts one row fewer, leaves the zone not visible to every reader,
 /// and narrows nothing.
 #[test]
@@ -558,13 +559,13 @@ fn a_zone_unsettled_alone_is_settled_with_its_bounds_kept() {
     assert!(reads(&table, &equal(0, 40), ids[40]), "the bounds kept");
 }
 
-/// Verifies: [DESIGN] RULES.md D1163, D31, D34, a zone settled visible to
-/// every reader is saved so: the table opened has it visible, nothing to
-/// settle again and none of its rows read; a zone a write unsettled after
-/// it was settled is saved unsettled, and opens not visible, to be summed
-/// up.
+/// Verifies: [DESIGN] RULES.md D1163, D31, D34. A zone settled visible to
+/// every reader is saved so. The table opened has it visible, with nothing
+/// to settle again and none of its rows read. A zone a write unsettled
+/// after it was settled is saved unsettled, and opens not visible, to be
+/// summed up.
 ///
-/// Regression test (R-TEST-7): every zone opened unsettled, so each start
+/// Regression test (R-TEST-7). Every zone opened unsettled, so each start
 /// read a table's every row again to settle them.
 #[test]
 fn a_zone_saved_settled_visible_opens_so() {

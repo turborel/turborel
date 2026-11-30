@@ -2,43 +2,45 @@
 //! scan is told, judged by the scan itself, a run of a frozen group at a
 //! time, before it decodes the columns the filter does not read. This is
 //! late materialization in the scan (Abadi, Myers, DeWitt and Madden,
-//! "Materialization Strategies in a Column-Oriented DBMS", ICDE 2007). A
-//! conjunct of one column, compared with a constant, IS NULL or IS NOT
-//! NULL, IN or NOT IN constants, or an OR of these, of a column of exact
-//! or approximate numbers, datetimes, truth values or character strings,
-//! is judged over that column's vector as the run decodes it: a comparison
-//! by a kernel, its constant folded to the column's scale once
-//! (`storage::bound`); integers kept as runs once a run; a dictionary's
-//! texts once an entry, its rows then by their codes; texts coded by a
-//! table of symbols compared with the constant in place, no text decoded
-//! (`judged/coded.rs`); anything else a value at a time, as
+//! "Materialization Strategies in a Column-Oriented DBMS", ICDE 2007).
+//!
+//! A conjunct of one column is judged over that column's vector as the
+//! run decodes it. The conjunct is a comparison with a constant, IS NULL
+//! or IS NOT NULL, IN or NOT IN constants, or an OR of these. The column
+//! holds exact or approximate numbers, datetimes, truth values or
+//! character strings. A comparison is judged by a kernel, its constant
+//! folded to the column's scale once (`storage::bound`). Integers kept as
+//! runs are judged once a run. A dictionary's texts are judged once an
+//! entry, and its rows then by their codes. Texts coded by a table of
+//! symbols are compared with the constant in place, no text decoded
+//! (`judged/coded.rs`). Anything else is judged a value at a time, as
 //! `Conjunct::matches_key` judges it, so what the scan keeps is what the
 //! conjunct keeps.
 //!
 //! \[DESIGN\] (RULES.md D1241) The bound of a sort of which only the
-//! first rows are asked for (`Conjunct::Dynamic`) is judged too, as the
-//! test the bound gives of a row as the run is judged
+//! first rows are asked for (`Conjunct::Dynamic`) is judged too. It is
+//! judged as the test the bound gives of a row as the run is judged
 //! (`Threshold::row_test`), a comparison of its column with the value it
-//! holds, and none while it holds no value. So a run's rows past the
-//! bound are left out before the filter's other columns are decoded for
-//! them. The sort would drop each such row, so leaving it out changes
+//! holds, and not at all while it holds no value. So a run's rows past
+//! the bound are left out before the filter's other columns are decoded
+//! for them. The sort would drop each such row, so leaving it out changes
 //! nothing it gives.
 //!
-//! \[DESIGN\] (RULES.md D1187) Of a key that orders character strings
-//! by their octets the bound holds a string, and its test is a
-//! comparison of octets (`Conjunct::Unpadded`), judged as any such
-//! comparison is, of a dictionary's entries, of texts coded by symbols in
-//! place and of plain texts.
+//! \[DESIGN\] (RULES.md D1187) For a key that orders character strings
+//! by their octets the bound holds a string, and its test is a comparison
+//! of octets (`Conjunct::Unpadded`). It is judged as any such comparison
+//! is, of a dictionary's entries, of texts coded by symbols in place, and
+//! of plain texts.
 //!
 //! \[DESIGN\] (RULES.md D1251, D1253) A LIKE or NOT LIKE of a constant
 //! pattern of no `_` is judged of a VARCHAR column's texts where they
-//! lie, a chunk at a time, after the conjuncts that cost less a row:
-//! texts coded by symbols by the pattern's machine stepped a code at a
-//! time (`judged/coded.rs`), a dictionary's entries once each
-//! (`judged/entries.rs`), and other texts by their octets as written.
-//! Its column is never decoded to judge it. Of a CHARACTER column, and
-//! of a chunk that is malformed, it is not judged, and the filter judges
-//! it of the rows given.
+//! lie, a chunk at a time, after the conjuncts that cost less a row.
+//! Texts coded by symbols are judged by the pattern's machine stepped a
+//! code at a time (`judged/coded.rs`), a dictionary's entries once each
+//! (`judged/entries.rs`), and other texts by their octets as written. Its
+//! column is never decoded to judge it. It is not judged of a CHARACTER
+//! column or of a chunk that is malformed, and the filter judges it of the
+//! rows given.
 //!
 //! \[DESIGN\] (RULES.md D1293) A comparison with a constant that the
 //! bounds of every part a run lies in prove true of every row of it is
@@ -57,14 +59,14 @@
 //! column's vector cannot be judged over is left to the filter.
 //!
 //! \[DESIGN\] (RULES.md D1266) Judging a run says which conjuncts it
-//! judged exactly (`Judged::exact`): the conjunct itself evaluated of
-//! every row it was asked of, so it is true of each row kept and the
+//! judged exactly (`Judged::exact`). Such a conjunct was itself evaluated
+//! of every row it was asked of, so it is true of each row kept and the
 //! filter need not judge it of them again. A LIKE whose judging stopped
 //! part way through the run is said to be judged of the rows before the
 //! one it stopped at (`Judged::partly`). A sort's bound is never said to
-//! be judged, as it tightens while the scan runs; nor a LIKE a chunk gave
-//! way under; nor a comparison a sketch's codes answered for some rows;
-//! nor a conjunct not reached because no row was left.
+//! be judged, because it tightens while the scan runs. Nor is a LIKE a
+//! chunk gave way under, a comparison a sketch's codes answered for some
+//! rows, or a conjunct not reached because no row was left.
 
 mod among;
 mod coded;
@@ -97,7 +99,7 @@ use crate::value::{CompOp, DataType, Decimal, Value};
 
 /// \[DESIGN\] The share of a run's rows, one in this many, past which the
 /// run is given whole and the filter selects the rows kept of it
-/// (`rows/frozen/batches/run.rs`): so many rows are read as cheaply
+/// (`rows/frozen/batches/run.rs`). So many rows are read as cheaply
 /// decoded whole as at their places, and a batch of them selected costs
 /// less than one gathered. A LIKE stops being judged of a run once the
 /// rows it keeps are seen to reach that share (`coded.rs`).
@@ -129,30 +131,29 @@ pub struct Judgment {
 /// The columns decoded whole to judge a run, each by its number.
 type Decoded = Vec<(usize, Column)>;
 
-/// \[DESIGN\] What judging a run gave: the places of its rows kept, from its
-/// first, ascending; and each column decoded whole to judge it, by its
-/// number, which the run gives as decoded if every row is kept.
+/// \[DESIGN\] What judging a run gave.
 pub struct Judged {
-    /// The rows kept.
+    /// The rows kept, as places from the run's first, ascending.
     pub kept: Vec<u32>,
-    /// The columns decoded of every row of the run.
+    /// The columns decoded of every row of the run to judge it, by number.
+    /// The run gives them as decoded if every row is kept.
     pub decoded: Vec<(usize, Column)>,
     /// \[DESIGN\] (RULES.md D1266) The conjuncts judged exactly, by
-    /// their places in the condition (`Vetted::bit`): each is true of
-    /// every row kept.
+    /// their places in the condition (`Vetted::bit`). Each is true of every
+    /// row kept.
     pub exact: u64,
     /// \[DESIGN\] (RULES.md D1266) A conjunct judged exactly of the
-    /// rows kept before a place alone, by its bit and that place from
-    /// the run's first (`Vetted::partly`): the rows kept from there on
-    /// were kept unjudged by it.
+    /// rows kept before a place alone, by its bit and that place from the
+    /// run's first (`Vetted::partly`). The rows kept from there on were
+    /// kept unjudged by it.
     pub partly: Option<(u64, u32)>,
 }
 
 impl Judgment {
     /// The conjuncts of `condition` a scan of a table of columns of
-    /// `types` judges: each of one column (`Conjunct::columns`), a
-    /// comparison with a constant, IS NULL, IN, NOT IN or an OR of these,
-    /// of a type whose vectors it judges (`judged_type`).
+    /// `types` judges (`judged_conjunct`). Each is of one column
+    /// (`Conjunct::columns`) of a type whose vectors it judges
+    /// (`judged_type`), and a join's keys only of exact numbers.
     pub fn of(condition: Option<&Conjunction>, types: &[DataType]) -> Judgment {
         let mut preds: Vec<Pred> = condition
             .iter()
@@ -170,18 +171,19 @@ impl Judgment {
                 Some(Pred { at, column, conjunct: c.clone(), of_null: c.matches_key(&[&Value::Null]) })
             })
             .collect();
-        // A LIKE goes last, as it reads every code of a text where a
+        // A LIKE goes last, because it reads every code of a text where a
         // comparison reads a code or two, so the others leave it fewer
-        // rows; a join's keys before it and after the rest (RULES.md D1294).
+        // rows. A join's keys go before it and after the rest (RULES.md
+        // D1294).
         preds.sort_by_key(Pred::rank);
         let pairs = condition.iter().flat_map(|c| c.conjuncts().iter().enumerate()).filter_map(|c| Pair::of(c, types)).collect();
         Judgment { preds, pairs }
     }
 
     /// Puts its conjuncts in the order of `order`, their places in the
-    /// condition, narrowest first (`scan::read_ordered`, RULES.md D511);
-    /// one `order` leaves out after the rest, as they were, and a LIKE
-    /// after them all (RULES.md D1251).
+    /// condition, narrowest first (`scan::read_ordered`, RULES.md D511).
+    /// One `order` leaves out goes after the rest, as they were. A join's
+    /// keys and then a LIKE go after them all (RULES.md D1251, D1294).
     pub fn order_by(&mut self, order: &[usize]) {
         self.preds.sort_by_key(|p| (p.rank(), order.iter().position(|&at| at == p.at).unwrap_or(usize::MAX)));
     }
@@ -191,18 +193,19 @@ impl Judgment {
         self.preds.is_empty() && self.pairs.is_empty()
     }
 
-    /// \[DESIGN\] (RULES.md D1241) Whether it judges a sort's bound: its
-    /// reader is a sort of its first rows, which keeps few of the rows it
-    /// is given, so a run given whole leaves its late columns late.
+    /// \[DESIGN\] (RULES.md D1241) Whether it judges a sort's bound. Its
+    /// reader is then a sort of its first rows, which keeps few of the rows
+    /// it is given, so a run given whole leaves its late columns late.
     pub fn bounded(&self) -> bool {
         self.preds.iter().any(|p| matches!(p.conjunct, Conjunct::Dynamic { .. }))
     }
 
     /// \[DESIGN\] The rows of the run `from` to `to` of `group`, of a
-    /// table of columns of `types`, of `given`, places from its first, or
-    /// of all, that each conjunct keeps, judged in turn, each of the rows
-    /// the ones before kept: of a column of texts coded by symbols, in
-    /// place; else of its vector, decoded once for the run.
+    /// table of columns of `types`, that each conjunct keeps. They are
+    /// judged of `given`, places from its first, or of all. Each conjunct
+    /// is judged in turn of the rows the ones before kept. A column of
+    /// texts coded by symbols is judged in place, and any other of its
+    /// vector, decoded once for the run.
     ///
     /// # Errors
     ///
@@ -227,11 +230,11 @@ impl Judgment {
             let pred = &*pred;
             let Some(t) = types.get(pred.column) else { continue };
             // A comparison the bounds of the run's parts prove keeps every
-            // row (RULES.md D1293), and a join's keys are asked only while
-            // that leaves few rows of a run (RULES.md D1294): neither's
-            // column is decoded to judge it. The comparison proved is true
-            // of each row of the run, so it is judged exactly of them; a
-            // join's keys have no bit (RULES.md D1266).
+            // row (RULES.md D1293). A join's keys are asked only while that
+            // leaves few rows of a run (RULES.md D1294). Neither's column
+            // is decoded to judge it. The comparison proved is true of each
+            // row of the run, so it is judged exactly of them. A join's
+            // keys have no bit (RULES.md D1266).
             if pred.passed(group, t, (from, to))? {
                 reached.note(bit, Reach::Every);
                 continue;
@@ -291,7 +294,7 @@ impl Judgment {
 
 /// The rows of `given`, or of all, that `pred` keeps of its column's
 /// vector of the run `from` to `to` of `group`, decoded once for the run
-/// and held in `decoded`; none if it is not a vector `pred` is judged of.
+/// and held in `decoded`. None if it is not a vector `pred` is judged of.
 ///
 /// # Errors
 ///
@@ -310,8 +313,9 @@ fn by_vector<S: Seal>(
     Ok(decoded.get(at).and_then(|(_, column)| pred.kept(column, given, pages.kernels)))
 }
 
-/// Whether the scan judges `conjunct`: a comparison with a constant, IS
-/// NULL, IN, NOT IN, or an OR of these, of one column.
+/// Whether the scan judges `conjunct`. It judges a comparison with a
+/// constant, IS NULL, IN, NOT IN, a comparison of octets, or an OR of
+/// these, a sort's bound, a LIKE and a join's keys.
 fn judged_conjunct(conjunct: &Conjunct) -> bool {
     match conjunct {
         Conjunct::Any(each) => each.iter().all(judged_leaf),
@@ -319,10 +323,9 @@ fn judged_conjunct(conjunct: &Conjunct) -> bool {
             judged_leaf(conjunct)
         }
         // A sort's bound is the test it is of a row as a run is judged
-        // (`Pred::now`, RULES.md D1241), and a LIKE is judged of texts
-        // coded by symbols (RULES.md D1251).
-        // The keys of a join's filter are asked of integers (RULES.md
-        // D1294).
+        // (`Pred::now`, RULES.md D1241). A LIKE is judged of texts where
+        // they lie (RULES.md D1251). The keys of a join's filter are asked
+        // of integers (RULES.md D1294).
         Conjunct::Dynamic { .. } | Conjunct::Like { .. } | Conjunct::Among { .. } => true,
         // A join's spans pass over groups and parts alone (RULES.md D600),
         // and a comparison of two columns is judged as a pair (`paired.rs`).
@@ -349,10 +352,11 @@ fn judged_leaf(conjunct: &Conjunct) -> bool {
 }
 
 /// Whether a column of type `t` is decoded into a vector of its kind,
-/// which the scan judges: exact numbers, read as integers where 64 bits
-/// hold a run's values (`scan::ints`, RULES.md D1287) and left to the
-/// filter where they do not, approximate numbers, datetimes of no time
-/// zone, truth values, character strings read as text.
+/// which the scan judges. Exact numbers are read as integers where 64
+/// bits hold a run's values (`scan::ints`, RULES.md D1287) and left to
+/// the filter where they do not. Approximate numbers, datetimes of no
+/// time zone, truth values and character strings read as text are
+/// judged too.
 fn judged_type(t: &DataType) -> bool {
     match t {
         DataType::Exact { .. }
@@ -381,7 +385,7 @@ fn judged_type(t: &DataType) -> bool {
 }
 
 impl Pred {
-    /// The rows of `given`, or of all, of `column` it keeps; none if the
+    /// The rows of `given`, or of all, of `column` it keeps. None if the
     /// column is not a vector it judges.
     fn kept(&self, column: &Column, given: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
         if let Some(members) = self.among() {
@@ -420,7 +424,7 @@ impl Pred {
         }
     }
 
-    /// Where it is judged among the others: a LIKE last (RULES.md
+    /// Where it is judged among the others. A LIKE goes last (RULES.md
     /// D1251), a join's keys before it (RULES.md D1294), the rest first.
     fn rank(&self) -> u8 {
         match self.conjunct {
@@ -457,12 +461,11 @@ impl Pred {
         }
     }
 
-    /// \[DESIGN\] (RULES.md D1241) It as a run is judged: itself, but of a
-    /// sort's bound the test the bound is of a row now
-    /// (`Threshold::row_test`), a conjunct of a kind judged as any other,
-    /// never true of a null; none while the bound holds no value, when it
-    /// keeps every row. The bound chooses the test by what it holds, so a
-    /// bound of another kind of key is judged here with no change.
+    /// \[DESIGN\] (RULES.md D1241) It as a run is judged. A sort's bound
+    /// gives the test it is of a row now (`Threshold::row_test`), a conjunct
+    /// judged as any other and never true of a null. It gives none while it
+    /// holds no value, and every row is then kept. The bound chooses the
+    /// test by what it holds, so any kind of key's bound is judged alike.
     fn now(&self) -> Option<Cow<'_, Pred>> {
         let Conjunct::Dynamic { column, threshold } = &self.conjunct else { return Some(Cow::Borrowed(self)) };
         let conjunct = threshold.row_test(*column)?;
@@ -476,12 +479,12 @@ impl Pred {
         rows(len, given).iter().copied().filter(|&r| keeps(r)).collect()
     }
 
-    /// Of integers: a comparison by the kernel, its constant folded to
-    /// their scale once; an IN or a NOT IN of exact constants by their
-    /// units folded to that scale once (RULES.md D1295); of integers kept
-    /// as runs, none null, judged once a run, the runs and the rows walked
-    /// together (`Ints::kept_by_runs`, RULES.md D1084; a run's first row
-    /// may be a null, whose unit is not the run's).
+    /// Of integers. A comparison is judged by the kernel, its constant
+    /// folded to their scale once. An IN or a NOT IN of exact constants is
+    /// judged by their units folded to that scale once (RULES.md D1295).
+    /// Integers kept as runs, none null, are judged once a run, the runs
+    /// and the rows walked together (`Ints::kept_by_runs`, RULES.md D1084).
+    /// A run's first row may be a null, whose unit is not the run's.
     fn ints(&self, ints: &Ints, given: Option<&[u32]>, kernels: &dyn Kernels) -> Vec<u32> {
         let bound = self.compared().and_then(|(op, c)| rescaled_bound(ints.scale, op, c));
         let listed = self.listed(ints.scale);
@@ -510,8 +513,8 @@ impl Pred {
         out
     }
 
-    /// Of approximate numbers: a comparison with an approximate constant
-    /// by the kernel, as two numbers compare by algebraic value.
+    /// Of approximate numbers. A comparison with an approximate constant is
+    /// judged by the kernel, as two numbers compare by algebraic value.
     fn floats(&self, floats: &Floats, given: Option<&[u32]>, kernels: &dyn Kernels) -> Vec<u32> {
         if let Some((op, Value::Approx(c))) = self.compared() {
             let mut out = Vec::new();
@@ -521,8 +524,8 @@ impl Pred {
         self.by_values(floats.numbers.len(), given, |r| floats.get(r).map(Value::Approx))
     }
 
-    /// Of datetimes of no time zone: a comparison with a datetime of their
-    /// fields and of none by the kernel, by their instants.
+    /// Of datetimes of no time zone. A comparison with a datetime of the
+    /// same fields and no time zone is judged by the kernel, by instants.
     fn datetimes(&self, datetimes: &Datetimes, given: Option<&[u32]>, kernels: &dyn Kernels) -> Vec<u32> {
         if let Some((op, Value::Datetime(c))) = self.compared()
             && c.moment == datetimes.moment
@@ -536,9 +539,9 @@ impl Pred {
         self.by_values(datetimes.len(), given, |r| datetimes.get(r).map(Value::Datetime))
     }
 
-    /// Of texts, if every constant is a string or a null: of a store's
-    /// dictionaries, each entry once, the rows then by the kernel
-    /// `select_codes`; else each text in place.
+    /// Of texts, if every constant is a string or a null. Of a store's
+    /// dictionaries each entry is judged once, and the rows then by the
+    /// kernel `select_codes`. Otherwise each text is judged in place.
     fn texts(&self, texts: &Texts, given: Option<&[u32]>, kernels: &dyn Kernels) -> Option<Vec<u32>> {
         text_keeps(&self.conjunct, &|_| Some(Ordering::Equal))?;
         let keeps = |s: &str| text_keeps(&self.conjunct, &|c| Some(text_order(s, c))) == Some(true);
@@ -573,7 +576,7 @@ fn shape(column: &Column) -> Option<(usize, Option<&Mask>)> {
     }
 }
 
-// Unit tests: each conjunct of each kind judged as its values are, of
+// Unit tests of each conjunct of each kind judged as its values are, of
 // each encoding (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

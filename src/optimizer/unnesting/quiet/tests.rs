@@ -1,5 +1,5 @@
 //! Unit tests of the judgment that a scalar subquery raises no error and
-//! no warning: each refusal beside the subquery that passes it
+//! no warning, each refusal beside the subquery that passes it
 //! (RULES.md R-TEST-1).
 
 use super::quiet;
@@ -30,17 +30,17 @@ fn first(plan: &LogicalPlan) -> Option<Subquery> {
 }
 
 /// Whether the subquery `subquery` raises nothing, as the filter of
-/// `SELECT K FROM T WHERE B > (subquery) OR K < 0` holds it: an operand
-/// of OR, so no semi join is made of it (RULES.md D773).
+/// `SELECT K FROM T WHERE B > (subquery) OR K < 0` holds it. It is an
+/// operand of OR, so no semi join is made of it (RULES.md D773).
 fn judged(a: &Session, subquery: &str) -> bool {
     let (st, optimized) = a.optimized(&format!("SELECT K FROM T WHERE B > ({subquery}) OR K < 0")).unwrap();
     let s = first(&optimized).expect("the filter keeps its subquery");
     quiet(&s, &st)
 }
 
-/// Verifies: [DESIGN] RULES.md D1132, D1060: the average of a column
+/// Verifies: [DESIGN] RULES.md D1132, D1060. The average of a column
 /// declared to hold no null, or of one a filter below compares, over a
-/// filter that raises nothing, raises nothing and warns of nothing; one
+/// filter that raises nothing, raises nothing and warns of nothing. One
 /// of a column that may hold a null warns that a null was eliminated, so
 /// is not quiet.
 #[test]
@@ -55,8 +55,8 @@ fn a_set_function_of_a_filled_column_is_quiet_and_one_of_nulls_is_not() {
     assert!(!judged(&a, "SELECT AVG(B + N) FROM T"), "an argument not a column is not judged");
 }
 
-/// Verifies: [DESIGN] RULES.md D1132, D1060: a subquery that may raise
-/// an error is not quiet: one dividing by a column, which may be zero,
+/// Verifies: [DESIGN] RULES.md D1132, D1060. A subquery that may raise
+/// an error is not quiet, as one dividing by a column, which may be zero,
 /// and one that may give two rows.
 #[test]
 fn a_subquery_that_may_raise_is_not_quiet() {
@@ -84,8 +84,8 @@ fn parallel_session() -> (Database, Session) {
     (db, a)
 }
 
-/// The plan of `sql` as `a` runs it, its parts marked, and what it gives:
-/// its rows' values sorted, or its error's SQLSTATE.
+/// The plan of `sql` as `a` runs it, its parts marked, and what it gives,
+/// its rows' values sorted or its error's SQLSTATE.
 fn run(a: &Session, sql: &str) -> (String, Vec<String>) {
     let (st, optimized) = a.optimized(sql).unwrap();
     let plan = crate::physical::parallel(&st, &crate::physical::Seen::default(), PhysicalPlanner::new(&st).plan(&optimized));
@@ -107,11 +107,11 @@ fn in_part(shown: &str) -> bool {
     shown.find("Parallel").zip(shown.find("Filter")).is_some_and(|(part, filter)| part < filter)
 }
 
-/// Verifies: [DESIGN] RULES.md D1132, D15: a filter holding a quiet
+/// Verifies: [DESIGN] RULES.md D1132, D15. A filter holding a quiet
 /// scalar subquery is a step of a part run in parallel, its subquery
 /// bound once before the morsels start, and keeps the rows the filter
-/// judged a row at a time keeps; one whose subquery warns, or raises, is
-/// kept off the part, and the raising one raises what it raised.
+/// judged a row at a time keeps. One whose subquery warns, or raises, is
+/// kept off the part, and the raising one raises what it raises serially.
 #[test]
 fn a_filter_of_a_quiet_subquery_runs_in_parallel_and_others_do_not() {
     let (_db, a) = parallel_session();
@@ -133,10 +133,10 @@ fn joins(a: &Session, sql: &str) -> bool {
     format!("{optimized:?}").contains("SemiJoin")
 }
 
-/// Verifies: [DESIGN] RULES.md D1132, D773: a comparison with a quiet
+/// Verifies: [DESIGN] RULES.md D1132, D773. A comparison with a quiet
 /// subquery is no semi join but a filter's, unless the column compared is
-/// one an index holds, which the join may probe; a subquery that warns is
-/// joined as before.
+/// one an index holds, which the join may probe. A subquery that warns is
+/// joined.
 #[test]
 fn a_quiet_subquery_is_joined_only_to_probe_an_index() {
     let (_db, a) = session();

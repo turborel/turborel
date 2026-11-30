@@ -1,9 +1,9 @@
 //! \[EXTENSION\] [ISO/IEC 9075-14:2006 draft §4.2.6] Registered XML Schemas
-//! read into schemas (`xml::schema`): a document read with those of the
-//! registered XML Schemas it may include, redefine or import, as its
-//! library [Schema1 §4.2], and the registered XML Schemas it read; and
-//! every registered XML Schema of a catalog decoded read again, each after
-//! those it uses (RULES.md D106).
+//! read into schemas (`xml::schema`). A document is read with those of the
+//! registered XML Schemas it may include, redefine or import as its
+//! library [Schema1 §4.2], and the registered XML Schemas it read are
+//! noted. Every registered XML Schema of a catalog decoded is read again,
+//! each after those it uses (RULES.md D106).
 
 use std::sync::Arc;
 
@@ -17,11 +17,11 @@ use crate::xml::{SQLXML_NAMESPACE, Syntax, Whitespace, parse};
 /// (`catalog::xml_schemas::PERMANENT`).
 const SQLXML_LOCATION: &str = "http://standards.iso.org/iso/9075/2003/sqlxml.xsd";
 
-/// The schema `document`, of schema location `location`, is, read with
+/// The schema `document`, of schema location `location`, is, and the
+/// names of those of `registered` whose documents it read. It is read with
 /// the documents of `registered` as its library [Schema1 §4.2], and that
 /// of the permanently registered SQL/XML XML Schema [ISO/IEC 9075-14:2006
-/// draft §22.1], which it may import too; and the names of those of
-/// `registered` whose documents it read.
+/// draft §22.1], which it may import too.
 ///
 /// # Errors
 ///
@@ -39,7 +39,7 @@ pub(in crate::db) fn read_registered(
         sources.push(Source { location: Some(desc.location.as_str().into()), tree: Arc::clone(&own.0) });
         names.push(desc.name.clone());
     }
-    if let Some(own) = components(SQLXML_NAMESPACE).as_ref().and_then(|s| s.documents.first()) {
+    if let Some(own) = components(SQLXML_NAMESPACE)?.as_ref().and_then(|s| s.documents.first()) {
         sources.push(Source { location: Some(SQLXML_LOCATION.into()), tree: Arc::clone(&own.0) });
     }
     let schema = read(&Source { location: Some(location.into()), tree }, &Library::new(sources.clone()))?;
@@ -80,7 +80,7 @@ pub(super) fn read_all(catalog: &mut dyn Catalog) -> Result<()> {
 }
 
 /// The error of a catalog that is not as written.
-fn corrupt(why: &str) -> SqlError {
+pub(super) fn corrupt(why: &str) -> SqlError {
     SqlError::new(Code::Corrupt, format!("[DESIGN] the catalog is damaged: {why}"))
 }
 
@@ -112,10 +112,10 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §4.2.6] RULES.md
-    /// D106 [Schema1 §4.2.3]: a registered XML Schema read with the others
-    /// as its library records those whose documents it imported; its
-    /// descriptor stores as its text and uses, not its schema; and a
-    /// catalog decoded has each read again, after those it uses.
+    /// D106 [Schema1 §4.2.3]. A registered XML Schema read with the others
+    /// as its library records those whose documents it imported. Its
+    /// descriptor stores its text and uses, not its schema. A catalog
+    /// decoded has each read again, after those it uses.
     #[test]
     fn registered_schemas_are_read_with_those_they_use() {
         let mut catalog = MemoryCatalog::default();
@@ -141,9 +141,9 @@ mod tests {
         assert!(e.element_names.keys().any(|n| &*n.local == "e"));
     }
 
-    /// Verifies: [DESIGN] RULES.md D106: a catalog whose registered XML
-    /// Schemas use one not registered, or one another, is damaged, SQLCODE
-    /// -916, as is one whose document no longer reads.
+    /// Verifies: [DESIGN] RULES.md D106. A catalog whose registered XML
+    /// Schema uses one not registered is damaged, SQLCODE -916, as is one
+    /// whose document no longer reads.
     #[test]
     fn a_damaged_catalog_is_refused() {
         let mut missing = MemoryCatalog::default();
@@ -152,5 +152,16 @@ mod tests {
         let mut bad = MemoryCatalog::default();
         bad.put_xml_schema(desc("M", ("m.xsd", "<notschema/>"), &[]));
         assert_eq!(read_all(&mut bad).unwrap_err().sqlcode(), -916_i32);
+    }
+
+    /// Verifies: [DESIGN] RULES.md D106. Two registered XML Schemas that
+    /// use each other are never ready to read, so the catalog is damaged,
+    /// SQLCODE -916, rather than read forever.
+    #[test]
+    fn schemas_that_use_each_other_are_refused() {
+        let mut cycle = MemoryCatalog::default();
+        cycle.put_xml_schema(desc("A", ("a.xsd", &doc("urn:a", "")), &["B"]));
+        cycle.put_xml_schema(desc("B", ("b.xsd", &doc("urn:b", "")), &["A"]));
+        assert_eq!(read_all(&mut cycle).unwrap_err().sqlcode(), -916_i32);
     }
 }

@@ -1,4 +1,4 @@
-//! \[DESIGN\] A label index's numbering of its rows (RULES.md D149): each
+//! \[DESIGN\] A label index's numbering of its rows (RULES.md D149). Each
 //! row with an entry has a dense number, given in the order of the rows
 //! as it is made of the tree and in the order they come after, and the
 //! versions holding its entries counted. A row whose last entry is taken
@@ -6,7 +6,7 @@
 //! again once more than an eighth of the numbers are unused.
 //!
 //! It is held of the database's memory budget (RULES.md D38), reserved
-//! as it grows: one the budget refuses is dropped, the table then read in
+//! as it grows. One the budget refuses is dropped, the table then read in
 //! its place, and made again only once as many rows were written as it
 //! held, so maintenance does not read the index whole again for nothing.
 
@@ -17,14 +17,15 @@ use crate::graph::indexes::MemberSet;
 use crate::memory::{MemoryBudget, Reservation};
 use crate::storage::RowId;
 
-/// \[DESIGN\] Bytes a row is counted at: its id, number and count, its
-/// share of a hash table, and the same again in the set read last.
+/// \[DESIGN\] Bytes a row is counted at. They are its id, number and
+/// count, its share of a hash table, and the same again in the set read
+/// last.
 const MEMBER_BYTES: usize = 96;
 /// \[DESIGN\] Bytes reserved at a time as it grows, so the budget is asked
 /// once per megabyte, not per row.
 const RESERVE_STEP: usize = 1 << 20;
 /// \[DESIGN\] The share of its numbers that may be unused before they are
-/// given again: an eighth.
+/// given again, an eighth.
 const DEAD_SHARE: usize = 8;
 /// \[DESIGN\] The unused numbers below which none are given again,
 /// whatever their share, so a small index is not numbered again for one.
@@ -61,16 +62,18 @@ impl Numbered {
         Numbered { budget, made: None, refused: None, written: 0 }
     }
 
-    /// Whether it is to be made as it is read: neither made nor refused.
+    /// Whether it is to be made as it is read, being neither made nor
+    /// refused.
     pub(super) fn unmade(&self) -> bool {
         self.made.is_none() && self.refused.is_none()
     }
 
-    /// Whether maintenance is to make it again: too many numbers unused,
-    /// or, refused, as many rows written as it held.
+    /// Whether maintenance is to make it again. It is when too many
+    /// numbers are unused, or, once refused, when as many rows were written
+    /// as it held.
     pub(super) fn due(&self) -> bool {
         match (&self.made, self.refused) {
-            (Some(made), _) => made.dead > LEAST_DEAD.max(made.rows.len().checked_div(DEAD_SHARE).unwrap_or_default()),
+            (Some(made), None | Some(_)) => made.dead > LEAST_DEAD.max(made.rows.len().checked_div(DEAD_SHARE).unwrap_or_default()),
             (None, Some(rows)) => self.written >= rows.max(LEAST_DEAD),
             (None, None) => false,
         }
@@ -144,7 +147,7 @@ impl Numbered {
         }
     }
 
-    /// The rows numbered now, if made; shared until a row is written.
+    /// The rows numbered now, if made, shared until a row is written.
     pub(super) fn snapshot(&mut self) -> Option<Arc<MemberSet>> {
         let made = self.made.as_mut()?;
         if let Some(set) = &made.snapshot {

@@ -1,4 +1,4 @@
-//! Robustness tests of column chunks: a chunk of each encoding cut short
+//! Robustness tests of column chunks. A chunk of each encoding cut short
 //! anywhere is refused, never read as other values. Fixed and varying
 //! chunks are written uncompressed, the others compressed.
 
@@ -21,16 +21,17 @@ fn samples() -> Vec<(DataType, Vec<Value>, u8)> {
     all
 }
 
-/// Whether the chunk `bytes` is refused, as it is parsed or as one of its
-/// `count` values of type `t` is read, with SQLCODE -916.
-fn refused(bytes: &[u8], t: &DataType, count: usize) -> bool {
-    match Chunk::parse(bytes) {
+/// Whether the chunk `bytes`, its texts coded by `table` if any, is
+/// refused, as it is parsed or as one of its `count` values of type `t` is
+/// read, with SQLCODE -916.
+fn refused((bytes, table): (&[u8], Option<&Arc<Symbols>>), t: &DataType, count: usize) -> bool {
+    match Chunk::parse_with(bytes, table) {
         Err(e) => e.code == Code::Corrupt,
         Ok(chunk) => (0..count).any(|n| chunk.value(n, t).is_err_and(|e| e.code == Code::Corrupt)),
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, column chunks, R-ERR-2: a chunk of
+/// Verifies: [DESIGN] RULES.md D31, column chunks, R-ERR-2. A chunk of
 /// every encoding (fixed, varying, constant, frame of reference,
 /// dictionary, runs, FSST and ALP) cut at any byte is refused with
 /// SQLCODE -916 when parsed or read, never a panic nor other values.
@@ -41,9 +42,10 @@ fn every_chunk_prefix_is_refused() {
         let compress = kind != FIXED && kind != VARYING;
         let bytes = fields.alone(&t, 0, (fields.len(), compress)).unwrap();
         assert_eq!(bytes[0], kind, "{values:?}");
-        assert!(!refused(&bytes, &t, values.len()), "the whole chunk reads");
+        let table = bytes.table.as_ref();
+        assert!(!refused((&bytes, table), &t, values.len()), "the whole chunk reads");
         for cut in 0..bytes.len() {
-            assert!(refused(&bytes[..cut], &t, values.len()), "kind {kind} cut at {cut} of {}", bytes.len());
+            assert!(refused((&bytes[..cut], table), &t, values.len()), "kind {kind} cut at {cut} of {}", bytes.len());
         }
     }
 }

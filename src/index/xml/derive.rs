@@ -1,14 +1,15 @@
-//! \[DESIGN\] RULES.md D106: the nodes an XML index keys, derived from a
+//! \[DESIGN\] The nodes an XML index keys (RULES.md D106), derived from a
 //! value's stored form in one pass over its events (`xml::Events`), no
 //! tree built. Every element and attribute below each node item is keyed,
-//! the item being the context a path starts from: its path, the first
-//! octets of its string value, and its ORDPATH [Pal et al. §2.2, §3.1.1].
+//! the item being the context a path starts from. It is keyed by its path,
+//! the first octets of its string value, and its ORDPATH [Pal et al. §2.2,
+//! §3.1.1].
 //!
 //! An element's string value is its text descendants' content in document
-//! order [XQueryDM §6.2.3], known as it ends; each element open keeps the
+//! order [XQueryDM §6.2.3], known as it ends. Each element open keeps the
 //! first octets of its own, as many as the index keys, and whether there
 //! were more. An element's text is all its ancestors' too, so an ancestor's
-//! octets are never fewer: text is added to the elements open from the
+//! octets are never fewer. Text is added to the elements open from the
 //! innermost out, up to the first that is full, so each element takes at
 //! most its prefix's octets, however deep the nesting.
 
@@ -17,15 +18,15 @@ use crate::error::{Code, Result, SqlError};
 use crate::xml::{Event, Events, MAX_NESTING, QName};
 
 /// \[DESIGN\] How many elements and attributes of one value an XML index
-/// keys at most (RULES.md D18, D106): a value with more is refused as it
+/// keys at most (RULES.md D18, D106). A value with more is refused as it
 /// is indexed, SQLCODE -900, so the work and the entries one row's value
-/// makes are bounded. The value is no measurement: it is a quarter of
+/// makes are bounded. The value is not measured. It is a quarter of
 /// `xml::MAX_NODES`, a document of some megabytes.
 pub const MAX_KEYED_NODES: usize = 1 << 18;
 
-/// A node keyed: its path, `[kind][tokens]` (`keys.rs`), the first octets
-/// of its string value and whether they are all of it, and its ORDPATH's
-/// ordinals.
+/// A node keyed. It has its path, `[kind][tokens]` (`keys.rs`), the first
+/// octets of its string value and whether they are all of it, and its
+/// ORDPATH's ordinals.
 pub(super) struct Keyed<'a> {
     pub(super) path: &'a [u8],
     pub(super) text: &'a [u8],
@@ -39,8 +40,8 @@ pub(super) type Tokens<'n> = dyn FnMut(&QName) -> Result<Option<u64>> + 'n;
 /// What is done with each node keyed, in the order derived.
 pub(super) type Visit<'v> = dyn FnMut(&Keyed<'_>) -> Result<()> + 'v;
 
-/// What a derivation found of a value: how many nodes it keyed, and
-/// whether the value is one document node, the one item a query's paths
+/// What a derivation found of a value. It found how many nodes it keyed,
+/// and whether the value is one document node, the one item a query's paths
 /// start from as its index keys them (RULES.md D106).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Derived {
@@ -48,13 +49,14 @@ pub(super) struct Derived {
     pub(super) document: bool,
 }
 
-/// A node open: an element, or its item's root.
+/// A node open, an element or its item's root.
 struct Open {
     /// The ordinals of its name's token and of each element's above it to
-    /// its item, as a path holds them; empty for the item's root; none if
-    /// a name has no token, so neither it nor what is below it is keyed.
+    /// its item, as a path holds them. It is empty for the item's root, and
+    /// none if a name has no token, so neither it nor what is below it is
+    /// keyed.
     tokens: Option<Vec<u8>>,
-    /// Whether it is keyed: an element below its item's root.
+    /// Whether it is keyed, as an element below its item's root is.
     keyed: bool,
     /// The octets of its ORDPATH.
     label: usize,
@@ -69,7 +71,7 @@ struct Open {
 /// The derivation of one value's nodes.
 struct Deriving<'d, 'n, 'v> {
     open: Vec<Open>,
-    /// The ORDPATH of the node met last, its ordinals.
+    /// The ordinals of the ORDPATH of the node met last.
     ordpath: Vec<u8>,
     /// The token of each name of the item read, by number.
     tokens: Vec<Option<u64>>,
@@ -89,12 +91,13 @@ struct Deriving<'d, 'n, 'v> {
 
 /// Derives the nodes `bytes`, a stored form, keys, each given to `visit`
 /// with the first `prefix` octets of its string value, each name's token
-/// by `names`; how many, and whether the value is one document node.
+/// by `names`. It says how many, and whether the value is one document
+/// node.
 ///
 /// # Errors
 ///
 /// SQLCODE -916 if the bytes are no stored form, or nest past
-/// `xml::MAX_NESTING`; -900 past `MAX_KEYED_NODES`; `names`' and
+/// `xml::MAX_NESTING`, -900 past `MAX_KEYED_NODES`, and `names`' and
 /// `visit`'s.
 pub(super) fn derive(bytes: &[u8], prefix: usize, names: &mut Tokens<'_>, visit: &mut Visit<'_>) -> Result<Derived> {
     let mut events = Events::new(bytes)?;
@@ -119,8 +122,8 @@ pub(super) fn derive(bytes: &[u8], prefix: usize, names: &mut Tokens<'_>, visit:
     Ok(Derived { keyed: deriving.keyed, document: deriving.items == 1 && deriving.documents == 1 })
 }
 
-/// The component of the `n`th child, from 0: the odd numbers, as a load
-/// labels nodes [Pal et al. §2.2].
+/// The component of the `n`th child, from 0. Components are the odd
+/// numbers, as a load labels nodes [Pal et al. §2.2].
 fn component(n: u64) -> u64 {
     n.saturating_mul(2).saturating_add(1)
 }
@@ -173,7 +176,7 @@ impl Deriving<'_, '_, '_> {
         }
     }
 
-    /// Opens a document node, or an element named `name`: its item's
+    /// Opens a document node, or an element named `name`. It is its item's
     /// root if nothing is open, which takes the item's ORDPATH.
     fn push(&mut self, name: Option<u32>) -> Result<()> {
         if self.open.len() > MAX_NESTING {
@@ -253,7 +256,7 @@ fn ordinal(t: u64) -> Vec<u8> {
     super::keys::ordinal_of(t)
 }
 
-// Unit tests: paths, values cut and whole, ORDPATHs and the bound
+// Unit tests of paths, values cut and whole, ORDPATHs and the bound
 // (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

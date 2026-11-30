@@ -9,7 +9,7 @@
 //! select list or an argument that reads beyond its row are the general
 //! path's.
 
-use super::change::remapped;
+use super::change::{Read, remapped, transition_columns};
 use super::run::Exec;
 use crate::error::Result;
 use crate::exec::{Framed, RangeAt, RangeFold};
@@ -35,20 +35,18 @@ impl Folded {
         if !groups.is_empty() || !collations.is_empty() || !seeds.is_empty() || aggs.iter().any(|a| a.filter.is_some()) {
             return None;
         }
-        let aggs = if let LogicalPlan::Transition { .. } = &**input {
-            aggs.clone()
-        } else {
-            let LogicalPlan::Project { exprs: inner, input } = &**input else { return None };
-            let LogicalPlan::Transition { .. } = &**input else { return None };
-            let columns = inner.iter().map(|e| if let Expr::Column(c) = e { Some(*c) } else { None }).collect::<Option<Vec<usize>>>()?;
-            let over = |a: &AggCall| {
-                let arg = match &a.arg {
-                    Some(e) => Some(remapped(e.clone(), &columns)?),
-                    None => None,
+        let aggs = match transition_columns(input)? {
+            Read::Whole => aggs.clone(),
+            Read::Columns(columns) => {
+                let over = |a: &AggCall| {
+                    let arg = match &a.arg {
+                        Some(e) => Some(remapped(e.clone(), &columns)?),
+                        None => None,
+                    };
+                    Some(AggCall { arg, ..a.clone() })
                 };
-                Some(AggCall { arg, ..a.clone() })
-            };
-            aggs.iter().map(over).collect::<Option<Vec<AggCall>>>()?
+                aggs.iter().map(over).collect::<Option<Vec<AggCall>>>()?
+            }
         };
         let read = aggs.iter().filter_map(|a| a.arg.clone()).collect();
         let fold = RangeFold::of_aggs(&aggs)?;

@@ -8,8 +8,9 @@ use turborel::error::Code;
 use turborel::value::Value;
 
 use crate::common::Scratch;
+use crate::common::texts::texts as rows;
 
-/// Schema A: T (K, N), rows (1, 10), (2, 20); U (K, W), row (1, 7); the
+/// Schema A holds T (K, N), rows (1, 10), (2, 20); U (K, W), row (1, 7); the
 /// procedure ECHO_F, fulfill of ECHO (T TABLE PASS THROUGH WITH SET
 /// SEMANTICS) RETURNS TABLE (E INTEGER), which pipes each row's K.
 fn defined() -> Database {
@@ -31,16 +32,6 @@ fn defined() -> Database {
     a.run("CREATE FUNCTION ECHO (T TABLE PASS THROUGH WITH SET SEMANTICS) RETURNS TABLE (E INTEGER) CONTAINS SQL FULFILL WITH PROCEDURE ECHO_F")
         .unwrap();
     db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
 }
 
 /// Asserts that opening `query` in `s` fails with `code` under `rule`.
@@ -140,8 +131,8 @@ fn a_ptf_is_no_scalar_function_9_18() {
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §7.6 SR15a, §9.18 SR12b ii 1] (Feature B205)
-/// A `<PTF derived table>` as a table argument of another: the outer's
-/// columns its own, then the inner's passed through, of their range
+/// A `<PTF derived table>` as a table argument of another. The outer's
+/// columns are its own, then the inner's passed through, of their range
 /// variables.
 #[test]
 fn a_nested_invocation_is_a_table_argument_7_6() {
@@ -184,7 +175,7 @@ fn privileges_and_dependencies_12_3() {
     assert_eq!(e.code, Code::SyntaxRule, "{e:?}");
     a.run("DROP PROCEDURE ECHO_F CASCADE").unwrap();
     a.run("COMMIT").unwrap();
-    assert!(b.open_cursor(q).is_err());
+    assert_eq!(b.open_cursor(q).err().map(|e| e.code), Some(Code::SyntaxRule), "the function went with CASCADE");
 }
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §11.32 SR10, §11.62 SR4b; §4.35.4]

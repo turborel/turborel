@@ -1,7 +1,8 @@
 //! \[DESIGN\] What an R-tree probe of a spatial call reads beside the
-//! geometry it compares (RULES.md D85, D135): ST_Relate's pattern, or a
-//! distance comparison's limit and unit scale. They follow the geometry
-//! in the probe's value as a ROW, as a json index's PASSING values do.
+//! geometry it compares (RULES.md D85, D135). That is ST_Relate's pattern,
+//! or a distance comparison's limit and unit scale. They follow the
+//! geometry in the probe's value as a ROW, as a json index's PASSING
+//! values do.
 //! The planner writes them and the index reads them. A value the index
 //! cannot read makes it find every entry, so the complete condition, which
 //! the executor always evaluates, raises what a scan would.
@@ -19,19 +20,19 @@ const RELATIVE_SLACK: f64 = 1.0e-9;
 /// arithmetic, whose relative rounding is unbounded, into the slack above.
 const RADIUS_FLOOR: f64 = 1.0e-280;
 
-/// ST_Relate's probe: its geometry and its pattern.
+/// ST_Relate's probe, of its geometry and its pattern.
 pub(crate) fn related(geometry: Value, pattern: Value) -> Value {
     Value::Row(Arc::from(vec![geometry, pattern]))
 }
 
-/// A distance comparison's probe: its geometry, the limit it is compared
-/// with, and the named unit's length in the column's units, one without
-/// a unit.
+/// A distance comparison's probe. It holds its geometry, the limit it is
+/// compared with, and the named unit's length in the column's units. The length
+/// is 1 when the call names no unit.
 pub(crate) fn within(geometry: Value, limit: Value, scale: f64) -> Value {
     Value::Row(Arc::from(vec![geometry, limit, Value::Approx(scale)]))
 }
 
-/// The fields of a probe's ROW value: its geometry and what follows.
+/// The fields of a probe's ROW value, its geometry and what follows.
 pub(crate) fn fields(value: &Value) -> Option<&[Value]> {
     let Value::Row(fields) = value else { return None };
     Some(fields)
@@ -47,7 +48,7 @@ pub(crate) fn pattern_meets(pattern: &Value) -> bool {
 /// How far around a geometry a distance comparison's rows can be.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Radius {
-    /// No distance compares true: the limit is null or negative.
+    /// No distance compares true, as the limit is null or negative.
     None,
     /// The limit is not a finite number the index can bound.
     All,
@@ -79,9 +80,9 @@ mod tests {
     use super::*;
     use crate::value::Decimal;
 
-    /// Verifies: [DESIGN] D135: a null or negative limit compares true of
-    /// no distance; NaN, infinity, a non-numeric limit or a scale that is
-    /// not a positive finite number finds every row; a radius is never less
+    /// Verifies: [DESIGN] D135. A null or negative limit compares true of
+    /// no distance. NaN, infinity, a non-numeric limit or a scale that is
+    /// not a positive finite number finds every row. A radius is never less
     /// than the limit in coordinate units, nor than the floor that keeps
     /// subnormal rounding out of the slack.
     #[test]
@@ -104,10 +105,10 @@ mod tests {
         assert!(zero >= RADIUS_FLOOR);
     }
 
-    /// Verifies: [DESIGN] D135: a pattern implies meeting only through
-    /// an interior or boundary cell asking for a nonempty intersection;
-    /// exterior cells, F and *, a malformed pattern or a non-string do not.
-    /// MC/DC: each of the four meeting cells alone makes it true.
+    /// Verifies: [DESIGN] D135. A pattern implies meeting only through
+    /// an interior or boundary cell asking for a nonempty intersection.
+    /// Exterior cells, F and *, a malformed pattern or a non-string do not.
+    /// For MC/DC, each of the four meeting cells alone makes it true.
     #[test]
     fn patterns_meet_only_through_interiors_and_boundaries() {
         for meeting in ["T********", "*T*******", "***T*****", "****0****", "1********", "***2*****"] {

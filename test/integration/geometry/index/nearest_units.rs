@@ -22,13 +22,14 @@ fn metric() -> (Database, Session) {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.41 Description
-/// 4] D85, D135: ORDER BY a distance in a unit that converts, with FETCH
+/// 4] D85, D135. ORDER BY a distance in a unit that converts, with FETCH
 /// FIRST, reads the R-tree's nearest candidates as the distance without a
-/// unit does, in either orientation, with OFFSET, a filter and ties left
-/// to the next sort key: a candidate's bound is converted as its measure
-/// is, so one tied with the last row kept is still read. EXPLAIN shows the unit form. A unit whose numbers
-/// may overflow where the column's cannot, FOOT, and one that does not
-/// convert read the table. Dropping the index gives the same rows and the
+/// unit does. This holds in either orientation, with OFFSET, with a filter,
+/// and with ties left to the next sort key. A candidate's bound is
+/// converted as its measure is, so one tied with the last row kept is still
+/// read. EXPLAIN shows the unit form. A unit whose numbers may overflow
+/// where the column's cannot, FOOT, reads the table, and so does one that
+/// does not convert. Dropping the index gives the same rows and the
 /// same error.
 #[test]
 fn nearest_unit_forms_use_the_index_and_equal_scans() {

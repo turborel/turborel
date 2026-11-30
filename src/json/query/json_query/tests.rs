@@ -10,7 +10,7 @@ use crate::value::DataType;
 /// The implicit returned type, as a static the clauses may borrow.
 static RETURNING: DataType = IMPLICIT_RETURNING;
 
-/// The clauses of a JSON_QUERY with no clause written: each implicit.
+/// The clauses of a JSON_QUERY with no clause written, each implicit.
 fn implicit() -> QueryOptions<'static> {
     QueryOptions {
         returning: &RETURNING,
@@ -198,7 +198,7 @@ fn the_status_in_is_replaced_or_raised() {
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.43 GR2a iii] [ISO/IEC 9075-2:2023
 /// §9.49 GR5c, GR6] a JSON text longer than the returned type is raised,
-/// SQLSTATE 22001, whatever ON ERROR says: §9.43 raises it rather than
+/// SQLSTATE 22001, whatever ON ERROR says. §9.43 raises it rather than
 /// return it as the STATUS GR6 replaces. A string cast with OMIT QUOTES
 /// is a cast's exception, which ON ERROR replaces \[GR5b i\]. MC/DC of the
 /// 22001 raised: of the serialization raised, of the cast replaced.

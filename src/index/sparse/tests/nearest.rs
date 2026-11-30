@@ -1,7 +1,7 @@
 //! An inverted index's approximate search of a call of DOT (the vector
-//! design document §9.2, §9.4, R13.1, R13.2; RULES.md D94, D99): which
-//! calls it serves, its candidates nearest first by the negated dot
-//! product, a radius, an in-filter, and what it declines.
+//! design document §9.2, §9.4, R13.1, R13.2, and RULES.md D94, D99). The
+//! tests check which calls it serves, its candidates nearest first by the
+//! negated dot product, a radius, an in-filter, and what it declines.
 
 use super::*;
 use crate::error::SqlError;

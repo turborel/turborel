@@ -1,7 +1,7 @@
 //! [ISO/IEC 9075-2:2023 §4.35, §11.60, §11.62, §16.1, §16.2] SQL-invoked
-//! routines of an SQL routine body (Feature T321): defined and dropped
-//! (`define.rs`), invoked by CALL (`call.rs`), and dropped with what their
-//! bodies read (`dependents.rs`). A function is invoked as a value
+//! routines of an SQL routine body (Feature T321). They are defined and
+//! dropped (`define.rs`), invoked by CALL (`call.rs`), and dropped with
+//! what their bodies read (`dependents.rs`). A function is invoked as a value
 //! expression is evaluated (`binder/invocation.rs`, `exec/invoked.rs`).
 
 mod body;

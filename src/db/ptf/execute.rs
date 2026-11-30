@@ -1,17 +1,18 @@
 //! [ISO/IEC 9075-2:2023 §9.25] The execution of an invocation of a
-//! polymorphic table function: its table arguments' rows partitioned, a
-//! virtual processor for each partition run in turn on a copy of the PTF
-//! data area compilation left, its cursors' rows those of its partition,
-//! and each row its component procedures pipe a row of the result
+//! polymorphic table function. Its table arguments' rows are partitioned.
+//! A virtual processor for each partition runs in turn on a copy of the
+//! PTF data area compilation left, and its cursors hold its partition's
+//! rows. Each row its component procedures pipe is a row of the result
 //! [§20.28].
 //!
-//! The partitions are as GR13 to GR16 find them: of each co-partitioned
-//! set of table arguments, the distinct values of their partitioning
-//! columns, those of every table as one, a pruned table's absent dropped
-//! [GR13b vii]; of each other partitioned table, its distinct values; the
-//! product of them all. Values are alike as IS NOT DISTINCT FROM finds
-//! them, by their collations' sort keys. A table with row semantics is
-//! read whole on each, one virtual processor for each partition (UA056).
+//! The partitions are as GR13 to GR16 find them. A co-partitioned set of
+//! table arguments has a partition for each distinct value of their
+//! partitioning columns, over every table of the set as one. Those where a
+//! pruned table is absent are dropped [GR13b vii]. Each other partitioned
+//! table has a partition for each of its distinct values. The partitions
+//! run are the product of them all. Values are alike as IS NOT DISTINCT
+//! FROM finds them, by their collations' sort keys. A table with row
+//! semantics is read whole by every virtual processor (UA056).
 
 use std::collections::HashMap;
 
@@ -24,9 +25,9 @@ use crate::exec::{Subqueries, compare_rows};
 use crate::storage::Row;
 use crate::value::{Decimal, NormKey, Value};
 
-/// What an execution runs: the invocation, compiled, and its table
-/// arguments' bindings; its start, fulfill and finish component
-/// procedures; and its arguments' values, of each parameter.
+/// What an execution runs. That is the compiled invocation and its table
+/// arguments' bindings, its start, fulfill and finish component
+/// procedures, and its arguments' values, one for each parameter.
 pub(crate) struct Execution<'a> {
     /// The invocation, compiled.
     pub(crate) compiled: &'a Compiled,
@@ -39,15 +40,14 @@ pub(crate) struct Execution<'a> {
     pub(crate) fulfill: &'a Procedure,
     /// Its PTF finish component procedure, if it has one.
     pub(crate) finish: Option<&'a Procedure>,
-    /// The values of its pre-compilation argument list, of each parameter;
-    /// null of a generic table parameter, and of a descriptor parameter
-    /// whose argument is not null, some value not null.
+    /// The values of its pre-compilation argument list, one for each
+    /// parameter. A generic table parameter's is null. A descriptor
+    /// parameter's is some value not null if its argument is not null.
     pub(crate) arguments: Vec<Value>,
 }
 
-/// One set of partitioned tables' partitions: each the values of their
-/// partitioning columns its rows have, and of each table whether it has
-/// rows of them.
+/// The partitions of one set of partitioned tables. Each is a value of
+/// their partitioning columns, with whether each table has rows of it.
 struct Partitions {
     /// The tables, by their places among the table arguments.
     tables: Vec<usize>,
@@ -67,8 +67,9 @@ fn values_of(input: &TableInput, row: &Row) -> Vec<Value> {
 }
 
 /// [§9.25 GR13b vi, GR14c] The partitions of the tables `members` of
-/// `inputs`, of rows `rows`: the distinct keys of all, a pruned table's
-/// absent dropped; of all empty, one of nulls, every table present.
+/// `inputs`, of rows `rows`. They are the distinct keys of all, less
+/// those where a pruned table is absent. If all are empty, there is one
+/// partition of nulls with every table present.
 fn partitions(members: Vec<usize>, inputs: &[TableInput], rows: &[Vec<Row>]) -> Partitions {
     let width = members.first().and_then(|&t| inputs.get(t)).map_or(0, |i| i.partition.len());
     let mut keys: Vec<(Vec<NormKey>, Vec<Value>, Vec<bool>)> = Vec::new();
@@ -93,9 +94,9 @@ fn partitions(members: Vec<usize>, inputs: &[TableInput], rows: &[Vec<Row>]) -> 
     Partitions { tables: members, keys }
 }
 
-/// [§9.25 GR6, GR7, GR13, GR14] The sets of partitioned tables: each
-/// `<co-partition specification>`'s, then each other partitioned table
-/// alone.
+/// [§9.25 GR6, GR7, GR13, GR14] The sets of partitioned tables. Each
+/// `<co-partition specification>` makes one, and each other partitioned
+/// table is one alone.
 fn partitioned_sets(inputs: &[TableInput], rows: &[Vec<Row>]) -> Vec<Partitions> {
     let mut sets: Vec<(Option<usize>, Vec<usize>)> = Vec::new();
     for (t, input) in inputs.iter().enumerate().filter(|(_, i)| !i.partition.is_empty()) {
@@ -110,7 +111,7 @@ fn partitioned_sets(inputs: &[TableInput], rows: &[Vec<Row>]) -> Vec<Partitions>
     sets.into_iter().map(|(_, members)| partitions(members, inputs, rows)).collect()
 }
 
-/// [§9.25 GR16] The product of `sets`' partitions: each a choice of one
+/// [§9.25 GR16] The product of `sets`' partitions. Each is a choice of one
 /// partition of each set, by its place among the set's.
 fn product(sets: &[Partitions]) -> Vec<Vec<usize>> {
     let mut out: Vec<Vec<usize>> = vec![Vec::new()];
@@ -120,8 +121,27 @@ fn product(sets: &[Partitions]) -> Vec<Vec<usize>> {
     out
 }
 
-/// One virtual processor's partition: of each table, its common values
-/// if it is partitioned, and whether it is present.
+/// The places among its rows of each partitioning key of a table, in the
+/// order of the rows. A table not partitioned has none. They are found
+/// once, so no virtual processor reads every row for its key again.
+type Grouped = HashMap<Vec<NormKey>, Vec<usize>>;
+
+/// The `Grouped` places of each of `inputs`, of rows `rows`.
+fn grouped(inputs: &[TableInput], rows: &[Vec<Row>]) -> Vec<Grouped> {
+    let mut out = Vec::with_capacity(inputs.len());
+    for (input, found) in inputs.iter().zip(rows) {
+        let mut by_key = Grouped::new();
+        if !input.partition.is_empty() {
+            for (n, row) in found.iter().enumerate() {
+                by_key.entry(key_of(input, row)).or_default().push(n);
+            }
+        }
+        out.push(by_key);
+    }
+    out
+}
+
+/// One virtual processor's partition.
 struct Partition {
     /// Of each table, its common values and whether it is present, if it is
     /// partitioned.
@@ -148,13 +168,17 @@ impl Partition {
     }
 
     /// [§9.25 GR16b iii, GR17, GR18] The rows of table `t`, `input`, of
-    /// `rows`, its cursor reads: of a partitioned table, those of the
-    /// partition's common values, none if it is absent; of another, all;
-    /// in the order its ordering gives, each with its place among `rows`.
-    fn rows<'r>(&self, t: usize, input: &TableInput, rows: &'r [Row]) -> Vec<(usize, &'r Row)> {
+    /// `rows`, that its cursor reads. A partitioned table gives those of the
+    /// partition's common values, or none if it is absent. Another gives
+    /// all. They come in the order its ordering gives, each with its place
+    /// among `rows`. `grouped` holds the places of each key's rows.
+    fn rows<'r>(&self, (t, input): (usize, &TableInput), rows: &'r [Row], grouped: Option<&Grouped>) -> Vec<(usize, &'r Row)> {
         let mut out: Vec<(usize, &Row)> = match self.of.get(t).and_then(Option::as_ref) {
             Some((_, _, false)) => Vec::new(),
-            Some((key, _, true)) => rows.iter().enumerate().filter(|(_, r)| key_of(input, r) == *key).collect(),
+            Some((key, _, true)) => {
+                let places = grouped.and_then(|g| g.get(key)).map_or(&[][..], Vec::as_slice);
+                places.iter().filter_map(|&n| rows.get(n).map(|r| (n, r))).collect()
+            }
             None => rows.iter().enumerate().collect(),
         };
         if !input.sort.is_empty() {
@@ -165,19 +189,20 @@ impl Partition {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.25] The result of the invocation `x`, of its
-/// table arguments' rows `rows`, each with its extra key columns, where
-/// `subqueries` runs a query's subqueries: the rows its component
-/// procedures pipe, each a row of the `<PTF derived table>`: its proper
-/// result columns, then of each table argument its columns of PASS
-/// THROUGH, else its partitioning columns.
+/// table arguments' rows `rows`, each with its extra key columns.
+/// `subqueries` runs a query's subqueries. The result is the rows its
+/// component procedures pipe. Each is a row of the `<PTF derived table>`,
+/// made of its proper result columns, then for each table argument its
+/// columns if PASS THROUGH, else its partitioning columns.
 ///
 /// # Errors
 ///
 /// An exception of a component procedure, or the status variable's
-/// [GR20d iii, GR20i, GR20j iii]; SQLSTATE 0700G if a pass-through
+/// [GR20d iii, GR20i, GR20j iii]. SQLSTATE 0700G if a pass-through
 /// surrogate value represents no row [§20.28 GR11b ii].
 pub(crate) fn execute(x: &Execution<'_>, rows: &[Vec<Row>], subqueries: &dyn Subqueries) -> Result<Vec<Row>> {
-    // [GR4] an empty table of row semantics, or a pruned one, gives none.
+    // [GR4] An empty table of row semantics, or an empty pruned one, gives
+    // no rows.
     for (input, found) in x.tables.iter().zip(rows) {
         let pruned = matches!(input.semantics, TableSemantics::Row) || input.pruned;
         if pruned && found.is_empty() {
@@ -185,10 +210,11 @@ pub(crate) fn execute(x: &Execution<'_>, rows: &[Vec<Row>], subqueries: &dyn Sub
         }
     }
     let sets = partitioned_sets(x.tables, rows);
+    let groups = grouped(x.tables, rows);
     let mut result = Vec::new();
     for chosen in product(&sets) {
         let partition = Partition::of(&sets, &chosen, x.tables.len());
-        let piped = processor(x, &partition, rows, subqueries)?;
+        let piped = processor(x, &partition, (rows, &groups), subqueries)?;
         for values in piped {
             result.push(result_row(x, &partition, rows, values)?);
         }
@@ -196,10 +222,16 @@ pub(crate) fn execute(x: &Execution<'_>, rows: &[Vec<Row>], subqueries: &dyn Sub
     Ok(result)
 }
 
-/// [§9.25 GR20] Virtual processor of `partition`: its PTF data area a copy
-/// of compilation's, its cursors' rows its partition's, its start, fulfill
-/// and finish component procedures run; the rows they piped.
-fn processor(x: &Execution<'_>, partition: &Partition, rows: &[Vec<Row>], subqueries: &dyn Subqueries) -> Result<Vec<Vec<Value>>> {
+/// [§9.25 GR20] The virtual processor of `partition`, which gives the rows
+/// its component procedures piped. Its PTF data area is a copy of the one
+/// compilation left, and its cursors hold its partition's rows. Its start,
+/// fulfill and finish component procedures run on it in turn.
+fn processor(
+    x: &Execution<'_>,
+    partition: &Partition,
+    (rows, groups): (&[Vec<Row>], &[Grouped]),
+    subqueries: &dyn Subqueries,
+) -> Result<Vec<Vec<Value>>> {
     let mut area: DataArea = x.compiled.area.clone();
     let layout = &x.compiled.layout;
     for (t, input) in x.tables.iter().enumerate() {
@@ -211,7 +243,7 @@ fn processor(x: &Execution<'_>, partition: &Partition, rows: &[Vec<Row>], subque
             columns.push((name.clone(), surrogate_type()));
         }
         let read: Vec<Row> = partition
-            .rows(t, input, found)
+            .rows((t, input), found, groups.get(t))
             .into_iter()
             .map(|(n, row)| {
                 let mut r: Row = requested.iter().map(|&c| row.get(c).cloned().unwrap_or(Value::Null)).collect();
@@ -232,10 +264,10 @@ fn processor(x: &Execution<'_>, partition: &Partition, rows: &[Vec<Row>], subque
             return Err(e);
         }
     }
-    // [GR20e] each cursor opened.
+    // [GR20e] Each cursor is opened.
     area.cursors.values_mut().for_each(|c| c.next = Some(0));
     let fulfilled = invoke((x.fulfill, Component::Fulfill), layout, &x.arguments, (&mut area, subqueries));
-    // [GR20h] each closed, and destroyed.
+    // [GR20h] Each cursor is closed and destroyed.
     area.cursors.clear();
     fulfilled?;
     if let Some(e) = raised(&area) {
@@ -252,11 +284,11 @@ fn processor(x: &Execution<'_>, partition: &Partition, rows: &[Vec<Row>], subque
 
 /// [ISO/IEC 9075-2:2023 §20.28 GR7 to GR11] The row of the `<PTF derived
 /// table>` the piped `values` give, on the virtual processor of
-/// `partition`: its proper result columns theirs; of each table argument
-/// of PASS THROUGH, its columns those of the row its pass-through output
-/// surrogate value represents, or null of a null one, its partitioning
-/// columns the partition's common values; of another, its partitioning
-/// columns those.
+/// `partition`. Its proper result columns are the piped values. A table
+/// argument of PASS THROUGH gives the columns of the row its pass-through
+/// output surrogate value represents, or nulls for a null one, with its
+/// partitioning columns the partition's common values. Another table
+/// argument gives only its partitioning columns, as the common values.
 ///
 /// # Errors
 ///

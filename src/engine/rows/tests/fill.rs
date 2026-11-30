@@ -17,18 +17,18 @@ use crate::txn::Timestamp;
 use crate::value::{DataType, Value};
 
 /// Verifies: [DESIGN] RULES.md D1322, D443, D27, an index filled beside
-/// writers: the versions of a table read with a horizon below the one the
-/// table was last collected at are those a reader may still read, the
-/// newest alone once every earlier one is collected, and no version is
+/// writers. The versions of a table read with a horizon below the one the
+/// table was last collected at are those a reader may still read. That is
+/// the newest alone once every earlier one is collected, and no version is
 /// asked of the undo store that collection released.
 ///
-/// Regression (RULES.md R-TEST-7): the fill read the clock's horizon as it
+/// Regression (RULES.md R-TEST-7). The fill read the clock's horizon as it
 /// began, which is 0 while another thread is beginning a transaction
 /// (`txn/clock.rs`, `Clock::begin`), after the build had collected the
 /// table at a later one. It took every committed version for one a reader
 /// may read, went back past them to a version collection had released,
-/// and CREATE INDEX failed (SQLCODE -916; seen as a rare failure of
-/// `kept_entries::an_index_built_beside_kept_updates_is_exact`).
+/// and CREATE INDEX failed with SQLCODE -916. It was seen as a rare failure
+/// of `kept_entries::an_index_built_beside_kept_updates_is_exact`.
 #[test]
 fn a_fill_below_the_collected_horizon_reads_no_version_released() {
     let scratch = Scratch::new("unit-fill");

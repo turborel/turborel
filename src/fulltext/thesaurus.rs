@@ -1,12 +1,12 @@
-//! Thesauri: the relations between terms that a pattern's thesaurus
-//! expansions follow [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1
+//! Thesauri. A thesaurus holds the relations between terms that a
+//! pattern's thesaurus expansions follow [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.3.1
 //! Description 5k–5p, §6.11–§6.16] (RULES.md D87).
 //!
 //! A thesaurus is the rows of the tables of the schema FT_THESAURUS that
-//! clause 8 models, made by a user with that clause's definitions:
+//! clause 8 models, made by a user with that clause's definitions.
 //! TERM_DICTIONARY names each term, and TERM_HIERARCHY, TERM_SYNONYM and
 //! TERM_RELATED relate them. The number of thesauri and their names are
-//! implementation-defined [§8.3 Description 1]; here they are those whose
+//! implementation-defined [§8.3 Description 1]. Here they are those whose
 //! names those tables hold.
 //!
 //! A call of Contains or Rank whose pattern may expand by a thesaurus is
@@ -49,9 +49,10 @@ const RELATED: &str = "R";
 /// The word that marks a thesaurus expansion in a pattern [§5.3.1].
 const THESAURUS: &str = "THESAURUS";
 
-/// The relations a call is given of a pattern `constant`, None if it is no
-/// constant: none of a constant pattern that names no thesaurus, else the
-/// query of every relation of every thesaurus.
+/// The relations a call is given of a pattern `constant`. It is the query
+/// of every relation of every thesaurus, or none for a constant pattern
+/// that names no thesaurus. A pattern that is no constant, `None`, is
+/// given the query.
 pub fn relations_query(constant: Option<&Value>) -> Option<AppendedQuery> {
     if let Some(Value::Char(text)) = constant
         && !text.to_uppercase().contains(THESAURUS)
@@ -62,9 +63,9 @@ pub fn relations_query(constant: Option<&Value>) -> Option<AppendedQuery> {
     Some(AppendedQuery { query: query(), tables, columns: Vec::new() })
 }
 
-/// The text of the query of the relations: one column, a row of each
-/// relation of its thesaurus's name, its kind, its two terms, and of a
-/// synonym its preferred term.
+/// The text of the query of the relations. It has one column, a row
+/// value for each relation. The row holds the thesaurus's name, the
+/// relation's kind, its two terms and, of a synonym, its preferred term.
 fn query() -> String {
     let name = format!("CAST(TRIM(BOTH ' ' FROM {{t}}) AS CHARACTER VARYING({NAME_LENGTH}))");
     let term = |d: &str| format!("CAST({d}.EXPR AS CHARACTER VARYING({TERM_LENGTH}))");
@@ -101,8 +102,8 @@ fn query() -> String {
     format!("{hierarchy} UNION ALL {synonym} UNION ALL {related}")
 }
 
-/// A term as the relations compare it: its words, normalized, one space
-/// between each, as §6.11.5 compares terms by their word arrays.
+/// A term as the relations compare it. That is its words, normalized,
+/// with one space between each, as §6.11.5 compares terms by their word arrays.
 fn key(term: &str) -> Result<String> {
     let mut words = Vec::new();
     for token in tokenize(term.chars().map(Ok), Language::None) {
@@ -132,12 +133,12 @@ pub struct Relations {
     text: HashMap<Entry, String>,
 }
 
-/// The relations of `rows`, the last argument of a call of Contains or Rank;
-/// none if there is no such argument or it is null.
+/// The relations of `rows`, the last argument of a call of Contains or Rank.
+/// They are none if there is no such argument or it is null.
 ///
 /// # Errors
 ///
-/// SQLCODE -900 if `rows` is not the array the binder appends.
+/// SQLCODE -910 if `rows` is not the array the binder appends.
 pub fn terms_of(rows: Option<&Value>) -> Result<Relations> {
     let mut relations = Relations::default();
     let Some(rows) = rows.filter(|r| !r.is_null()) else { return Ok(relations) };
@@ -244,8 +245,8 @@ fn push(map: &mut HashMap<Entry, Vec<String>>, from: &Entry, to: &Entry) {
     map.entry(from.clone()).or_default().push(to.1.clone());
 }
 
-/// `start` and the terms reached from it in at most `levels` steps, or
-/// any number of none, each once, in the order reached.
+/// `start` and the terms reached from it in at most `levels` steps, or in
+/// any number if `levels` is none. Each is given once, in the order reached.
 fn closure(map: &HashMap<Entry, Vec<String>>, start: &Entry, levels: Option<u64>) -> Vec<Entry> {
     let mut seen = HashSet::from([start.clone()]);
     let mut out = vec![start.clone()];

@@ -1,5 +1,5 @@
 //! \[DESIGN\] The statuses of a store's writing transactions (RULES.md D29,
-//! D440): which have committed, and when. A version a transaction wrote
+//! D440). They tell which have committed, and when. A version a transaction wrote
 //! names it until the version is stamped with its commit timestamp, and a
 //! reader or writer that meets such a version asks here. So one store of
 //! the commit timestamp makes every version of a commit committed for every
@@ -10,16 +10,16 @@
 //! without a lock. A transaction claims its slot before its first version
 //! is written. A slot whose transaction committed and was stamped is free
 //! to claim again only once no reader can still hold a version it read
-//! before the stamping: every transaction then joined to a table of the
-//! store has a snapshot at or before the slot's mark, the latest snapshot
-//! the store was told of once the stamping ended, so a horizon past the
+//! before the stamping. The slot's mark is the latest snapshot the store
+//! was told of once the stamping ended. Every transaction then joined to a
+//! table of the store has a snapshot at or before it, so a horizon past the
 //! mark finds them all ended. A slot not free yet sends the transaction to
 //! a map under a lock, which only a burst of more than `SLOTS` writing
 //! transactions before the horizon moves ever uses.
 //!
 //! A transaction whose slot is taken again, or never was, is read as open.
 //! Only a read outside any transaction, as a maintenance pass makes, can
-//! still ask of one then; it reads the version as not committed, as before
+//! still ask of one then. It reads the version as not committed, as before
 //! the stamping, and reads it again (`RowTable::unpinned`).
 
 use std::sync::RwLock;
@@ -29,8 +29,8 @@ use crate::hash::xxhash::Xxh3Map;
 use crate::sync::Alone;
 use crate::txn::{Timestamp, TxId};
 
-/// Slots of the array: transactions writing at once before one waits on
-/// the map. A power of two, so ids next to each other fall half the array
+/// Slots of the array, the transactions writing at once before one waits
+/// on the map. A power of two, so ids next to each other fall half the array
 /// apart, on separate cache lines.
 const SLOTS: u64 = 16384;
 /// Half of `SLOTS`.
@@ -38,10 +38,10 @@ const HALF: u64 = 8192;
 /// The bits of an id that are its thread's stripe, and their mask.
 const STRIPE_BITS: u32 = 6;
 const STRIPE_MASK: u64 = 63;
-/// The bits of a stripe's run of slots: `SLOTS` over the 64 stripes.
+/// The bits of a stripe's run of slots, `SLOTS` over the 64 stripes.
 const RUN_BITS: u32 = 8;
-/// An owner while a slot is being claimed: neither its old transaction
-/// nor its new one.
+/// An owner while a slot is being claimed. It is neither its old
+/// transaction nor its new one.
 const CLAIMING: TxId = TxId::MAX;
 
 /// One transaction's status, in a slot of the array.
@@ -53,7 +53,8 @@ struct Slot {
     at: AtomicU64,
     /// The tables whose versions of it are not all stamped yet.
     pending: AtomicU64,
-    /// Once none are, the latest snapshot then (`Statuses::seen`): 0 until.
+    /// Once none are, the latest snapshot then (`Statuses::seen`). It is 0
+    /// until then.
     mark: AtomicU64,
 }
 
@@ -102,9 +103,9 @@ fn raise(atomic: &AtomicU64, value: u64) {
 impl Statuses {
     fn slot(&self, tx: TxId) -> Option<&Slot> {
         // Ids are given 64 apart, the last bits their thread's stripe
-        // (`txn/clock.rs`, RULES.md D844): a stripe's ids take the slots of
-        // a run of its own one after another, so one thread's transactions
-        // go through every slot in turn, not one in 64.
+        // (`txn/clock.rs`, RULES.md D844). A stripe's ids take the slots of a
+        // run of its own one after another, so one thread's transactions go
+        // through every slot in turn, not one in 64.
         let (seq, stripe) = (tx >> STRIPE_BITS, tx & STRIPE_MASK);
         let i = seq.wrapping_add(stripe << RUN_BITS) % SLOTS;
         let at = if i & 1_u64 == 0 { i >> 1_u32 } else { (i >> 1_u32) | HALF };
@@ -126,21 +127,22 @@ impl Statuses {
         raise(&self.snapshots, snapshot);
     }
 
-    /// \[DESIGN\] (RULES.md D1321) The latest snapshot a transaction joined
-    /// a table of the store at, and the latest horizon one was collected
-    /// at: for an error that tells what the store knew.
+    /// \[DESIGN\] The latest snapshot a transaction joined a table of the
+    /// store at, and the latest horizon one was collected at, for an error
+    /// that tells what the store knew (RULES.md D1321).
     pub(in crate::engine::rows) fn bounds(&self) -> (Timestamp, Timestamp) {
         (self.snapshots.load(Ordering::SeqCst), self.horizon.load(Ordering::SeqCst))
     }
 
-    /// A table of the store is collected at `horizon`: no transaction reads
+    /// A table of the store is collected at `horizon`. No transaction reads
     /// before it.
     pub(in crate::engine::rows) fn collected(&self, horizon: Timestamp) {
         raise(&self.horizon, horizon);
     }
 
-    /// Whether a slot owned by `owner` may be claimed: by none, or by a
-    /// transaction committed and stamped before every open snapshot.
+    /// Whether a slot owned by `owner` may be claimed. It may if no one owns
+    /// it, or if its owner committed and was stamped before every open
+    /// snapshot.
     fn free(&self, slot: &Slot, owner: TxId) -> bool {
         if owner == 0 {
             return true;
@@ -154,8 +156,8 @@ impl Statuses {
         mark != 0 && mark < self.horizon.load(Ordering::SeqCst)
     }
 
-    /// Claims a status for `tx`, before its first version is written: its
-    /// slot, or a place in the map. Claiming again does nothing.
+    /// Claims a status for `tx` before its first version is written. That
+    /// is its slot, or a place in the map. Claiming again does nothing.
     pub(in crate::engine::rows) fn claim(&self, tx: TxId) {
         let Some(slot) = self.slot(tx) else { return self.claim_overflow(tx) };
         let owner = slot.owner.load(Ordering::SeqCst);
@@ -193,7 +195,7 @@ impl Statuses {
     pub(in crate::engine::rows) fn committed(&self, tx: TxId) -> Option<Timestamp> {
         if let Some(slot) = self.held(tx) {
             let at = slot.at.load(Ordering::SeqCst);
-            // Read again: a slot claimed meanwhile cleared it.
+            // Read again, because a slot claimed meanwhile cleared it.
             if slot.owner.load(Ordering::SeqCst) == tx {
                 return (at != 0).then_some(at);
             }
@@ -206,10 +208,10 @@ impl Statuses {
     }
 
     /// `tx` committed at `at` in a table, its versions there left to stamp
-    /// if `rows`: the one store that makes them committed. A table with
-    /// none left to stamp counts as stamped.
-    /// A transaction that claimed no status, one that wrote nothing,
-    /// writes nothing here (RULES.md D783).
+    /// if `rows`. This is the one store that makes them committed. A table
+    /// with none left to stamp counts as stamped. A transaction that claimed
+    /// no status, as one that wrote nothing, writes nothing here (RULES.md
+    /// D783).
     pub(in crate::engine::rows) fn commit(&self, tx: TxId, at: Timestamp, rows: bool) {
         let mark = || self.snapshots.load(Ordering::SeqCst).max(at);
         if let Some(slot) = self.held(tx) {
@@ -260,7 +262,7 @@ impl Statuses {
         }
     }
 
-    /// `tx` rolled back: its versions are taken out or being taken out,
+    /// `tx` rolled back. Its versions are taken out or being taken out, and
     /// read as open whether its status is kept or not, so it is forgotten.
     pub(in crate::engine::rows) fn abort(&self, tx: TxId) {
         if let Some(slot) = self.held(tx) {
@@ -290,7 +292,7 @@ impl Statuses {
     }
 }
 
-// Unit tests: claims, commits, reuse and the map (RULES.md R-TEST-1,
+// Unit tests of claims, commits, reuse and the map (RULES.md R-TEST-1,
 // R-TEST-8).
 #[cfg(test)]
 mod tests;

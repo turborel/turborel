@@ -10,13 +10,13 @@ pub const FACTOR_DISJUNCTIONS: &str = "factor_disjunctions";
 /// Where a filter's conjunct is a disjunction whose every operand holds
 /// the same conjunct, that conjunct is taken out of it, as AND
 /// distributes over OR and absorbs it in three-valued logic as in two
-/// [X3.135-1986 §5.18 GR2]: `(a AND x) OR (a AND y)` is `a AND (x OR y)`,
+/// [X3.135-1986 §5.18 GR2]. So `(a AND x) OR (a AND y)` is `a AND (x OR y)`,
 /// and `a OR (a AND x)` is `a`. A join's equality repeated in each
 /// operand so becomes one the planner joins by. And of each table of a
 /// product of which each operand of a disjunction holds a conjunct, the
 /// disjunction of those conjuncts is added, implied by the whole, so it
 /// can be pushed to the table and filter it first. The filter keeps the
-/// same rows; neither applies to one that can raise an error, as each
+/// same rows. Neither applies to one that can raise an error, as each
 /// changes which rows a condition is evaluated on (RULES.md D15).
 pub struct FactorDisjunctions;
 
@@ -60,9 +60,8 @@ impl Rule for FactorDisjunctions {
     }
 }
 
-/// A condition's form, by which two are the same: of an equality, its
-/// operands in either order, as `a = b` is `b = a` [X3.135-1986 §5.11
-/// GR4].
+/// A condition's form, by which two are the same. An equality's operands
+/// may be in either order, as `a = b` is `b = a` [X3.135-1986 §5.11 GR4].
 fn key(c: &Cond) -> String {
     if let Cond::Compare(a, CompOp::Eq, b) = c {
         let (x, y) = (format!("{a:?}"), format!("{b:?}"));
@@ -129,10 +128,10 @@ fn factored(c: &Cond) -> Option<Vec<Cond>> {
     Some(common)
 }
 
-/// An operand of a product: its first column, its width, and the forms
-/// of the conjuncts filtering it, by its own columns; none if it is not a
-/// table's rows, filtered or not, as a disjunction is derived only for
-/// those.
+/// An operand of a product, with its first column, its width, and the forms
+/// of the conjuncts filtering it, by its own columns. The forms are none if
+/// it is not a table's rows, filtered or not, as a disjunction is derived
+/// only for those.
 struct Leaf {
     start: usize,
     width: usize,

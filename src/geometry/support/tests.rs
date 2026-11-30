@@ -1,5 +1,5 @@
-//! Unit tests of the types beside the geometry types: their stored
-//! forms, keys, representations, routine tables and sizes.
+//! Unit tests of the types beside the geometry types. They cover the
+//! stored forms, keys, representations, routine tables and sizes.
 
 use super::annotation;
 use super::types::TYPES;
@@ -41,7 +41,7 @@ fn element(point: &crate::geometry::model::Geom) -> annotation::Element {
     annotation::Element { value: Some("Lake".to_owned()), location: Some(point.encode()), leader: None, attributes: Some(String::new()) }
 }
 
-/// Verifies: [DESIGN] RULES.md D53, D123: a value of each
+/// Verifies: [DESIGN] RULES.md D53, D123. A value of each
 /// type survives its stored form and its record field, and stored bytes
 /// that are no value of the type are refused.
 #[test]
@@ -59,7 +59,7 @@ fn values_round_trip_their_stored_forms() {
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §16.1, §16.2] an
 /// angle's and a direction's keys order as their radians, and read back
-/// as the value; no other type has a key.
+/// as the value. No other type has a key.
 #[test]
 fn angle_keys_order_by_radians() {
     let angle = &TYPES[Support::Angle.at()];
@@ -96,7 +96,7 @@ fn vector_text_and_binary_round_trip() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14.1.7, §17.2.20]
-/// ST_OrderingEquals of two systems or two vectors compares them, of a
+/// ST_OrderingEquals of two systems or two vectors compares them. Of a
 /// system and a vector it is not theirs to answer.
 #[test]
 fn ordering_equals_of_systems_and_vectors() {
@@ -112,8 +112,8 @@ fn ordering_equals_of_systems_and_vectors() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §14 to §18; Annex
-/// A.1] each type has a constructor function of its name; each method's
-/// SELF is of a type; each transform group's routines are the type's;
+/// A.1] each type has a constructor function of its name. Each method's
+/// SELF is of a type. Each transform group's routines are the type's.
 /// ST_MaxAngleString and ST_MaxDirectionString are the engine's.
 #[test]
 fn routine_tables_are_whole() {
@@ -131,6 +131,27 @@ fn routine_tables_are_whole() {
     assert_eq!(size("ST_MaxAngleString"), i64::try_from(crate::spatial::srs::angle::MAX_ANGLE_STRING).ok());
     assert_eq!(size("ST_MaxDirectionString"), i64::try_from(crate::spatial::srs::direction::MAX_DIRECTION_STRING).ok());
     assert_eq!(sizings().len(), 11);
+}
+
+/// Verifies: [OGC 06-104r4 §7.2.20] a text of more than MaxArraySize
+/// elements raises 2202E, as CONCAT of two full texts gives one.
+/// Regression test. CONCAT joined the elements of two texts unbounded.
+#[test]
+fn a_text_holds_at_most_max_array_size_elements() {
+    let full = usize::try_from(annotation::MAX_ARRAY_SIZE).unwrap();
+    assert!(annotation::Text::of_elements(vec![annotation::Element::default(); full]).is_ok());
+    let over = annotation::Text::of_elements(vec![annotation::Element::default(); full.checked_add(1).unwrap()]).unwrap_err();
+    assert_eq!(over.sqlstate(), crate::error::SqlState::ARRAY_ELEMENT_ERROR);
+}
+
+/// Verifies: [DESIGN] ST_MaxAngleString and ST_MaxDirectionString, which
+/// declare the routines' strings, are the engine's maxima of the strings
+/// it writes, so a string written always fits its declared type.
+#[test]
+fn string_maxima_are_the_engines() {
+    use crate::spatial::srs::{angle, direction};
+    assert_eq!(usize::try_from(super::angles::MAX_ANGLE_STRING).unwrap(), angle::MAX_ANGLE_STRING);
+    assert_eq!(usize::try_from(super::directions::MAX_DIRECTION_STRING).unwrap(), direction::MAX_DIRECTION_STRING);
 }
 
 mod types;

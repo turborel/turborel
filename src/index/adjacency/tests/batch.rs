@@ -1,6 +1,7 @@
 //! A frontier's lists read at once (`steps_many`) against each read
-//! alone: of the tree, of the compacted adjacency, and of both while the
-//! delta marks some vertices, every way the index keeps its lists.
+//! alone. They are read of the tree, of the compacted adjacency, and of
+//! both while the delta marks some vertices, every way the index keeps
+//! its lists.
 
 use super::*;
 use crate::graph::adjacency::Adjacency;
@@ -17,7 +18,7 @@ fn alone(ix: &AdjacencyIndex, vertices: &[Key], direction: Direction) -> Vec<Vec
         .collect()
 }
 
-/// Whether `steps_many` of every vertex below 61, repeated and out of
+/// Checks that `steps_many` of every vertex below 61, repeated and out of
 /// order, gives each its own steps, both ways.
 fn agrees_at_once(ix: &AdjacencyIndex) {
     let vertices: Vec<Key> = (0_i128..61).rev().chain([7, 7, 3]).map(|v| Key(vec![n(v)])).collect();
@@ -29,10 +30,10 @@ fn agrees_at_once(ix: &AdjacencyIndex) {
 }
 
 /// Verifies: [DESIGN] a vectorized Expand reads a frontier's lists at
-/// once, each the list read alone: of the tree, of the compacted
-/// adjacency, and of both once writes mark vertices in the delta; of an
-/// index keeping one way's lists, the other way's too; after what `out`
-/// already held.
+/// once, each the list read alone. That holds of the tree, of the
+/// compacted adjacency, and of both once writes mark vertices in the
+/// delta. An index keeping one way's lists gives the other way's too. The
+/// lists follow what `out` already held.
 #[test]
 fn lists_read_at_once_are_each_alone() {
     for kept in [Kept::Both, Kept::Out, Kept::In] {

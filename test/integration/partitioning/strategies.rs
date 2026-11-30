@@ -7,7 +7,7 @@ use crate::common::{exec, sorted};
 
 use super::plan;
 
-/// Verifies: [EXTENSION] RULES.md D154, D155, D156: a LIST partitioned
+/// Verifies: [EXTENSION] RULES.md D154, D155, D156. A LIST partitioned
 /// table routes each value to the partition listing it, NULL among them,
 /// refuses a value none lists with SQLSTATE 23T01, and a read of listed
 /// values reads their partitions alone; its partition partitioned again by
@@ -43,7 +43,7 @@ fn list_and_hash_route_and_prune() {
     assert_eq!(sorted(&s, "SELECT K FROM T WHERE REGION = 'FR' AND K = 4"), ["4"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D153: PARTITION BY refuses a column
+/// Verifies: [EXTENSION] RULES.md D153. PARTITION BY refuses a column
 /// the table lacks and a strategy not registered; FOR VALUES refuses a
 /// bound overlapping another's, a second DEFAULT and a DEFAULT of HASH.
 #[test]
@@ -63,7 +63,7 @@ fn definitions_are_checked() {
     assert_eq!(exec(&s, "CREATE TABLE H0 PARTITION OF H FOR VALUES WITH (MODULUS 2, REMAINDER 2)"), Err(Code::SyntaxRule));
 }
 
-/// Verifies: [EXTENSION] RULES.md D153, D155: a key of an expression
+/// Verifies: [EXTENSION] RULES.md D153, D155. A key of an expression
 /// routes each row by its value, and an UPDATE changing it moves the row;
 /// one that can raise an error is refused.
 #[test]

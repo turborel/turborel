@@ -1,14 +1,13 @@
-//! INFORMATION_SCHEMA.STATEMENT_STATISTICS (RULES.md D521): the statements
+//! INFORMATION_SCHEMA.STATEMENT_STATISTICS (RULES.md D521). The statements
 //! run since the database was opened, by normalized text and user, their
 //! calls, rows, rows read and bytes spilled; who sees their texts
 //! (RULES.md D520); and STATEMENTS.KEPT, which bounds them and resets them.
 
 use turborel::db::{Database, Session};
-use turborel::value::{Decimal, Value};
 
-use crate::common::rows;
+use crate::common::{number, rows};
 
-/// What a test reads of the tallies of `user`'s statements: each text, its
+/// What a test reads of the tallies of `user`'s statements, each text, its
 /// calls and its rows given or changed, in order of text.
 fn tallies(reader: &Session, user: &str) -> Vec<String> {
     let sql = format!(
@@ -27,13 +26,8 @@ fn owned() -> Database {
     db
 }
 
-/// A count, as a setting takes it.
-fn number(n: i128) -> Value {
-    Value::Exact(Decimal::new(n, 0))
-}
-
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §21.1]; [DESIGN] RULES.md
-/// D521: runs differing in their literals alone are one statement, its
+/// D521. Runs differing in their literals alone are one statement, its
 /// calls each run, its rows those changed, or a cursor's those fetched; a
 /// prepared statement's executions are one statement of its text; its
 /// rows read are those its scans read.
@@ -60,11 +54,11 @@ fn statements_are_tallied_by_their_normalized_text() {
     assert_eq!(rows(&owner, read).unwrap(), ["5,TRUE,TRUE"], "every row of T read");
 }
 
-/// Verifies: [DESIGN] RULES.md D520, D521: the database's owner sees every
+/// Verifies: [DESIGN] RULES.md D520, D521. The database's owner sees every
 /// statement's text; another user sees each row, the texts of others'
 /// statements as the null value, and their own; a user granted the role
 /// MONITOR the owner created sees them all, but not one granted a role
-/// MONITOR another user created. Pairs: (owner, role) = (yes, -), (no,
+/// MONITOR another user created. The pairs (owner, role) are (yes, -), (no,
 /// none), (no, the owner's), (no, another's).
 #[test]
 fn another_users_statement_text_is_null() {
@@ -99,7 +93,7 @@ fn another_users_statement_text_is_null() {
     assert!(seen.iter().all(|r| !r.ends_with("NULL")), "the owner's role shows every text: {seen:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D521: STATEMENTS.KEPT bounds a session's
+/// Verifies: [DESIGN] RULES.md D521. STATEMENTS.KEPT bounds a session's
 /// tallies, a new one past them taking the place of the one called least;
 /// at 0 none is kept, those kept are forgotten, and none is tallied
 /// until it is set again.
@@ -123,7 +117,7 @@ fn statements_kept_bounds_and_resets_them() {
     assert_eq!(tallies(&owner, "X"), ["VALUES ?,1,1"], "tallied afresh");
 }
 
-/// Verifies: [DESIGN] RULES.md D521: a session's tallies outlive it,
+/// Verifies: [DESIGN] RULES.md D521. A session's tallies outlive it,
 /// merged with those of sessions ended.
 #[test]
 fn an_ended_sessions_statements_are_kept() {
@@ -136,7 +130,7 @@ fn an_ended_sessions_statements_are_kept() {
     assert_eq!(tallies(&db.session("OWNER"), "X"), ["VALUES ?,2,2"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D521, D38: a sort past MEMORY.WORK_BYTES
+/// Verifies: [DESIGN] RULES.md D521, D38. A sort past MEMORY.WORK_BYTES
 /// counts the bytes it spilled; one held in memory none.
 #[test]
 fn a_spilled_sort_counts_its_bytes() {
@@ -155,7 +149,7 @@ fn a_spilled_sort_counts_its_bytes() {
     assert_eq!(rows(&db.session("OWNER"), spilled).unwrap(), ["SELECT K FROM T ORDER BY K DESC,TRUE", "SELECT K FROM T WHERE K = ?,FALSE"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D521: a session that runs as another user
+/// Verifies: [DESIGN] RULES.md D521. A session that runs as another user
 /// tallies its statements under that user, by name, and under the first
 /// again once it runs as them again; the user it runs as is kept with its
 /// tallies, so a statement by the same user as the last takes no lock to

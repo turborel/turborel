@@ -1,11 +1,12 @@
 //! \[EXTENSION\] [GS §16 R16.1, R16.2] Expand and ExpandInto (RULES.md
-//! D147): an index join probing an adjacency index is a graph's Expand,
-//! each left row's vertex's edges read of its list. Of the source's
-//! columns it is Expand, of the destination's, by the reverse entries an
-//! index keeping both ways holds, Expand walked the other way, and of both
-//! ends ExpandInto, the edges between two vertices. The join order chooses
-//! which end a pattern starts from; this lets either end's edges be read
-//! from the index, so neither way falls back to a hash join of every edge.
+//! D147). An index join probing an adjacency index is a graph's Expand.
+//! Each left row's vertex has its edges read of its list. A probe of the
+//! source's columns is Expand. A probe of the destination's, by the reverse
+//! entries an index keeping both ways holds, is Expand walked the other way.
+//! A probe of both ends is ExpandInto, the edges between two vertices. The
+//! join order chooses which end a pattern starts from. This module lets
+//! either end's edges be read from the index, so neither way falls back to
+//! a hash join of every edge.
 
 use std::borrow::Cow;
 
@@ -24,8 +25,8 @@ pub(super) const EXPAND_REVERSE: &str = "Expand (reverse)";
 pub(super) const EXPAND_INTO: &str = "ExpandInto";
 
 /// The method EXPLAIN shows of a probe of index `ix` giving its first
-/// `probed` columns, or its destination's alone if `reverse`: of an
-/// adjacency index, the method and which Expand it is.
+/// `probed` columns, or its destination's alone if `reverse`. Of an
+/// adjacency index it is the method and which Expand it is.
 pub(super) fn method_shown(ix: &IndexDesc, probed: usize, reverse: bool) -> String {
     if ix.method != ADJACENCY_METHOD {
         return ix.method.clone();
@@ -46,9 +47,10 @@ pub(super) fn method_shown(ix: &IndexDesc, probed: usize, reverse: bool) -> Stri
 type Probed = (Vec<usize>, Vec<usize>, Vec<DataType>);
 
 /// Of index `ix` on `columns`, of a method of `kind`, what the equalities
-/// `keys` probe, their values of their kinds (`of_kind`): the place among
-/// `keys` of each column probed, its place in the key, and its type; and
-/// whether they are an adjacency index's destination's, read in reverse.
+/// `keys` probe, their values of their kinds (`of_kind`). That is the place
+/// among `keys` of each column probed, its place in the key, and its type.
+/// With it comes whether they are an adjacency index's destination's, read
+/// in reverse.
 pub(super) fn probed(
     ix: &IndexDesc,
     columns: &[ColumnDesc],
@@ -64,9 +66,10 @@ pub(super) fn probed(
 
 /// Of an adjacency index `ix` on `columns`, of a method of `kind`, keeping
 /// reverse entries, whose destination's columns the equalities `keys`
-/// give values of their kinds (`of_kind`): the place among `keys` of each,
-/// the destination's places in the key, and their types; none if a column
-/// it does not probe may be null, whose rows it holds no entry of.
+/// give values of their kinds (`of_kind`). That is the place among `keys`
+/// of each, the destination's places in the key, and their types. It is
+/// none if a column it does not probe may be null, as the index holds no
+/// entry of such a row.
 fn reversed(
     ix: &IndexDesc,
     columns: &[ColumnDesc],
@@ -84,7 +87,7 @@ fn reversed(
         used.push(keys.iter().position(|&(l, r)| r == column && of_kind(l, &data_type))?);
         types.push(data_type);
     }
-    // An index holds no key with a null: the columns not probed are NOT NULL.
+    // An index holds no key with a null, so the columns not probed must be NOT NULL.
     let untested = ix.columns.iter().enumerate().filter(|(at, _)| !destination.contains(at));
     if untested.into_iter().any(|(_, &c)| columns.get(c).is_none_or(|d| !d.not_null)) {
         return None;
@@ -93,10 +96,11 @@ fn reversed(
     kind.supports_columns(ix.columns.len(), &compared).then(|| (used, destination.collect(), types))
 }
 
-/// `columns`, each one a conjunct IS NOT NULL of `filter` keeps no null of
-/// marked NOT NULL: of a graph's edge joined, its ends
-/// (`binder/graph/joins.rs`), so an adjacency index, holding no entry of
-/// a null end, may be probed of either; `columns` itself if none is.
+/// `columns`, each one that a conjunct IS NOT NULL of `filter` keeps free
+/// of nulls marked NOT NULL. Of a graph's edge joined these are its ends
+/// (`binder/graph/joins.rs`). So an adjacency index, which holds no entry
+/// of a null end, may be probed by either. It is `columns` itself if no
+/// column is so kept.
 pub(super) fn kept<'a>(columns: &'a [ColumnDesc], filter: Option<&Cond>) -> Cow<'a, [ColumnDesc]> {
     let mut found = Vec::new();
     if let Some(cond) = filter {

@@ -1,6 +1,6 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §11.3.1 to §11.3.3] The
-//! routines of isolated nodes: ST_AddIsoNode, ST_MoveIsoNode and
-//! ST_RemIsoNode, each checking in the order its Description gives.
+//! routines of isolated nodes. They are ST_AddIsoNode, ST_MoveIsoNode and
+//! ST_RemIsoNode. Each checks in the order its Description gives.
 
 use super::{Node, Topology, fault, point_of};
 use crate::error::{Result, SqlState};
@@ -14,9 +14,9 @@ const MOVE: &str = "§11.3.2 Description 2f";
 const REMOVE: &str = "§11.3.3 Description 2e";
 
 impl Topology {
-    /// [§11.3.1] ST_AddIsoNode: a new isolated node at `point` in face
-    /// `face`, or in the face it is within if `face` is none; its
-    /// identifier.
+    /// [§11.3.1] ST_AddIsoNode, a new isolated node at `point` in face
+    /// `face`, or in the face it is within if `face` is none. It returns
+    /// the node's identifier.
     ///
     /// # Errors
     ///
@@ -44,9 +44,9 @@ impl Topology {
         Ok(id)
     }
 
-    /// [§11.3.2] ST_MoveIsoNode: isolated node `node` moved to `point`.
-    /// Reading: a node that is not there is SQLSTATE 2FF46, as the routines
-    /// that name a node raise; the text updates no row of it.
+    /// [§11.3.2] ST_MoveIsoNode, isolated node `node` moved to `point`. The
+    /// text has no check for a node that is not there. It is SQLSTATE
+    /// 2FF46, as the other routines that name a node raise.
     ///
     /// # Errors
     ///
@@ -69,8 +69,8 @@ impl Topology {
         Ok(())
     }
 
-    /// [§11.3.3] ST_RemIsoNode: isolated node `node` removed. Reading: a
-    /// node that is not there is SQLSTATE 2FF46.
+    /// [§11.3.3] ST_RemIsoNode, isolated node `node` removed. A node that is
+    /// not there is SQLSTATE 2FF46.
     ///
     /// # Errors
     ///

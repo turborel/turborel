@@ -1,14 +1,16 @@
-//! A decoded constant operand kept by one function expression. Immutable
-//! preparation avoids decoding a query polygon for every input row and
-//! introduces no cache lock shared by concurrent sessions. Errors remain
-//! at evaluation time, including mixed-SRID and malformed-value errors.
-//! A polygon's cell certificates (`cells.rs`) are built once, the first
-//! time the operand has located enough points, or its interval trees
-//! tested enough edges, to repay them, so an operand prepared for a few
-//! rows of a join never pays for them; the
-//! hierarchy of its edges (`tree.rs`), the first time a point in a
-//! boundary cell needs the edges near it, or once a few distances have
-//! repaid it; a point's distance then searches it for the nearest edge.
+//! A decoded constant operand kept by one function expression (RULES.md
+//! D85). Immutable preparation avoids decoding a query polygon for every
+//! input row and introduces no cache lock shared by concurrent sessions.
+//! Errors remain at evaluation time, including mixed-SRID and
+//! malformed-value errors.
+//!
+//! A polygon's cell certificates (`cells.rs`) are built once, when the
+//! operand has located enough points, or its interval trees have tested
+//! enough edges, to repay them. So an operand prepared for a few rows of a
+//! join never pays for them. The hierarchy of its edges (`tree.rs`) is
+//! built when a point in a boundary cell first needs the edges near it, or
+//! once a few distances have repaid it. A point's distance then searches
+//! it for the nearest edge.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -36,22 +38,23 @@ struct Prepared {
     value: Value,
     geometry: Geometry,
     locator: Option<Box<Locator>>,
-    /// Built at the `cells_after`th point located; never if that is
+    /// Built at the `cells_after`th point located, and never if that is
     /// `usize::MAX`.
     cells: OnceLock<Option<Box<Cells>>>,
     cells_after: usize,
     located: AtomicUsize,
-    /// Or once the interval trees' tests, estimated from those of the
-    /// first points located, reach `visits_after`.
+    /// The cells are built sooner once the interval trees' tests, estimated
+    /// from those of the first points located, reach this.
     visits_after: usize,
     visited: AtomicUsize,
-    /// Built at the `filed_after`th line or polygon tested; never if that
-    /// is `usize::MAX`.
+    /// Built at the `filed_after`th line or polygon tested, and never if
+    /// that is `usize::MAX`.
     filed: OnceLock<Option<Box<FiledEdges>>>,
     filed_after: usize,
     probed: AtomicUsize,
-    /// The polygon's edges, and their hierarchy once a point needs it.
+    /// The number of the polygon's edges.
     edges: usize,
+    /// The hierarchy of the edges, once a point needs it.
     tree: OnceLock<Option<Box<EdgeTree>>>,
     /// Point distances measured before the hierarchy is searched.
     measured: AtomicUsize,
@@ -65,30 +68,30 @@ struct Prepared {
     _held: Reservation,
 }
 
-/// \[DESIGN\] Points located before a polygon's cell certificates are
-/// built: a grid's cells cost about as much to build as this many lookups
-/// save, per edge.
+/// \[DESIGN\] Points located per edge before a polygon's cell certificates
+/// are built. A grid's cells cost about as much to build as this many
+/// lookups save.
 const CELL_USES_PER_EDGE: usize = 8;
 /// The fewest points located before building them.
 const MIN_CELL_USES: usize = 256;
 /// \[DESIGN\] Edges the interval trees test, per edge, before the
-/// certificates are built however few points were located: building a
-/// comb's certificates, whose teeth span every row, costs about as much
-/// as 1,400 to 2,200 such tests per edge, as `bench/geometry.rs` measures.
+/// certificates are built however few points were located. Building a
+/// comb's certificates, whose teeth span every row, costs about as much as
+/// this many tests per edge, as the geometry benchmark finds.
 const CELL_VISITS_PER_EDGE: usize = 2_048;
-/// The first points located whose tests are counted; later points are
+/// The first points located whose tests are counted. Later points are
 /// assumed to test as many, so they pay nothing for the count.
 const COUNTED_POINTS: usize = 64;
-/// \[DESIGN\] Lines and polygons tested before a polygon's edges are
-/// filed: filing costs about one unprepared test, which files the larger
-/// side's edges anyway.
+/// \[DESIGN\] Lines and polygons tested before a polygon's edges are filed.
+/// Filing costs about one unprepared test, which files the larger side's
+/// edges anyway.
 const FILED_AFTER_USES: usize = 1;
 /// \[DESIGN\] Point distances measured by a scan before the edges'
-/// hierarchy is searched instead: building it costs about as much as
-/// twelve to sixteen scans of 4,100 to 32,772 edges.
+/// hierarchy is searched instead. Building it costs about as much as this
+/// many scans, as the geometry benchmark finds.
 const MEASURED_AFTER_USES: usize = 16;
 /// Far more than the relative rounding of a decimal's conversion to a
-/// binary64 number (`Decimal::to_f64`, two roundings): numbers apart by
+/// binary64 number (`Decimal::to_f64`, two roundings). Numbers apart by
 /// more compare as their exact values do.
 const CONVERSION_ROUNDING: f64 = 8.0_f64 * f64::EPSILON;
 
@@ -99,11 +102,13 @@ fn finite(value: &Value) -> Option<f64> {
 
 /// Whether `a` and `b` are one number, written alike.
 fn same_number(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Exact(a), Value::Exact(b)) => a.units == b.units && a.scale == b.scale,
-        (Value::Approx(a), Value::Approx(b)) => a.to_bits() == b.to_bits(),
-        _ => false,
+    if let (Value::Exact(a), Value::Exact(b)) = (a, b) {
+        return a.units == b.units && a.scale == b.scale;
     }
+    if let (Value::Approx(a), Value::Approx(b)) = (a, b) {
+        return a.to_bits() == b.to_bits();
+    }
+    false
 }
 
 pub(super) fn specialize(function: GeometryFunction, args: &[Option<&Value>], budget: &Arc<MemoryBudget>) -> Option<ScalarRef> {
@@ -167,18 +172,18 @@ impl Prepared {
         args.get(self.position).is_some_and(|now| self.holds(now))
     }
 
-    /// Whether `now` is the operand prepared: a geometry, by its family
-    /// alone, of the bytes prepared.
+    /// Whether `now` is the operand prepared. It must be a geometry, told
+    /// by its family alone, of the bytes prepared.
     fn holds(&self, now: &Value) -> bool {
         let (Value::Extension(was), Value::Extension(now)) = (&self.value, now) else { return false };
         kind::is_geometry(now.kind) && (Arc::ptr_eq(&was.bytes, &now.bytes) || was.bytes == now.bytes)
     }
 
     /// "`f(other, polygon) op value`", or the polygon first, of `other` a
-    /// point: decided from the polygon's cells where a distance within a
-    /// constant needs no measure (`within_bounded`), else by the call's
-    /// value, compared as SQL compares it [X3.135-1986 §5.11 GR2, GR3];
-    /// raising what the call would. None of no point.
+    /// point. The polygon's cells decide it where a distance within a
+    /// constant needs no measure (`within_bounded`). Otherwise the call's
+    /// value decides, compared as SQL compares it [X3.135-1986 §5.11 GR2,
+    /// GR3], raising what the call would. None if `other` is no point.
     fn point_decided(&self, other: &Geometry, op: CompOp, value: &Value) -> Option<Result<Option<bool>>> {
         let super::Shape::Point(Some(point)) = other.shape else { return None };
         Some(self.decide(point, other, op, value))
@@ -208,8 +213,8 @@ impl Prepared {
     }
 
     /// Whether a point's distance compares within `value` by `op`, decided
-    /// by the cells' bounds on it (`cells/within.rs`), once they are
-    /// built: where the measure lies below the value by more than its
+    /// by the cells' bounds on it (`cells/within.rs`) once they are built.
+    /// It is decided where the measure lies below the value by more than its
     /// rounding, or above by more, as the nearest-edge search's reach
     /// bounds that rounding.
     fn within_bounded(&self, point: super::shape::Point, op: CompOp, value: &Value) -> Option<bool> {
@@ -224,17 +229,18 @@ impl Prepared {
     }
 
     /// Whether a point's distance compares within `value` by `op`, decided
-    /// without the measure: zero, of a point the polygon holds, `located`,
-    /// unless no binary64 number tells the value from zero.
+    /// without the measure. The distance is zero for a point the polygon
+    /// holds (`located`), unless no binary64 number tells the value from
+    /// zero.
     fn within_measured(&self, located: Option<bool>, op: CompOp, value: &Value) -> Option<bool> {
         let radius = self.radius_of(value).filter(|_| located == Some(true))?;
         Some(0.0_f64.partial_cmp(&radius)?).filter(|ordering| ordering.is_ne()).map(|ordering| op.holds(ordering))
     }
 
     /// "`result op value`", as SQL compares them [X3.135-1986 §5.11 GR2,
-    /// GR3]: two exact numbers of one scale by their units; a measure and
-    /// a radius by their binary64 numbers where those decide it, apart by
-    /// more than the radius's conversion rounds.
+    /// GR3]. Two exact numbers of one scale compare by their units. A
+    /// measure and a radius compare by their binary64 numbers where those
+    /// decide it, being apart by more than the radius's conversion rounds.
     fn compared(&self, result: &Value, op: CompOp, value: &Value) -> Option<bool> {
         if let (Value::Exact(result), Value::Exact(value)) = (result, value)
             && result.scale == value.scale
@@ -250,8 +256,9 @@ impl Prepared {
         compare(result, value).map(|ordering| op.holds(ordering))
     }
 
-    /// `value` as a finite binary64 number, if it is numeric: converted
-    /// once for the first value asked, which every call of a scan is.
+    /// `value` as a finite binary64 number, if it is numeric. It is
+    /// converted once for the first value asked, which every call of a scan
+    /// is.
     fn radius_of(&self, value: &Value) -> Option<f64> {
         let (first, radius) = self.radius.get_or_init(|| (value.clone(), finite(value)));
         if same_number(first, value) { *radius } else { finite(value) }
@@ -303,7 +310,8 @@ impl Prepared {
 
     /// A point's separation from the polygon, for a distance whose point
     /// the polygon does not hold, by a nearest-edge search once enough
-    /// distances have repaid the hierarchy: the scan's minimum, to the bit.
+    /// distances have repaid the hierarchy. It is the scan's minimum, to
+    /// the bit.
     fn separation(&self, other: &Geometry, located: Option<bool>) -> Option<f64> {
         let (GeometryFunction::Distance, super::Shape::Point(Some(point))) = (self.function, &other.shape) else { return None };
         if located == Some(true) || self.cells_after == usize::MAX {
@@ -317,7 +325,7 @@ impl Prepared {
         self.tree()?.nearest(*point)
     }
 
-    /// Where `point` lies in the prepared polygon, exactly: by its cell,
+    /// Where `point` lies in the prepared polygon, exactly, by its cell,
     /// its interval tree or its rings.
     fn location(&self, point: super::shape::Point) -> super::crossing::Location {
         self.cells().and_then(|cells| cells.decide(point, || self.tree())).unwrap_or_else(|| {

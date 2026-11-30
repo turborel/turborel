@@ -1,93 +1,64 @@
 //! Unit tests of a comparison with the empty string judged of a measured
-//! column's lengths (`lengths.rs`, RULES.md D1267), of a lane read whole
-//! (RULES.md D1375), and the group a scan's tests of octets judge.
+//! column's lengths (`lengths.rs`, RULES.md D1267), of a lengths lane's
+//! bounds and runs (RULES.md D1319, D1430), and of a lane read whole
+//! (RULES.md D1375).
 
-use std::borrow::Cow;
 use std::sync::Arc;
 
-use super::super::super::group::{Group, Pages, Seal};
+use super::super::super::group::Group;
 use super::super::super::prepared::Prepared;
+use super::super::tests::{INTEGER, file, pages};
 use super::super::{Judgment, Pred};
 use super::{kept_of_lane, proved};
 use crate::disk::buffer::{BufferPool, FileId};
-use crate::engine::{MEMORY_POOL_BYTES, memory_file};
-use crate::error::Result;
-use crate::memory::MemoryBudget;
 use crate::storage::mask::index;
 use crate::storage::{Conjunct, Conjunction, Ints, Mask, Row};
-use crate::value::{CompOp, DataType, Decimal, Spelled, Value};
+use crate::value::{CompOp, DataType, Decimal, Value};
 
-pub(in crate::engine::columns::judged) const INTEGER: DataType = DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer };
-pub(in crate::engine::columns::judged) const TEXT: DataType = DataType::varying(100);
-pub(in crate::engine::columns::judged) const OPS: [CompOp; 6] = [CompOp::Eq, CompOp::Ne, CompOp::Lt, CompOp::Le, CompOp::Gt, CompOp::Ge];
+const TEXT: DataType = DataType::varying(100);
+const OPS: [CompOp; 6] = [CompOp::Eq, CompOp::Ne, CompOp::Lt, CompOp::Le, CompOp::Gt, CompOp::Ge];
 
 /// `column <op> text` by octets, unpadded, as a scan is told it.
-pub(in crate::engine::columns::judged) fn told(op: CompOp, text: &str) -> Pred {
+fn told(op: CompOp, text: &str) -> Pred {
     Pred { at: 0, column: 1, conjunct: Conjunct::Unpadded { column: 1, op, octets: text.as_bytes().to_vec() }, of_null: false }
 }
 
 /// One of six words a row, the empty string and a word with a space
 /// after among them, every seventh null.
-pub(in crate::engine::columns::judged) fn word(n: usize) -> Value {
+fn word(n: usize) -> Value {
     if n % 7 == 6 {
         return Value::Null;
     }
     Value::Char(["a", "a ", "", "ab", "green", "a"][n % 6].into())
 }
 
-/// Pages stored as they are given.
-struct Plain;
-
-impl Seal for Plain {
-    fn seal(&self, _: u64, content: &[u8]) -> Result<Vec<u8>> {
-        Ok(content.to_vec())
-    }
-    fn open<'a>(&self, _: u64, stored: &'a [u8]) -> Result<Cow<'a, [u8]>> {
-        Ok(Cow::Borrowed(stored))
-    }
-}
-
-fn file() -> (Arc<BufferPool>, FileId) {
-    memory_file(&MemoryBudget::new(MEMORY_POOL_BYTES << 4_i32), "a test").unwrap()
-}
-
 /// Rows of a scan's test group.
-pub(in crate::engine::columns::judged) const ROWS: usize = 5000;
+const ROWS: usize = 5000;
 
-/// The word of row `n` of a scan's test group: every twenty-third
-/// `rare`, else as `word`.
+/// The word of row `n` of a scan's test group. Every twenty-third is
+/// `rare`, and the others as `word` gives.
 fn scan_word(n: usize) -> Value {
     if n.is_multiple_of(23) { Value::Char("rare".into()) } else { word(n) }
 }
 
-/// How a scan's test reads its group: chunks compressed or plain, the
-/// text column one the scan measures, and its lengths lane kept or not.
+/// How a scan's test reads its group. Its chunks are compressed or plain,
+/// the text column is one the scan measures or not, and its lengths lane
+/// is kept or not.
 #[derive(Clone, Copy)]
-pub(in crate::engine::columns::judged) struct Read {
-    pub(in crate::engine::columns::judged) compress: bool,
-    pub(in crate::engine::columns::judged) measured: bool,
+struct Read {
+    compress: bool,
+    measured: bool,
     /// Whether the group keeps the text's lengths lane (RULES.md D1319).
-    pub(in crate::engine::columns::judged) lane: bool,
+    lane: bool,
 }
 
 /// The rows each run of 2,048 rows of a group of `ROWS` rows, a number
 /// and `scan_word`'s text of type `t`, keeps under `pred`, of every row
-/// and of every third; how many columns were decoded to judge them; and
-/// whether lengths were held after each judging.
-pub(in crate::engine::columns::judged) fn scanned(t: &DataType, pred: &Pred, read: Read) -> (Vec<Vec<u32>>, usize, Vec<bool>) {
+/// and of every third. With them come how many columns were decoded to
+/// judge them, and whether lengths were held after each judging.
+fn scanned(t: &DataType, pred: &Pred, read: Read) -> (Vec<Vec<u32>>, usize, Vec<bool>) {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: read.compress,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = pages(&pool, file, read.compress);
     let types = [INTEGER, t.clone()];
     let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0)), scan_word(n)]).collect();
     let ids: Vec<u64> = (1..=u64::try_from(ROWS).unwrap()).collect();
@@ -125,7 +96,7 @@ pub(in crate::engine::columns::judged) fn scanned(t: &DataType, pred: &Pred, rea
 
 /// The rows each run of a scan's test group keeps, of every row and of
 /// every third, as `keeps` tells of each value not null.
-pub(in crate::engine::columns::judged) fn expected(keeps: &dyn Fn(&str) -> bool) -> Vec<Vec<u32>> {
+fn expected(keeps: &dyn Fn(&str) -> bool) -> Vec<Vec<u32>> {
     let values: Vec<Value> = (0..ROWS).map(scan_word).collect();
     let kept = |part: &[Value], r: &u32| if let Value::Char(s) = &part[index(*r)] { keeps(s.as_str()) } else { false };
     let mut out = Vec::new();
@@ -138,14 +109,14 @@ pub(in crate::engine::columns::judged) fn expected(keeps: &dyn Fn(&str) -> bool)
     out
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1267: of a column
-/// the scan gives measured, a comparison unpadded with the empty string
-/// is judged of the lengths the scan takes, of the column's lane or of
-/// its text's chunks, for each operator, a null never kept, and no
-/// column is decoded; the lengths of a run judged of every row are held
-/// for its batch and given once, those of a run judged of some rows are
-/// not. A comparison with another constant is not judged of lengths.
-/// MC/DC of the lengths judged: the empty constant against another.
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1267. Of a column the
+/// scan gives measured, a comparison unpadded with the empty string is
+/// judged of the lengths the scan takes, of the column's lane or of its
+/// text's chunks, for each operator. A null is never kept, and no column
+/// is decoded. The lengths of a run judged of every row are held for its
+/// batch and given once, and those of a run judged of some rows are not.
+/// A comparison with another constant is not judged of lengths. MC/DC of
+/// the lengths judged, the empty constant against another.
 #[test]
 fn a_measured_columns_comparison_with_the_empty_string_is_judged_of_its_lengths() {
     for lane in [true, false] {
@@ -159,13 +130,13 @@ fn a_measured_columns_comparison_with_the_empty_string_is_judged_of_its_lengths(
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319: of a column the
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319. Of a column the
 /// scan gives as text, a comparison unpadded with the empty string is
 /// judged of the column's lengths lane where its group keeps one, for
-/// each operator, no column decoded and no lengths held; of a group with
-/// no lane the column is decoded to judge it, as before, and the rows
-/// kept are the same. MC/DC of the lane judged: a group with one against
-/// one with none.
+/// each operator, with no column decoded and no lengths held. Of a group
+/// with no lane the column is decoded to judge it, and the rows kept are
+/// the same. MC/DC of the lane judged, a group with one against one with
+/// none.
 #[test]
 fn a_comparison_with_the_empty_string_is_judged_of_a_lane_where_one_is_kept() {
     let with = Read { compress: true, measured: false, lane: true };
@@ -178,23 +149,12 @@ fn a_comparison_with_the_empty_string_is_judged_of_a_lane_where_one_is_kept() {
     assert_eq!(decoded, 6, "with no lane the column is decoded for each judging");
 }
 
-/// A group of 5,000 rows of a number and a text, in bands of its parts
-/// of 1,024 rows: two of words alone, two of empty strings alone, and a
-/// last of words, empty strings and nulls.
+/// A group of 5,000 rows of a number and a text, in bands of its parts of
+/// 1,024 rows. Two hold words alone, two hold empty strings alone, and
+/// the last holds words, empty strings and nulls.
 fn banded() -> (Arc<BufferPool>, FileId, Group) {
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = pages(&pool, file, true);
     let text = |n: usize| match (n >> 10_u32, n % 3) {
         (0 | 1, _) | (4, 0) => Value::Char(["one", "three"][n % 2].into()),
         (2 | 3, _) | (4, 1) => Value::Char("".into()),
@@ -206,16 +166,16 @@ fn banded() -> (Arc<BufferPool>, FileId, Group) {
     (pool, file, group)
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319: the bounds of a
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1319. The bounds of a
 /// lengths lane's parts prove a comparison with the empty string of a
 /// whole run, and pass over the parts it cannot match. A run of words
 /// alone proves `<>` and `>`, a run of empty strings alone `=` and `<=`,
-/// either `>=`, neither `<`; a run that crosses the two proves only
+/// either `>=`, and neither `<`. A run that crosses the two proves only
 /// `>=`, and one with a null proves nothing. A scan for `=` reads the
-/// parts with an empty string alone, one for `<>` the parts with a word.
-/// Another constant, another conjunct and a group with no lane prove
-/// nothing and pass over nothing by lengths. MC/DC of each operator at
-/// the bound that decides it.
+/// parts that hold an empty string, one for `<>` the parts that hold a
+/// word, and one for `<` no part. Another constant, another conjunct and
+/// a group with no lane prove nothing and pass over nothing by lengths.
+/// MC/DC of each operator at the bound that decides it.
 #[test]
 fn a_lanes_bounds_prove_a_run_and_pass_over_parts() {
     use crate::engine::columns::scan::candidates;
@@ -247,11 +207,11 @@ fn a_lanes_bounds_prove_a_run_and_pass_over_parts() {
     assert_eq!(parts(&group, CompOp::Ne, "a"), [(0, 5000)], "another constant");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: lengths judged
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375. Lengths judged
 /// as a lane read whole gives them, for each operator, keep the rows whose
-/// length compares with 0 so and never a null's, alike whether the lane
-/// keeps them as runs, judged once a run, or not, judged by the kernel.
-/// MC/DC of the two ways: the same lengths with runs and without.
+/// length compares with 0 so and never a null's. That holds alike whether
+/// the lane keeps them as runs, judged once a run, or not, judged by the
+/// kernel. MC/DC of the two ways, the same lengths with runs and without.
 #[test]
 fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
     let units = vec![0_i64, 0, 3, 3, 3, 0, 5, 5, 0, 0];
@@ -267,27 +227,17 @@ fn a_lanes_lengths_read_whole_keep_the_rows_their_comparison_with_0_keeps() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375: a lane read
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1375. A lane read
 /// whole of a run gives every row's octet length, a null's null, of runs
-/// of words, of empty strings and of nulls among them, over runs that
-/// cross the lane's parts, its text's own chunks held open beside it by
-/// the same reading; and of a group with no lane, nothing.
+/// of words, of empty strings and of nulls among them. It does so over
+/// runs that cross the lane's parts, with its text's own chunks held open
+/// beside it by the same reading. Of a group with no lane it gives
+/// nothing.
 #[test]
 fn a_lane_read_whole_gives_every_rows_length() {
     use crate::engine::columns::scan::{lane_of_run, texts};
     let (pool, file, group) = banded();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = pages(&pool, file, true);
     let length = |n: u32| match (n >> 10_u32, n % 3) {
         (0 | 1, _) | (4, 0) => Some([3_i64, 5][index(n) % 2]),
         (2 | 3, _) | (4, 1) => Some(0),
@@ -305,16 +255,17 @@ fn a_lane_read_whole_gives_every_rows_length() {
     assert!(lane_of_run(&bare, (&pages, &mut prepared), 1, (0, 2048)).unwrap().is_none(), "no lane");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1430: lengths judged
+/// Verifies: [ISO/IEC 9075-2:2023 §4.3.2] RULES.md D1430. Lengths judged
 /// of a lane's runs with none written keep, for each operator, the rows
-/// whose length compares with 0 so, of a lane kept as runs with no null,
-/// alike over the whole group, a run cut inside runs and a run of one
-/// run; and give nothing of a run with a null among its rows, of a lane
-/// whose lengths change too often to be kept as runs, nor of a group with
-/// no lane, those then judged as before.
+/// whose length compares with 0 so, of a lane kept as runs with no null.
+/// That holds alike over the whole group, a run cut inside runs and a run
+/// of one run. They give nothing of a run with a null among its rows, of
+/// a lane whose lengths change too often to be kept as runs, or of a
+/// group with no lane, which are then judged by the lengths at their
+/// places.
 ///
-/// Decision: the lane keeps its lengths as runs, or not; a null is among
-/// the run's rows, or not; the group keeps a lane, or not.
+/// Decision. The lane keeps its lengths as runs or not, a null is among
+/// the run's rows or not, and the group keeps a lane or not.
 #[test]
 fn a_lanes_runs_judged_with_no_length_written_keep_the_rows_compared_so() {
     let runs = |n: usize| Value::Char(["word", ""][n.checked_div(100).unwrap_or(0) % 2].into());
@@ -339,18 +290,7 @@ fn a_lanes_runs_judged_with_no_length_written_keep_the_rows_compared_so() {
 fn lane_kept_of(text: &dyn Fn(usize) -> Value, lane: bool, op: CompOp, run: (u32, u32)) -> Option<Vec<u32>> {
     use crate::engine::columns::scan::lane_kept;
     let (pool, file) = file();
-    let pages = Pages {
-        pool: &pool,
-        file,
-        capacity: 8192,
-        sealing: &Plain,
-        compress: true,
-        pax: false,
-        imprints: false,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    };
+    let pages = pages(&pool, file, true);
     let rows: Vec<Row> = (0..ROWS).map(|n| vec![Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0)), text(n)]).collect();
     let ids: Vec<u64> = (1..=u64::try_from(ROWS).unwrap()).collect();
     let mut group = Group::write(&pages, &[INTEGER, TEXT], (&ids, &rows), (&[], &[], &[])).unwrap();

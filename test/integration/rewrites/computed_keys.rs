@@ -13,10 +13,10 @@ fn shown_from(s: &turborel::db::Session, sql: &str, from: &str) -> String {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.12, §4.26.1]; [DESIGN] RULES.md
-/// D1305: a grouping by columns of a derived table, some of them
+/// D1305. A grouping by columns of a derived table, some of them
 /// expressions of the others that cannot raise, gives the same rows
 /// grouped by the others alone, of either store, by batches and row by
-/// row: differences and products of one column, the expression written
+/// row. It does so of differences and products of one column, the expression written
 /// first; a sum of two columns, one of them null in some rows, whose
 /// group has the null the expression gives of it; a CASE; under ORDER BY
 /// of the column computed with FETCH FIRST; under a HAVING condition
@@ -48,10 +48,10 @@ fn a_grouping_column_computed_of_the_others_is_computed_after_the_grouping() {
     assert!(rewritten(&s, REDUCE_GROUPING_KEYS, "SELECT K, N, K1, COUNT(*) FROM (SELECT K, N, K + 1 AS K1 FROM PA) T GROUP BY K, N, K1"));
 }
 
-/// Verifies: [DESIGN] RULES.md D1305: the plan of a grouping by a column
+/// Verifies: [DESIGN] RULES.md D1305. The plan of a grouping by a column
 /// and expressions of it is the plan of the query that groups by the
 /// column and writes the expressions in its select list, with HAVING and
-/// without: one grouping column, no projection below the grouping, the
+/// without. It has one grouping column, no projection below the grouping, the
 /// HAVING condition next to it, and one projection above.
 #[test]
 fn the_plan_is_the_one_of_the_query_that_groups_by_the_columns_kept() {
@@ -74,7 +74,7 @@ fn the_plan_is_the_one_of_the_query_that_groups_by_the_columns_kept() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.12, §7.13 GR2a]; [DESIGN] RULES.md
-/// D1305: a grouping column that is a constant is computed after the
+/// D1305. A grouping column that is a constant is computed after the
 /// grouping, beside a column of any type, which nothing reads of it, and
 /// beside one grouped by a collation, which is still grouped by it; of
 /// constants alone the first is still grouped by, so a table of no rows
@@ -100,7 +100,7 @@ fn constants_and_expressions_found_through_joins_are_computed_after_the_grouping
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.12, §4.26.1, §7.13 GR2a]; [DESIGN]
-/// RULES.md D1305, D15: the rule leaves a grouping column that is an
+/// RULES.md D1305, D15. The rule leaves a grouping column that is an
 /// expression which may raise, a quotient by a column that raises of a
 /// zero row with the rule on and off, and a CAST that narrows; one of a
 /// character string, of which two of one group may differ; one of an

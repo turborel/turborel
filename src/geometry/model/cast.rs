@@ -1,7 +1,7 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §4.2.1.5, Tables 2 to 4] A
-//! value cast to another type of the hierarchy: to a supertype of its
-//! own, as it is; an empty set, to the empty value of any instantiable
-//! type (code E); else as Table 4 lets it. A curve or a surface is wrapped
+//! value cast to another type of the hierarchy. Cast to a supertype of its
+//! own, it is as it is. An empty set casts to the empty value of any
+//! instantiable type (code E). Otherwise Table 4 decides. A curve or a surface is wrapped
 //! in the compound or the collection of one element, and a collection of
 //! one element, or a compound of one, is unwrapped to it and cast by its
 //! own row (1-DT, and 1-DT1 1-DT2 read so). A curve cast to a linestring
@@ -118,7 +118,7 @@ fn only_element(body: &Body) -> Option<Body> {
 }
 
 /// The body of `g` cast to `target` by a row of Table 4 that makes a new
-/// value of it: none if no such row takes it.
+/// value of it, none if no such row takes it.
 fn converted(g: &Geom, target: Kind) -> Result<Option<Body>> {
     let source = g.kind();
     let planar = matches!(source, Kind::CurvePolygon | Kind::Polygon | Kind::Triangle);

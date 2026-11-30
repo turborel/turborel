@@ -49,7 +49,7 @@ use turborel_server::tls::Tls;
 
 /// The usage text.
 pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
-       turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... user COMMAND
+       turboreld --dir PATH [--config FILE] [--set NAME=VALUE]... [--password-file FILE] user COMMAND
        turboreld --dir PATH [--keys DIR] reseal AUTH.TABLE
        turboreld --dir PATH [--keys DIR] rekey
        turboreld --dir PATH [--keys DIR] --restore TARGET [--backup ID] [--archive TARGET]
@@ -58,9 +58,11 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
 
   --dir PATH             serve the database kept in PATH, created if there is none
   --memory               serve a database kept nowhere, lost when the server stops
-  --owner NAME           with --memory, or a replicated database made as the group
-                         starts: make NAME its first user and owner, the password
-                         typed or read from standard input
+  --owner NAME           make NAME the first user and owner of a database that has
+                         none, as one this run creates, the password typed or read
+                         from standard input; a database that has one keeps it
+  --password-file FILE   read the password of --owner, user add or user password from
+                         FILE: all of it, but one line end at its close
   --set NAME=VALUE       set the database's setting NAME as the server starts, kept
                          with the database; more than once for more
   --config FILE          set the database's settings FILE gives, in a subset of TOML, as
@@ -74,7 +76,7 @@ pub const USAGE: &str = "usage: turboreld (--dir PATH | --memory) [options]
   --version              print the release
 
 User commands, on a database no server holds; a password is typed, or read from
-standard input:
+standard input or --password-file:
   user add NAME [--owner]   a user, the database's owner if asked
   user password NAME        a user's new password
   user drop NAME            drop a user
@@ -209,9 +211,11 @@ pub struct Config {
     pub log: Option<PathBuf>,
     /// The directory of the encryption keys, if any.
     pub keys: Option<PathBuf>,
-    /// The owner made of a database kept nowhere as it is served, if any
+    /// The owner made of a database that has none as it is served, if any
     /// (`users.rs`).
     pub owner: Option<Owner>,
+    /// The file a password is read from, if any (`password_file.rs`).
+    pub password_file: Option<PathBuf>,
     /// The key of `keys` HMAC-SHA-256 is keyed by, if any.
     pub checksum_key: Option<String>,
 }
@@ -224,6 +228,7 @@ pub struct Config {
 pub fn parse(args: &[String]) -> Result<Command, String> {
     let (mut store, mut settings, mut action) = (None, Vec::new(), None);
     let (mut log, mut keys, mut owner, mut checksum_key, mut file) = (None, None, None, None, None::<PathBuf>);
+    let mut password_file = None;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = || rest.next().ok_or_else(|| format!("{arg} needs a value"));
@@ -237,6 +242,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             "--log" => log = Some(PathBuf::from(value()?)),
             "--keys" => keys = Some(PathBuf::from(value()?)),
             "--owner" => owner = Some(Owner { name: value()?.clone(), password: None }),
+            "--password-file" => password_file = Some(PathBuf::from(value()?)),
             "--checksum-key" => checksum_key = Some(value()?.clone()),
             "user" | "reseal" | "rekey" | "--restore" | "--verify-backup" => {
                 action = Some(parse_action(arg, rest.as_slice())?);
@@ -250,11 +256,12 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         (store, _) => store.ok_or_else(|| format!("name --dir or --memory\n\n{USAGE}"))?,
     };
     if owner.is_some() && action.is_some() {
-        return Err(
-            "--owner makes the owner of a database served, kept nowhere or replicated: in a directory, user add NAME --owner".into()
-        );
+        return Err("--owner makes the owner as the server starts: a command on the directory makes one by user add NAME --owner".into());
     }
-    let config = Config { store, settings, file, log, keys, owner, checksum_key };
+    if password_file.is_some() && !(owner.is_some() || action.as_ref().is_some_and(Action::takes_password)) {
+        return Err("--password-file gives the password of --owner, user add or user password".into());
+    }
+    let config = Config { store, settings, file, log, keys, owner, password_file, checksum_key };
     Ok(match action {
         None => Command::Serve(config),
         Some(Action::User(command)) => Command::User(config, command),
@@ -270,6 +277,16 @@ enum Action {
     Reseal(String),
     Rekey,
     Backup(BackupCommand),
+}
+
+impl Action {
+    /// Whether it reads a password (RULES.md D1449).
+    fn takes_password(&self) -> bool {
+        match self {
+            Action::User(command) => command.takes_password(),
+            Action::Reseal(_) | Action::Rekey | Action::Backup(_) => false,
+        }
+    }
 }
 
 /// The action the word `word`, `rest` after it, asks for.
@@ -561,6 +578,7 @@ mod backup;
 pub mod config_file;
 mod hosted;
 mod opening;
+mod password_file;
 mod rekey;
 mod reseal;
 mod users;

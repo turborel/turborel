@@ -44,7 +44,7 @@ impl GeometryType {
     }
 }
 
-/// SQLCODE -900: no key is of `t`.
+/// SQLCODE -900, as no key is of `t`.
 fn unkeyed(t: &DataType) -> SqlError {
     SqlError::new(
         Code::Unsupported,
@@ -151,10 +151,9 @@ impl SqlType for GeometryType {
         self.stored(field, t).ok()
     }
 
-    /// None: values ordered by RELATIVE have no key of their own, so no
+    /// None. Values ordered by RELATIVE have no key of their own, so no
     /// B-tree, unique constraint or referential constraint is of them
-    /// (RULES.md D81, D120); an R-tree indexes their
-    /// envelopes (D85).
+    /// (RULES.md D81, D120). An R-tree indexes their envelopes (D85).
     fn encode_key(&self, _: &Value, t: &DataType, _: &mut Vec<u8>) -> Result<()> {
         Err(unkeyed(t))
     }

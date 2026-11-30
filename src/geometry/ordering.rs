@@ -1,13 +1,15 @@
-//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.65] ST_OrderingEquals, the
-//! ordering of ST_Geometry: EQUALS ONLY BY RELATIVE [§5.2], so a
-//! comparison `a = b` of geometry values is `ST_OrderingEquals(a, b) = 0`
-//! (`binder/structured/orderings.rs`), and no value of the family is
-//! grouped, sorted or a key (RULES.md D120).
+//! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.65] ST_OrderingEquals and
+//! the ordering of ST_Geometry. The ordering is EQUALS ONLY BY RELATIVE, so
+//! a comparison `a = b` of geometry values is `ST_OrderingEquals(a, b) = 0`
+//! (`binder/structured/orderings.rs`). No value of the family is grouped,
+//! sorted or a key (RULES.md D120).
 //!
-//! It is 0 if the two are spatially equal [§5.1.65 GR], by `EQUALITY`,
-//! which the planar engine supplies (RULES.md D120). Values
-//! of one SRID are equal when their point sets of x and y are, by the
-//! exact relationship of ST_Equals [§5.1.43].
+//! It is 0 if the two are spatially equal [§5.1.65 Description 2]. Two
+//! values with z are compared by ST_3DEquals [§5.1.44, Description 2a].
+//! Other values are compared by `EQUALITY`, which the planar engine
+//! supplies (RULES.md D120). Values of one SRID are then equal when their
+//! point sets of x and y are, by the exact relationship of ST_Equals
+//! [§5.1.43]. Values of different SRIDs are unequal.
 
 use super::kind::{data_type, payload};
 use super::model::Geom;
@@ -18,11 +20,11 @@ use crate::value::{DataType, Decimal, Spelled, Value};
 /// The name of ST_OrderingEquals.
 pub const ORDERING_EQUALS: &str = "ST_ORDERINGEQUALS";
 
-/// \[DESIGN\] Whether two values are spatially equal [§5.1.65 GR2a],
+/// \[DESIGN\] Whether two values are spatially equal [§5.1.65 Description 2b],
 /// by the planar engine's exact ST_Equals of x and y (`engine.rs`).
 pub const EQUALITY: fn(&Geom, &Geom) -> Result<bool> = super::engine::equal;
 
-/// ST_ORDERINGEQUALS(a, b): INTEGER 0 if equal, else 1.
+/// ST_ORDERINGEQUALS(a, b), INTEGER 0 if equal and 1 otherwise.
 #[derive(Debug, Clone, Copy)]
 pub struct OrderingEquals;
 
@@ -66,7 +68,16 @@ impl ScalarFunction for OrderingEquals {
             return Ok(Value::Exact(Decimal::new(i128::from(!equal?), 0)));
         }
         let same = payload(a).zip(payload(b)).is_some_and(|(x, y)| x == y);
-        let equal = same || EQUALITY(&Geom::from_value(a)?, &Geom::from_value(b)?)?;
+        let equal = same || spatially_equal(&Geom::from_value(a)?, &Geom::from_value(b)?)?;
         Ok(Value::Exact(Decimal::new(i128::from(!equal), 0)))
     }
+}
+
+/// [§5.1.65 Description 2] Whether `a` and `b` are spatially equal, by
+/// ST_3DEquals if both have z, else by `EQUALITY`.
+fn spatially_equal(a: &Geom, b: &Geom) -> Result<bool> {
+    if a.dims.has_z() && b.dims.has_z() {
+        return Ok(a.srid == b.srid && crate::spatial::solids::ops::equals(a, b)?);
+    }
+    EQUALITY(a, b)
 }

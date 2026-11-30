@@ -10,10 +10,10 @@
 
 use crate::value::Value;
 
-/// Whether `v` may hold a large object a client sent by its locator: a
-/// large object, or a value that holds values. Any other value is the one
-/// `Session::unlocated` gives of it, so it is not looked at there
-/// (RULES.md D941).
+/// Whether `v` may hold a large object a client sent by its locator. It
+/// may if it is a large object, or a value that holds values. Any other
+/// value is the one `Session::unlocated` gives of it, so it is not looked
+/// at there (RULES.md D941).
 pub(super) fn may_hold(v: &Value) -> bool {
     match v {
         Value::Lob(_) | Value::Structured(_) => true,
@@ -42,10 +42,10 @@ mod tests {
     use crate::value::lob::Lob;
     use crate::value::{Decimal, Value};
 
-    /// Verifies: [DESIGN] RULES.md D941: a large object, and an array, a
-    /// multiset or a row that holds one at any depth, may hold a locator;
-    /// a number, a string, and an array of them hold none. MC/DC of the
-    /// decision: a large object itself, one held, none held.
+    /// Verifies: [DESIGN] RULES.md D941. A large object, and an array, a
+    /// multiset or a row that holds one at any depth, may hold a locator.
+    /// A number, a string, and an array of them hold none. For MC/DC of the
+    /// decision it tries a large object itself, one held, and none held.
     #[test]
     fn only_a_large_object_or_what_holds_one_may_hold_a_locator() {
         let lob = Value::Lob(Lob::of_text("x"));

@@ -9,9 +9,9 @@ use turborel::params::Params;
 use super::documents;
 use crate::common::{rows, state};
 
-/// The documents searched: two sentences; names alike in sound; stemmed
-/// forms; a connector and two paragraphs, apart by U+2029; a word a mask without its
-/// escape also matches; and a null.
+/// The documents searched. They are two sentences, names alike in sound,
+/// stemmed forms, a connector and two paragraphs apart by U+2029, a word
+/// that a mask without its escape also matches, and a null.
 const BODIES: [&str; 6] = [
     "FULLTEXT('The quick brown fox jumps. Over the lazy dog.')",
     "FULLTEXT('Smith and Smyth went home')",
@@ -167,10 +167,10 @@ fn sounds_fuzzy_and_about_6_9() {
 }
 
 /// Verifies: [ISO/IEC 13249-2:2002 §5.3.1 Description 3, §11] patterns
-/// the grammar refuses are SQLSTATE 2FF01: a context in WORDS, a phrase
-/// in a token list, a mask after SOUNDS LIKE or in a stemmed word, an
-/// escape of two characters, NEAR with no order; a language unknown is
-/// 2FF02.
+/// the grammar refuses are SQLSTATE 2FF01. They are a context in WORDS, a
+/// phrase in a token list, a mask after SOUNDS LIKE or in a stemmed word,
+/// an escape of two characters, and NEAR with no order. A language unknown
+/// is 2FF02.
 #[test]
 fn malformed_patterns_are_2ff01() {
     let db = Database::new();

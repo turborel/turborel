@@ -1,11 +1,11 @@
-//! \[EXTENSION\] The partitions a read must read (RULES.md D156): of each
-//! level of the tree, the partitions whose bounds may hold a row meeting
-//! the read's conjuncts, as `partition/prune.rs` finds what they say of
-//! the key. Where every part is restricted to a few values, each of their
-//! combinations is routed, so a partition, the DEFAULT among them, is read
-//! only if one routes to it; otherwise the strategy judges each bound
-//! (`PartitionStrategy::admits`), and the DEFAULT is always read. A tree
-//! whose strategy is not registered is read whole.
+//! \[EXTENSION\] The partitions a read must read (RULES.md D156). At each
+//! level of the tree they are the partitions whose bounds may hold a row
+//! meeting the read's conjuncts, as `partition/prune.rs` finds what they
+//! say of the key. Where every part is restricted to a few values, each of
+//! their combinations is routed. So a partition, the DEFAULT among them,
+//! is read only if one routes to it. Otherwise the strategy judges each
+//! bound (`PartitionStrategy::admits`), and the DEFAULT is always read. A
+//! tree whose strategy is not registered is read whole.
 
 use crate::binder::BoundWrite;
 use crate::catalog::{EXPRESSION_PART, PartitionBound, QualifiedName};
@@ -22,7 +22,7 @@ const MOST_ROUTED: usize = 64;
 impl State {
     /// The partitions holding rows of the partitioned table `table` that
     /// a read of its rows meeting `conds` must read, in the order of the
-    /// tree; of a table not partitioned, itself.
+    /// tree. Of a table not partitioned it is the table itself.
     pub(crate) fn admitted(&self, table: &QualifiedName, conds: &[Cond]) -> Vec<QualifiedName> {
         let p = self.catalog.partitioning();
         if !p.is_partitioned(table) {
@@ -77,8 +77,8 @@ impl State {
 }
 
 /// The partitions holding rows of the partitioned table `w` writes that
-/// its search condition admits, each written in turn; none of a table not
-/// partitioned.
+/// its search condition admits, each written in turn. There are none of a
+/// table not partitioned.
 pub(crate) fn written_members(st: &State, w: &BoundWrite) -> Vec<QualifiedName> {
     if !st.catalog.partitioning().is_partitioned(&w.table) {
         return Vec::new();

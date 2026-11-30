@@ -1,9 +1,9 @@
 //! The buffer pool's claims of frames busy for a moment (RULES.md D30,
-//! D38): frames the eviction policy declines to propose though unpinned,
+//! D38). Frames the eviction policy declines to propose though unpinned,
 //! and frames latched by reads that hit by their hints while the pool
-//! goes on working, waited for rather than refused; and the wait bounded
-//! however busy the pool, so a latch of the claiming thread's own is
-//! refused in the end.
+//! goes on working, are waited for rather than refused. The wait is
+//! bounded however busy the pool, so a latch of the claiming thread's own
+//! is refused in the end.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, mpsc};
@@ -15,12 +15,12 @@ use turborel::disk::io::OsFileSystem;
 use turborel::disk::pager::PageId;
 use turborel::error::Code;
 
-use crate::buffer::{REFUSAL_LIMIT, get, pager, pool, put};
+use crate::buffer::{REFUSAL_LIMIT, get, pager, pool, put, until_held_waits};
 use crate::common::Scratch;
 
 /// CLOCK, declining to propose a frame while `declines` is above 0, each
-/// time counting it down: as CLOCK itself does when the frames it sweeps
-/// are used again before its hand comes back to them.
+/// time counting it down. CLOCK itself declines so when the frames it
+/// sweeps are used again before its hand comes back to them.
 struct Declining {
     declines: Arc<AtomicU32>,
     clock: Clock,
@@ -44,16 +44,16 @@ impl Eviction for Declining {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool: a page not in the
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. A page not in the
 /// pool, the only frame unpinned but declined by the eviction policy a
 /// few times, waits and takes the frame rather than being refused; a
 /// policy that declines every time is refused (SQLCODE -918) in the end,
 /// not waited for for ever.
 ///
-/// Regression test (R-TEST-7): CLOCK, its hand moved on by other claims
-/// and the frames it spared used again meanwhile, proposed none of the
-/// unpinned frames; the claim took that for every frame pinned, and a
-/// read was refused at once on a busy server.
+/// Regression test (R-TEST-7). CLOCK, its hand moved on by other claims
+/// and the frames it spared used again meanwhile, may propose none of the
+/// unpinned frames. Without the fix the claim took that for every frame
+/// pinned, and a read was refused at once on a busy server.
 #[test]
 fn claims_wait_for_frames_the_policy_declines() {
     let scratch = Scratch::new("buffer-declined");
@@ -69,10 +69,10 @@ fn claims_wait_for_frames_the_policy_declines() {
     assert_eq!(get(&pool, file, b).err().map(|e| e.code), Some(Code::Resources), "declined for ever");
 }
 
-/// How long a thread starved of the CPU holds a page read by its hint:
-/// longer than a claim waits for a pool doing nothing else, shorter than
-/// the most it waits.
-const STARVED_HOLD: Duration = Duration::from_millis(100);
+/// How many rounds a thread starved of the CPU holds a page read by its
+/// hint while a claim waits for it. They are more than the 26 a claim
+/// waits for a pool doing nothing else, and fewer than the most it waits.
+const STARVED_ROUNDS: u64 = 40;
 /// How long a thread reading a page over and over, by its hint, lets it
 /// go between reads.
 const REREAD_GAP: Duration = Duration::from_micros(100);
@@ -82,23 +82,23 @@ fn reread(pool: &Arc<BufferPool>, file: FileId, id: PageId, stop: &Arc<AtomicBoo
     let (pool, stop) = (Arc::clone(pool), Arc::clone(stop));
     thread::spawn(move || {
         while !stop.load(Ordering::SeqCst) {
-            // Refused or not once the frame is another page's: either way
-            // it reads again.
+            // Refused or not once the frame is another page's, it reads
+            // again either way.
             drop(pool.read(file, id.0));
             thread::sleep(REREAD_GAP);
         }
     })
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool: with the only frame
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. With the only frame
 /// latched by a read by its hint held longer than a claim waits for a
 /// pool doing nothing else, as by a thread starved of the CPU on a busy
 /// server, while other reads go on, a read of another page waits for the
 /// latch to be let go and takes the frame, rather than being refused.
 ///
-/// Regression test (R-TEST-7): a claim waited a fixed number of rounds,
-/// some 20 ms, however busy the pool, and was refused (SQLCODE -918)
-/// while the holder waited for the CPU.
+/// Regression test (R-TEST-7). Without the fix a claim waited a fixed
+/// number of rounds, however busy the pool, and was refused (SQLCODE
+/// -918) while the holder waited for the CPU.
 #[test]
 fn claims_wait_for_latches_held_while_the_pool_works() {
     let scratch = Scratch::new("buffer-starved-latch");
@@ -111,8 +111,10 @@ fn claims_wait_for_latches_held_while_the_pool_works() {
         thread::spawn(move || {
             let held = pool.read(file, b.0).unwrap();
             assert_eq!((&*held, pool.counts().misses), (&b"b"[..], 0_u64), "a hit: by its hint");
+            let waits = pool.counts().held_waits;
             sender.send(()).unwrap();
-            thread::sleep(STARVED_HOLD);
+            until_held_waits(&pool, waits.saturating_add(STARVED_ROUNDS));
+            drop(held);
         })
     };
     receiver.recv_timeout(REFUSAL_LIMIT).unwrap();
@@ -124,7 +126,7 @@ fn claims_wait_for_latches_held_while_the_pool_works() {
     reader.join().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool: a thread holding the
+/// Verifies: [DESIGN] RULES.md D30, D38, buffer pool. A thread holding the
 /// only frame latched, read by its hint, that reads another page is
 /// refused (SQLCODE -918) in the end, not waiting for itself for ever,
 /// though another thread reads its page by its hint over and over, so the

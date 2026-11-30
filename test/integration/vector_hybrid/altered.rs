@@ -1,4 +1,4 @@
-//! ALTER INDEX of a hybrid index that embeds its text: a MODEL, CHUNKER
+//! ALTER INDEX of a hybrid index that embeds its text. A MODEL, CHUNKER
 //! or MODE set makes its chunks again, as REBUILD PARAMETERS would;
 //! what could not be made is refused before anything changes.
 
@@ -20,7 +20,7 @@ const CHUNKS: &str = "SELECT CAST(DOC_ID AS VARCHAR(9)) || ':' || CHUNK_TEXT FRO
 /// The search of 'refund' alone, by the index's model.
 const SEARCH: &str = "SELECT DOC_ID FROM HYBRID_SEARCH(INDEX = DOCS_H, QUERY_TEXT = 'refund', TOP_N = 1) AS H";
 
-/// Verifies: [EXTENSION] vector_standard §10.6, §11.1, §12.3: ALTER INDEX
+/// Verifies: [EXTENSION] vector_standard §10.6, §11.1, §12.3. ALTER INDEX
 /// SET of HYBRID.CHUNKER cuts the text again, of HYBRID.MODEL embeds it
 /// again by the model named, of HYBRID.MODE keeps it after commit, each
 /// leaving the index READY and searched by its new model; REBUILD builds
@@ -62,4 +62,21 @@ fn a_model_chunker_or_mode_set_makes_the_chunks_again_10_6() {
     s.commit().unwrap();
     s.run("CREATE HYBRID VECTOR INDEX PAIRS_H ON PAIRS (BODY, EMB)").unwrap();
     assert_eq!(code("ALTER INDEX PAIRS_H SET (HYBRID.MODEL = 'WORDS')"), Code::SyntaxRule);
+}
+
+/// Verifies: [EXTENSION] vector_standard §10.6, §11.1. A regression test.
+/// An ALTER INDEX whose remaking fails after it began, here because the
+/// vector part's method INVERTED indexes no dense embeddings, makes the
+/// index again as it was. It was dropped before the fix.
+#[test]
+fn a_remaking_that_fails_leaves_the_index_as_it_was_10_6() {
+    let (_db, s) = super::embedded::docs();
+    s.run("CREATE HYBRID VECTOR INDEX DOCS_H ON DOCS (BODY) PARAMETERS (MODEL WORDS, CHUNKER BY SENTENCES MAX 1 OVERLAP 0)").unwrap();
+    let before = read(&s, CHUNKS);
+    assert!(alter(&s, "ALTER INDEX DOCS_H SET (HYBRID.VECTOR_METHOD = 'INVERTED')").is_err());
+    assert_eq!(read(&s, CHUNKS), before, "made again as it was");
+    let state = "SELECT OPTION_VALUE FROM INFORMATION_SCHEMA.INDEX_OPTIONS WHERE INDEX_NAME = 'DOCS_H' \
+                 AND OPTION_NAME IN ('HYBRID.STATE', 'HYBRID.VECTOR_METHOD') ORDER BY OPTION_NAME";
+    assert_eq!(read(&s, state), ["READY", "HNSW"], "READY, of its old vector method");
+    assert_eq!(read(&s, SEARCH).len(), 1);
 }

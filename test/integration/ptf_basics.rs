@@ -2,25 +2,8 @@
 //! [ISO/IEC 9075-2:2023 §4.35.4, §7.6, §9.24, §9.25] (Features B200 to
 //! B209).
 
-use turborel::db::{Database, Session};
-
-/// Schema A: T (K, N), rows (1, 10), (2, 20), (3, 30).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db.session("A").run("INSERT INTO T VALUES (1, 10), (2, 20), (3, 30)").unwrap();
-    db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
+use crate::common::made::defined_rows as defined;
+use crate::common::texts::texts as rows;
 
 /// Verifies: [X3.135-1986 §5.20] [ISO/IEC 9075-2:2023 §9.25 GR20, §20.13, §20.28]
 /// A fulfill component procedure fetches each row of its PTF cursor and

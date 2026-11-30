@@ -1,5 +1,5 @@
 //! \[DESIGN\] Window functions, EXCEPT and INTERSECT run in parallel at
-//! the smallest MEMORY.WORK_BYTES (RULES.md D1227): each partition's
+//! the smallest MEMORY.WORK_BYTES (RULES.md D1227). Each partition's
 //! result held in a list of its share of the grant that spills, and the
 //! lists merged back as the statement reads them, the rows those of the
 //! plan run alone, in its order where one is asked of them (RULES.md
@@ -16,7 +16,7 @@ use crate::common::{exec, rows, spill_bytes};
 /// The smallest MEMORY.WORK_BYTES, 64 KiB.
 const SMALL: i128 = 64 << 10;
 
-/// Table W of the column store in groups of 2048: K, a key; G, one of
+/// Table W of the column store in groups of 2048. K is a key; G, one of
 /// 3000, null for every 41st; T, a text; N, a number.
 fn table() -> (Database, Session) {
     let db = Database::new();
@@ -76,7 +76,7 @@ const QUERIES: [&str; 5] = [
 /// INTERSECT run in parallel at the smallest MEMORY.WORK_BYTES, their
 /// partitions' results held in lists that spill past their shares and
 /// merged back as they are read, give the rows they give run alone, in
-/// their order: a set operation's, and a window's read in its order; a
+/// their order. They do so of a set operation's, and a window's read in its order; a
 /// window read in no order gives its partitions' lists one after another
 /// (RULES.md D1245), the same rows.
 #[test]
@@ -95,7 +95,7 @@ fn partitions_past_the_grant_give_their_results_in_order() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D44, D1227, D1245: a window split by row
+/// Verifies: [DESIGN] RULES.md D44, D1227, D1245. A window split by row
 /// at the smallest MEMORY.WORK_BYTES, cancelled past its
 /// STATEMENT.TIMEOUT_MS wherever that lands, while its rows are split,
 /// while its partitions are sorted and computed on their threads, or as

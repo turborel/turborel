@@ -1,5 +1,5 @@
 //! Unit tests of the copies of read-mostly leaves a thread keeps (RULES.md
-//! D858, `leaves.rs`): when a leaf is copied, that a copy is never read
+//! D858, `leaves.rs`). When a leaf is copied, that a copy is never read
 //! once its leaf has changed, and that readers beside a writer see whole
 //! values, never older than the last write finished before they read.
 
@@ -20,7 +20,7 @@ fn copied(tree: &BLinkTree, leaf: PageId) -> bool {
     leaves::copied().contains(&(tree.file, leaf.0))
 }
 
-/// Verifies: [DESIGN] RULES.md D858: a leaf is copied at the third read
+/// Verifies: [DESIGN] RULES.md D858. A leaf is copied at the third read
 /// that finds it unchanged, and read from the copy after; a write of it
 /// ends the copy, the next read giving the value written, and the leaf
 /// then needs twice the reads in a row to be copied again; a leaf written
@@ -58,7 +58,7 @@ fn a_leaf_is_copied_once_read_unchanged_and_never_read_stale() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D858, D502: readers of a leaf beside a
+/// Verifies: [DESIGN] RULES.md D858, D502. Readers of a leaf beside a
 /// writer of it, each reading through its own copies, see every value
 /// whole, all its bytes of one write, and none older than the last write
 /// that had finished before the read began.

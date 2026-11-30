@@ -9,12 +9,12 @@ fn against_one(columns: f64) -> f64 {
     (FROZEN_FETCH + FROZEN_FETCH_COLUMN * columns) / (FROZEN_FETCH + FROZEN_FETCH_COLUMN)
 }
 
-/// Verifies: [DESIGN] RULES.md D1097, a fetch priced by its columns: of
-/// a table whose rows are all frozen, a fetch costs `FROZEN_FETCH` and
-/// `FROZEN_FETCH_COLUMN` for each column read, so one of every column
-/// costs more than one of four, and that more than one of a column, in
-/// the measured proportions; of a table whose rows are all in its tree,
-/// a fetch costs the same whatever it reads, its row being read whole.
+/// Verifies: [DESIGN] RULES.md D1097, a fetch priced by its columns. Of a
+/// table whose rows are all frozen, a fetch costs `FROZEN_FETCH` and
+/// `FROZEN_FETCH_COLUMN` for each column read. So one of every column costs
+/// more than one of four, and that more than one of a column, in the
+/// proportions the two constants set. Of a table whose rows are all in its
+/// tree, a fetch costs the same whatever it reads, its row being read whole.
 #[test]
 fn a_frozen_fetch_is_priced_by_its_columns() {
     let (_, files) = files();

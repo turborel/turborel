@@ -1,4 +1,4 @@
-//! Spilling (RULES.md D38): operators that hold more rows than MEMORY.WORK_BYTES
+//! Spilling (RULES.md D38). Operators that hold more rows than MEMORY.WORK_BYTES
 //! spill them to areas of the database's spill provider, reserved of the
 //! memory budget, and give the rows, in the order, they give in memory.
 
@@ -18,9 +18,9 @@ use crate::common::{Counted, Scratch, exec, os, rows, set_rule, sorted};
 pub(crate) const SMALL: usize = 64 << 10;
 /// Half of it, as a grouping of DISTINCT set functions splits it.
 const HALF: usize = 32 << 10;
-/// Rows of each table: some thousands, many times the smallest work area.
+/// Rows of each table, some thousands, many times the smallest work area.
 pub(crate) const ROWS: usize = 3000;
-/// Rows of `V`, half of them of one key: more than the smallest work area
+/// Rows of `V`, half of them of one key, more than the smallest work area
 /// holds.
 const SKEWED: usize = 2500;
 
@@ -28,7 +28,7 @@ pub(crate) fn bytes(n: usize) -> Value {
     Value::Exact(Decimal::new(i128::try_from(n).unwrap(), 0))
 }
 
-/// Schema `S` with tables `T` and `U`, each `ROWS` rows: `K` from 0, `G` of
+/// Schema `S` with tables `T` and `U`, each `ROWS` rows, with `K` from 0, `G` of
 /// 1000 values and `S` of 701 in `T`, of 2505 in `U`; in `U` a null `G` every 100th
 /// row, its `S` from its `K`; `V` of `SKEWED` rows, `C` 0 in every other one; and `W` of four,
 /// 0 to 3; `E`, empty; and `R` of eight, 0 to 7.
@@ -63,7 +63,7 @@ fn u_row(k: usize) -> String {
     if k.is_multiple_of(100) { format!("({k}, NULL, 'S{k:05}')") } else { format!("({k}, {}, 'S{:05}')", (k * 3) % 1000, k % 2500) }
 }
 
-/// Queries whose operators hold their rows: a sort with ties, grouping,
+/// Queries whose operators hold their rows. They are a sort with ties, grouping,
 /// DISTINCT, a hash join, a product, outer joins with keys and without,
 /// the set operations, subqueries kept and decorrelated, and DISTINCT set
 /// functions.
@@ -113,7 +113,7 @@ const QUERIES: &[&str] = &[
 /// Runs `QUERIES` with MEMORY.WORK_BYTES at its least, spilling to areas
 /// of the provider given (`set_spill`) in batches of `batch` bytes
 /// (SPILL.BATCH_BYTES), into `partitions` (SPILL.PARTITIONS) partitioned
-/// again `depth` times at most (SPILL.PARTITION_DEPTH): each gives the
+/// again `depth` times at most (SPILL.PARTITION_DEPTH). Each gives the
 /// rows, in the order, it gives in memory, and its areas' memory goes
 /// back to the budget once it is read. One test a setting, so they run
 /// at once.
@@ -123,7 +123,7 @@ fn spilled_as((batch, partitions, depth): (usize, usize, usize)) {
     let counted = Counted::default();
     db.set_spill(Box::new(counted.clone())).unwrap();
     let s = db.session("S");
-    // Sorted: a join spilled gives its rows in no order but its partitions'
+    // Sorted, as a join spilled gives its rows in no order but its partitions'
     // where none is asked for (`exec/batch/joined/parted.rs`).
     let in_memory: Vec<Vec<String>> = QUERIES.iter().map(|q| sorted(&s, q)).collect();
     assert_eq!(counted.taken(), 0, "the default MEMORY.WORK_BYTES holds them all");
@@ -142,7 +142,7 @@ fn spilled_as((batch, partitions, depth): (usize, usize, usize)) {
     assert_eq!(db.set_setting("MEMORY.WORK_BYTES", &bytes(SMALL - 1)).err().map(|e| e.code), Some(Code::Api), "below its least");
 }
 
-/// Verifies: [DESIGN] RULES.md D38: with MEMORY.WORK_BYTES at its least, a sort,
+/// Verifies: [DESIGN] RULES.md D38. With MEMORY.WORK_BYTES at its least, a sort,
 /// of keys some of them null too, grouping, DISTINCT, a hash join, a
 /// product, LEFT, RIGHT and FULL outer joins on keys and on no keys
 /// [ISO/IEC 9075:1992 §7.5], EXCEPT, INTERSECT and UNION, the rows of
@@ -157,7 +157,7 @@ fn operators_spill_and_give_the_same_rows() {
     spilled_as((16 << 10, 64, 8));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: as `operators_spill_and_give_the_same_rows`,
+/// Verifies: [DESIGN] RULES.md D38. As `operators_spill_and_give_the_same_rows`,
 /// in the least batch (SPILL.BATCH_BYTES), with which a join partitions
 /// most.
 #[test]
@@ -165,9 +165,9 @@ fn operators_spill_in_the_least_batches() {
     spilled_as((4 << 10, 64, 8));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: as `operators_spill_and_give_the_same_rows`,
+/// Verifies: [DESIGN] RULES.md D38. As `operators_spill_and_give_the_same_rows`,
 /// into two partitions (SPILL.PARTITIONS), partitioned again while they
-/// outgrow the work area, as SPILL.PARTITION_DEPTH allows: a hash join's
+/// outgrow the work area, as SPILL.PARTITION_DEPTH allows, a hash join's
 /// and an outer join's, and one that does not shrink, as of a key most
 /// rows have, joined so too.
 #[test]
@@ -175,7 +175,7 @@ fn operators_spill_into_two_partitions_partitioned_again() {
     spilled_as((16 << 10, 2, 8));
 }
 
-/// Verifies: [DESIGN] RULES.md D38: as `operators_spill_and_give_the_same_rows`,
+/// Verifies: [DESIGN] RULES.md D38. As `operators_spill_and_give_the_same_rows`,
 /// into two partitions never partitioned again (SPILL.PARTITION_DEPTH 0),
 /// each built in a table or joined in parts.
 #[test]
@@ -183,7 +183,7 @@ fn operators_spill_into_two_partitions_never_partitioned_again() {
     spilled_as((16 << 10, 2, 0));
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D369, D1066: with MEMORY.WORK_BYTES at
+/// Verifies: [DESIGN] RULES.md D38, D369, D1066. With MEMORY.WORK_BYTES at
 /// its least, the DISTINCT of an IN subquery of a computed expression,
 /// read as a grouping below the join that builds W's four rows, is told
 /// their keys, so its scan of U gives it their rows alone and it spills
@@ -205,11 +205,11 @@ fn a_distinct_told_the_keys_of_a_join_holds_their_rows_alone() {
     assert!(counted.taken() > 0, "every key of U held");
 }
 
-/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D38:
-/// with MEMORY.WORK_BYTES at its least, an outer join on keys whose ON conjunct
+/// Verifies: [DESIGN] [ISO/IEC 9075:1992 §7.5 GR1c]; RULES.md D15, D38.
+/// With MEMORY.WORK_BYTES at its least, an outer join on keys whose ON conjunct
 /// that can raise an error reads one operand's columns alone, its
 /// operands partitioned, judges it of every row of that operand when the
-/// other has rows: its error is raised of a row that matches nothing by
+/// other has rows. Its error is raised of a row that matches nothing by
 /// its keys, U's of a null key among them, and none when the other
 /// operand is empty.
 #[test]
@@ -230,8 +230,8 @@ fn a_partitioned_outer_join_judges_each_operands_own_condition() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a spill area is reserved of the memory
-/// budget: one the budget can grant is made, one it cannot is refused
+/// Verifies: [DESIGN] RULES.md D38. A spill area is reserved of the memory
+/// budget. One the budget can grant is made, one it cannot is refused
 /// (SQLCODE -918), and the query with it; under the default MEMORY.WORK_BYTES,
 /// which holds its rows, the same query needs no area.
 #[test]
@@ -252,7 +252,7 @@ fn a_spill_area_past_the_budget_is_refused() {
     assert_eq!(rows(&s, SORT).unwrap(), in_memory, "no area needed");
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a database kept in a directory keeps
+/// Verifies: [DESIGN] RULES.md D38. A database kept in a directory keeps
 /// its spill areas' files in `tmp/` there, each removed once its operator
 /// is done, and removes any left there when it opens.
 #[test]
@@ -278,8 +278,8 @@ fn a_kept_database_spills_to_its_directory() {
     assert_eq!(std::fs::read_dir(dir.join("tmp")).unwrap().count(), 0, "a file left is removed");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D38: MEMORY.WORK_BYTES is a session's to set:
-/// its statements spill in work areas of its size, another session's in
+/// Verifies: [DESIGN] RULES.md D36, D38. MEMORY.WORK_BYTES is a session's to set.
+/// Its statements spill in work areas of its size, another session's in
 /// the database's, which hold them; SET MEMORY.WORK_BYTES TO DEFAULT takes the
 /// database's again. The rows are the same either way.
 #[test]
@@ -301,16 +301,16 @@ fn a_session_sets_its_own_work_memory() {
     assert_eq!(counted.taken(), 0, "the database's again");
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D44: with MEMORY.WORK_BYTES at its least, a
+/// Verifies: [DESIGN] RULES.md D38, D44. With MEMORY.WORK_BYTES at its least, a
 /// statement cancelled as a spilled operator begins to read back what it
 /// wrote, after every row of its tables is read, fails (SQLCODE -920)
-/// there: grouping, of set functions and of DISTINCT ones, EXCEPT and
+/// there. It does so in grouping, of set functions and of DISTINCT ones, EXCEPT and
 /// INTERSECT, a hash join and an outer join on keys reading their
 /// partitions, a product and an outer join on no keys their right
 /// operand's run, DISTINCT its partitions, and a sort its runs as it merges
 /// them, by batches and row by row, the joins of an aggregation read by
 /// batches too. The session's next statement runs, giving the rows it
-/// gives unspilled. Regression test (R-TEST-7): those
+/// gives unspilled. Regression test (R-TEST-7). Those
 /// passes looked for no cancel, so a statement ran on until it read a table
 /// again, or to its end; DISTINCT read row by row, and a sort's merge, did
 /// so still.
@@ -351,13 +351,13 @@ fn a_cancel_stops_a_spilled_operator_as_it_reads_back() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38: the rows a correlated subquery gave for
+/// Verifies: [DESIGN] RULES.md D38. The rows a correlated subquery gave for
 /// each set of outer values are kept only while they fit the work area,
 /// counted with their keys and entries, and rows that spilled as their
-/// area: a subquery run for many sets of outer values, each of its results
+/// area. A subquery run for many sets of outer values, each of its results
 /// spilling, holds a few areas of the budget at once, not one for each
 /// result; the rows are those it gives unspilled. Regression test
-/// (R-TEST-7): a result that spilled counted as no bytes, so each was kept,
+/// (R-TEST-7). A result that spilled counted as no bytes, so each was kept,
 /// with its area, until the statement ended.
 #[test]
 fn kept_subquery_rows_stay_within_the_work_area() {
@@ -380,14 +380,14 @@ fn kept_subquery_rows_stay_within_the_work_area() {
     assert!(most - reserved <= 2 * SMALL, "{} bytes of areas at once", most - reserved);
 }
 
-/// Verifies: [DESIGN] RULES.md D38, D344: a grouping of DISTINCT set
+/// Verifies: [DESIGN] RULES.md D38, D344. A grouping of DISTINCT set
 /// functions, the rule computing them by two groupings turned off, splits
 /// its work area in two, half for its groups and half for the bag
 /// of the values they took, each spilling to an area of its half, so the
 /// two hold no more than MEMORY.WORK_BYTES; the rows are those it gives
 /// unspilled. The rows of the query, read as its cursor opens as its set
 /// functions may raise an error, are held apart, in an area of their own.
-/// Regression test (R-TEST-7): the bag took a work area of its own, so
+/// Regression test (R-TEST-7). The bag took a work area of its own, so
 /// the grouping held up to twice MEMORY.WORK_BYTES.
 #[test]
 fn a_grouping_shares_its_work_area_with_its_distinct_values() {
@@ -407,13 +407,13 @@ fn a_grouping_shares_its_work_area_with_its_distinct_values() {
     assert!(halves >= 2 && whole <= 1 && halves + whole == sizes.len(), "{sizes:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D38: DISTINCT read row by row, and EXCEPT
+/// Verifies: [DESIGN] RULES.md D38. DISTINCT read row by row, and EXCEPT
 /// and INTERSECT but for ALL, once they partition, split their work area
 /// in two, half for their partitions and the keys each holds, half for the
 /// bag of a partition past SPILL.PARTITION_DEPTH, or of the rows given
 /// already, each spilling to an area of its half, so the two hold no more
 /// than MEMORY.WORK_BYTES; the rows are those they give unspilled. Regression
-/// test (R-TEST-7): the bag took a work area of its own, so they held up
+/// test (R-TEST-7). The bag took a work area of its own, so they held up
 /// to twice MEMORY.WORK_BYTES.
 #[test]
 fn distinct_and_set_operations_share_their_work_area_with_their_bags() {
@@ -441,13 +441,13 @@ fn distinct_and_set_operations_share_their_work_area_with_their_bags() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D38: a key's rows built in a table of the
+/// Verifies: [DESIGN] RULES.md D38. A key's rows built in a table of the
 /// spill area are read from it as they are joined (`SpillTable::values`),
-/// never gathered (`SpillTable::get`, refused here): of a hash join's
+/// never gathered (`SpillTable::get`, refused here). Of a hash join's
 /// partition of one key, too big for the work area, probed by each left
 /// row of that key; of a LEFT join read by batches; and of a decorrelated
 /// subquery's rows kept by key. The rows are those it gives unspilled.
-/// Regression test (R-TEST-7): each probe gathered every row of its key in
+/// Regression test (R-TEST-7). Each probe gathered every row of its key in
 /// memory, however many.
 #[test]
 fn a_probe_reads_its_keys_rows_as_it_joins() {
@@ -509,7 +509,7 @@ impl SpillTable for StreamedTable {
 }
 
 /// The built-in provider, keeping the most bytes the memory budget had
-/// reserved as an area was asked for: what the areas made before held,
+/// reserved as an area was asked for, what the areas made before held,
 /// and every other reservation.
 #[derive(Clone, Default)]
 pub struct Peak(pub Arc<Mutex<usize>>);
@@ -532,12 +532,12 @@ impl Peak {
     }
 }
 
-/// What `Cancelling` cancels: a session's statement, once.
+/// What `Cancelling` cancels, a session's statement, once.
 type Armed = Arc<Mutex<Option<Arc<Stop>>>>;
 
 /// The built-in provider, whose runs, once armed with a session's
 /// canceller (`Cancelling::arm`), cancel what the session runs the first
-/// time one is read back: as a spilled operator's passes over what it
+/// time one is read back, as a spilled operator's passes over what it
 /// wrote begin, after it read its operands' rows.
 #[derive(Clone, Default)]
 pub struct Cancelling(Armed);

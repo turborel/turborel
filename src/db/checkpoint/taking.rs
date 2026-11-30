@@ -1,9 +1,9 @@
-//! \[DESIGN\] A checkpoint taken, and timed (RULES.md D25, D810): the
-//! steps of the module above it, and what they took, for the diagnostics
-//! (`Event::CheckpointTaken`): the whole, the writers held, the record's
-//! sync, the captures made durable, and the pages written to the tables
-//! file meanwhile, so an operator sees what a checkpoint costs the work
-//! going on.
+//! \[DESIGN\] A checkpoint taken and timed (RULES.md D25, D810). It runs
+//! the steps of the parent module and times them for
+//! `Event::CheckpointTaken`. It times the whole, the writers held, the
+//! record's sync and the captures made durable, and counts the pages
+//! written to the tables file meanwhile. So an operator sees what a
+//! checkpoint costs the work going on.
 
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -38,8 +38,8 @@ impl Database {
     /// held, timed into `took`.
     fn take_shut(&self, files: &DatabaseFiles, turn: Turned<'_>, took: &mut CheckpointTook) -> Result<()> {
         let current = self.snapshot()?;
-        // Not while an index is built: a checkpoint records only indexes
-        // ready to be read (`Database::create_index`).
+        // Not while an index is built, because a checkpoint records only
+        // indexes ready to be read (`Database::create_index`).
         let shutting = Instant::now();
         let shut = loop {
             current.tx.wait_for_builds();
@@ -48,14 +48,14 @@ impl Database {
                 break shut;
             }
         };
-        // Taken shut: no definition is half published.
+        // Taken with the gate shut, so no definition is half published.
         let st = self.snapshot()?;
         let (image, counted) = st.capture_checkpoint(super::Ending::NotClean)?;
         let stale = st.hold_stale();
         drop(shut);
         took.shut_micros = micros(shutting);
-        // Writers going on: the entries of what awaited collection as the
-        // pages were captured, logged before the record that syncs them.
+        // Writers go on. The entries of what awaited collection as the
+        // pages were captured are logged before the record that syncs them.
         let logged = st.log_stale(&stale, image.through);
         drop(stale);
         // The turn let go while the record is synced (step 4), then taken
@@ -80,9 +80,9 @@ fn micros(from: Instant) -> u64 {
     u64::try_from(from.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 
-/// The pages written to the tables file of `files` since it was opened:
-/// written back, or captured (`Pager::captured`); none of a database with
-/// no tables file.
+/// The pages written to the tables file of `files` since it was opened,
+/// written back or captured (`Pager::captured`). It is 0 for a database
+/// with no tables file.
 fn pages_written(files: &DatabaseFiles) -> u64 {
     files.data.as_ref().and_then(|(pool, file)| pool.pager_counts(*file).ok()).map_or(0, |counts| counts.writes)
 }

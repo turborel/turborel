@@ -1,5 +1,6 @@
-//! Diagnostics (RULES.md D40): the events a database gives the sink it is
-//! given, of its life and of the failures an operator must know of.
+//! Diagnostics (RULES.md D40). These are the events a database gives the
+//! sink it is given, of its life and of the failures an operator must know
+//! of.
 
 use turborel::db::{Database, OpenOptions, Opened};
 use turborel::diagnostics::{Event, Extension, Level};
@@ -9,7 +10,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{Kept, RunLength, Scramble, Scratch, arm, gated, locked, os};
 
-/// Verifies: [DESIGN] RULES.md D40, `Diagnostics`: a database kept in a
+/// Verifies: [DESIGN] RULES.md D40, `Diagnostics`. A database kept in a
 /// directory tells its sink it was created, of each checkpoint taken, of a
 /// setting changed and a plug-in registered, that it closed, and, opened
 /// again, that it was reopened; a statement's own failure, a syntax error
@@ -79,10 +80,10 @@ fn a_database_tells_its_sink_of_its_life() {
     assert_eq!(reopened.last(), Some(&info("Opened(Reopened)")), "{reopened:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D810: a checkpoint tells what it took: the
-/// pages a table's rows written since the last were written to, and a
-/// whole no shorter than the steps it names; none written by one with
-/// nothing changed since, the maintenance due done before.
+/// Verifies: [DESIGN] RULES.md D810. A checkpoint tells what it took. It
+/// tells the pages the rows of a table written since the last one were
+/// written to, and a whole no shorter than the steps it names. One with
+/// nothing changed since writes none, the maintenance due done before.
 #[test]
 fn a_checkpoint_tells_what_it_took() {
     let scratch = Scratch::new("diagnostics-took");
@@ -116,7 +117,7 @@ fn untimed((level, event): (Level, String)) -> (Level, String) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D40, `Event::of`: a failure of the
+/// Verifies: [DESIGN] RULES.md D40, `Event::of`. A failure of the
 /// database's making, here a memory reservation the budget refuses, is a
 /// warning given to the sink, with the error the statement returns; and
 /// the error keeps its message plain, its citation apart (RULES.md R-ERR-2).
@@ -137,12 +138,12 @@ fn failures_an_operator_must_know_of_are_events() {
     assert!(events[0].1.contains("Resources"), "{events:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D36, D40: DIAGNOSTICS.LEVEL says the least
-/// level told: INFO, the default, every event; WARNING, warnings and
-/// errors; ERROR, errors alone; its words in any case, others refused.
-/// What a program tells (`Database::tell`), a server's own events, is
-/// filtered alike. The owner sets it in SQL, as the Operator's Guide
-/// shows.
+/// Verifies: [DESIGN] RULES.md D36, D40. DIAGNOSTICS.LEVEL says the least
+/// level told. INFO, the default, tells every event. WARNING tells warnings
+/// and errors, and ERROR errors alone. Its words are taken in any case, and
+/// others are refused. What a program tells (`Database::tell`), a server's
+/// own events, is filtered alike. The owner sets it in SQL, as the
+/// Operator's Guide shows.
 #[test]
 fn events_below_the_level_are_not_told() {
     let kept = Kept::default();
@@ -176,8 +177,8 @@ fn events_below_the_level_are_not_told() {
     assert_eq!(levels(&kept), Vec::<Level>::new());
 }
 
-/// The slow statements `kept` heard of since last asked: who ran each,
-/// and its text.
+/// The slow statements `kept` heard of since last asked, each as who ran
+/// it and its text.
 fn slow(kept: &Kept) -> Vec<String> {
     let events = kept.taken().into_iter().filter(|(_, e)| e.starts_with("SlowStatement"));
     events
@@ -188,7 +189,7 @@ fn slow(kept: &Kept) -> Vec<String> {
         .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D40: a statement whose work takes
+/// Verifies: [DESIGN] RULES.md D40. A statement whose work takes
 /// DIAGNOSTICS.SLOW_STATEMENT_MS or longer, here waiting for a lock, is told to
 /// the sink as slow, with who ran it and its text, failed or not; one
 /// quicker is not, nor any while the setting is 0.
@@ -199,10 +200,10 @@ fn a_slow_statement_is_told() {
     db.set_diagnostics(Box::new(kept.clone())).unwrap();
     let waiter = db.session("X");
     waiter.run("SET LOCKS.TIMEOUT_MS = 40").unwrap();
-    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "waited, then refused");
+    assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict, "waited, then refused");
     assert_eq!(slow(&kept), Vec::<String>::new(), "none while the setting is 0");
     db.set_setting("DIAGNOSTICS.SLOW_STATEMENT_MS", &Value::Exact(Decimal::new(20, 0))).unwrap();
-    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err());
+    assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict);
     waiter.run("SET LOCKS.TIMEOUT_MS = 0").unwrap();
     let told = slow(&kept);
     assert_eq!(told.len(), 1, "the wait, not the SET: {told:?}");
@@ -210,7 +211,7 @@ fn a_slow_statement_is_told() {
     holder.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D56, D48: while anything of the database is
+/// Verifies: [DESIGN] RULES.md D56, D48. While anything of the database is
 /// encrypted, a slow statement is told by who ran it and its time alone,
 /// its text left out, so no value meant for an encrypted table reaches a
 /// log in the clear.
@@ -224,14 +225,14 @@ fn a_slow_statement_of_an_encrypted_database_is_told_without_its_text() {
     db.set_setting("DIAGNOSTICS.SLOW_STATEMENT_MS", &Value::Exact(Decimal::new(20, 0))).unwrap();
     let waiter = db.session("X");
     waiter.run("SET LOCKS.TIMEOUT_MS = 40").unwrap();
-    assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "waited, then refused");
+    assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict, "waited, then refused");
     let told = slow(&kept);
     assert_eq!(told.len(), 1, "{told:?}");
     assert!(told[0].contains(r#"user: "X""#) && told[0].contains("statement: None"), "{told:?}");
     holder.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D1043: a slow statement is told with its
+/// Verifies: [DESIGN] RULES.md D1043. A slow statement is told with its
 /// text while the spill areas pass through a compression alone, nothing
 /// of the database encrypted, and without it once they are encrypted.
 #[test]
@@ -247,7 +248,7 @@ fn a_slow_statement_is_told_with_its_text_while_spills_are_only_compressed() {
     for (encodings, text) in [("test run-length", "INSERT INTO L VALUES (2)"), ("test scramble", "statement: None")] {
         db.set_setting("SPILL.ENCODINGS", &Value::Char(encodings.into())).unwrap();
         kept.taken();
-        assert!(waiter.run("INSERT INTO L VALUES (2)").is_err(), "waited, then refused");
+        assert_eq!(waiter.run("INSERT INTO L VALUES (2)").unwrap_err().code, Code::Conflict, "waited, then refused");
         let told = slow(&kept);
         assert_eq!(told.len(), 1, "{told:?}");
         assert!(told[0].contains(r#"user: "X""#) && told[0].contains(text), "{encodings}: {told:?}");
@@ -255,9 +256,9 @@ fn a_slow_statement_is_told_with_its_text_while_spills_are_only_compressed() {
     holder.commit().unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D40: a cursor's work, its opening and its
-/// fetches, is timed: one whose fetch reads long is told as slow when it
-/// is done with; the time between its fetches is its client's, and not
+/// Verifies: [DESIGN] RULES.md D40. A cursor's work, its opening and its
+/// fetches, is timed. One whose fetch reads long is told as slow when it is
+/// done with. The time between its fetches is its client's, and is not
 /// counted.
 #[test]
 fn a_cursor_is_timed_by_its_work() {
@@ -288,7 +289,7 @@ fn a_cursor_is_timed_by_its_work() {
     assert!(told[0].contains("SELECT K FROM G"), "{told:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D40, D56: a log segment that cannot be begun
+/// Verifies: [DESIGN] RULES.md D40, D56. A log segment that cannot be begun
 /// is told to the database's sink, as an error, while the statements that
 /// append to the log go on; the sink the database has as it fails, set
 /// after it opened.
@@ -335,7 +336,7 @@ fn overdue(kept: &Kept) -> Vec<(Level, String)> {
     kept.taken().into_iter().filter(|(_, e)| e.starts_with("CheckpointOverdue")).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D40, D55: with no checkpoint taken,
+/// Verifies: [DESIGN] RULES.md D25, D40, D55. With no checkpoint taken,
 /// the log grown past `OVERDUE` times CHECKPOINT.AFTER_CHANGES is told as
 /// a warning, as a transaction ends, with the job policy that leaves them
 /// to the program; and told at most once a minute.
@@ -359,7 +360,7 @@ fn checkpoints_not_taken_are_told_overdue() {
     assert_eq!(overdue(&kept), vec![], "once a minute");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D36, D40: how many times what makes a
+/// Verifies: [DESIGN] RULES.md D25, D36, D40. How many times what makes a
 /// checkpoint due the log grows to before it is told overdue is the
 /// setting CHECKPOINT.OVERDUE_FACTOR, by default `OVERDUE`: set to 2, it
 /// is told after two changes, not one.
@@ -379,7 +380,7 @@ fn the_overdue_factor_is_a_setting() {
     assert!(told.len() == 1 && told[0].1.contains("changes: 2"), "{told:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D40: checkpoints refused, each failing,
+/// Verifies: [DESIGN] RULES.md D25, D40. Checkpoints refused, each failing,
 /// are told overdue with the failure that refuses them.
 #[test]
 fn checkpoints_refused_are_told_overdue_with_why() {
@@ -399,7 +400,7 @@ fn checkpoints_refused_are_told_overdue_with_why() {
     assert!(told[0].1.contains("Refused") && told[0].1.contains("injected"), "{told:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D40: checkpoints taken while an open
+/// Verifies: [DESIGN] RULES.md D25, D40. Checkpoints taken while an open
 /// transaction keeps the log from its first record are told overdue,
 /// naming the transaction by how long ago it logged it, once the log
 /// keeps `OVERDUE` times CHECKPOINT.AFTER_CHANGES.

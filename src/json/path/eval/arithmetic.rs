@@ -1,11 +1,11 @@
 //! The signs and arithmetic operators of an SQL/JSON path expression
-//! evaluated [ISO/IEC 9075-2:2023 §9.46 GR11h, GR11i, GR11j]: computed as
-//! SQL computes, by the `<numeric value expression>`s and MOD the rules
-//! name (`value::arith`, `Value::negate`, `eval/numbers.rs`).
+//! evaluated [ISO/IEC 9075-2:2023 §9.46 GR11h, GR11i, GR11j]. They are
+//! computed as SQL computes, by the `<numeric value expression>`s and MOD
+//! the rules name (`value::arith`, `Value::negate`, `eval/numbers.rs`).
 //!
 //! [GR11j] As printed, the rule of `<JSON additive expression>` unwraps
 //! neither operand in lax mode, as GR11i does those of `<JSON
-//! multiplicative expression>`; it is followed as printed, so `lax $ + 1`
+//! multiplicative expression>`. It is followed as printed, so `lax $ + 1`
 //! of `[1]` is an exception.
 
 use std::borrow::Cow;

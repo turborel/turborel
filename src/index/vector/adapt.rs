@@ -1,17 +1,17 @@
 //! \[EXTENSION\] The database's metrics and quantizers (`vector/metric.rs`,
 //! `vector/quantizer.rs`, the extension points of the vector design
 //! document §6.2, §7.2, §8) adapted to the small traits the engines
-//! compute with, which know no registry: a distance over two `f32`
-//! slices; DiskANN's `Quantizer`, `Codes` and `CodeTable`; and HNSW's
-//! and IVF's `Quantizer` and `Codec`.
+//! compute with, which know no registry. They are a distance over two
+//! `f32` slices, DiskANN's `Quantizer`, `Codes` and `CodeTable`, and
+//! HNSW's and IVF's `Quantizer` and `Codec`.
 //!
 //! A built-in metric is measured on the slices at once, by the kernels it
 //! sums on, the database's (RULES.md D571). An index orders candidates
 //! only, and the executor measures each again by the SQL call (D94), so
-//! the `f32` sum of a
-//! FLOAT16 or INT8 column (R3.10) serves. A user-defined metric is given
-//! the two vectors in the column's own format, as a SQL call gives them;
-//! a failure or a null is taken as farthest, so a broken metric misplaces
+//! the `f32` sum of a FLOAT16 or INT8 column (R3.10) serves. A
+//! user-defined metric is given the two vectors in the column's own
+//! format, as a SQL call gives them. A failure or a null is taken as
+//! farthest, so a broken metric misplaces
 //! entries but never fails a write.
 
 use std::sync::Arc;
@@ -34,9 +34,10 @@ pub(crate) type Distance = Arc<dyn Fn(&[f32], &[f32]) -> f32 + Send + Sync>;
 /// and work out once for a query.
 pub(crate) type NormedDistance = Arc<dyn Fn((&[f32], f32), (&[f32], f32)) -> f32 + Send + Sync>;
 
-/// The distance of a metric that gave none, or failed: farthest, finite.
+/// The distance of a metric that gave none, or failed. It is farthest,
+/// and finite.
 const FARTHEST: f32 = f32::MAX;
-/// Half of one: an element of a BINARY vector at least this is a set bit.
+/// Half of one. An element of a BINARY vector at least this is a set bit.
 const HALF: f32 = 0.5;
 /// The bits of a byte.
 const BYTE_BITS: usize = 8;
@@ -67,8 +68,9 @@ fn on(metric: &Arc<dyn VectorMetric>, measure: impl Fn(&dyn Kernels, &[f32], &[f
     Arc::new(move |a: &[f32], b: &[f32]| measure(metric.kernels(), a, b))
 }
 
-/// `metric` as DiskANN measures with it: `distance`, and of a metric
-/// measured by norms, `normed` given the norms its node records keep.
+/// `metric` as DiskANN measures with it. It is `distance`, and of a
+/// metric measured by norms, `normed` given the norms its node records
+/// keep.
 pub(crate) fn disk_metric(metric: &Arc<dyn VectorMetric>, column: Column) -> Arc<dyn diskann::Metric> {
     let batched = metric.batches().then(|| (Arc::clone(metric), column));
     Arc::new(DiskMetric { distance: distance(metric, column), normed: normed(metric), batched })
@@ -105,8 +107,8 @@ impl diskann::Metric for DiskMetric {
 }
 
 /// `metric` measured by norms the engines keep, for a metric that sums
-/// them (COSINE), giving bit for bit `distance`'s distance; none for any
-/// other, which the engines measure by `distance`.
+/// them (COSINE), giving bit for bit `distance`'s distance. Any other
+/// metric has none, and the engines measure it by `distance`.
 pub(crate) fn normed(metric: &Arc<dyn VectorMetric>) -> Option<NormedDistance> {
     (metric.name() == COSINE).then(|| -> NormedDistance {
         let metric = Arc::clone(metric);
@@ -122,8 +124,8 @@ fn cosine_normed(kernels: &dyn Kernels, (a, aa): (&[f32], f32), (b, bb): (&[f32]
     if scale > 0.0_f32 { 1.0_f32 - kernels.distance_f32(a, b, DistanceTerm::Dot) / scale } else { 1.0_f32 }
 }
 
-/// COSINE: `1 - a·b / (|a| |b|)`; of a zero vector, whose SQL distance is
-/// null (R6.7), the middle of its range.
+/// COSINE, `1 - a·b / (|a| |b|)`. Of a zero vector, whose SQL distance is
+/// null (R6.7), it is the middle of its range.
 ///
 /// Its three sums are taken in one pass (`Kernels::cosine_f32`), each as
 /// a separate sum would take it, so the distance is bit for bit the same.
@@ -133,12 +135,12 @@ fn cosine(kernels: &dyn Kernels, a: &[f32], b: &[f32]) -> f32 {
     if scale > 0.0_f32 { 1.0_f32 - ab / scale } else { 1.0_f32 }
 }
 
-/// HAMMING: the count of elements that differ, bits of a BINARY column.
+/// HAMMING, the count of elements that differ, bits of a BINARY column.
 fn hamming(a: &[f32], b: &[f32]) -> f32 {
     a.iter().zip(b).fold(0.0_f32, |n, (x, y)| if x.to_bits() == y.to_bits() { n } else { n + 1.0_f32 })
 }
 
-/// JACCARD of BINARY columns: `1 - |a ∧ b| / |a ∨ b|`, and 0 of two
+/// JACCARD of BINARY columns, `1 - |a ∧ b| / |a ∨ b|`, and 0 of two
 /// vectors with no bit set.
 fn jaccard(a: &[f32], b: &[f32]) -> f32 {
     let (both, either) = a.iter().zip(b).fold((0.0_f32, 0.0_f32), |(both, either), (x, y)| {
@@ -160,8 +162,8 @@ fn called(metric: &dyn VectorMetric, column: Column, (a, b): (&[f32], &[f32])) -
 }
 
 /// A metric's distances from `a` to each of `many`, given in `column`'s
-/// format, in one call; each failure or null, or all if the call fails,
-/// farthest.
+/// format, in one call. Each failure or null is farthest, and all are if
+/// the call fails.
 fn called_many(metric: &dyn VectorMetric, column: Column, a: &[f32], many: &[&[f32]]) -> Vec<f32> {
     let query = packed(column.element, a);
     let others: Vec<Vec<u8>> = many.iter().map(|b| packed(column.element, b)).collect();
@@ -175,7 +177,7 @@ fn called_many(metric: &dyn VectorMetric, column: Column, a: &[f32], many: &[&[f
 }
 
 /// `v`, read from a vector of format `element`, packed in that format
-/// again; FLOAT64, which no index takes, as FLOAT32.
+/// again. FLOAT64, which no index takes, is packed as FLOAT32.
 fn packed(element: Element, v: &[f32]) -> Vec<u8> {
     match element {
         Element::Float32 | Element::Float64 => v.iter().flat_map(|x| x.to_le_bytes()).collect(),
@@ -201,7 +203,7 @@ fn byte(x: f32) -> u8 {
 // DiskANN's codes
 // ---------------------------------------------------------------------------
 
-/// `quantizer` as DiskANN's: its codebooks measure by `metric`, with
+/// `quantizer` as DiskANN's. Its codebooks measure by `metric`, with
 /// codes of `code_bytes` (0 for the quantizer's default).
 pub(crate) fn disk_quantizer(
     quantizer: Arc<dyn Quantizer>,
@@ -272,8 +274,8 @@ impl CodeTable for Table<'_> {
 // HNSW's and IVF's codecs
 // ---------------------------------------------------------------------------
 
-/// The quantizer HNSW and IVF keep codes of, by name: their own SQ8, or a
-/// database quantizer's codebooks with codes of `code_bytes` (PQ_BYTES, 0
+/// The quantizer HNSW and IVF keep codes of, by name. It is their own SQ8,
+/// or a database quantizer's codebooks with codes of `code_bytes` (PQ_BYTES, 0
 /// for the quantizer's default).
 pub(crate) fn codec_quantizer(quantizer: Arc<dyn Quantizer>, code_bytes: usize) -> Arc<dyn hnsw::Quantizer> {
     if quantizer.name() == hnsw::SQ8 {

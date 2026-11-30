@@ -1,4 +1,4 @@
-//! Unit tests of the estimator: each node's rule on a database of known
+//! Unit tests of the estimator. They cover each node's rule on a database of known
 //! statistics, lineage, Cardenas' formula at its boundaries, classes
 //! giving one answer for every order of a set, and guarded operands.
 
@@ -13,9 +13,9 @@ use crate::db::{Database, Session, State};
 use crate::logical::{Cond, Expr, LogicalPlan, Truth};
 use crate::value::{CompOp, Decimal, Value};
 
-/// Schema E: T of 1,000 rows, K a key, G of 10 values; U of 100 rows, K a
-/// key; V of 10 rows; W of 1,000 rows, A and B of 100 values, equal, and
-/// an index of both; statistics gathered.
+/// Schema E. T has 1,000 rows, K a key and G of 10 values. U has 100 rows,
+/// K a key. V has 10 rows. W has 1,000 rows, A and B of 100 values, equal,
+/// and an index of both. Statistics are gathered.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -50,7 +50,7 @@ fn near(estimate: f64, actual: f64) -> bool {
     estimate <= 2.0_f64 * actual && estimate >= actual / 2.0_f64
 }
 
-/// Verifies: [DESIGN] RULES.md D370: a scan is its table's rows, a
+/// Verifies: [DESIGN] RULES.md D370. A scan is its table's rows, a
 /// filter its input's kept by the table's statistics, a filter over a
 /// join by the base tables under its columns, and a list of rows how many.
 #[test]
@@ -64,8 +64,8 @@ fn scans_filters_and_joins_are_estimated_by_their_tables() {
     assert!(near(rows(&s, "VALUES (1), (2), (3)"), 3.0), "a list of rows");
 }
 
-/// Verifies: [DESIGN] RULES.md D370: a grouping's rows are its groups, one
-/// of no grouping column; DISTINCT's the groups of its columns; and a
+/// Verifies: [DESIGN] RULES.md D370. A grouping's rows are its groups, one
+/// of no grouping column. DISTINCT's are the groups of its columns. A
 /// derived table of a grouping joined is estimated through it.
 #[test]
 fn groupings_are_estimated_by_their_groups() {
@@ -82,11 +82,11 @@ fn groupings_are_estimated_by_their_groups() {
     assert!(near(rows(&s, joined), 10.0), "{}", rows(&s, joined));
 }
 
-/// Verifies: [DESIGN] RULES.md D1082: a grouping by a deterministic
+/// Verifies: [DESIGN] RULES.md D1082. A grouping by a deterministic
 /// expression has no more groups than the columns it reads have values
-/// together: of one column its values, of two their combinations, of a
-/// constant one, beside a column of a table its groups times that
-/// column's; an expression over an expression is bounded through both.
+/// together. Of one column it has its values, of two their combinations,
+/// of a constant one, and beside a column of a table its groups times that
+/// column's. An expression over an expression is bounded through both.
 #[test]
 fn a_grouping_by_an_expression_is_bounded_by_its_columns() {
     let (_db, s) = database();
@@ -101,9 +101,9 @@ fn a_grouping_by_an_expression_is_bounded_by_its_columns() {
     assert!(near(beside, 100.0_f64), "10 values beside 10: {beside}");
 }
 
-/// Verifies: [DESIGN] RULES.md D370: UNION ALL is the sum, UNION the
+/// Verifies: [DESIGN] RULES.md D370. UNION ALL is the sum, UNION the
 /// groups of the sum, INTERSECT at most the smaller, EXCEPT at most the
-/// left; a limit its count, past its offset.
+/// left, and a limit its count, past its offset.
 #[test]
 fn set_operations_and_limits_are_estimated() {
     let (_db, s) = database();
@@ -117,7 +117,7 @@ fn set_operations_and_limits_are_estimated() {
     assert!(near(rows(&s, "SELECT K FROM T OFFSET 2 ROWS FETCH FIRST 5 ROWS ONLY"), 5.0));
 }
 
-/// Verifies: [DESIGN] RULES.md D370: an outer join keeps at least each
+/// Verifies: [DESIGN] RULES.md D370. An outer join keeps at least each
 /// preserved operand's rows, of no match too.
 #[test]
 fn outer_joins_keep_their_preserved_rows() {
@@ -128,8 +128,8 @@ fn outer_joins_keep_their_preserved_rows() {
     assert!(near(rows(&s, "SELECT * FROM U LEFT JOIN V ON U.K = V.K"), 100.0));
 }
 
-/// Verifies: [DESIGN] RULES.md D370: Cardenas' formula at its boundaries:
-/// no rows no groups, one row one, one value one group, and many more rows
+/// Verifies: [DESIGN] RULES.md D370. Cardenas' formula at its boundaries
+/// gives no rows no groups, one row one, one value one group, and many more rows
 /// than values every value.
 #[test]
 fn cardenas_at_its_boundaries() {
@@ -143,11 +143,11 @@ fn cardenas_at_its_boundaries() {
     assert!(cardenas(10.0, f64::NAN).abs() < f64::EPSILON);
 }
 
-/// Verifies: [DESIGN] RULES.md D1200, R-TEST-7: Cardenas' formula of far
+/// Verifies: [DESIGN] RULES.md D1200, R-TEST-7. Cardenas' formula of far
 /// more values than rows gives the rows, each meeting a value of its own.
-/// A regression test: (1 - 1/D)^n rounded to 1 once D passed 2^53 times n,
+/// A regression test. (1 - 1/D)^n rounded to 1 once D passed 2^53 times n,
 /// so a grouping by several wide columns, their distinct counts multiplied
-/// to 10^30, was estimated at one group of 381,105. Values as many as the
+/// to 10^30, was estimated at one group of many. Values as many as the
 /// rows meet 1 - 1/e of them, and a product past every number is the
 /// greatest one.
 #[test]
@@ -163,7 +163,7 @@ fn cardenas_of_values_past_a_number_s_digits() {
     assert!((cardenas(2.0_f64, 2.0_f64) - 1.5_f64).abs() < 1e-12_f64, "two rows of two values");
 }
 
-/// A generator of fixed seed (R-TEST-5): xorshift.
+/// A generator of fixed seed (R-TEST-5). Xorshift.
 struct Seeded(u64);
 
 impl Seeded {
@@ -175,7 +175,7 @@ impl Seeded {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D302, D370: the classes give a set of
+/// Verifies: [DESIGN] RULES.md D302, D370. The classes give a set of
 /// relations the same rows whatever order they are joined in, each join
 /// keeping the classes' fraction of the union over its operands'.
 #[test]
@@ -241,10 +241,10 @@ fn state(s: &Session) -> Arc<State> {
     s.optimized("VALUES (1)").unwrap().0
 }
 
-/// Verifies: [DESIGN] RULES.md D370: a filter over a product whose right
+/// Verifies: [DESIGN] RULES.md D370. A filter over a product whose right
 /// operand, the guard, has no columns is the guarded operand, its own rows
-/// kept by its conjuncts, the guard one row; over a guard of a column it
-/// is no more; over no product, its input's kept.
+/// kept by its conjuncts, the guard one row. Over a guard of a column it
+/// is no more, and over no product it is its input's kept.
 #[test]
 fn a_guarded_operand_is_estimated_as_its_operand() {
     let (_db, s) = database();
@@ -261,11 +261,11 @@ fn a_guarded_operand_is_estimated_as_its_operand() {
     assert!(near(est.rows(&plain), 100.0));
 }
 
-/// Verifies: [DESIGN] RULES.md D370: lineage passes through filters,
+/// Verifies: [DESIGN] RULES.md D370. Lineage passes through filters,
 /// sorts, limits, DISTINCT, projections of a column, products, outer joins
 /// by their offsets, a window's input columns and a grouping's grouping
-/// columns; a projected expression and a set operation's column have none;
-/// two scans of one table are two relations; and a null-supplying side's
+/// columns. A projected expression and a set operation's column have none.
+/// Two scans of one table are two relations, and a null-supplying side's
 /// column keeps its table's distinct values.
 #[test]
 fn lineage_through_each_node() {
@@ -289,7 +289,7 @@ fn lineage_through_each_node() {
     assert!(one_table(Over::Pair(&scan("V", 1), &scan("U", 2)), &[2]).is_some_and(|(t, places)| t.ident == "U" && places == [(2, 1)]));
 }
 
-/// Verifies: [DESIGN] RULES.md D35, D370: what has no count takes a
+/// Verifies: [DESIGN] RULES.md D35, D370. What has no count takes a
 /// default, an UNNEST of a collection not known as planned its input's
 /// times the fan-out, and a plan deeper than the estimator looks a
 /// relation of unknown rows.
@@ -314,12 +314,12 @@ fn defaults_of_what_has_no_count() {
     assert!(near(distinct.rows, 1000.0) && distinct.upper >= distinct.rows);
 }
 
-/// Each node of `plan` and its subtrees: whether its width counts its names.
+/// Each node of `plan` and its subtrees, and whether its width counts its names.
 fn widths_agree(plan: &LogicalPlan) -> bool {
     plan.width() == plan.names().len() && plan.inputs().all(widths_agree)
 }
 
-/// Verifies: [DESIGN] RULES.md D370: a plan's width, which the estimator
+/// Verifies: [DESIGN] RULES.md D370. A plan's width, which the estimator
 /// asks at every node, is counted as its names are, of every node kind a
 /// query below makes.
 #[test]
@@ -340,9 +340,9 @@ fn widths_count_the_names() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D370, regression test (R-TEST-7): a plan of
+/// Verifies: [DESIGN] RULES.md D370, regression test (R-TEST-7). A plan of
 /// 18 nested groupings, each by its input's count, which has no table, is
-/// estimated once a node in an asking: each grouping asks its input's rows
+/// estimated once a node in an asking. Each grouping asks its input's rows
 /// twice, as its rows and as its column's distinct values, so the estimator
 /// keeping no estimate within an asking ran 2^18 times, and 2^n of n.
 #[test]
@@ -357,7 +357,7 @@ fn nested_groupings_are_estimated_once_a_node() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR8f, SR8h]; [DESIGN] RULES.md
-/// D777: an UNNEST of constant collections is its input's rows times the
+/// D777. An UNNEST of constant collections is its input's rows times the
 /// elements of the longest, an array constructor's its values, of a
 /// column too, and one of a null collection at least one row each.
 #[test]
@@ -375,10 +375,10 @@ fn an_unnest_of_constants_is_estimated_by_their_elements() {
     assert!(near(empty, 20.0), "a null collection beside another: {empty}");
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR5]; [DESIGN] RULES.md D779: a
+/// Verifies: [ISO/IEC 9075-2:2023 §7.6 SR5]; [DESIGN] RULES.md D779. A
 /// lateral derived table of an ungrouped set function, the UNNEST of a
-/// subquery gathering one row at most, is a row for each row before it;
-/// one of many rows is the default fanout of each.
+/// subquery gathering one row at most, is a row for each row before it.
+/// One of many rows is the default fanout of each.
 #[test]
 fn a_lateral_of_one_row_is_estimated_at_one_for_each_row_before_it() {
     let (_db, s) = database();
@@ -401,16 +401,16 @@ fn grown(db: &Database, s: &Session, (from, per): (i32, i32), analyzed: bool) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D891, D381: once a key's greatest value
+/// Verifies: [DESIGN] RULES.md D891, D381. Once a key's greatest value
 /// rose at two passes of the statistics, a range of its index past the
 /// greatest the last pass saw, its first column held equal, is estimated
 /// at no more rows than the index holds there, not at the share of every
-/// row written since; a range within what the pass saw is left to the
+/// row written since. A range within what the pass saw is left to the
 /// statistics, which scale it by the rows written since. A bound of a
 /// slot less a constant is read as the execution's value folded.
 ///
-/// Regression test (R-TEST-7): the ten rows of a group's newest ten keys
-/// were estimated at about a tenth of the 17,000 rows written since.
+/// Regression test (R-TEST-7). The ten rows of a group's newest ten keys
+/// were estimated at about a tenth of the rows written since.
 #[test]
 fn a_range_past_the_statistics_is_estimated_by_its_index() {
     let db = Database::new();
@@ -452,15 +452,15 @@ fn slotted_share(s: &Session, value: i128) -> f64 {
     crate::physical::estimate::valued(Some(&values), || Estimates::new(&st).past_capped(&table, &slotted(), 1.0_f64))
 }
 
-/// Verifies: [DESIGN] RULES.md D892: with no values at hand, a range
+/// Verifies: [DESIGN] RULES.md D892. With no values at hand, a range
 /// between a slot less ten and the slot, its index's first column held
 /// equal, keeps at most ten values' rows of the key under that column,
-/// as the pass saw them, not the rows written since; the cap of a range
+/// as the pass saw them, not the rows written since. The cap of a range
 /// past the statistics has no range to ask without them.
 ///
-/// Regression test (R-TEST-7): a stock level's plan made with no values
-/// estimated its lines at about 1,100 rows, five times them, and hashed
-/// a read of the whole of STOCK.
+/// Regression test (R-TEST-7). A plan of such a range made with no values
+/// estimated its rows at several times them, and hashed a read of the
+/// whole of the table it joined.
 #[test]
 fn a_range_of_a_slot_is_estimated_by_its_width() {
     let db = Database::new();
@@ -498,13 +498,12 @@ impl crate::functions::ScalarFunction for Drawn {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1082 (MC/DC): a projection's expression
-/// is bounded by the columns it reads only if it is deterministic.
-/// Decision: the column is an expression, and the expression is
-/// deterministic. Each alone leaves it unbounded: a column passed on, of
-/// a table, and a call that is not deterministic, which is the plan's
-/// rows; the deterministic call of the same column has that column's
-/// values.
+/// Verifies: [DESIGN] RULES.md D1082 (MC/DC). A projection's expression
+/// is bounded by the columns it reads only if it is deterministic. The
+/// decision is that the column is an expression, and the expression is
+/// deterministic. Each alone leaves it unbounded, as a column passed on,
+/// of a table, and a call that is not deterministic have the plan's rows.
+/// The deterministic call of the same column has that column's values.
 #[test]
 fn an_expression_not_deterministic_is_not_bounded() {
     let (_db, s) = database();
@@ -518,4 +517,13 @@ fn an_expression_not_deterministic_is_not_bounded() {
     assert!(near(estimates.grouped_distinct(&over(call(true)), 0, 0), 10.0_f64), "G's 10 values");
     assert!(near(estimates.grouped_distinct(&over(call(false)), 0, 0), 1_000.0_f64), "a value a row");
     assert!(near(estimates.distinct(&over(call(true)), 0), 1_000.0_f64), "a join's key is counted as before");
+}
+
+/// Verifies: [DESIGN] RULES.md D35. The rows taken of a relation nothing
+/// tells are the most entries an index's count reads, as a count of rows.
+#[test]
+fn unknown_rows_are_the_most_an_index_counts() {
+    let most = u64::try_from(crate::index::MOST_COUNTED).unwrap();
+    assert_eq!(crate::stats::parts::count(most).to_bits(), crate::index::MOST_COUNTED_ROWS.to_bits());
+    assert_eq!(UNKNOWN_ROWS.to_bits(), crate::index::MOST_COUNTED_ROWS.to_bits());
 }

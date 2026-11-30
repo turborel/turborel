@@ -20,12 +20,12 @@ use crate::value::{DataType, Decimal, Spelled, Value};
 /// The rows of S.
 const ROWS: i32 = 5_000;
 
-/// Schema N: S of 5,000 rows, so its sample is a part of it. K is a key;
-/// G is K modulo 1,000; A and B are the last two digits of K; TS is a
-/// time seven seconds after the last row's, 584 minutes in all; P is a
-/// string that begins with one of 25 pairs of digits; L is one of seven
+/// Schema N, with S of 5,000 rows, so its sample is a part of it. K is a
+/// key. G is K modulo 1,000. A and B are the last two digits of K. TS is a
+/// time seven seconds after the last row's, 584 minutes in all. P is a
+/// string that begins with one of 25 pairs of digits. L is one of seven
 /// short strings, or of every fiftieth row a string longer than a sampled
-/// row keeps. Statistics gathered.
+/// row keeps. Statistics are gathered.
 fn database() -> (Database, Session) {
     let db = Database::new();
     db.schema(
@@ -98,14 +98,14 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() <= b / 100.0_f64
 }
 
-/// Verifies: [DESIGN] RULES.md D1279: a grouping by an expression is
+/// Verifies: [DESIGN] RULES.md D1279. A grouping by an expression is
 /// counted as its table's sample shows the expression, never more than
 /// the columns it reads allow. A time less its seconds has the minutes of
-/// its range, by the lattice of its values; the whole hundreds of a key
-/// its fifty; the first two characters of a string their 25 pairs, by
-/// the values the sample holds, each seen more than once; and a sum of
-/// two columns of ten values its nineteen sums, where the columns allow
-/// a hundred.
+/// its range, by the lattice of its values. The whole hundreds of a key
+/// have its fifty. The first two characters of a string have their 25
+/// pairs, by the values the sample holds, each seen more than once. A sum
+/// of two columns of ten values has its nineteen sums, where the columns
+/// allow a hundred.
 #[test]
 fn an_expression_grouped_by_is_counted_as_the_sample_shows_it() {
     let (_db, s) = database();
@@ -125,7 +125,7 @@ fn an_expression_grouped_by_is_counted_as_the_sample_shows_it() {
     assert!(same(sums.grouped, 19.0_f64) && same(sums.read, 100.0_f64), "{} of {}", sums.grouped, sums.read);
 }
 
-/// Verifies: [DESIGN] RULES.md D1279, D15: a sampled row whose evaluation
+/// Verifies: [DESIGN] RULES.md D1279, D15. A sampled row whose evaluation
 /// raises is left out and nothing is raised. A hundred divided by a
 /// number that is zero in one row of fifty has, of the rows that do not
 /// raise, 49 quotients, each seen more than once.
@@ -137,16 +137,17 @@ fn a_sampled_row_that_raises_is_left_out() {
     assert!(near(quotients.read, 5_000.0_f64), "{}", quotients.read);
 }
 
-/// Verifies: [DESIGN] RULES.md D1279 (MC/DC): the sample shows nothing,
+/// Verifies: [DESIGN] RULES.md D1279 (MC/DC). The sample shows nothing,
 /// and the count is that of the columns read, in each case alone. No
 /// statistics are kept. No two rows that differ in the columns read give
 /// one value, as of a key and one. Most sampled rows hold a value seen
 /// once, as of strings of half as many values as rows, which a count of
 /// the values seen would put below the values there are. A column read
-/// may be cut in the sample. The columns read are two tables'. The plan has no more rows
-/// than the sample. And what the sample shows is never taken where it is
-/// more than the columns allow: strings of G's thousand values, a few
-/// made one, are counted past a thousand by the values seen once.
+/// may be cut in the sample. The columns read are two tables'. The plan
+/// has no more rows than the sample. And what the sample shows is never
+/// taken where it is more than the columns allow. Strings of G's thousand
+/// values, a few made one, are counted past a thousand by the values seen
+/// once.
 #[test]
 fn where_the_sample_shows_nothing_the_columns_bound_stands() {
     let (_db, s) = database();
@@ -189,7 +190,7 @@ fn scan(table: QualifiedName, width: usize) -> LogicalPlan {
 }
 
 /// A function of one exact number, its remainder by `.0`, that counts its
-/// calls in `.1`: two of them are two functions of one name.
+/// calls in `.1`. Two of them are two functions of one name.
 struct Remainder(i128, Arc<AtomicUsize>);
 
 impl ScalarFunction for Remainder {
@@ -206,10 +207,10 @@ impl ScalarFunction for Remainder {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1279: what a sample shows of an
+/// Verifies: [DESIGN] RULES.md D1279. What a sample shows of an
 /// expression is found once for a statement, however often it is asked,
-/// and of a plan of no more rows than the sample it is not asked at all;
-/// and two functions of one name that differ in what they hold have each
+/// and of a plan of no more rows than the sample it is not asked at all.
+/// Two functions of one name that differ in what they hold have each
 /// its own answer, where a key of the name alone would give the second
 /// the first's.
 #[test]
@@ -231,10 +232,10 @@ fn an_answer_is_found_once_and_is_its_own_function_s() {
     assert!(same(estimates.grouped_distinct(&elevens, 0, 0), 11.0_f64), "another function of the name");
 }
 
-/// Verifies: [DESIGN] RULES.md D1279: the count GEE makes of a sample.
-/// Every value seen more than once is the values seen; each value seen
-/// once counts as the square root of the rows a sampled row stands for;
-/// and a sample that is the whole table, or more than the rows now
+/// Verifies: [DESIGN] RULES.md D1279. The count GEE makes of a sample.
+/// Every value seen more than once is the values seen. Each value seen
+/// once counts as the square root of the rows a sampled row stands for. A
+/// sample that is the whole table, or more than the rows now
 /// counted, holds every value. The greatest common step of two distances
 /// is found whichever is nothing.
 #[test]
@@ -246,10 +247,10 @@ fn values_seen_once_count_as_the_root_of_the_rows_a_row_stands_for() {
     assert_eq!((common_step(0, 60), common_step(60, 0), common_step(180, 120), common_step(7, 5)), (60, 60, 60, 1));
 }
 
-/// Verifies: [DESIGN] RULES.md D1279 (MC/DC): the places of the lattice
-/// the values lie on. Numbers of one scale, sixty apart at the least,
-/// have a place each sixty between the least and the greatest; a null is
-/// one place more; one value has one place. No lattice is told of no
+/// Verifies: [DESIGN] RULES.md D1279 (MC/DC). The places of the lattice
+/// the values lie on are counted. Numbers of one scale, sixty apart at the
+/// least, have a place each sixty between the least and the greatest. A
+/// null is one place more, and one value has one place. No lattice is told of no
 /// value, of a value that lies on no line, as a string, nor of numbers
 /// of two scales.
 #[test]
@@ -303,13 +304,13 @@ fn drawn(values: i128) -> Vec<crate::storage::Row> {
     rows
 }
 
-/// Verifies: [DESIGN] RULES.md D1279: an expression of more values than
+/// Verifies: [DESIGN] RULES.md D1279. An expression of more values than
 /// the sample can count is never counted below the values there are. Of
 /// a table of a hundred million rows and an expression of a million
 /// equally common values, and of ten million, the sample holds nearly
 /// every value once and one by chance twice. Counted by the values seen
 /// alone it would be put at some three hundred thousand. Of strings the
-/// sample then shows nothing, and the columns' bound stands; of numbers
+/// sample then shows nothing, and the columns' bound stands. Of numbers
 /// it shows the places of their range, which are the values but for the
 /// few thousandths of the range past the least and greatest sampled.
 #[test]

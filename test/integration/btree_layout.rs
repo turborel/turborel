@@ -1,8 +1,8 @@
-//! The B-link node layout of RULES.md D500 across a crash: an index whose
+//! The B-link node layout of RULES.md D500 across a crash. An index whose
 //! keys share long prefixes, and a table read through its entries' hints,
-//! written back to the data file as a small pool needs room, checkpointed,
-//! then changed and crashed; reopened, the indexes find exactly what they
-//! found before the crash, by whole keys and by ranges.
+//! are written back to the data file as a small pool needs room,
+//! checkpointed, then changed and crashed. Reopened, the indexes find
+//! exactly what they found before the crash, by whole keys and by ranges.
 
 use std::path::Path;
 
@@ -22,8 +22,9 @@ fn open(dir: &Path) -> (Database, Opened) {
     (db, opened)
 }
 
-/// Order lines of warehouses 1 and 2, ten districts each: a key of four
-/// columns whose first two are shared by every key of a leaf.
+/// Inserts order lines of warehouses 1 and 2, ten districts each, and
+/// commits. Their key is of four columns, whose first two are shared by
+/// every key of a leaf.
 fn fill(s: &Session, orders: std::ops::Range<i32>) {
     for w in 1..=2 {
         for d in 1..=10 {
@@ -50,10 +51,10 @@ fn answers(s: &Session) -> Vec<Vec<String>> {
     .collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D500: indexes of four-column keys, nodes
+/// Verifies: [DESIGN] RULES.md D25, D500. Indexes of four-column keys, nodes
 /// keeping their shared prefixes and key heads, and a table read by its
 /// entries' hints, checkpointed, then changed by inserts, deletes that
-/// empty leaves, and updates of an indexed column, then crashed: reopened
+/// empty leaves, and updates of an indexed column, then crashed. Reopened
 /// and recovered, a key lookup, a range, a lookup by the second index and
 /// counts answer as before the crash, through the indexes.
 #[test]
@@ -92,7 +93,7 @@ fn prefixed_nodes_and_hinted_rows_recover_after_a_crash() {
     drop((db, s, crashed));
 }
 
-/// Verifies: [DESIGN] RULES.md D34, D501: an index holds the entries of
+/// Verifies: [DESIGN] RULES.md D34, D501. An index holds the entries of
 /// versions a reader may not see, and a row found by one is kept only if
 /// the version the reader sees has the entry's key, checked in place. A
 /// reader at a snapshot before an update of an indexed column finds the
@@ -131,15 +132,15 @@ fn a_row_is_found_by_the_key_its_seen_version_has() {
     assert!(plan.contains("T_K"), "{plan}");
 }
 
-/// The key of row `id` of group `g`: 1,690 bytes 'p' then its number, or,
-/// for `id` 0, 845 bytes 'p' then 'q': above every other key of the group,
-/// sharing half their prefix.
+/// The V of row `id` of a group, 1,690 bytes 'p' then its number in six
+/// digits. For `id` 0 it is 845 bytes 'p' then 'q', above every other key
+/// of the group and sharing half their prefix.
 fn long_value(id: i32) -> String {
     if id == 0 { format!("{}q", "p".repeat(845)) } else { format!("{}{id:06}", "p".repeat(1_690)) }
 }
 
-/// What the groups `groups` of LONGV answer in `s`: each group's rows by
-/// the index, and its high key found by equality.
+/// What LONGV answers in `s`, its count and, of each of `groups`, the
+/// group's rows by the index and its high key found by equality.
 fn long_answers(s: &Session, groups: std::ops::RangeInclusive<i32>) -> Vec<Vec<String>> {
     let mut found = vec![sorted(s, "SELECT COUNT(*) FROM LONGV")];
     for g in groups {
@@ -149,14 +150,14 @@ fn long_answers(s: &Session, groups: std::ops::RangeInclusive<i32>) -> Vec<Vec<S
     found
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D500, D31: an index of keys of 1,696
+/// Verifies: [DESIGN] RULES.md D25, D500, D31. An index of keys of 1,696
 /// bytes sharing all but their last few, written in order a group at a
 /// time, so the rightmost leaf of each group holds as many of them as
 /// fit, then a key above them that shares only half their prefix, which
-/// splits that leaf with each part keeping its own prefix; some
-/// checkpointed, the rest crashed: reopened and recovered, the index
-/// finds every key of every group, as the log's changes are made again
-/// and split the leaves again.
+/// splits that leaf with each part keeping its own prefix. Some groups
+/// are checkpointed and the rest crashed. Reopened and recovered, the
+/// index finds every key of every group, as the log's changes are made
+/// again and split the leaves again.
 #[test]
 fn leaves_split_by_keys_without_their_prefix_recover_after_a_crash() {
     let scratch = Scratch::new("btree-layout-multi");

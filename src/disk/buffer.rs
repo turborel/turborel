@@ -99,6 +99,9 @@ pub struct PoolCounts {
     /// Pages read ahead of a scan (`BufferPool::read_ahead`,
     /// `BufferPool::ahead_of`, `BufferPool::ahead_pages`).
     pub read_ahead: u64,
+    /// Rounds a claim of a frame, or a free of a page, slept waiting for
+    /// frames held for a moment (`claim.rs`).
+    pub held_waits: u64,
 }
 
 /// The counters of the rarer events; hits are counted by thread
@@ -109,6 +112,7 @@ struct Counters {
     evictions: AtomicU64,
     write_backs: AtomicU64,
     read_ahead: AtomicU64,
+    held_waits: AtomicU64,
 }
 
 /// \[DESIGN\] Shards of the page table: threads hitting different pages

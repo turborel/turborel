@@ -1,8 +1,8 @@
-//! \[DESIGN\] A full-text index read (RULES.md D86, D34): the documents
-//! holding every word of a search, found by intersecting each word's
-//! cursor over its blocks (`cursor.rs`), each number found then mapped to
-//! its row and document by its `N` entry; every document, by its entries;
-//! and the rows of a document, by its hash.
+//! \[DESIGN\] A full-text index read (RULES.md D86, D34). It finds the
+//! documents holding every word of a search by intersecting each word's
+//! cursor over its blocks (`cursor.rs`), and maps each number found to its
+//! row and document by its `N` entry. It finds every document by its
+//! entries, and the rows of a document by its hash.
 //!
 //! A search holds a block or two for each word, and what it gives holds
 //! the index, so its pages are not freed while it is read.
@@ -28,8 +28,8 @@ use crate::index::{Entries, Key, Probe, RowIds};
 use crate::storage::RowId;
 use crate::value::Value;
 
-/// An index's tree, reached through the index it holds: what a search
-/// reads, so the index outlives the search.
+/// An index's tree, reached through the index it holds. A search reads
+/// it, so the index outlives the search.
 pub(super) struct Held(pub Arc<FullTextIndex>);
 
 impl Deref for Held {
@@ -49,7 +49,7 @@ fn documents(index: &Arc<FullTextIndex>) -> impl Iterator<Item = Result<Doc>> + 
     scan(index, tag_range(DOCUMENT)).map(|entry| document_of(&entry?.0))
 }
 
-/// The entry of `doc`: the key it is counted under, and its row.
+/// The entry of `doc`, the key it is counted under and its row.
 fn entry(doc: Result<Doc>) -> Result<(Key, RowId)> {
     doc.map(|doc| (hash_key(&doc.hash), doc.row))
 }
@@ -59,9 +59,9 @@ fn refused() -> SqlError {
     SqlError::new(Code::Unsupported, "[EXTENSION] the fulltext index method answers TEXT_MATCHES and every entry, no comparison")
 }
 
-/// `search`: every document for `Probe::All`; for TEXT_MATCHES, those
-/// holding every term of its words, every document if they have none
-/// that is not a stop word, none if they are null.
+/// `search`. It gives every document for `Probe::All`. For TEXT_MATCHES
+/// it gives those holding every term of its words, every document if they
+/// have none that is not a stop word, and none if they are null.
 pub(super) fn search(index: &Arc<FullTextIndex>, probe: &Probe) -> Entries {
     let words = match probe {
         Probe::All => return Box::new(documents(index).map(entry)),
@@ -89,10 +89,11 @@ pub(super) fn search(index: &Arc<FullTextIndex>, probe: &Probe) -> Entries {
 }
 
 /// The plan of CONTAINS's pattern `value` [ISO/IEC 13249-2:2002 (CD,
-/// SC32 N0640) §5.1.2]: none for a null pattern; every document for one
-/// that is not a character string or that Contains refuses, as one that
-/// does not parse or of stop words only, so the recheck of the first row
-/// gives the error, where a scan of the table would. A pattern's words
+/// SC32 N0640) §5.1.2]. It is none for a null pattern. It is every
+/// document for one that is not a character string or that Contains
+/// refuses, such as one that does not parse or of stop words only. Then
+/// the recheck of the first row gives the error, as a scan of the table
+/// would. A pattern's words
 /// are of its document's language where they name none, so its plan is
 /// the union of its plans in each language its documents are in.
 fn pattern_plan(index: &FullTextIndex, value: &Value) -> Result<Option<Plan>> {
@@ -114,8 +115,8 @@ fn pattern_plan(index: &FullTextIndex, value: &Value) -> Result<Option<Plan>> {
     Ok(Some(or(plans)))
 }
 
-/// `search` for CONTAINS of the pattern `value`: the documents its plan
-/// finds, a superset of those it holds, as they are read.
+/// `search` for CONTAINS of the pattern `value`. It gives the documents its
+/// plan finds, a superset of those it holds, as they are read.
 fn contains(index: &Arc<FullTextIndex>, value: &Value) -> Entries {
     let plan = match pattern_plan(index, value) {
         Ok(Some(plan)) => plan,
@@ -126,7 +127,7 @@ fn contains(index: &Arc<FullTextIndex>, value: &Value) -> Entries {
     Box::new(Numbers::new(stream(index, plan)).filter_map(move |docno| held.numbered(docno).transpose()).map(entry))
 }
 
-/// `key_rows`: the rows of `key`'s document, read as they are taken.
+/// `key_rows`, the rows of `key`'s document, read as they are taken.
 pub(super) fn key_rows(index: &Arc<FullTextIndex>, key: &Key) -> RowIds {
     match hash_in(key, &index.reading) {
         Ok(Some(hash)) => Box::new(scan(index, hashed_range(&hash)).map(|entry| hashed_row(&entry?.0))),
@@ -137,9 +138,9 @@ pub(super) fn key_rows(index: &Arc<FullTextIndex>, key: &Key) -> RowIds {
 
 impl FullTextIndex {
     /// The terms TEXT_MATCHES's words `words` are looked for under, each
-    /// once: its words, read in the index's language, that are not stop
-    /// words of it or of the index's set, as the index posts none of the
-    /// latter; none if they are null.
+    /// once. They are its words, read in the index's language, that are not
+    /// stop words of it or of the index's set, because the index posts none
+    /// of those. None if they are null.
     ///
     /// # Errors
     ///
@@ -153,7 +154,7 @@ impl FullTextIndex {
         Ok(Some(terms))
     }
 
-    /// `rows`: the rows of `key`'s document, each once.
+    /// `rows`, the rows of `key`'s document, each once.
     ///
     /// # Errors
     ///
@@ -173,7 +174,7 @@ impl FullTextIndex {
         self.tree.get(&COUNTS_KEY)?.map_or(Ok(Totals::default()), |bytes| Counts::decode(&bytes).map(|c| c.totals))
     }
 
-    /// \[EXTENSION\] The statistics of the normalized word `word`: of
+    /// \[EXTENSION\] The statistics of the normalized word `word`, those of
     /// every word kept under its term.
     ///
     /// # Errors
@@ -186,8 +187,8 @@ impl FullTextIndex {
 
     /// \[EXTENSION\] The postings of the normalized word `word` in the
     /// document of `row` that `key` names, the document or its projection
-    /// (`hash_key`): the term's frequency there and its places in order;
-    /// none if the document does not hold it.
+    /// (`hash_key`). They are the term's frequency there and its places in
+    /// order. None if the document does not hold it.
     ///
     /// # Errors
     ///
@@ -222,8 +223,9 @@ impl FullTextIndex {
         self.tree.get(&number_key(docno))?.map(|value| number_doc(&value)).transpose()
     }
 
-    /// `estimate`: every document for `Probe::All`, and for TEXT_MATCHES
-    /// with no word but stop words; else the fewest documents of a term.
+    /// `estimate`. It is every document for `Probe::All`, and for
+    /// TEXT_MATCHES with no word but stop words. Otherwise TEXT_MATCHES is
+    /// the fewest documents of a term, and CONTAINS its plan's estimate.
     pub(super) fn estimated(&self, probe: &Probe) -> Option<usize> {
         let documents = |stats: Result<u64>| stats.ok().map(|n| usize::try_from(n).unwrap_or(usize::MAX));
         let words = match probe {

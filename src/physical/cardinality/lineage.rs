@@ -1,14 +1,14 @@
-//! \[DESIGN\] Lineage (RULES.md D370): the base table column a plan's
+//! \[DESIGN\] Lineage (RULES.md D370). The base table column a plan's
 //! column is, through every node that passes its input's columns on, so a
 //! condition, an equality or a grouping above a join, a grouping or a
 //! derived table is estimated by that table's statistics.
 //!
-//! A filter, a sort, a limit and DISTINCT give their input's columns; a
-//! window gives them first, then its functions'; a projection of a column
-//! reference gives that column; a product and an outer join give their
-//! left operand's then their right's; a grouping gives its grouping
+//! A filter, a sort, a limit and DISTINCT give their input's columns. A
+//! window gives them first, then its functions'. A projection of a column
+//! reference gives that column. A product and an outer join give their
+//! left operand's then their right's. A grouping gives its grouping
 //! columns first, each its input's. A column of the null-supplying side of
-//! an outer join keeps its table's distinct values: the nulls added are
+//! an outer join keeps its table's distinct values, as the nulls added are
 //! one value more, which no distinct count of a key needs. Any other
 //! column, an expression's, a set function's or a set operation's, has no
 //! table.
@@ -22,10 +22,10 @@
 
 use super::MAX_ESTIMATE_DEPTH;
 use crate::catalog::QualifiedName;
-use crate::logical::{Expr, LogicalPlan, expr_columns};
+use crate::logical::{Cond, Expr, LogicalPlan, expr_columns, map_cond_columns};
 use crate::optimizer::unnesting::expr_pure;
 
-/// A column's table: the scan reading it, its table, and the column's
+/// A column's table, with the scan reading it, its table, and the column's
 /// place among the table's columns.
 #[derive(Clone, Copy)]
 pub(super) struct Origin<'p> {
@@ -82,8 +82,9 @@ pub(super) fn computed_of(plan: &LogicalPlan, column: usize) -> Option<Computed<
     None
 }
 
-/// The node `plan`'s column `column` comes from and its place there: the
-/// node itself, of a table's scan; its input, of a node passing columns on.
+/// The node `plan`'s column `column` comes from and its place there. It is
+/// the node itself of a table's scan, and its input of a node passing
+/// columns on.
 fn step(plan: &LogicalPlan, column: usize) -> Option<(&LogicalPlan, usize)> {
     match plan {
         LogicalPlan::Scan { .. } => Some((plan, column)),
@@ -114,7 +115,7 @@ fn step(plan: &LogicalPlan, column: usize) -> Option<(&LogicalPlan, usize)> {
     }
 }
 
-/// The columns a condition is over: one plan's, or a pair's, an outer
+/// The columns a condition is over, one plan's, or a pair's, an outer
 /// join's operands', the left's first.
 #[derive(Clone, Copy)]
 pub(super) enum Over<'p> {
@@ -140,8 +141,15 @@ impl<'p> Over<'p> {
 
 /// The one scan every column of `columns` of `over` comes from, the same
 /// node, not only the same table, as a table joined with itself is two
-/// relations; its table, and each column's place among the table's.
+/// relations. It gives its table, and each column's place among the
+/// table's.
 pub(super) fn one_table<'p>(over: Over<'p>, columns: &[usize]) -> Option<(&'p QualifiedName, Vec<(usize, usize)>)> {
+    one_scan(over, columns).map(|(found, places)| (found.table, places))
+}
+
+/// `one_table`, with the scan too. The origin given is that of the last
+/// of `columns`, its scan and table those of every one.
+pub(super) fn one_scan<'p>(over: Over<'p>, columns: &[usize]) -> Option<(Origin<'p>, Vec<(usize, usize)>)> {
     let mut first: Option<Origin<'p>> = None;
     let mut places = Vec::with_capacity(columns.len());
     for &c in columns {
@@ -152,5 +160,11 @@ pub(super) fn one_table<'p>(over: Over<'p>, columns: &[usize]) -> Option<(&'p Qu
         first = Some(found);
         places.push((c, found.column));
     }
-    Some((first?.table, places))
+    Some((first?, places))
+}
+
+/// `c` over the columns of the table `places` maps its columns to, as
+/// `one_table` gives them. A column not among them is kept.
+pub(super) fn on_table(c: &Cond, places: &[(usize, usize)]) -> Cond {
+    map_cond_columns(c.clone(), &|col| places.iter().find(|&&(at, _)| at == col).map_or(col, |&(_, place)| place))
 }

@@ -8,7 +8,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of the reads, in the order they run.
-pub const READS: [Mutation; 49] = [
+pub const READS: [Mutation; 48] = [
     Mutation {
         name: "zone-write-visible",
         package: Package::Core,
@@ -132,12 +132,15 @@ pub const READS: [Mutation; 49] = [
     Mutation {
         name: "runs-unpacked-kept-whole",
         package: Package::Core,
-        breaks: "the ends unpacked for one reading are still held at the next, whose values go with them (RULES.md D1315)",
+        breaks: "the ends unpacked for one reading or walk are still held at the next, whose values go with them (RULES.md D1315, D1340)",
         file: "src/engine/columns/runs.rs",
-        original: "        run_ends.clear();",
+        original: "        ends.clear();",
         replacement: "",
         integration: &[],
-        unit: &["engine::columns::runs::tests::runs_written_a_line_at_a_time_are_their_rows_values"],
+        unit: &[
+            "engine::columns::runs::tests::runs_written_a_line_at_a_time_are_their_rows_values",
+            "engine::columns::runs::tests::positions_dense_among_a_chunks_runs_are_read_along_them",
+        ],
     },
     Mutation {
         name: "runs-line-kept-past-the-run",
@@ -186,16 +189,6 @@ pub const READS: [Mutation; 49] = [
         file: "src/engine/columns/runs.rs",
         original: "Some(last)",
         replacement: "Some(first)",
-        integration: &[],
-        unit: &["engine::columns::runs::tests::positions_dense_among_a_chunks_runs_are_read_along_them"],
-    },
-    Mutation {
-        name: "runs-walked-ends-kept-whole",
-        package: Package::Core,
-        breaks: "the ends unpacked for one walk are still held at the next (RULES.md D1340)",
-        file: "src/engine/columns/runs.rs",
-        original: "        ends.clear();",
-        replacement: "",
         integration: &[],
         unit: &["engine::columns::runs::tests::positions_dense_among_a_chunks_runs_are_read_along_them"],
     },

@@ -1,8 +1,8 @@
 //! Linear approximation of curves, ISO/IEC 13249-3:2016 (DIS, SC32
-//! N2593) §7.1.10: ST_CurveToLine's approximation is implementation
-//! defined. Conic arcs are cut at equal angles so the chord's distance
-//! from the arc, r (1 - cos(θ/2)), stays within the tolerance; other
-//! pieces are halved where their middle strays from the chord. Each
+//! N2593) §7.1.10. ST_CurveToLine's approximation is implementation
+//! defined (D2b). Conic arcs are cut at equal angles so the chord's
+//! distance from the arc, r (1 - cos(θ/2)), stays within the tolerance.
+//! Other pieces are halved where their middle strays from the chord. Each
 //! point's m is interpolated by length (§7.1.10 D4).
 
 use super::geodesy::Geodesy;
@@ -18,18 +18,18 @@ use std::f64::consts::PI;
 pub struct Tolerance {
     /// The largest distance between a chord and its curve, when given.
     pub deviation: Option<f64>,
-    /// Otherwise, that distance as a fraction of the piece's size: its
-    /// radius for an arc, the span of its points otherwise.
+    /// Otherwise, that distance as a fraction of the piece's size. The size
+    /// is an arc's larger radius, or else the span of the piece's points.
     pub relative: f64,
     /// The most segments one piece is cut into.
     pub max_segments: usize,
 }
 
-/// ST_CurveToLine's chord error: 10⁻³ of the piece's size, an
-/// implementation-defined choice (§7.1.10 D2b) that keeps a circle under
-/// 72 segments.
+/// ST_CurveToLine's chord error, 10⁻³ of the piece's size. It is an
+/// implementation-defined choice (§7.1.10 D2b) that cuts a circle into 71
+/// segments.
 pub const RELATIVE: f64 = 1e-3;
-/// The most segments per piece by default: 2¹⁶.
+/// The most segments per piece by default, 2¹⁶.
 pub const MAX_SEGMENTS: usize = 65_536;
 /// Pieces other than arcs start cut in this many parts, so no turn
 /// between two samples goes unseen.
@@ -83,7 +83,7 @@ pub fn parameters<G: Geodesy>(piece: &Piece, tolerance: &Tolerance, geo: &G) -> 
     }
 }
 
-/// Equal angle steps; an ellipse is held to the bound of its larger axis.
+/// Equal angle steps. An ellipse is held to the bound of its larger axis.
 fn conic(u: V3, v: V3, lo: f64, hi: f64, tolerance: &Tolerance) -> Vec<f64> {
     let radius = norm(u).max(norm(v));
     let error = tolerance.chord_error(radius);
@@ -103,10 +103,10 @@ pub fn count(x: f64, most: usize) -> usize {
     if x >= cap {
         return most.max(1);
     }
-    format!("{:.0}", x.ceil()).parse::<usize>().map_or(1, |n| n.clamp(1, most.max(1)))
+    crate::vector::integral(x.ceil()).and_then(|n| usize::try_from(n).ok()).map_or(1, |n| n.clamp(1, most.max(1)))
 }
 
-/// A sample: parameter and point.
+/// A sample, its parameter and its point.
 type Sample = (f64, V3);
 
 /// Initial equal parts, each halved while its middle strays from its

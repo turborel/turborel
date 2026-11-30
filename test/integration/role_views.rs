@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-11:2006 draft §5.8, §5.9, §5.30, §5.38 to §5.43] The
 //! Information Schema's views of roles, and the other views as they read
-//! the enabled roles: what a role brings a session is shown as its
+//! the enabled roles, so what a role brings a session is shown as its
 //! privileges are current [ISO/IEC 9075-2:2023 §4.42.4].
 
 use turborel::db::{Database, Session};
@@ -46,7 +46,7 @@ fn shown(s: &Session, sql: &str) -> Vec<String> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §5.30, §5.9, §5.8;
-/// ISO/IEC 9075-2:2023 §4.42.4]: ENABLED_ROLES has no row until a role is
+/// ISO/IEC 9075-2:2023 §4.42.4]. ENABLED_ROLES has no row until a role is
 /// set, then the role, each role applicable for it through a chain, and
 /// each granted to PUBLIC; APPLICABLE_ROLES has the role authorizations of
 /// the current user, of PUBLIC and of the roles applicable through them,
@@ -73,7 +73,7 @@ fn enabled_applicable_and_administrable_roles_5_30() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §5.40, §5.38, §5.42,
-/// §5.39, §5.43]: the ROLE_ grants views show the privileges granted to an
+/// §5.39, §5.43]. The ROLE_ grants views show the privileges granted to an
 /// enabled role, through a chain too, and those it granted, and nothing
 /// until a role is set.
 #[test]
@@ -95,7 +95,7 @@ fn role_grants_show_what_enabled_roles_hold_and_grant_5_40() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-11:2006 draft §5.60, §5.61, §5.51,
-/// §5.49, §5.50]: TABLES, TABLE_PRIVILEGES, SEQUENCES and ROUTINES show
+/// §5.49, §5.50]. TABLES, TABLE_PRIVILEGES, SEQUENCES and ROUTINES show
 /// what an enabled role holds a privilege on, and SCHEMATA the schema a
 /// role owns, once the role is set, and not before.
 #[test]

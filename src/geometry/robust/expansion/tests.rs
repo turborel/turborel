@@ -9,7 +9,7 @@ fn next(seed: &mut u64) -> u64 {
     *seed >> 11_u32
 }
 
-/// Verifies: [DESIGN] D85: on integer and binary-fraction grids, where
+/// Verifies: [DESIGN] D85. On integer and binary-fraction grids, where
 /// repeated and collinear points are common, the expansion gives a sign
 /// for every triple, and it is the exact integer determinant's; collinear
 /// triples on a line give zero.
@@ -27,7 +27,7 @@ fn grid_orientations_take_the_expansion() {
     }
 }
 
-/// Verifies: [DESIGN] D85: where both products round to one number, their
+/// Verifies: [DESIGN] D85. Where both products round to one number, their
 /// errors decide the sign. By Cassini's identity, (F(n+1), F(n)) and
 /// (F(n), F(n-1)) about the origin have determinant (-1)^n while both
 /// products pass 2^53; offsets keep the differences exact.
@@ -45,11 +45,11 @@ fn cancelled_products_take_their_errors_sign() {
     }
 }
 
-/// Verifies: [DESIGN] D85: for any binary64 coordinates the expansion
-/// either gives the exact sign or none, never a wrong one: inexact
-/// differences, products near underflow or overflow, repeated points and
-/// points sharing an abscissa, across every exponent; the last two are
-/// always decided.
+/// Verifies: [DESIGN] D85. For any binary64 coordinates the expansion
+/// either gives the exact sign or none, never a wrong one. The cases are
+/// inexact differences, products near underflow or overflow, repeated
+/// points and points sharing an abscissa, across every exponent. The last
+/// two are always decided.
 #[test]
 fn expansion_signs_are_exact_or_absent() {
     let mut seed = 11_u64;

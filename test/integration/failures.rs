@@ -1,7 +1,7 @@
 //! The storage foundation's failure paths (RULES.md D30), with a file
-//! system that injects faults: what the pager, block files, the log and the
-//! buffer pool do when an open, read, write, sync or removal fails, and
-//! that each is usable once the fault has passed.
+//! system that injects faults. The tests cover what the pager, block files,
+//! the log and the buffer pool do when an open, read, write, sync or removal
+//! fails, and that each is usable once the fault has passed.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -19,8 +19,9 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Kept, Scratch, crc32c, small_segments};
 use crate::faults::{FaultyFs, Op, Rule};
 
-/// 4 KiB pages; content past this overflows.
+/// 4 KiB pages.
 const PAGE: u32 = 4096;
+/// The most content a page holds inline. Content past it overflows.
 const INLINE: usize = 4084 - 24;
 
 fn pager(fs: &dyn FileSystem, path: &Path) -> Pager {
@@ -33,7 +34,7 @@ fn read(pager: &Pager, id: u64) -> turborel::error::Result<Vec<u8>> {
     Ok(content)
 }
 
-/// Verifies: [DESIGN] RULES.md D30, pager: when writing a page fails after
+/// Verifies: [DESIGN] RULES.md D30, pager. When writing a page fails after
 /// its overflow pages were written, the write fails with SQLCODE -915, the
 /// overflow pages are free again, and the page reads as before; a failed
 /// read is reported, not taken for content.
@@ -57,7 +58,7 @@ fn a_failed_page_write_changes_nothing() {
     assert_eq!(faults.injected(), 2);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, pager: when `sync` fails writing the
+/// Verifies: [DESIGN] RULES.md D30, pager. When `sync` fails writing the
 /// free list's trunk, or flushing, or writing the meta slot, it reports
 /// SQLCODE -915, the previous record stays current (a reopened file has the
 /// free list of the last sync that succeeded), and the next sync, the fault
@@ -74,13 +75,13 @@ fn a_failed_pager_sync_keeps_the_previous_record() {
     pager.sync(Durability::Data).unwrap();
     let rules = [Rule::fail(Op::Write).at_or_past(u64::from(PAGE)), Rule::fail(Op::Sync), Rule::fail(Op::Write).below(u64::from(PAGE))];
     for (page, rule) in (5..).zip(rules) {
-        // Pages 5, 6 and 7: the test's own, never the pager's trunk.
+        // Pages 5, 6 and 7 are the test's own, never the pager's trunk.
         pager.free(&[Extent { start: PageId(page), count: 1 }]).unwrap();
         faults.inject(rule.times(1));
         assert_eq!(pager.sync(Durability::Data).err().map(|e| e.code), Some(Code::Io));
         let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
         drop(reopened);
-        assert!(recovery.free < pager.free_pages(), "page 0's freeing is not recorded");
+        assert_eq!(recovery.free + 1, pager.free_pages(), "page {page}'s freeing is not recorded");
         pager.sync(Durability::Data).unwrap();
         let (reopened, recovery) = Pager::open(&*fs, &path, &[crc32c()], &[]).unwrap();
         drop(reopened);
@@ -89,10 +90,10 @@ fn a_failed_pager_sync_keeps_the_previous_record() {
     assert_eq!(faults.injected(), 3);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, pager: freeing a page the pager uses for
+/// Verifies: [DESIGN] RULES.md D30, pager. Freeing a page the pager uses for
 /// its free list is refused with SQLCODE -910, freeing nothing.
 ///
-/// Regression test (R-TEST-7): the test of failed syncs freed a page the
+/// Regression test (R-TEST-7). The test of failed syncs freed a page the
 /// pager had taken for its free list's trunk, and the free list was lost.
 #[test]
 fn the_pagers_own_pages_cannot_be_freed() {
@@ -110,7 +111,7 @@ fn the_pagers_own_pages_cannot_be_freed() {
     assert!(Pager::open(&*fs, &scratch.path("p"), &[crc32c()], &[]).is_ok());
 }
 
-/// Verifies: [DESIGN] RULES.md D30, pager: when zeroing freed pages fails,
+/// Verifies: [DESIGN] RULES.md D30, pager. When zeroing freed pages fails,
 /// `free` reports SQLCODE -915 and the pages stay allocated and readable.
 #[test]
 fn a_failed_free_keeps_the_pages() {
@@ -124,13 +125,13 @@ fn a_failed_free_keeps_the_pages() {
     assert_eq!((pager.free_pages(), read(&pager, 1).unwrap()), (0, b"kept".to_vec()));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D56: a pager file, scratch or not, or a
+/// Verifies: [DESIGN] RULES.md D30, D56. A pager file, scratch or not, or a
 /// block file, whose header cannot be written, or that cannot be synced,
 /// is refused with SQLCODE -915 and removed, so it may be made again once
 /// the fault passes.
 ///
-/// Regression test (R-TEST-7): the half-made file was left, a spill
-/// file leaked, and making it again was refused as it existed.
+/// Regression test (R-TEST-7). The half-made file was left, a spill file
+/// leaked, and making it again was refused as it existed.
 #[test]
 fn a_file_half_made_is_removed() {
     let scratch = Scratch::new("failures-half-made-files");
@@ -151,12 +152,12 @@ fn a_file_half_made_is_removed() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D56, file log: a log never synced
-/// (`Durability::None`, the undo log's) syncs nothing, as it makes its
-/// segments or removes them: every sync failing, it is made, rotates and
-/// truncates; one that syncs is refused as it is made.
+/// Verifies: [DESIGN] RULES.md D30, D56, file log. A log never synced
+/// (`Durability::None`, the undo log's) syncs nothing as it makes its
+/// segments or removes them. With every sync failing, it is made, rotates
+/// and truncates. One that syncs is refused as it is made.
 ///
-/// Regression test (R-TEST-7): the undo log synced each segment it made,
+/// Regression test (R-TEST-7). The undo log synced each segment it made,
 /// and its directory at each truncation.
 #[test]
 fn a_log_never_synced_syncs_nothing() {
@@ -173,7 +174,7 @@ fn a_log_never_synced_syncs_nothing() {
     assert_eq!(FileLog::create(Arc::clone(&fs), &scratch.path("log"), crc32c(), small_segments()).err().map(|e| e.code), Some(Code::Io));
 }
 
-/// Verifies: [DESIGN] RULES.md D30, block manager: a failed sync or read is
+/// Verifies: [DESIGN] RULES.md D30, block manager. A failed sync or read is
 /// reported with SQLCODE -915, and the block reads once the fault passes;
 /// opening fails, with SQLCODE -915 or -916, when its open, size or read does.
 #[test]
@@ -196,14 +197,14 @@ fn block_file_faults_are_reported() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: when the next segment cannot
-/// be created, appends still succeed, into the current segment, and the
-/// next append after the fault passes begins the segment; a failed sync is
+/// Verifies: [DESIGN] RULES.md D25, file log. When the next segment cannot
+/// be created, appends still succeed, into the current segment. The next
+/// append after the fault passes begins the segment. A failed sync is
 /// reported, and so is every later one, the fault passed, as a sync tried
-/// again may succeed without what the failed one lost; the records stay
+/// again may succeed without what the failed one lost. The records stay
 /// readable, and the log opened again syncs.
 ///
-/// Regression test (R-TEST-7): the sync after a failed one was tried again,
+/// Regression test (R-TEST-7). The sync after a failed one was tried again,
 /// and succeeded.
 #[test]
 fn a_log_survives_failed_rotations_and_syncs() {
@@ -233,15 +234,14 @@ fn a_log_survives_failed_rotations_and_syncs() {
     log.sync(again).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D40, file log: a segment whose sync
-/// fails as an append seals it, beginning the next, fails every later sync
+/// Verifies: [DESIGN] RULES.md D25, D40, file log. A segment whose sync
+/// fails as an append seals it begins the next. It fails every later sync
 /// of the log, the fault passed, and is told to the log's sink once, as a
-/// segment not synced; the records stay readable.
+/// segment not synced. The records stay readable.
 ///
-/// Regression test (R-TEST-7): the failed seal was told as a segment not
-/// begun, and the next sync sealed the segment again, its sync tried
-/// again, and succeeded, claiming durable what the failed one may have
-/// lost.
+/// Regression test (R-TEST-7). The failed seal was told as a segment not
+/// begun. The next sync sealed the segment again, its sync tried again,
+/// and succeeded, claiming durable what the failed one may have lost.
 #[test]
 fn a_failed_seal_fails_every_later_sync() {
     let scratch = Scratch::new("failures-log-seal");
@@ -265,14 +265,14 @@ fn a_failed_seal_fails_every_later_sync() {
     assert_eq!(read.len(), 20);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D40: a sync of the log that fails as a
-/// statement's append ends a segment, sealing it, stops the database: the
-/// transaction's COMMIT fails (SQLCODE -915), and the database takes no
-/// change, the fault passed, until it is opened again; the failure is told
-/// as a segment of the log not synced.
+/// Verifies: [DESIGN] RULES.md D25, D40. A sync of the log that fails as a
+/// statement's append ends a segment, sealing it, stops the database. The
+/// transaction's COMMIT fails (SQLCODE -915). The database takes no change,
+/// the fault passed, until it is opened again. The failure is told as a
+/// segment of the log not synced.
 ///
-/// Regression test (R-TEST-7): the failed seal was told as a segment not
-/// begun, and the commit's sync sealed the segment again and succeeded,
+/// Regression test (R-TEST-7). The failed seal was told as a segment not
+/// begun. The commit's sync sealed the segment again and succeeded,
 /// acknowledging a commit over records the failed sync may have lost.
 #[test]
 fn a_failed_seal_stops_the_database() {
@@ -285,7 +285,7 @@ fn a_failed_seal_stops_the_database() {
     db.set_diagnostics(Box::new(kept.clone())).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, S CHARACTER(200))").unwrap();
     // The next segment is synced as it is made, then the full one as it is
-    // sealed: that one fails.
+    // sealed, and that one fails.
     faults.inject(Rule::fail(Op::Sync).on("log/segment-").after(1).times(1));
     let a = db.session("A");
     for k in 0..40_i32 {
@@ -305,15 +305,15 @@ fn a_failed_seal_stops_the_database() {
     assert!(!told.iter().any(|e| e.contains("could not begin")), "{told:?}");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D56, file log: a segment whose header
-/// cannot be written is left half made; the next rotation removes it and
+/// Verifies: [DESIGN] RULES.md D25, D56, file log. A segment whose header
+/// cannot be written is left half made. The next rotation removes it and
 /// makes it again, so the log rotates once the fault passes, the segment
-/// before growing past its size meanwhile; the failure is told to the
+/// before growing past its size meanwhile. The failure is told to the
 /// log's sink once, however many rotations fail, and again after one
 /// succeeds.
 ///
-/// Regression test (R-TEST-7): a half-made segment refused every rotation
-/// after (it existed), and the failure was never told.
+/// Regression test (R-TEST-7). A half-made segment refused every rotation
+/// after, as it existed, and the failure was never told.
 #[test]
 fn a_half_made_segment_is_made_again_and_told() {
     let scratch = Scratch::new("failures-half-made");
@@ -339,11 +339,11 @@ fn a_half_made_segment_is_made_again_and_told() {
     assert_eq!(read.len(), 44);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: a segment whose file cannot be
-/// removed stays in the log, readable, and truncation reports SQLCODE -915;
-/// opening a log whose directory cannot be read fails the same way.
+/// Verifies: [DESIGN] RULES.md D25, file log. A segment whose file cannot be
+/// removed stays in the log, readable, and truncation reports SQLCODE -915.
+/// Opening a log whose directory cannot be read fails the same way.
 ///
-/// Regression test (R-TEST-7): truncation dropped a segment from the log
+/// Regression test (R-TEST-7). Truncation dropped a segment from the log
 /// before removing its file, so a failed removal lost its records to
 /// readers.
 #[test]
@@ -396,12 +396,13 @@ fn flip(path: &Path, at: usize) {
     std::fs::write(path, bytes).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D30, file log recovery: opening a log
+/// Verifies: [DESIGN] RULES.md D25, D30, file log recovery. Opening a log
 /// with a torn end to cut, whether segments after it are removed, a half
 /// created one is, or valid blocks after a block's write cut short are cut,
 /// reports SQLCODE -915 or -916 when any open, read, size, cut, sync,
 /// removal or listing it makes fails, each in turn, and opens once none
-/// does.
+/// does. A read taken again after it failed may open the log as a clean
+/// open does.
 #[test]
 fn opening_a_torn_log_reports_each_failure() {
     let scratch = Scratch::new("failures-log-torn");
@@ -424,6 +425,8 @@ fn opening_a_torn_log_reports_each_failure() {
     let work = scratch.path("work");
     let ops = [Op::Open, Op::Read, Op::Size, Op::SetSize, Op::Sync, Op::Remove, Op::ReadDir, Op::SyncDir];
     for template in [&torn, &half, &cut_short] {
+        copy_dir(template, &work);
+        let (_, clean) = FileLog::open(Arc::clone(&fs), &work, &[crc32c()], &[], small_segments()).unwrap();
         for op in ops {
             let passed = (0..400_usize).find(|&k| {
                 copy_dir(template, &work);
@@ -436,8 +439,11 @@ fn opening_a_torn_log_reports_each_failure() {
                     assert!(recovery.cut > 0, "{template:?}");
                     return true;
                 }
-                if let Err(e) = opened {
-                    assert!(matches!(e.code, Code::Io | Code::Corrupt), "{op:?} {k}: {e}");
+                // A read that fails is taken again alone, so the open may
+                // still succeed, finding what a clean open finds.
+                match opened {
+                    Ok((_, recovery)) => assert_eq!((op, recovery), (Op::Read, clean), "{template:?} {k}: a failure not reported"),
+                    Err(e) => assert!(matches!(e.code, Code::Io | Code::Corrupt), "{op:?} {k}: {e}"),
                 }
                 false
             });
@@ -446,7 +452,7 @@ fn opening_a_torn_log_reports_each_failure() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D30, buffer pool: a page that cannot be read
+/// Verifies: [DESIGN] RULES.md D30, buffer pool. A page that cannot be read
 /// is reported and leaves the pool usable; when a flush fails, the page
 /// stays dirty and the next flush writes it.
 #[test]

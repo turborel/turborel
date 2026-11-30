@@ -1,6 +1,6 @@
 //! Set functions and groups by batch over a column of the column store
-//! kept as runs of one value (RULES.md D31, D38): the same results as the
-//! row store's row by row.
+//! kept as runs of one value (RULES.md D31, D38) give the same results as
+//! the row store's row by row.
 
 use turborel::db::Database;
 use turborel::threads::JobPolicy;
@@ -8,7 +8,7 @@ use turborel::threads::JobPolicy;
 use super::{ROWS, off_alike};
 use crate::common::{exec, rows, sorted};
 
-/// Queries of a table `{t}` of runs: V of runs with no null, W of runs
+/// Queries of a table `{t}` of runs, V of runs with no null and W of runs
 /// with nulls among them.
 const OF_RUNS: [&str; 13] = [
     "SELECT COUNT(*), SUM(V), AVG(V), MIN(V), MAX(V) FROM {t}",
@@ -26,14 +26,14 @@ const OF_RUNS: [&str; 13] = [
     "SELECT MIN(W + V), MAX(-W) FROM {t} WHERE W >= 3",
 ];
 
-/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, §5.11, §5.13]:
-/// a column of the column store kept as runs of one value, its groups
+/// Verifies: [DESIGN] RULES.md D31 [X3.135-1986 §5.8 GR1, §5.11, §5.13].
+/// A column of the column store kept as runs of one value, its groups
 /// sorted by it, judged and summed once a run, gives by batch what the
-/// same rows of the row store give row by row: of a column of runs with
-/// no null and of one with nulls, under comparisons, IN, NOT IN and
-/// BETWEEN, of expressions of them, the two compared, and grouped by the
-/// one with nulls, none matched, frozen and with rows changed, deleted and
-/// added.
+/// same rows of the row store give row by row. The columns are one of
+/// runs with no null and one with nulls, under comparisons, IN, NOT IN
+/// and BETWEEN, of expressions of them, the two compared, and grouped by
+/// the one with nulls, and of none matched. The rows are frozen, and then
+/// changed, deleted and added to.
 #[test]
 fn columns_of_runs_answer_as_row_by_row() {
     let db = Database::new();
@@ -79,11 +79,12 @@ fn columns_of_runs_answer_as_row_by_row() {
     alike("changed");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §5.22, §5.8]: grouped
+/// Verifies: [DESIGN] RULES.md D31, D38 [X3.135-1986 §5.22, §5.8]. Grouped
 /// by a column of the column store kept as runs, a run's rows each taken
 /// into the group of its first, the groups and their set functions are
-/// those of the row store read a row at a time: filtered or not, held in
-/// the work area or past it, their rows written and grouped again.
+/// those of the row store read a row at a time. They are filtered or not,
+/// and held in the work area or past it, their rows written and grouped
+/// again.
 #[test]
 fn groups_of_runs_answer_as_row_by_row() {
     let db = Database::new();

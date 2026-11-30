@@ -1,17 +1,18 @@
 //! \[EXTENSION\] EXPLAIN of a data change statement without ANALYZE,
-//! INSERT, UPDATE, DELETE or MERGE (RULES.md D980): what it would do,
-//! found without running it. It is bound as preparing it binds it, so it
-//! needs the privileges that needs and no other (D981). Its rows are
+//! INSERT, UPDATE, DELETE or MERGE (RULES.md D980). It shows what the
+//! statement would do, found without running it. It is bound as
+//! preparing it binds it, so it needs the privileges that needs and no
+//! other (D981). Its rows are
 //! planned as it would plan them, and nothing is read, locked or written,
 //! so no trigger fires and no row or table is locked (D982).
 //!
 //! Its text is that of EXPLAIN ANALYZE of the statement without what ran
-//! (`explain/changed.rs`): a line naming the statement and its table, the
-//! plan of the rows it reads below it, if it reads them by one. Lines
-//! after it say what the change would do beside (D983): the indexes it
-//! maintains, the triggers that would fire, the referential actions that
-//! would cascade (`unrun/effects.rs`), and whether a point path runs it
-//! where it is prepared or a procedure's (D984).
+//! (`explain/changed.rs`). A line names the statement and its table. The
+//! plan of the rows it reads follows, if it reads them by one. Later lines
+//! say what else the change would do (D983). They name the indexes it
+//! maintains, the triggers that would fire and the referential actions
+//! that would cascade (`unrun/effects.rs`). The last says whether a point
+//! path runs it when prepared or in a procedure (D984).
 
 mod effects;
 
@@ -54,7 +55,7 @@ struct Unrun {
 
 /// What a data change reads its rows by.
 enum Rows {
-    /// No plan: its values are evaluated, or a trigger takes it.
+    /// No plan, because its values are evaluated or a trigger takes it.
     None,
     /// The plan of its rows, described as EXPLAIN shows it.
     Plan(Box<Plan>),
@@ -97,8 +98,8 @@ impl Unrun {
 
 impl Session {
     /// \[EXTENSION\] EXPLAIN of `sql`, a data change statement, its
-    /// parameters `params`, against the definitions `st`: what it would
-    /// do, as `unrun.rs` finds it, with nothing run.
+    /// parameters `params`, against the definitions `st`. It shows what
+    /// the statement would do, as `unrun.rs` finds it, with nothing run.
     ///
     /// # Errors
     ///
@@ -147,8 +148,9 @@ impl Session {
             return Ok(unrun);
         }
         let target = self.insert_target(st, ins, (params.noted(), params.horizon()))?;
-        // [ISO/IEC 9075:1992 §13.8 SR2] DEFAULT VALUES, a row made of its
-        // defaults; a row of values that reads nothing, evaluated (RULES.md D419).
+        // [ISO/IEC 9075:1992 §13.8 SR2] DEFAULT VALUES is a row made of its
+        // defaults. A row of values that reads nothing is evaluated (RULES.md
+        // D419).
         let logical = match &ins.source {
             InsertSource::Query(query) => Some(self.insert_query(st, &target, query, params)?).filter(|l| !evaluates(l)),
             InsertSource::DefaultValues => None,
@@ -182,7 +184,7 @@ impl Session {
         }
         let bound = self.bound(st, params, |b| bind_searched_write(b, kind, target, set, cond))?;
         let (optimized, _, physical) = plan_written(st, bound.rows.clone());
-        // [DESIGN] RULES.md D752: one read of a whole unique key, as a
+        // [DESIGN] RULES.md D752. One read of a whole unique key, as a
         // prepared statement's plan kept or a procedure's runs it.
         let read = PointRead::of(&physical, st).filter(|_| point_operations(st));
         let mut point: Vec<String> = read.iter().map(|p| format!("one read of {} when prepared or in a procedure", p.index())).collect();
@@ -196,8 +198,8 @@ impl Session {
     }
 
     /// A positioned UPDATE or DELETE, `kind`, of `table` giving `set`
-    /// through the cursor `cursor`, as EXPLAIN shows it: no plan, but the
-    /// cursor's row.
+    /// through the cursor `cursor`, as EXPLAIN shows it. It has no plan,
+    /// only the cursor's row.
     fn unrun_positioned(
         &self,
         st: &State,
@@ -220,8 +222,8 @@ impl Session {
         Ok(Unrun { rows: Rows::Cursor(cursor.to_owned()), changes: Some(changes), instead: Vec::new(), point: Vec::new() })
     }
 
-    /// MERGE `merge` as EXPLAIN shows it: the plan of its joined rows, and
-    /// what each of its clauses changes.
+    /// MERGE `merge` as EXPLAIN shows it. It has the plan of its joined
+    /// rows, and what each of its clauses changes.
     fn unrun_merge(&self, st: &State, merge: &MergeStatement, params: &Params) -> Result<Unrun> {
         if merge.property.is_some() {
             let msg = "[EXTENSION] EXPLAIN shows no MERGE INTO PROPERTY, whose statements are made as it runs";

@@ -250,8 +250,8 @@ impl LinearElement {
         &self.base().default_measure
     }
 
-    /// [§15.2.4 Description 4] ST_DefaultMeasure(ST_LRMeasure): the
-    /// changed value with the completion condition 4c i raises, SQLSTATE
+    /// [§15.2.4 Description 4] ST_DefaultMeasure(ST_LRMeasure). It returns
+    /// the changed value with the completion condition of 4c i, SQLSTATE
     /// 01F82, for the SQL layer to raise as a warning.
     ///
     /// # Errors
@@ -273,8 +273,8 @@ impl LinearElement {
         this.map(|e| changed(e, |b| b.element_type = alinearelementtype))
     }
 
-    /// [§15.2.6 Description 2] ST_StartValue(INTEGER): the measure at its
-    /// start of the LRM `anlrmid`, one of `lrms`.
+    /// [§15.2.6 Description 2] ST_StartValue(INTEGER). It is the measure at
+    /// its start of the LRM `anlrmid`, one of `lrms`.
     ///
     /// # Errors
     ///
@@ -292,9 +292,9 @@ impl LinearElement {
         Ok(found.map_or_else(|| LrMeasure { measure: 0.0_f64, units: Some(lrm.units.clone()) }, |s| s.measure.clone()))
     }
 
-    /// [§15.2.6 Description 4] ST_StartValue(INTEGER, ST_LRMeasure): the
-    /// start value of `anlrmid` set to `ameasure`, or one added. SELF the
-    /// null value, the method being of SELF, gives the null value.
+    /// [§15.2.6 Description 4] ST_StartValue(INTEGER, ST_LRMeasure). It sets
+    /// the start value of `anlrmid` to `ameasure`, or adds one. SELF the
+    /// null value gives the null value, as the method is one of SELF.
     ///
     /// # Errors
     ///

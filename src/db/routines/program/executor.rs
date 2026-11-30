@@ -1,16 +1,17 @@
 //! [ISO/IEC 9075-4:2006 draft §11.2] The host of a function whose body is
-//! an SQL control statement, run where a query evaluates it: one that
-//! changes no SQL-data, as its SQL-data access says (RULES.md D76).
+//! an SQL control statement, run where a query evaluates it. Such a
+//! function changes no SQL-data, as its SQL-data access says (RULES.md
+//! D76).
 //!
 //! Its leaves run as the query's subqueries do, in the statement's
-//! transaction. Its local cursors are its own, each its rows as it is
-//! opened, which FETCH moves through as a scrollable cursor's [ISO/IEC
-//! 9075:1992 §13.3]. Its diagnostics area, and the stack below it, are its
-//! own too, as a routine's are [ISO/IEC 9075-2:2023 §9.18 GR6f], read by
-//! GET DIAGNOSTICS as the session's are, by the owner of the routine whose
-//! body it is in. A CALL is bound with the program, so the procedure's
-//! body runs here too; no statement of it changes SQL-data, as none of the
-//! function's may.
+//! transaction. Its local cursors are its own. Each holds its rows as it is
+//! opened, and FETCH moves through them as through a scrollable cursor's
+//! [ISO/IEC 9075:1992 §13.3]. Its diagnostics area, and the stack below
+//! it, are its own too, as a routine's are [ISO/IEC 9075-2:2023 §9.18
+//! GR6e]. GET DIAGNOSTICS reads them as it reads the session's, as the
+//! owner of the routine whose body it is in. A CALL is bound with the
+//! program, so the procedure's body runs here too. No statement of it
+//! changes SQL-data, as none of the function's may.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,7 +38,7 @@ use crate::value::Value;
 
 /// [ISO/IEC 9075-4:2006 draft §11.2; ISO/IEC 9075-2:2023 §9.18 GR8b] The
 /// value the function whose body is `program` returns of the parameters'
-/// values `values`, run as `subqueries` run a query's subqueries; none if
+/// values `values`, run as `subqueries` run a query's subqueries. None if
 /// it ends with no RETURN executed.
 ///
 /// # Errors
@@ -46,8 +47,7 @@ use crate::value::Value;
 pub(crate) fn run_unhosted(program: &Program, mut values: Vec<Value>, subqueries: &dyn Subqueries) -> Result<Option<Value>> {
     values.resize(program.base.saturating_add(program.variables.len()), Value::Null);
     let mut frame = Params::of_routine(values, Arc::clone(&program.scope));
-    let mut host =
-        Executor { subqueries, area: Area::default(), cursors: HashMap::new(), executions: 0, ptf: None, savepoints: Levels::default() };
+    let mut host = Executor::new(subqueries, None);
     match run_program(program, &mut frame, &mut host)? {
         Ended::Returned(v) => Ok(Some(v)),
         Ended::Completed(_) => Ok(None),
@@ -56,9 +56,9 @@ pub(crate) fn run_unhosted(program: &Program, mut values: Vec<Value>, subqueries
 
 /// [ISO/IEC 9075-2:2023 §9.27 GR4, §9.18 GR8] The PTF component procedure
 /// whose body is `program` run of the arguments `values` on the PTF data
-/// area `ptf`, where `subqueries` runs a query's subqueries: the values of
-/// its parameters after, of which its INOUT ones give the area's private
-/// variables and status variable their values.
+/// area `ptf`, where `subqueries` runs a query's subqueries. Gives the
+/// values of its parameters after the run. Its INOUT ones give the area's
+/// private variables and status variable their values.
 ///
 /// # Errors
 ///
@@ -71,14 +71,7 @@ pub(crate) fn run_component(
 ) -> Result<Vec<Value>> {
     values.resize(program.base.saturating_add(program.variables.len()), Value::Null);
     let mut frame = Params::of_routine(values, Arc::clone(&program.scope));
-    let mut host = Executor {
-        subqueries,
-        area: Area::default(),
-        cursors: HashMap::new(),
-        executions: 0,
-        ptf: Some(ptf),
-        savepoints: Levels::default(),
-    };
+    let mut host = Executor::new(subqueries, Some(ptf));
     run_program(program, &mut frame, &mut host)?;
     Ok(frame.dynamic_values().to_vec())
 }
@@ -87,16 +80,16 @@ pub(crate) fn run_component(
 struct Executor<'s> {
     subqueries: &'s dyn Subqueries,
     area: Area,
-    /// Its local cursors, by their names in their executions: each, if
-    /// open, its rows and where it is among them.
+    /// Its local cursors, by their names in their executions. An open one
+    /// holds its rows and where it is among them.
     cursors: HashMap<String, Option<(Vec<Row>, Position)>>,
     executions: usize,
     /// [ISO/IEC 9075-2:2023 §9.27] The PTF data area of the PTF component
-    /// procedure it runs, if it runs one: what the SQL dynamic statements
-    /// of its body name (`db/ptf/statements.rs`).
+    /// procedure it runs, if it runs one. The SQL dynamic statements of its
+    /// body name it (`db/ptf/statements.rs`).
     ptf: Option<&'s mut DataArea>,
     /// [ISO/IEC 9075-2:2023 §9.18 GR7] Its savepoint levels and
-    /// savepoints, the function's level its own.
+    /// savepoints. The function's level is its own.
     savepoints: Levels<()>,
 }
 
@@ -117,13 +110,25 @@ impl Places for Listed<'_> {
     }
 }
 
-impl Executor<'_> {
+/// The name of the cursor whose key in its execution is `key`. The key
+/// is the name, a NUL, and the execution's number.
+fn cursor_name(key: &str) -> &str {
+    key.split('\u{0}').next().unwrap_or_default()
+}
+
+impl<'s> Executor<'s> {
+    /// A host of no cursors, savepoints or conditions yet, of the PTF data
+    /// area `ptf` if it runs a PTF component procedure.
+    fn new(subqueries: &'s dyn Subqueries, ptf: Option<&'s mut DataArea>) -> Executor<'s> {
+        Executor { subqueries, area: Area::default(), cursors: HashMap::new(), executions: 0, ptf, savepoints: Levels::default() }
+    }
+
     /// The database the function runs in.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 where no statement runs, as in a constraint, where no
-    /// function that needs it is invoked.
+    /// SQLCODE -910 where no statement runs, as in a constraint. No
+    /// function that needs the database is invoked there.
     fn state(&self) -> Result<&State> {
         Self::state_in(self.subqueries)
     }
@@ -136,15 +141,16 @@ impl Executor<'_> {
             .ok_or_else(|| SqlError::new(Code::Api, "[DESIGN] a function's body reads the database where no statement runs"))
     }
 
-    /// The principal the statement `c` runs as: the owner of the schema of
-    /// the routine whose body it is in [ISO/IEC 9075-2:2023 §9.18 GR6l].
+    /// The principal the statement `c` runs as. That is the owner of the
+    /// schema of the routine whose body it is in [ISO/IEC 9075-2:2023 §9.18
+    /// GR6l].
     fn principal<'a>(st: &'a State, c: &'a Contained) -> Principal<'a> {
         Principal::sole(st.catalog.roles(), owner_of(&*st.catalog, &c.scope.name.auth))
     }
 
     /// [ISO/IEC 9075-2:2023 §17.5, §17.6, §17.8] The savepoint's statement
-    /// `s`, of a function that changes no SQL-data: its savepoints are
-    /// only named, as going back to one has no change to cancel.
+    /// `s`, of a function that changes no SQL-data. Its savepoints are only
+    /// named, because going back to one has no change to cancel.
     fn savepoint(&mut self, s: &SavepointStatement) -> Result<()> {
         match s {
             SavepointStatement::Establish(name) => {
@@ -165,7 +171,7 @@ impl Executor<'_> {
         let SqlStatement::GetDiagnostics(get) = c.statement() else { return Ok(Completion::Success) };
         let st = self.state()?;
         let area = self.area.read(get.stacked)?;
-        // [ISO/IEC 9075-2:2023 §23.1 GR2j] a function runs in the
+        // [ISO/IEC 9075-2:2023 §23.1 GR2j] A function runs in the
         // transaction of the statement that invokes it.
         Reader { st, user: Self::principal(st, c), active: true }.get(&area, get, frame)
     }
@@ -178,8 +184,8 @@ impl Host for Executor<'_> {
         rows(self.subqueries, leaf, frame, limit)
     }
 
-    /// As a `<return statement>`'s value is: the datetimes as the statement
-    /// reads them.
+    /// As a `<return statement>`'s value is, with the datetimes as the
+    /// statement reads them.
     fn present(&self, _: &mut Row) {}
 
     fn interrupted(&self) -> Result<()> {
@@ -195,17 +201,17 @@ impl Host for Executor<'_> {
             return self.savepoint(s).map(|()| Completion::Success);
         }
         if let SqlStatement::Dynamic(d) = c.statement() {
-            // [DESIGN] A describe component procedure runs as a definition
-            // is bound too, where no statement runs: its operands, SQL
-            // variables, parameters and literals, need no role.
+            // [DESIGN] A describe component procedure also runs as a
+            // definition is bound, where no statement runs. Its operands are
+            // SQL variables, parameters and literals, and need no role.
             let none = Roles::default();
             let roles = Self::state_in(self.subqueries).map_or(&none, |st| st.catalog.roles());
             let user = Principal::sole(roles, &c.scope.name.auth);
             if let Some(area) = self.ptf.as_deref_mut() {
                 return run_statement(area, d, frame, user);
             }
-            // [ISO/IEC 9075-2:2023 §20.28 GR1, §5.4] of a routine run where
-            // no PTF component procedure runs.
+            // [ISO/IEC 9075-2:2023 §20.28 GR1, §5.4] PIPE ROW of a routine
+            // run where no PTF component procedure runs.
             if let DynamicStatement::PipeRow(_) = &**d {
                 let msg =
                     "[ISO/IEC 9075-2:2023 §20.28 GR1] PIPE ROW is executed by a PTF start, fulfill or finish component procedure alone";
@@ -238,7 +244,6 @@ impl Host for Executor<'_> {
     }
 
     fn fetch(&mut self, key: &str, orientation: &FetchOrientation, frame: &Params) -> Result<Option<Row>> {
-        let name = key.split('\u{0}').next().unwrap_or_default().to_owned();
         let to = match orientation {
             FetchOrientation::Absolute(_) | FetchOrientation::Relative(_) => {
                 let st = self.state()?;
@@ -250,7 +255,8 @@ impl Host for Executor<'_> {
             }
         };
         let Some(Some((found, at))) = self.cursors.get_mut(key) else {
-            return cursor_error(&name, format!("[X3.135-1986 §8.6 GR1] cursor {name} is not open"));
+            let name = cursor_name(key);
+            return cursor_error(name, format!("[X3.135-1986 §8.6 GR1] cursor {name} is not open"));
         };
         let (moved, row) = fetch(&mut Listed(found), *at, to)?;
         *at = moved;
@@ -258,14 +264,12 @@ impl Host for Executor<'_> {
     }
 
     fn close(&mut self, key: &str) -> Result<()> {
-        let name = key.split('\u{0}').next().unwrap_or_default().to_owned();
-        match self.cursors.get_mut(key) {
-            Some(open @ Some(_)) => {
-                *open = None;
-                Ok(())
-            }
-            Some(None) | None => cursor_error(&name, format!("[X3.135-1986 §8.1 GR1] cursor {name} is not open")),
+        if let Some(open @ Some(_)) = self.cursors.get_mut(key) {
+            *open = None;
+            return Ok(());
         }
+        let name = cursor_name(key);
+        cursor_error(name, format!("[X3.135-1986 §8.1 GR1] cursor {name} is not open"))
     }
 
     fn destroy(&mut self, key: &str) {

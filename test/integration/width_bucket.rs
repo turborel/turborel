@@ -1,4 +1,4 @@
-//! WIDTH_BUCKET [ISO/IEC 9075-2:2023 §6.31, Feature T612]: the bucket of
+//! WIDTH_BUCKET [ISO/IEC 9075-2:2023 §6.31, Feature T612]. The bucket of
 //! each operand, of bounds rising and falling, of exact, approximate and
 //! decimal floating-point numbers; nulls; the failures 2201G and 22003;
 //! the result of the count's type; `?` operands; each Syntax Rule; and
@@ -10,7 +10,7 @@ use turborel::value::{Decimal, Value};
 
 use crate::common::{code, fetched, rows, sorted};
 
-/// Schema A: N, of numbers each of an exact, approximate and decimal
+/// Schema A holds N, of numbers each of an exact, approximate and decimal
 /// floating-point column, a null among them.
 fn numbers() -> (Database, Session) {
     let db = Database::new();
@@ -31,7 +31,7 @@ fn state_of(a: &Session, sql: &str) -> Option<SqlState> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §6.31 GR17a, GR17d, GR17e]
-/// four buckets from 0 to 10: 0 below 0, bucket 1 from 0, bucket 2 from
+/// four buckets from 0 to 10 give 0 below 0, bucket 1 from 0, bucket 2 from
 /// 2.5, 5 at 10 and past; of bounds 10 and 0 mirrored, so 0 above 10, 5 at
 /// 0 and below, 2.49 and 2.5 in bucket 4; alike of exact, approximate and
 /// decimal floating-point operands; null of a null operand.

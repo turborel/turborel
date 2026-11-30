@@ -1,6 +1,6 @@
-//! Rigid patterns planned as joins (RULES.md D147): each gives the rows
-//! the path search gives, which PATH_ALGO keeps it on; EXPLAIN shows the
-//! join and its Expand, Expand walked in reverse and ExpandInto.
+//! Rigid patterns planned as joins (RULES.md D147). Each gives the rows
+//! the path search gives, and PATH_ALGO keeps it on the search. EXPLAIN
+//! shows the join and its Expand, Expand walked in reverse and ExpandInto.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
@@ -8,8 +8,8 @@ use turborel::params::Params;
 use super::{bank, rows};
 
 /// The rows of rigid pattern `pattern` of BANK, its COLUMNS `columns`,
-/// joined, or of a cycle by the worst-case optimal join, and the same
-/// searched; and whether EXPLAIN shows each so.
+/// joined and searched. It asserts that EXPLAIN shows the first joined,
+/// or of a cycle by the worst-case optimal join, and the second searched.
 fn both(s: &Session, (pattern, columns): (&str, &str)) -> (Vec<String>, Vec<String>) {
     let q = |options: &str| format!("SELECT * FROM GRAPH_TABLE (BANK MATCH {pattern} COLUMNS ({columns}) {options})");
     let (joined, searched) = (q(""), q("OPTIONS (PATH_ALGO(DFS))"));
@@ -21,15 +21,15 @@ fn both(s: &Session, (pattern, columns): (&str, &str)) -> (Vec<String>, Vec<Stri
     (rows(s, &joined), rows(s, &searched))
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.2] RULES.md D147: each rigid pattern
+/// Verifies: [EXTENSION] [GS §16 R16.2] RULES.md D147. Each rigid pattern
 /// of every orientation, of variables binding several tables, of shared
 /// labels, of cycles, of two path patterns, of prefilters and postfilters,
 /// of element functions, of each restrictor and match mode, of small
 /// quantifiers unrolled ([GS §16 R16.4]), gives as joins the rows its
-/// search gives, a directed and an undirected self-loop among them. Of
-/// edge tables of no adjacency index, a pattern of more than 4 whole
-/// scans of them is searched; of one, an edge of ends that may be null is
-/// read by Expand.
+/// search gives, a directed and an undirected self-loop among them. Over
+/// edge tables of no adjacency index, a pattern of more than 4 whole scans
+/// of them is searched. Over one, an edge of ends that may be null is read
+/// by Expand.
 #[test]
 fn rigid_patterns_join_as_they_search_16() {
     let (_db, s) = bank();
@@ -42,14 +42,15 @@ fn rigid_patterns_join_as_they_search_16() {
         let q = format!("SELECT * FROM GRAPH_TABLE (BANK MATCH {pattern} COLUMNS (a.id AS A))");
         s.explain(&q, &Params::new()).unwrap().contains("Graph table")
     };
-    // Before the commit gives the edge tables their adjacency indexes, of
-    // 2 ways each, 2 joins of 1 scan, and 4 of 2.
+    // Before the commit gives the edge tables their adjacency indexes, a
+    // pattern of 2 scans is joined and one of 8 is searched.
     let (joined, searched) = both(&s, ("(a)-[t:Transfer]-(b)", "a.id AS A, t.id AS T, b.id AS B"));
     assert_eq!(joined, searched, "2 scans are joined");
     assert!(shown("(a)-[:Transfer]-(b)-[:Transfer]-(c)"), "8 scans are searched");
     s.run("COMMIT WORK").unwrap();
     assert!(!shown("(a)-[:Transfer]-(b)-[:Transfer]-(c)"), "an indexed one is joined");
-    // Of ends that may be null, joined to a vertex, none is: Expand reads them.
+    // Edges whose ends may be null are read by Expand, which skips a null
+    // end.
     let q = "SELECT * FROM GRAPH_TABLE (BANK MATCH (a WHERE a.id = 'a1')-[:Transfer]->(b) COLUMNS (b.id AS B))";
     let plan = s.explain(q, &Params::new()).unwrap();
     assert!(plan.contains("Expand A.TRANSFER") && plan.contains("SRC IS NOT NULL"), "{plan}");
@@ -88,10 +89,10 @@ fn rigid_patterns_join_as_they_search_16() {
     }
 }
 
-/// A database of the graph ROADS, ENFORCED, its adjacency index given as
-/// it commits, of four cities and five roads of NOT NULL ends, and a
-/// chain of 30 roads apart, so a probe of one row costs less than reading
-/// ROAD (RULES.md D370); and a session of A.
+/// A database of the graph ROADS, and a session of A. ROADS is ENFORCED,
+/// so it is given its adjacency index as it commits. It has four cities
+/// and five roads of NOT NULL ends, and a chain of 30 roads apart, so a
+/// probe of one row costs less than reading ROAD (RULES.md D370).
 fn roads() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A").unwrap();
@@ -116,10 +117,10 @@ fn roads() -> (Database, Session) {
     (db, s)
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.1, R16.2] RULES.md D147: a rigid
+/// Verifies: [EXTENSION] [GS §16 R16.1, R16.2] RULES.md D147. A rigid
 /// pattern's edges are read through the adjacency index, from a vertex
-/// bound before as Expand, from its destination as Expand walked in
-/// reverse; the rows are the search's, which a search hint keeps.
+/// bound before as Expand, and from its destination as Expand walked in
+/// reverse. The rows are the search's, and a search hint keeps the search.
 #[test]
 fn edges_are_expanded_either_way_16() {
     let (_db, s) = roads();
@@ -142,12 +143,12 @@ fn edges_are_expanded_either_way_16() {
     assert_eq!(rows(&s, hinted), ["w", "x"]);
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.2, R16.8] RULES.md D148: a rigid
+/// Verifies: [EXTENSION] [GS §16 R16.2, R16.8] RULES.md D148. A rigid
 /// pattern whose node patterns close a cycle, over edge tables each with
 /// an adjacency index, is matched by the worst-case optimal join, of one
-/// path pattern or several, of prefilters and postfilters; it
-/// gives the rows of the search and of the plan NO_WCOJ asks, a join
-/// unless its restrictor's variables repeat.
+/// path pattern or several, of prefilters and postfilters. It gives the
+/// rows of the search and of the plan NO_WCOJ asks, which is no
+/// worst-case optimal join.
 #[test]
 fn cycles_take_the_worst_case_optimal_join_16() {
     let (_db, s) = roads();
@@ -175,10 +176,10 @@ fn cycles_take_the_worst_case_optimal_join_16() {
     }
 }
 
-/// Verifies: [EXTENSION] [GS §16 R16.6] RULES.md D148: a path pattern
+/// Verifies: [EXTENSION] [GS §16 R16.6] RULES.md D148. A path pattern
 /// written as an earlier one is, anonymous elements aside, is searched
-/// once, as EXPLAIN shows, and gives the rows it gives searched again;
-/// an edge pattern written twice in a join is joined once.
+/// once, as EXPLAIN shows. It gives the rows it gives searched again. An
+/// edge pattern written twice in a join is joined once.
 #[test]
 fn common_sub_patterns_are_matched_once_16() {
     let (_db, s) = bank();
@@ -190,7 +191,8 @@ fn common_sub_patterns_are_matched_once_16() {
     assert_eq!(rows(&s, &q), rows(&s, &once));
     let other = format!("SELECT * FROM GRAPH_TABLE (BANK MATCH {path}, ANY SHORTEST (a)-[:Transfer]->+(b) COLUMNS (a.id AS A))");
     assert!(!s.explain(&other, &Params::new()).unwrap().contains("as path 1"));
-    // Either way, once: a join of each way, not of each pair of ways.
+    // An undirected edge pattern written twice is joined once of each way,
+    // not once of each pair of ways.
     let edge = "(a)-[t:Transfer]-(b), (a)-[t:Transfer]-(b)";
     let (joined, searched) = both(&s, (edge, "a.id AS A, t.id AS T"));
     assert_eq!(joined, searched);

@@ -1,7 +1,7 @@
 //! `Expr` and `ExprSingle` [XQuery Appendix A.1 \[31\], \[32\]], and the
-//! expressions `ExprSingle` has beside `OrExpr`: FLWOR [XQuery §3.8],
-//! quantified [XQuery §3.11], typeswitch [XQuery §3.12.2] and conditional
-//! [XQuery §3.10] expressions [Appendix A.1 \[33\] to \[45\]].
+//! expressions `ExprSingle` has beside `OrExpr`. These are FLWOR [XQuery
+//! §3.8], quantified [XQuery §3.11], typeswitch [XQuery §3.12.2] and
+//! conditional [XQuery §3.10] expressions [Appendix A.1 \[33\] to \[45\]].
 
 use super::Parser;
 use crate::error::Result;
@@ -16,7 +16,7 @@ use crate::xquery::keywords::{
 use crate::xquery::lexer::Sym;
 
 impl Parser {
-    /// `Expr` [XQuery Appendix A.1 \[31\]]: one `ExprSingle`, or a sequence
+    /// `Expr` [XQuery Appendix A.1 \[31\]], one `ExprSingle` or a sequence
     /// of them separated by commas.
     pub(super) fn expr(&mut self) -> Result<Expr> {
         let first = self.expr_single()?;

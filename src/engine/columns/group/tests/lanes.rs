@@ -6,40 +6,29 @@ use crate::engine::columns::scan::octets_at;
 
 /// Pages of 1,024 bytes of `pool`'s `file`, in the hybrid layout if `pax`.
 fn pages(pool: &BufferPool, file: FileId, pax: bool) -> Pages<'_, Plain> {
-    Pages {
-        pool,
-        file,
-        capacity: 1024,
-        sealing: &Plain,
-        compress: true,
-        pax,
-        imprints: true,
-        kernels: &crate::kernels::Portable,
-        base: 0,
-        sink: None,
-    }
+    Pages { pax, ..plain_pages(pool, file, 1024) }
 }
 
-/// The octet length of row `n`'s text, none of a null.
+/// The octet length of row `n`'s text, or none of a null.
 fn length(n: i128) -> Option<i64> {
     if let Value::Char(text) = &row(n)[1] { i64::try_from(text.len()).ok() } else { None }
 }
 
-/// The lengths at `positions` of column 1 of `group`, none of a null.
+/// The lengths at `positions` of column 1 of `group`, each none of a null.
 fn lengths(group: &Group, pages: &Pages<'_, Plain>, positions: &[u32]) -> Vec<Option<i64>> {
     let mut prepared = Prepared::default();
     let read = octets_at(group, (pages, &mut prepared), (1, &TEXT), positions).unwrap().unwrap();
     (0..positions.len()).map(|n| (!read.is_null(n)).then(|| read.units[n])).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D1319: a group writes a lengths lane of
-/// its VARCHAR column and of no other; the lane's chunks hold each row's
+/// Verifies: [DESIGN] RULES.md D1319. A group writes a lengths lane of
+/// its VARCHAR column and of no other. The lane's chunks hold each row's
 /// octet length, a null of a null, and their zones the least and the
-/// greatest length and the nulls of each part; a header read back holds
-/// the lane, read for the column or for every column, and none if read
-/// for another column; the lengths read of the lane are those read of
-/// the text's chunks, of every row and of rows apart; the group's pages
-/// hold the lane's. MC/DC of a lane written: VARCHAR against an integer.
+/// greatest length and the nulls of each part. A header read back holds
+/// the lane if read for the column or for every column, and none if read
+/// for another column. The lengths read of the lane are those read of the
+/// text's chunks, of every row and of rows apart. The group's pages hold
+/// the lane's. MC/DC of a lane written, VARCHAR against an integer.
 #[test]
 fn a_varchar_column_has_a_lane_of_its_lengths() {
     let (pool, file) = file();
@@ -70,13 +59,13 @@ fn a_varchar_column_has_a_lane_of_its_lengths() {
     assert!(read(&pages, first, &TYPES, Some(&[0, 2])).unwrap().lane(1).is_none(), "passed over with its column");
 }
 
-/// Verifies: [DESIGN] RULES.md D1319, groups with no lane: one written in
-/// the hybrid layout has none, nor has a CHARACTER column, and a header
-/// written with none, as before
-/// lanes were, ends where it did and is read as a group that has none,
-/// while one that names lanes and is cut before them is refused;
-/// lengths are then read of the text's chunks. A header whose lane names
-/// no column of the table is refused, SQLCODE -916. Robustness.
+/// Verifies: [DESIGN] RULES.md D1319, groups with no lane. A group written
+/// in the hybrid layout has none, nor has a CHARACTER column. A header
+/// written with none ends before the lanes would begin and is read as a
+/// group that has none, and its lengths are read of the text's chunks.
+/// One that names lanes and is cut before them is refused. A header whose
+/// lane names no column of the table is refused with SQLCODE -916.
+/// Robustness.
 #[test]
 fn a_group_with_no_lane_is_read_as_before() {
     let (pool, file) = file();
@@ -105,7 +94,7 @@ fn a_group_with_no_lane_is_read_as_before() {
     assert!((0..TYPES.len()).all(|c| read_back.lane(c).is_none()));
     let all: Vec<u32> = (0..900).collect();
     assert_eq!(lengths(&read_back, &plain, &all), (0..900).map(length).collect::<Vec<_>>());
-    // The lane's column, the four octets after its count, set past the table's.
+    // The lane's column, the four octets after the count of lanes, is set past the table's.
     let mut wrong = with.clone();
     let at = lanes_at + 4;
     wrong[at..at + 4].copy_from_slice(&9_u32.to_le_bytes());

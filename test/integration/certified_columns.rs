@@ -1,19 +1,19 @@
-//! \[DESIGN\] SERIALIZABLE certified by column (RULES.md D448): a read
+//! \[DESIGN\] SERIALIZABLE certified by column (RULES.md D448). A read
 //! conflicts with a write that committed meanwhile only if the write
-//! changed a column the read consumed, so a transaction reading one
-//! column of a row commits beside one that changed another, as an order
-//! entry reading a warehouse's tax does beside a payment adding to its
-//! year-to-date total; one reading the changed column, by id, by a scan,
-//! or by the order a scan ranks rows in, still fails, and an insertion
-//! still meets every read of its table.
+//! changed a column the read consumed. So a transaction reading one column
+//! of a row commits beside one that changed another, as an order entry
+//! reading a warehouse's tax does beside a payment adding to its
+//! year-to-date total. One reading the changed column, by id, by a scan,
+//! or by the order a scan ranks rows in, still fails. An insertion still
+//! meets every read of its table.
 
 use turborel::db::{Database, Session};
 use turborel::params::Params;
 
 /// W (ID, TAX, YTD) keyed by ID, with an index on TAX, holding warehouse
 /// 1 (TAX 5, YTD 100), 2 (TAX 7, YTD 200) and more of YTD 0, enough that
-/// a read of one goes through an index; and H, a history the readers
-/// write to.
+/// a read of one goes through an index. H is a history the readers write
+/// to.
 fn database() -> Database {
     let db = Database::new();
     db.schema(
@@ -52,8 +52,9 @@ fn commits(read: &str, change: &str) -> bool {
     reader.commit().is_ok()
 }
 
-/// Verifies: [DESIGN] RULES.md D448: a read of TAX by the key commits
-/// beside a change of YTD; of YTD, it does not.
+/// Verifies: [DESIGN] RULES.md D448. A read of TAX by the key commits
+/// beside a change of YTD. A read of YTD does not, nor a read of TAX
+/// beside a change of TAX.
 #[test]
 fn a_read_by_key_meets_only_the_columns_it_consumed() {
     let pay = "UPDATE W SET YTD = YTD + 10 WHERE ID = 1";
@@ -62,9 +63,9 @@ fn a_read_by_key_meets_only_the_columns_it_consumed() {
     assert!(!commits("SELECT TAX FROM W WHERE ID = 1", "UPDATE W SET TAX = 6 WHERE ID = 1"));
 }
 
-/// Verifies: [DESIGN] RULES.md D448: a scan of every row's TAX commits
+/// Verifies: [DESIGN] RULES.md D448. A scan of every row's TAX commits
 /// beside a change of YTD, as does one whose condition the changed row
-/// stays out of; one whose condition it moves into, whose order reads
+/// stays out of. One whose condition it moves into, whose order reads
 /// YTD, or one beside an insertion or a deletion, does not.
 #[test]
 fn a_scan_meets_the_columns_its_condition_and_order_read() {
@@ -78,7 +79,7 @@ fn a_scan_meets_the_columns_its_condition_and_order_read() {
     assert!(!commits("SELECT COUNT(*) FROM W", "DELETE FROM W WHERE ID = 2"), "a row gone");
 }
 
-/// Verifies: [DESIGN] RULES.md D448: a probe of the index on TAX commits
+/// Verifies: [DESIGN] RULES.md D448. A probe of the index on TAX commits
 /// beside a change of YTD, and not beside one moving a row into its range.
 #[test]
 fn an_index_probe_meets_its_key_columns() {
@@ -86,7 +87,7 @@ fn an_index_probe_meets_its_key_columns() {
     assert!(!commits("SELECT ID FROM W WHERE TAX = 7", "UPDATE W SET TAX = 7 WHERE ID = 1"), "a row moved into it");
 }
 
-/// Verifies: [DESIGN] RULES.md D448, D29: write skew still fails, its
+/// Verifies: [DESIGN] RULES.md D448, D29. Write skew still fails, its
 /// reads and writes meeting on the column both read.
 #[test]
 fn write_skew_still_fails() {

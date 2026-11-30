@@ -1,9 +1,10 @@
-//! Sequence generators [ISO/IEC 9075-2:2023 §4.29, §11.72 to §11.74]:
-//! CREATE, ALTER and DROP SEQUENCE, in a transaction as the other schema
-//! statements are (RULES.md D33), and the values NEXT VALUE FOR draws.
+//! Sequence generators [ISO/IEC 9075-2:2023 §4.29, §11.72 to §11.74]. This
+//! covers CREATE, ALTER and DROP SEQUENCE, in a transaction as the other
+//! schema statements are (RULES.md D33), and the values NEXT VALUE FOR
+//! draws.
 //!
 //! A descriptor is a definition, made and undone with its transaction. Its
-//! current base value is not \[§4.29.1\]: it is a counter shared by every
+//! current base value is not \[§4.29.1\]. That is a counter shared by every
 //! snapshot (`sequences/counters.rs`, RULES.md D62), and a value given out
 //! is logged apart from the transaction that asked, so it is never given
 //! again, even if that transaction rolls back.
@@ -28,12 +29,12 @@ use crate::txn::{LockMode, NO_TRANSACTION};
 use crate::value::{BIGINT_PRECISION, DataType, Decimal, MAX_EXACT_PRECISION, Spelled, Value, pow10};
 
 /// [ISO/IEC 9075-2:2023 §11.72 SR6] The type of a sequence generator that
-/// names none (ID157): NUMERIC of BIGINT's precision, scale 0.
+/// names none (ID157), which is NUMERIC of BIGINT's precision, scale 0.
 pub(crate) const DEFAULT_TYPE: DataType = DataType::Exact { precision: BIGINT_PRECISION, scale: 0, spelled: Spelled::Numeric };
 
-/// \[DESIGN\] RULES.md D62: the epochs of the counters of the sequence
-/// generators a statement defines, or restarts, in order: each given anew
-/// as a session's statement makes it, else as its record logged them.
+/// \[DESIGN\] The epochs of the counters of the sequence generators a
+/// statement defines, or restarts, in order (RULES.md D62). Each is given
+/// anew as a session's statement makes it, else as its record logged them.
 #[derive(Debug, Default)]
 pub(super) struct Epochs {
     /// Those its record logged, still to be taken; none of a statement.
@@ -155,21 +156,21 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §9.37] `seq` altered as `o` says, its name
-    /// written at `at`; restarted, its new epoch from `epochs`. Not
-    /// restarted, its current base value is kept, which a session's
-    /// statement checks is within its new bounds \[SR12\]: a record made
-    /// again, checked as it was made, is not.
+    /// written at `at`. Restarted, it takes its new epoch from `epochs`.
+    /// Not restarted, its current base value is kept, which a session's
+    /// statement checks is within its new bounds \[SR12\]. A record made
+    /// again was checked as it was made, so it is not checked again.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if the options break §9.37's Syntax Rules.
     pub(super) fn altered(&self, seq: SequenceDesc, o: &SequenceOptions, (at, epochs): (usize, &mut Epochs)) -> Result<SequenceDesc> {
-        let increment = o.increment.map_or(Ok(seq.increment), |n| integer(n, &seq.data_type.clone()))?;
-        let values = bounds(o, increment, &seq.data_type.clone(), Some(&seq)).or_at(at)?;
+        let increment = o.increment.map_or(Ok(seq.increment), |n| integer(n, &seq.data_type))?;
+        let values = bounds(o, increment, &seq.data_type, Some(&seq)).or_at(at)?;
         let restarted = match o.restart {
             None => None,
             Some(None) => Some((seq.start, at)),
-            Some(Some(n)) => Some((integer(n, &seq.data_type.clone())?, n.at)),
+            Some(Some(n)) => Some((integer(n, &seq.data_type)?, n.at)),
         };
         let (epoch, origin) = if let Some((value, written)) = restarted {
             within(value, &values, "§9.37 SR12", "restart").or_at(written)?;
@@ -218,7 +219,7 @@ impl State {
     /// [ISO/IEC 9075-2:2023 §11.74 SR3, GR1] The triggers and routines that
     /// draw from sequence generator `qn`, each dropped if `cascade`, as the
     /// REVOKE of USAGE on it from its schema's owner, CASCADE, abandons
-    /// them: what goes with them goes too.
+    /// them. What goes with them goes too.
     ///
     /// # Errors
     ///
@@ -273,10 +274,10 @@ impl State {
         found.ok_or_else(|| rule(format!("[ISO/IEC 9075-2:2023 {cited}] there is no sequence generator {qn}")))
     }
 
-    /// \[DESIGN\] RULES.md D62: as a database opens, with no transaction
-    /// open, drops each counter none of its sequence generators draws from,
-    /// one dropped, restarted, or made by a transaction that did not commit:
-    /// an identity column's too.
+    /// \[DESIGN\] As a database opens, with no transaction open, drops each
+    /// counter none of its sequence generators draws from (RULES.md D62).
+    /// Such a counter is of one dropped, restarted, or made by a
+    /// transaction that did not commit, an identity column's too.
     ///
     /// # Errors
     ///
@@ -286,9 +287,10 @@ impl State {
         self.sequences.prune(&|name, epoch| generators.iter().any(|s| s.name == *name && s.epoch == epoch))
     }
 
-    /// Every sequence generator whose counter a statement may draw from:
-    /// each a definition made, each identity column's \[§11.4 GR4\] and each
-    /// typed table family's, named as its table is (RULES.md D63).
+    /// Every sequence generator whose counter a statement may draw from.
+    /// These are each one a definition made, each identity column's
+    /// \[§11.4 GR4\] and each typed table family's, named as its table is
+    /// (RULES.md D63).
     pub(super) fn generators(&self) -> Vec<&SequenceDesc> {
         // An identity column's, and a typed table family's for its system
         // generated references, which each of its tables holds alike.
@@ -309,9 +311,9 @@ impl State {
         self.catalog = Arc::from(catalog);
     }
 
-    /// [ISO/IEC 9075-2:2023 §9.35] The next value of `seq`: once a record
-    /// of where its counter goes on after a crash is synced, if the
-    /// database keeps a log, logged apart from any transaction.
+    /// [ISO/IEC 9075-2:2023 §9.35] The next value of `seq`. If the database
+    /// keeps a log, it is given once a record of where its counter goes on
+    /// after a crash is synced, logged apart from any transaction.
     ///
     /// # Errors
     ///
@@ -333,19 +335,25 @@ impl State {
 
 /// [ISO/IEC 9075-2:2023 §9.36] The descriptor of a sequence generator
 /// `name` of type `t`, an exact numeric type of scale 0, its options `o`,
-/// written at `at`: its epoch still to be given. A generator a definition
-/// makes [§11.72 GR1], or an identity column's [§11.4 SR16c, GR4].
+/// written at `at`, its epoch still to be given. It is a generator a
+/// definition makes [§11.72 GR1], or an identity column's [§11.4 SR16c,
+/// GR4].
 ///
 /// # Errors
 ///
 /// SQLCODE -103 if its options break §9.36's Syntax Rules.
 pub(super) fn generator(name: QualifiedName, t: DataType, o: &SequenceOptions, at: usize) -> Result<SequenceDesc> {
-    let increment = o.increment.map_or(Ok(1), |n| integer(n, &t.clone()))?;
-    let values = bounds(o, increment, &t.clone(), None).or_at(at)?;
+    let increment = o.increment.map_or(Ok(1), |n| integer(n, &t))?;
+    let values = bounds(o, increment, &t, None).or_at(at)?;
     let start = match o.start {
-        Some(n) => integer(n, &t.clone())?,
-        None if increment > 0 => values.minimum,
-        None => values.maximum,
+        Some(n) => integer(n, &t)?,
+        None => {
+            if increment > 0 {
+                values.minimum
+            } else {
+                values.maximum
+            }
+        }
     };
     within(start, &values, "§9.36 SR12", "start").or_at(o.start.map_or(at, |n| n.at))?;
     Ok(SequenceDesc { data_type: t, start, origin: start, ..described(name, &values) })
@@ -369,17 +377,17 @@ fn described(name: QualifiedName, values: &Values) -> SequenceDesc {
 
 /// [ISO/IEC 9075-2:2023 §9.36 SR4 to SR11, SR13; §9.37 SR5 to SR8, SR10,
 /// SR11] The increment `increment`, bounds and cycle option `o` gives a
-/// generator of type `t`, else `before`'s, else the defaults: of NO
-/// MAXVALUE, the type's greatest value ascending, -1 descending (ID112);
-/// of NO MINVALUE, 1 ascending, the type's least value descending (ID113).
+/// generator of type `t`, else `before`'s, else the defaults. NO MAXVALUE
+/// is the type's greatest value ascending, -1 descending (ID112). NO
+/// MINVALUE is 1 ascending, the type's least value descending (ID113).
 fn bounds(o: &SequenceOptions, increment: i128, t: &DataType, before: Option<&SequenceDesc>) -> Result<Values> {
     if increment == 0 {
         return Err(rule("[ISO/IEC 9075-2:2023 §9.36 SR5, §9.37 SR5] the increment of a sequence generator is not 0".to_owned()));
     }
-    let greatest = greatest_of(&t.clone());
+    let greatest = greatest_of(t);
     let (high, low) = if increment > 0 { (greatest, 1) } else { (-1, greatest.saturating_neg()) };
     let bound = |given: Option<Option<SignedNumber>>, kept: Option<i128>, default: i128| match given {
-        Some(Some(n)) => integer(n, &t.clone()),
+        Some(Some(n)) => integer(n, t),
         Some(None) => Ok(default),
         None => Ok(kept.unwrap_or(default)),
     };
@@ -423,7 +431,7 @@ fn integer(n: SignedNumber, t: &DataType) -> Result<i128> {
         let factor = pow10(d.scale)?;
         (d.units.checked_rem(factor)? == 0).then(|| d.units.checked_div(factor)).flatten()
     });
-    let greatest = greatest_of(&t.clone());
+    let greatest = greatest_of(t);
     match whole.filter(|v| v.checked_abs().is_some_and(|a| a <= greatest)) {
         Some(v) => Ok(v),
         None => Err(rule(format!(
@@ -434,7 +442,7 @@ fn integer(n: SignedNumber, t: &DataType) -> Result<i128> {
     }
 }
 
-// Unit tests: the defaults, bounds and representable values §9.36 and
+// Unit tests of the defaults, bounds and representable values §9.36 and
 // §9.37 give (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

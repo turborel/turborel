@@ -1,6 +1,6 @@
-//! The log (RULES.md D25): the `Log` contract, checked for both built-in
-//! logs by the same tests, and the file log's segments, recovery, truncation
-//! and grouped syncs.
+//! The log (RULES.md D25). The tests check the `Log` contract for both
+//! built-in logs by the same tests, and the file log's segments, recovery,
+//! truncation and grouped syncs.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,7 +26,7 @@ fn reopen(dir: &Path) -> (FileLog, LogRecovery) {
     FileLog::open(fs(), dir, &[crc32c()], &[], small_segments()).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, `Log` contract, memory log: positions,
+/// Verifies: [DESIGN] RULES.md D25, `Log` contract, memory log. Positions,
 /// reading back, syncs and truncation as the contract says; it is not
 /// durable.
 #[test]
@@ -36,7 +36,7 @@ fn the_memory_log_keeps_the_contract() {
     assert!(!log.capabilities().durable);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, `Log` contract, file log: the same
+/// Verifies: [DESIGN] RULES.md D25, `Log` contract, file log. The same
 /// contract, with records spread over many small segments; durable unless
 /// its durability is `None`.
 #[test]
@@ -54,7 +54,7 @@ fn segments(dir: &Path) -> Vec<PathBuf> {
     OsFileSystem.read_dir(dir).unwrap()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: a log synced, closed and
+/// Verifies: [DESIGN] RULES.md D25, file log. A log synced, closed and
 /// reopened has the same records, across its segments, nothing cut, and
 /// appends continue after them; truncation removes whole segments before
 /// the position, never the one holding it or a later one.
@@ -79,7 +79,7 @@ fn a_reopened_file_log_keeps_its_records() {
     assert!(kept.iter().any(|(p, _)| *p == positions[40]) && kept.len() >= 21);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log recovery: a torn end of the
+/// Verifies: [DESIGN] RULES.md D25, file log recovery. A torn end of the
 /// last segment is cut and the records before it remain; a last segment a
 /// crash left half created (shorter than a block file's header) is removed;
 /// a segment missing between others is refused with SQLCODE -916.
@@ -90,8 +90,8 @@ fn a_crashed_file_log_recovers() {
     let log = file_log(&dir, small_segments());
     let positions: Vec<Lsn> = (0..30).map(|n| log.append(&record(n)).unwrap()).collect();
     log.sync(positions[29]).unwrap();
-    // Where the records of the last segment end: zeros filled ahead of
-    // them follow, to the end of the file.
+    // Where the records of the last segment end, as an offset in its file.
+    // Zeros filled ahead of them follow to the end of the file.
     let records_end = log.end().0 & ((1 << 40) - 1);
     drop(log);
     let files = segments(&dir);
@@ -114,7 +114,7 @@ fn a_crashed_file_log_recovers() {
     assert_eq!(FileLog::open(fs(), &dir, &[crc32c()], &[], small_segments()).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: creating where a log exists,
+/// Verifies: [DESIGN] RULES.md D25, file log. Creating where a log exists,
 /// opening where none is, and a segment size out of range are refused with
 /// SQLCODE -910.
 #[test]
@@ -137,11 +137,12 @@ fn file_logs_are_created_and_opened_where_they_should_be() {
     }
 }
 
-/// Committers syncing at once, and commits each makes.
+/// Committers syncing at once.
 const COMMITTERS: usize = 8;
+/// The commits each committer makes.
 const COMMITS_EACH: usize = 10;
 
-/// Verifies: [DESIGN] RULES.md D25, file log, group commit: threads that
+/// Verifies: [DESIGN] RULES.md D25, file log, group commit. Threads that
 /// append and sync at once all have their records durable and read back,
 /// and never need more syncs than they asked for.
 #[test]
@@ -168,7 +169,7 @@ fn syncs_at_once_are_grouped() {
     assert_eq!(all(&log, Lsn(0)).len(), COMMITTERS * COMMITS_EACH);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: a position in a segment that
+/// Verifies: [DESIGN] RULES.md D25, file log. A position in a segment that
 /// is no longer current can be synced; reading meets a record damaged in
 /// the middle of the log as an error (SQLCODE -916), after the records
 /// before it, and then stops rather than repeat it.
@@ -192,7 +193,7 @@ fn old_segments_sync_and_damage_stops_a_read() {
     assert!(records.next().is_none(), "the read stops");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, log records through a file log: a
+/// Verifies: [DESIGN] RULES.md D25, log records through a file log. A
 /// transaction's records (rows inserted, updated and deleted, then its
 /// commit) appended, synced at the commit, and read back after reopening,
 /// decode to what was written, in order.
@@ -202,7 +203,7 @@ fn records_go_through_the_log() {
     logs::records_go_through(&BuiltIn(small_segments()), &scratch.path("log"));
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: opened as known durable
+/// Verifies: [DESIGN] RULES.md D25, file log. Opened as known durable
 /// through a position, its segments before that position's are taken
 /// unchecked, so damage in them is not read as it opens; a segment cut
 /// short ends the log, the segments after it removed, so no record after
@@ -231,7 +232,7 @@ fn a_file_log_opened_through_a_position_checks_what_follows() {
     bytes[at] ^= 0xFF;
     std::fs::write(first, &bytes).unwrap();
 
-    // The second segment cut short: the log ends there.
+    // The second segment, cut short, ends the log.
     let second = &files[1];
     let len = std::fs::metadata(second).unwrap().len();
     std::fs::OpenOptions::new().write(true).open(second).unwrap().set_len(len - 3).unwrap();
@@ -246,14 +247,14 @@ fn contents(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     segments(dir).into_iter().map(|p| (p.clone(), std::fs::read(&p).unwrap())).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log recovery: a segment damaged in
+/// Verifies: [DESIGN] RULES.md D25, file log recovery. A segment damaged in
 /// its middle, a block failing its checksum before valid ones, refuses the
 /// log with SQLCODE -916, naming the segment and the offset, and so does
 /// one whose last block is damaged while a later segment holds valid
 /// blocks; either way no segment is cut or removed. Mended, the log opens
 /// with nothing cut.
 ///
-/// Regression test (R-TEST-7): the damaged segment was cut at the damaged
+/// Regression test (R-TEST-7). The damaged segment was cut at the damaged
 /// block and every later segment removed, losing committed records.
 #[test]
 fn a_damaged_file_log_is_refused_unchanged() {
@@ -288,7 +289,7 @@ fn a_damaged_file_log_is_refused_unchanged() {
     assert_eq!(all(&log, Lsn(0)).len(), 60);
 }
 
-/// Verifies: [DESIGN] RULES.md D25, file log: the segment appended to keeps
+/// Verifies: [DESIGN] RULES.md D25, file log. The segment appended to keeps
 /// zeros past its records, so a commit's sync carries no growth of the
 /// file; a segment sealed has them cut off, ending in its last record. A
 /// sealed segment a crash left still holding its zeros, the cut not durable,
@@ -325,9 +326,9 @@ fn segments_keep_zeros_ahead_until_sealed() {
 }
 
 /// Verifies: [DESIGN] RULES.md D410, a sync reports how far the log is
-/// durable: the file log's sync of an early record reaches past every
+/// durable. The file log's sync of an early record reaches past every
 /// record appended before it began, and one of a later record reaches
-/// past it; a file log syncing nothing, and the memory log, claim just
+/// past it. A file log syncing nothing, and the memory log, claim just
 /// past the record asked for.
 #[test]
 fn a_sync_reports_the_position_it_made_durable() {

@@ -1,16 +1,18 @@
 //! Output dynamic parameters of a prepared CALL [ISO/IEC 9075-2:2023
-//! §20.7 GR7a, SR5a, §20.10, §20.13 GR6, GR10]: a `?` as the argument of
-//! an output parameter, or of one both input and output, of the
-//! parameter's type; described as the statement's output, given back by
-//! an execution, and put where EXECUTE's `<result using clause>` says.
+//! §20.7 GR7a, SR5a, §20.10, §20.13 GR6, GR10]. A `?` may be the argument
+//! of an output parameter, or of one both input and output, and is of the
+//! parameter's type. It is described as the statement's output, given
+//! back by an execution, and put where EXECUTE's `<result using clause>`
+//! says.
 
 use turborel::db::{Completion, Database, Session};
+use turborel::error::Code;
 use turborel::value::{Decimal, Value};
 
 use crate::common::{dynamic_host, run_with as run, set_text as text};
 
-/// Schema A: T (K, N) of rows (1, 10) and (2, 20); FIND (IN, OUT), BUMP
-/// (INOUT) and MIXED (OUT, IN, INOUT); and a session of A.
+/// Schema A, of T (K, N) of rows (1, 10) and (2, 20), FIND (IN, OUT), BUMP
+/// (INOUT) and MIXED (OUT, IN, INOUT). Gives a session of A too.
 fn defined() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
@@ -38,11 +40,12 @@ fn shown(values: &[Value]) -> Vec<String> {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.7 GR7a, SR5a, §20.10 GR5, GR6] a
-/// prepared CALL takes `?` as the argument of an OUT or INOUT parameter:
-/// of its type, an input of an INOUT one, its input parameters described
-/// without the OUT ones'; it is described with a column for each output,
-/// named and typed as its parameter, in the parameters' order; executed,
-/// it gives back their values, null of a row not found.
+/// prepared CALL takes `?` as the argument of an OUT or INOUT parameter,
+/// of its type, and an input of an INOUT one. Its input parameters are
+/// described without the OUT ones'. It is described with a column for each
+/// output, named and typed as its parameter, in the parameters' order.
+/// Executed, it gives back their values, null of a row not found. An
+/// expression is no target of an output.
 #[test]
 fn a_prepared_call_gives_back_its_outputs_20_7() {
     let (_db, a) = defined();
@@ -65,15 +68,18 @@ fn a_prepared_call_gives_back_its_outputs_20_7() {
     assert_eq!(a.execute_prepared(&find, &[int(1)]).unwrap(), Completion::Success, "the outputs may be left");
     let named = a.prepare("CALL FIND(GOT => ?, WANTED => 1)").unwrap();
     assert_eq!(shown(&a.execute_prepared_out(&named, &[]).unwrap().1), ["10"]);
-    assert!(a.prepare("CALL FIND(?, ? + 1)").is_err(), "§9.18 SR9h iii 1: an expression is no target");
+    let expression = a.prepare("CALL FIND(?, ? + 1)").unwrap_err();
+    assert_eq!(expression.code, Code::SyntaxRule, "§9.18 SR9h iii 1: an expression is no target");
+    assert_eq!(expression.rule.as_deref(), Some("ISO/IEC 9075-2:2023 §9.18 SR9h iii 1"), "{}", expression.msg);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.13 GR6, GR10, §20.10, §20.14 GR3]
 /// EXECUTE of a CALL of output dynamic parameters puts their values where
-/// its `<result using clause>` says, SQLSTATE 07007 if it has none; a
-/// statement of none takes a result using clause of no target; DESCRIBE
-/// OUTPUT describes the outputs and DESCRIBE INPUT the inputs; EXECUTE
-/// IMMEDIATE takes no statement of output dynamic parameters (42000).
+/// its `<result using clause>` says, SQLSTATE 07007 if it has none. A
+/// statement of no outputs given a target is refused with SQLSTATE 07002.
+/// DESCRIBE OUTPUT describes the outputs and DESCRIBE INPUT the inputs.
+/// EXECUTE IMMEDIATE takes no statement of output dynamic parameters
+/// (42000).
 #[test]
 fn execute_puts_the_outputs_where_its_result_clause_says_20_13() {
     let (_db, a) = defined();

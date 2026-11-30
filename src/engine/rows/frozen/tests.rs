@@ -89,10 +89,10 @@ fn scanned(table: &Arc<RowTable>, tx: u64) -> Vec<String> {
     Arc::clone(table).scan(tx, &[0]).map(|r| r.unwrap().1[0].to_string()).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D31, freezing: once a group's rows are
-/// committed past the last group, they are frozen, groups of 2048, their
-/// entries taken out of the tree, the rest left; every row is read as
-/// before, by id and by a scan, and counted; fewer rows than a group are
+/// Verifies: [DESIGN] RULES.md D31, freezing. Once a group's rows are
+/// committed past the last group, they are frozen in groups of 2048, their
+/// entries taken out of the tree and the rest left. Every row is read as
+/// before, by id and by a scan, and counted. Fewer rows than a group are
 /// not frozen.
 #[test]
 fn rows_are_frozen_when_due() {
@@ -113,9 +113,9 @@ fn rows_are_frozen_when_due() {
     assert_eq!(table.count_newest().unwrap(), 5000);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, freezing under readers: a scan begun
-/// before a freeze reads every row, the frozen rows' entries kept until it
-/// is done, and taken out at the next freeze tried after.
+/// Verifies: [DESIGN] RULES.md D31, freezing under readers. A scan begun
+/// before a freeze reads every row. The frozen rows' entries are kept until
+/// it is done, and taken out at the next freeze tried after.
 #[test]
 fn a_scan_begun_before_a_freeze_misses_no_row() {
     let (_, files) = files();
@@ -131,12 +131,12 @@ fn a_scan_begun_before_a_freeze_misses_no_row() {
     assert_eq!(entries(&table), 5000 - 4096, "taken out once it is done");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D29, frozen rows written: an update
-/// and a deletion, each seen by its transaction and, once committed, by
-/// later ones, a reader of an earlier snapshot seeing the frozen values;
-/// a deletion of a frozen row is kept after collection; an update rolled
-/// back leaves the frozen values; two transactions writing one frozen row
-/// conflict; a row neither in the tree nor frozen is no row.
+/// Verifies: [DESIGN] RULES.md D31, D29, frozen rows written. An update and
+/// a deletion are each seen by its transaction and, once committed, by later
+/// ones, and a reader of an earlier snapshot sees the frozen values. A
+/// deletion of a frozen row is kept after collection. An update rolled back
+/// leaves the frozen values. Two transactions writing one frozen row
+/// conflict. A row neither in the tree nor frozen is no row.
 #[test]
 fn frozen_rows_are_written() {
     let (_, files) = files();
@@ -164,9 +164,10 @@ fn frozen_rows_are_written() {
     assert_eq!(table.update(NO_TRANSACTION, 1 << 40, row(0)).err().map(|e| e.code), Some(Code::Api), "no such row");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, freezing waits: rows committed after
-/// the horizon, or within COLUMNSTORE.FREEZE_DELAY of now, are not frozen; a
-/// freeze that found too few rows is tried again once its horizon moves (D1460).
+/// Verifies: [DESIGN] RULES.md D31, freezing waits. Rows committed after
+/// the horizon, or within COLUMNSTORE.FREEZE_DELAY of now, are not frozen. A
+/// freeze that found too few rows is tried again once its horizon moves
+/// (D1460).
 #[test]
 fn a_freeze_waits_for_its_horizon_and_its_delay() {
     let (_, files) = files();
@@ -192,10 +193,10 @@ fn a_freeze_waits_for_its_horizon_and_its_delay() {
     assert!(delayed.frozen.directory().unwrap().groups.is_empty(), "within its delay");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D25: recovery's writes of frozen rows
-/// (`TableStorage::apply`): a deletion kept, a row replaced, each counted;
-/// a table reopened finds its groups, its rows and its count; and a meta
-/// page naming a directory that is not one is refused with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D31, D25, recovery's writes of frozen rows
+/// (`TableStorage::apply`). A deletion is kept and a row replaced, each
+/// counted. A table reopened finds its groups, its rows and its count. A
+/// directory that is not whole is refused with SQLCODE -916.
 #[test]
 fn frozen_rows_are_recovered_and_reopened() {
     let (_, files) = files();
@@ -220,9 +221,9 @@ fn frozen_rows_are_recovered_and_reopened() {
     assert_eq!(reopened.load_directory(bad[0].0).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D33: a dropped table of frozen
-/// groups frees their pages and their directory's when the last reference
-/// goes; an index's versions count each frozen row once.
+/// Verifies: [EXTENSION] RULES.md D31, D33, a dropped table of frozen
+/// groups. It frees their pages and their directory's when the last
+/// reference goes. An index's versions count each frozen row once.
 #[test]
 fn a_dropped_table_frees_its_groups() {
     let (pager, files) = files();
@@ -252,12 +253,12 @@ fn changed(table: &RowTable, (ids, deleted): (&[RowId], &[RowId]), at: u64) {
     ended(table, at);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, groups written again: once a fifth of
-/// a group's rows are changed or deleted, the group is written again with
-/// them: the deleted rows gone from it, the updates its values, their
-/// entries out of the tree, the other group as it was; a group whose rows
-/// are all deleted is taken out; reopened, the table reads the same; and
-/// with COLUMNSTORE.REWRITE_FRACTION 0, no group is written again.
+/// Verifies: [DESIGN] RULES.md D31, groups written again. Once a fifth of a
+/// group's rows are changed or deleted, the group is written again with
+/// them. The deleted rows are gone from it, the updates give its values,
+/// their entries are out of the tree and the other group is as it was. A
+/// group whose rows are all deleted is taken out. Reopened, the table reads
+/// the same. With COLUMNSTORE.REWRITE_FRACTION 0, no group is written again.
 #[test]
 fn groups_are_written_again() {
     let (_, held) = files();
@@ -290,7 +291,7 @@ fn groups_are_written_again() {
 }
 
 /// The pages of the groups a table of rows `0..4096` of `types`, made by
-/// `make`, freezes, compressed or not; and its values read back.
+/// `make`, freezes, compressed or not, and its values read back.
 fn group_pages_of(types: &[DataType], make: impl Fn(i128) -> Row, compress: bool) -> (usize, Vec<String>) {
     let (_, files) = files();
     let options = TableOptions {
@@ -311,7 +312,7 @@ fn group_pages_of(types: &[DataType], make: impl Fn(i128) -> Row, compress: bool
     (pages, read)
 }
 
-/// Verifies: [DESIGN] RULES.md D31, compressed groups: rows of numbers of
+/// Verifies: [DESIGN] RULES.md D31, compressed groups. Rows of numbers of
 /// few values or near one another, and of texts of few values, freeze into
 /// a fraction of the pages compressed that they take plain, and read back
 /// the same.
@@ -334,14 +335,13 @@ fn compressed_groups_take_fewer_pages() {
     let (compressed, read) = group_pages_of(&types, make, true);
     let (plain, plain_read) = group_pages_of(&types, make, false);
     assert_eq!(read, plain_read, "the same rows");
-    eprintln!("group pages: {compressed} compressed, {plain} not");
     assert!(compressed.saturating_mul(3) < plain, "{compressed} against {plain}");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, D29, a deletion as rows are frozen: a
+/// Verifies: [DESIGN] RULES.md D31, D29, a deletion as rows are frozen. A
 /// deletion committed and collected while a freeze that may freeze its row
-/// is under way keeps its entry, so the row is not seen again once frozen;
-/// one of a row before those it may freeze, or once none is under way, is
+/// is under way keeps its entry, so the row is not seen again once frozen.
+/// One of a row before those it may freeze, or once none is under way, is
 /// collected.
 #[test]
 fn a_deletion_during_a_freeze_is_kept() {
@@ -360,7 +360,7 @@ fn a_deletion_during_a_freeze_is_kept() {
 }
 
 /// Verifies: [DESIGN] RULES.md D31, a read by batch as entries are taken
-/// out: the rows of a group the tree still holds entries for are read
+/// out. The rows of a group the tree still holds entries for are read
 /// from them with the group's vector, so none is missed nor read twice
 /// when they are taken out before the scan reaches the tree's rows.
 #[test]
@@ -393,11 +393,11 @@ fn sorted_by_text(table: &RowTable) -> bool {
     group.sorted() && texts.windows(2).all(|w| crate::value::sort_cmp(&w[0], &w[1]).is_le())
 }
 
-/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.ORDER: a table whose
-/// groups are sorted by a column freezes each group's rows in its order;
-/// a row is found by its id, a scan gives every row in row id order, and
-/// batches give every row; once rows of a group are changed and deleted,
-/// it is written again sorted, the changes in it.
+/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.ORDER. A table whose
+/// groups are sorted by a column freezes each group's rows in its order. A
+/// row is found by its id, a scan gives every row in row id order, and
+/// batches give every row. Once rows of a group are changed and deleted,
+/// it is written again sorted, with the changes in it.
 #[test]
 fn groups_are_sorted_by_their_order() {
     let (_, files) = files();
@@ -421,13 +421,13 @@ fn groups_are_sorted_by_their_order() {
     assert!(table.get(NO_TRANSACTION, ids[450]).unwrap().is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.ORDER changed: groups
-/// frozen in row id order record none; once the table's order names a
-/// column, the maintenance thread writes each group again sorted by it,
-/// a couple a call, until every one records it and holds its rows so;
-/// every row is found by its id and a scan gives them in row id order, as
-/// before; the order named no column again, they are written in row id
-/// order.
+/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.ORDER changed. Groups
+/// frozen in row id order record none. Once the table's order names a
+/// column, the maintenance thread writes each group again sorted by it, a
+/// couple a call, until every one records it and holds its rows so. Every
+/// row is found by its id, and a scan gives them in row id order, as
+/// before. Once the order names no column again, they are written in row
+/// id order.
 #[test]
 fn groups_are_sorted_again_when_their_order_changes() {
     let (_, files) = files();
@@ -455,12 +455,12 @@ fn groups_are_sorted_again_when_their_order_changes() {
     assert_eq!(scanned(&table, NO_TRANSACTION), in_order);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, headers read as they are needed: a
-/// table opened again holds only its groups' summaries, no header read; a
+/// Verifies: [DESIGN] RULES.md D31, headers read as they are needed. A
+/// table opened again holds only its groups' summaries, no header read. A
 /// scan whose condition no group's summary may match, by rows or by
-/// batches, reads no header and gives no frozen row, by batches every
-/// row of the tree, for the filter to judge; one that reads a
-/// group holds its header, and gives what the table holds.
+/// batches, reads no header and gives no frozen row. By batches it gives
+/// every row of the tree, for the filter to judge. One that reads a group
+/// holds its header, and gives what the table holds.
 #[test]
 fn headers_are_read_as_they_are_needed() {
     let (_, files) = files();
@@ -480,7 +480,7 @@ fn headers_are_read_as_they_are_needed() {
         |c: &Conjunction| Arc::clone(&opened).scan_batches(NO_TRANSACTION, &[0], Some(c), &[]).map(|b| b.unwrap().rows).sum::<usize>();
     // By batch, every row of the tree, for the filter to judge.
     assert_eq!((rows(&over(4500)), batched(&over(4500))), (499, 904), "the tree's rows only");
-    assert_eq!(cold.headers.held(), (0, 0), "no group may match: no header read");
+    assert_eq!(cold.headers.held(), (0, 0), "no group may match, so no header read");
     // Batches give the rows of the parts that may match, for the filter
     // to judge.
     assert_eq!(rows(&over(3000)), 1999);
@@ -491,10 +491,10 @@ fn headers_are_read_as_they_are_needed() {
     assert_eq!(cold.headers.held().1, 2);
 }
 
-/// Verifies: [DESIGN] RULES.md D30, D31: a scan of a frozen group, its
-/// pool served by a reader, asks as it takes the group up for the pages of
-/// the chunks it reads; the reader's job reads them, and the scan finds
-/// them in the pool, no page missed; a scan by batches gives every row.
+/// Verifies: [DESIGN] RULES.md D30, D31, read ahead. A scan of a frozen
+/// group, its pool served by a reader, asks for the pages of the chunks it
+/// reads as it takes the group up. The reader's job reads them, and the scan
+/// finds them in the pool, no page missed. A scan by batches gives every row.
 #[test]
 fn a_group_is_read_ahead_of_its_scan() {
     let (pager, files) = files();
@@ -522,9 +522,9 @@ fn a_group_is_read_ahead_of_its_scan() {
     assert_eq!(batched, 5000_usize);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, ordered reads: a group's runs are read
-/// a vector at a time, each part within its run: from the first run's
-/// first rows forward, from the last run's last rows backward.
+/// Verifies: [DESIGN] RULES.md D31, ordered reads. A group's runs are read
+/// a vector at a time, each part within its run, from the first run's
+/// first rows forward, and from the last run's last rows backward.
 #[test]
 fn runs_are_read_a_vector_at_a_time_either_way() {
     let parts = |backward: bool| {
@@ -535,10 +535,10 @@ fn runs_are_read_a_vector_at_a_time_either_way() {
     assert_eq!(parts(true), [(6_000, 6_100), (2_952, 5_000), (904, 2_952), (0, 904)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D31, a row read of some columns: of a
-/// frozen row and of one of the tree, the columns asked for are those the
-/// whole row holds, the others null; of no column, every one null; of a
-/// row not there, none.
+/// Verifies: [DESIGN] RULES.md D31, a row read of some columns. Of a frozen
+/// row and of one of the tree, the columns asked for are those the whole
+/// row holds, and the others are null. Of no column, every one is null. Of
+/// a row not there, none is given.
 #[test]
 fn rows_are_read_of_the_columns_asked() {
     let (_, files) = files();
@@ -555,11 +555,11 @@ fn rows_are_read_of_the_columns_asked() {
     assert!(table.get_columns(NO_TRANSACTION, late + 1000, &[0]).unwrap().is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.LAYOUT: once a table's
-/// layout is the hybrid, the maintenance thread writes each group again
-/// so, until every one records it, its pages holding a chunk of each
-/// column; every row is found by its id, and a scan gives each, as before;
-/// once its layout is the column one again, they are written so.
+/// Verifies: [DESIGN] RULES.md D31, COLUMNSTORE.LAYOUT. Once a table's
+/// layout is the hybrid, the maintenance thread writes each group again so,
+/// until every one records it, its pages holding a chunk of each column.
+/// Every row is found by its id, and a scan gives each, as before. Once its
+/// layout is the column one again, they are written so.
 #[test]
 fn groups_are_written_again_when_their_layout_changes() {
     let (_, files) = files();
@@ -572,7 +572,7 @@ fn groups_are_written_again_when_their_layout_changes() {
     hybrid.pax = true;
     table.frozen.reconfigure(Some(hybrid));
     assert!(table.maintenance_due(), "groups to write again");
-    // A few calls, two groups each: bounded, so a layout never reached
+    // A few calls, two groups each, bounded so a layout never reached
     // fails here rather than calling for ever.
     let _: Vec<bool> = (0_u32..4).map(|_| table.maintain(1, true).unwrap()).collect();
     assert_eq!(layouts(&table), [true; 3], "every group of the hybrid layout");

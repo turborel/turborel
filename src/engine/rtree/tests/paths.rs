@@ -1,4 +1,4 @@
-//! Deterministic writer interleavings: a parent splits before a child is
+//! Deterministic writer interleavings. A parent splits before a child is
 //! posted, a parent fills first, and an already posted split is retried.
 
 use super::*;

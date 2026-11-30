@@ -1,5 +1,6 @@
-//! Chunking's boundaries: each unit, overlap, SPLIT_ON and NORMALIZE
-//! WHITESPACE, offsets in characters, and the specification's text.
+//! Chunking's boundaries. The tests cover each unit, overlap, SPLIT_ON and
+//! NORMALIZE WHITESPACE, offsets in characters, and the specification's
+//! text.
 
 use crate::error::Code;
 use crate::vector::chunk::{Chunk, Span, Spec, Unit, words_of};
@@ -56,8 +57,8 @@ fn sentences_and_paragraphs_end_where_they_should() {
     assert_eq!(pairs[1].text, "\"Really?\" Yes!");
 }
 
-/// Verifies: [EXTENSION] (§12.3) SPLIT_ON cuts first: no chunk crosses a
-/// match, and the match is in none; NORMALIZE WHITESPACE makes each run
+/// Verifies: [EXTENSION] (§12.3) SPLIT_ON cuts first, so no chunk crosses
+/// a match and the match is in none. NORMALIZE WHITESPACE makes each run
 /// of white space one space, its offset and length still the text's.
 #[test]
 fn split_on_and_normalize_whitespace() {

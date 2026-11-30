@@ -1,17 +1,14 @@
-//! The arithmetic of dates and times [XQueryFO §10.8]: the difference of
-//! two, and a duration added to or subtracted from one by the algorithm
-//! of [Schema2 Appendix E], the months first, the day kept within its
-//! month, then the days and time; a result keeps its operand's time zone,
-//! or its having none.
+//! The arithmetic of dates and times [XQueryFO §10.8]. It gives the
+//! difference of two, and a duration added to or subtracted from one by
+//! the algorithm of [Schema2 Appendix E]. The months go first, with the
+//! day kept within its month, and then the days and time. A result keeps
+//! its operand's time zone, or its having none.
 
 use super::durations::{day_time, micros_of, months_of};
 use super::moments::{instant, moment_of, moment_value, shifted};
 use crate::error::Result;
 use crate::value::datetime::{civil_from_days, days_from_civil, days_in};
-use crate::xml::{Atomic, AtomicType, Moment};
-
-/// Months in a year.
-const MONTHS: i64 = 12;
+use crate::xml::{Atomic, AtomicType, MONTHS, Moment};
 
 /// [XQueryFO §10.8.1 to §10.8.3] The difference of two values of `kind`,
 /// their instants in UTC, a value without a time zone in the implicit
@@ -69,7 +66,7 @@ fn with_months(a: &Atomic, d: &Atomic, kind: AtomicType, minus: bool) -> Result<
 }
 
 /// `a`, of `kind`, with the day-time duration `d` added, negated if
-/// `minus`: a time's days dropped, a date's time.
+/// `minus`. A time's days are dropped, and so is a date's time.
 fn with_micros(a: &Atomic, d: &Atomic, kind: AtomicType, minus: bool) -> Result<Atomic> {
     let micros = micros_of(d)?;
     moment_value(shifted(moment_of(a, kind)?, if minus { micros.saturating_neg() } else { micros }), kind)

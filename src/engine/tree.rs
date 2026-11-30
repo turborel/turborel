@@ -1,55 +1,57 @@
 //! \[DESIGN\] A B-link tree over the buffer pool (RULES.md D31), after
 //! Lehman and Yao, "Efficient Locking for Concurrent Operations on
-//! B-Trees", ACM TODS 6(4):650–670, 1981: keys and values are bytes, keys
-//! unique and compared bytewise. A table is a tree keyed by row id; an
-//! index, one keyed by its encoded key then the row id, so its keys are
+//! B-Trees", ACM TODS 6(4):650–670, 1981. Keys and values are bytes. Keys
+//! are unique and compared bytewise. A table is a tree keyed by row id. An
+//! index is one keyed by its encoded key then the row id, so its keys are
 //! unique even when the values indexed repeat.
 //!
 //! Every node but the rightmost of its level has a high key, the highest
-//! key it may hold, and a link to its right neighbour (`node.rs`). A split moves keys only right, to a new
-//! node linked in by the same write that lowers the old node's high key,
-//! so a key is always reachable from where it was: a reader that finds a
-//! key above a node's high key follows the link (§3, §4).
-//! A scan of rows side by side starts each read from the leaf of the last
-//! (`near.rs`).
+//! key it may hold, and a link to its right neighbour (`node.rs`). A split
+//! moves keys only right, to a new node linked in by the same write that
+//! lowers the old node's high key. So a key is always reachable from where
+//! it was. A reader that finds a key above a node's high key follows the
+//! link (§3, §4). A scan of rows side by side starts each read from the
+//! leaf the last read ended in (`near.rs`).
 //!
-//! * **Readers lock nothing.** They read a node under the buffer pool's
-//!   latch, held only while that one node is read (the paper's atomic
-//!   `get`, §2), and move right when the key is past it.
-//! * **Writers** go down the same way, remembering the rightmost node they
-//!   read at each level. They lock the leaf, owning its frame
-//!   (`disk/buffer/owned.rs`), move right if it has split, and change it
-//!   in place if the change fits, starts no run and the leaf is not one
+//! * Readers lock nothing. They read a node under the buffer pool's latch,
+//!   held only while that one node is read (the paper's atomic `get`, §2).
+//!   They move right when the key is past it.
+//! * Writers go down the same way and remember the rightmost node they read
+//!   at each level. They lock the leaf, owning its frame
+//!   (`disk/buffer/owned.rs`), and move right if it has split. They change
+//!   it in place if the change fits, starts no run, and the leaf is not one
 //!   writers keep waiting for (`node.rs`, `edge.rs`). Entries past the end
-//!   of the rightmost leaf go there with no descent. Otherwise they split it: the right half written to a new page first, then the left
-//!   half over the old one, which together are one change to the tree
-//!   (§6.2, Lemma 2). Then they lock the remembered parent, move right
-//!   from it as far as the separator needs, release the child, and insert
-//!   the separator and the new page there, the same way, up the tree.
-//!   At most three nodes are locked at once, four by a merge, always
-//!   bottom to top and left to right, so writers never deadlock (§5, §6.1).
-//! * Past the top of the remembered path, the split node's level is the
-//!   root's or the tree has grown since: a new root is made above the old
-//!   one, the leftmost node of its level, under the meta page's lock; or
-//!   the parent is found again from the current root.
-//! * **Deletes** remove an entry from its leaf; a key in an inner node
-//!   stays, as it is only an upper bound (§7), unless the leaf is unlinked.
-//!   A leaf a delete empties, or leaves sparse, is taken out if it has
-//!   neighbours under the same parent, its entries moved into its right
-//!   neighbour if they fit, its separator removed, its range given to the
-//!   neighbour, and its page freed once no operation that may hold its
+//!   of the rightmost leaf go there with no descent. Otherwise they split
+//!   the leaf. The right half is written to a new page first, then the left
+//!   half over the old one, and together they are one change to the tree
+//!   (§6.2, Lemma 2). Then they lock the remembered parent, move right from
+//!   it as far as the separator needs, release the child, and insert the
+//!   separator and the new page there the same way, up the tree. At most
+//!   three nodes are locked at once, four by a merge, always bottom to top
+//!   and left to right, so writers never deadlock (§5, §6.1).
+//! * Past the top of the remembered path, either the split node's level is
+//!   the root's or the tree has grown since. In the first case a new root
+//!   is made above the old one, the leftmost node of its level, under the
+//!   meta page's lock. In the second the parent is found again from the
+//!   current root.
+//! * Deletes remove an entry from its leaf. A key in an inner node stays,
+//!   as it is only an upper bound (§7), unless the leaf is unlinked. A leaf
+//!   a delete empties or leaves sparse is taken out if it has neighbours
+//!   under the same parent. Its entries move into its right neighbour if
+//!   they fit, its separator is removed, and its range goes to the
+//!   neighbour. Its page is freed once no operation that may hold its
 //!   number is left. Other sparse leaves stay (`reclaim.rs`, `merge.rs`).
 //!
 //! The paper notes a reader may in principle be overtaken forever by
-//! splits ahead of it (livelock, §6.4); `TreeCounts::right_moves` measures
+//! splits ahead of it (livelock, §6.4). `TreeCounts::right_moves` measures
 //! how often readers and writers follow links at all.
 //!
-//! One `BLinkTree` value works a tree at a time: it keeps the root's page
-//! number and the rightmost leaf. The pages reach the disk as the buffer pool
-//! writes them back; a database kept in a directory keeps its trees in its
-//! data file, shadowed, so after a crash the file is exactly as the last
-//! checkpoint left it, no split half written, and the log redoes what came
-//! after (`disk/shadow.rs`, RULES.md D25).
+//! One `BLinkTree` value works one tree. It keeps the root's page number
+//! and the rightmost leaf. The pages reach the disk as the buffer pool
+//! writes them back. A database kept in a directory keeps its trees in its
+//! data file, shadowed. After a crash the file is exactly as the last
+//! checkpoint left it, with no split half written, and the log redoes what
+//! came after (`disk/shadow.rs`, RULES.md D25).
 
 mod counts;
 mod cuts;
@@ -76,7 +78,6 @@ mod scan;
 mod sorted;
 mod write;
 
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -97,13 +98,15 @@ use write::{Mode, Written};
 use crate::disk::buffer::{BufferPool, FileId, Owned as NodeLock, Tally};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 
-/// The format of a tree's meta page: the format, then the root's page.
+/// The format of a tree's meta page. The page holds this byte, then the
+/// root's page number.
 pub const TREE_FORMAT: u8 = 1;
 const META_LEN: usize = 9;
-/// \[DESIGN\] The lookups by key a tree counts before the pages they
-/// missed price what reads it, a table's fetches or an index's probes, and
-/// not its bytes against the pool's.
+/// \[DESIGN\] The lookups by key a tree counts before the pages they missed
+/// price its reads, a table's fetches or an index's probes. Before then its
+/// reads are priced by its bytes against the pool's.
 pub const LEAST_LOOKUPS: u64 = 64;
 
 fn corrupt(why: &str) -> SqlError {
@@ -122,8 +125,8 @@ pub struct BLinkTree {
     /// The most content a node holds in its page.
     capacity: usize,
     /// The rightmost leaf, where the last entry written past its end went,
-    /// or 0: the next such entry is written there with no descent
-    /// (`edge.rs`, RULES.md D503).
+    /// or 0. The next such entry is written there with no descent (`edge.rs`,
+    /// RULES.md D503).
     edge: AtomicU64,
     counters: Counters,
     /// Its lookups by key, a `get` or a scan's from a key, and the pages
@@ -133,9 +136,9 @@ pub struct BLinkTree {
     /// The operations under way by epoch, and the pages taken out
     /// (`reclaim.rs`).
     epochs: Epochs,
-    /// Whether it is a table's, keyed by row id: it notes the leaf of each
-    /// row it writes or scans, and reads a row from the leaf noted for it
-    /// first (`hints.rs`).
+    /// Whether it is a table's, keyed by row id. Such a tree notes the leaf
+    /// of each row it writes or scans, and reads a row from the leaf noted
+    /// for it first (`hints.rs`).
     rows: AtomicBool,
 }
 
@@ -195,11 +198,11 @@ enum Slot {
     Replace(usize),
 }
 
-/// Whether `slot`'s insert into leaf `node` starts a run of its own: past
-/// the end of the rightmost leaf, while the leaf's last insert went
-/// elsewhere, so another run is going on inside it. The leaf is then split
-/// at once, the new run starting a node of its own, so neither run's
-/// entries ride along with the other's as it fills its nodes.
+/// Whether `slot`'s insert into leaf `node` starts a run of its own. It does
+/// when it goes past the end of the rightmost leaf while the leaf's last
+/// insert went elsewhere, so another run is going on inside it. The leaf is
+/// then split at once and the new run starts a node of its own. So neither
+/// run's entries ride along with the other's as it fills its nodes.
 fn starts_run(node: &Node<'_>, slot: Slot) -> Result<bool> {
     let Slot::Insert(at) = slot else { return Ok(false) };
     if node.level != 0 || node.right.is_some() || at != node.len() || at == 0 {
@@ -219,8 +222,8 @@ struct Split {
 }
 
 impl BLinkTree {
-    /// Creates an empty tree in pager file `file` of `pool`: its meta page
-    /// and an empty root leaf.
+    /// Creates an empty tree in pager file `file` of `pool`. The tree is its
+    /// meta page and an empty root leaf.
     ///
     /// # Errors
     ///
@@ -256,8 +259,8 @@ impl BLinkTree {
             }
         };
         let tree = BLinkTree::with(pool, file, meta, root, capacity);
-        // Taken out in a run before, which a crash may have ended: freed as
-        // this run's are (`retired.rs`).
+        // Pages taken out in an earlier run, which a crash may have ended,
+        // are freed as this run's are (`retired.rs`).
         tree.epochs.keep(noted.into_iter());
         Ok(tree)
     }
@@ -307,7 +310,7 @@ impl BLinkTree {
         self.max_entry().saturating_sub(CHILD)
     }
 
-    /// Levels in the tree: 1 while the root is a leaf.
+    /// Levels in the tree. It is 1 while the root is a leaf.
     ///
     /// # Errors
     ///
@@ -317,10 +320,10 @@ impl BLinkTree {
         Ok(Node::parse(&page)?.level.saturating_add(1))
     }
 
-    /// Frees every page of the tree, its meta page too: for a tree no one
-    /// reads or writes again, a dropped index's. Each level is walked from
-    /// its leftmost node, the first child of the level above's, along the
-    /// right links.
+    /// Frees every page of the tree, its meta page too. It is for a tree no
+    /// one reads or writes again, such as a dropped index's. Each level is
+    /// walked from its leftmost node, the first child of the level above's,
+    /// along the right links.
     ///
     /// # Errors
     ///
@@ -329,7 +332,7 @@ impl BLinkTree {
     pub fn free(&self) -> Result<()> {
         let mut pages = vec![self.meta];
         pages.extend(self.epochs.all_retired());
-        let mut seen = HashSet::new();
+        let mut seen = Xxh3Set::default();
         let mut leftmost = Some(PageId(self.root.load(Ordering::Acquire)));
         while let Some(first) = leftmost.take() {
             let mut next = Some(first);
@@ -349,8 +352,8 @@ impl BLinkTree {
         pages.into_iter().try_for_each(|p| self.pool.free(self.file, p))
     }
 
-    /// The pages taken out of it and not yet freed, freed: for a tree no
-    /// one reads or writes any more.
+    /// Frees the pages taken out of it and not yet freed. It is for a tree
+    /// no one reads or writes any more.
     ///
     /// # Errors
     ///
@@ -365,7 +368,7 @@ impl BLinkTree {
     }
 }
 
-/// The pages taken out and not yet freed are freed as the tree goes: no
+/// The pages taken out and not yet freed are freed as the tree goes. No
 /// operation can hold them then. A failure leaves them to the file, which
 /// costs space only.
 impl Drop for BLinkTree {
@@ -384,10 +387,10 @@ fn meta_content(root: PageId) -> Vec<u8> {
 
 impl BLinkTree {
     /// Goes down from the root, locking nothing, to the node at `level`
-    /// that `target` is in, moving right past splits; `path` remembers the
-    /// way. What `at` finds in that node, read under its latch, and its
-    /// page. The caller is in the tree's epoch, so no page it is sent to
-    /// is freed under it (`reclaim.rs`, RULES.md D1270).
+    /// that `target` is in, moving right past splits. `path` remembers the
+    /// way. It returns the node's page and what `at` finds in the node, read
+    /// under its latch. The caller is in the tree's epoch, so no page it is
+    /// sent to is freed under it (`reclaim.rs`, RULES.md D1270).
     fn descend<R>(
         &self,
         (_within, target): (Within<'_>, Target<'_>),
@@ -415,9 +418,9 @@ impl BLinkTree {
             if expected.is_some_and(|l| l != node.level) || node.level < level {
                 return Err(corrupt(&format!("node {} is not at the level its parent says", id.0)));
             }
-            // Taken out after its parent or its left neighbour was read: its
-            // range is its right neighbour's, whose range begins where its
-            // did, so the key below it stays (`reclaim.rs`).
+            // The node was taken out after its parent or its left neighbour
+            // was read. Its range is now its right neighbour's, which begins
+            // where its own did, so the key below it stays (`reclaim.rs`).
             if node.deleted {
                 id = node.right.ok_or_else(|| corrupt("a node taken out has no link"))?;
                 count(&self.counters.right_moves);
@@ -446,7 +449,7 @@ impl BLinkTree {
 
     /// With `held` locked, moves right along its level to the node covering
     /// `key`, locking the next node before releasing the last (§5,
-    /// move.right). What `at` finds in that node.
+    /// move.right). It returns what `at` finds in that node.
     fn move_right<'t, R>(
         &'t self,
         within: Within<'_>,
@@ -472,7 +475,8 @@ impl BLinkTree {
     }
 
     /// Makes `slot`'s change to locked node `held`: in place if the node
-    /// then fits its page, else by splitting it. The splits, if any.
+    /// then fits its page, else by splitting it. It returns the splits, if
+    /// any.
     fn change(&self, held: &NodeLock<'_>, key: &[u8], value: &[u8], slot: Slot) -> Result<Vec<Split>> {
         let copy = {
             let mut page = self.pool.write_owned(held)?;
@@ -483,8 +487,9 @@ impl BLinkTree {
     }
 
     /// Splits node `id`, whose content was `copy`, making `slot`'s change
-    /// (§4): the right half written to a new page, then the left half over
-    /// the old, linked to it; a half past the page split again (`fit.rs`).
+    /// (§4). The right half is written to a new page, then the left half
+    /// over the old, linked to it. A half past the page is split again
+    /// (`fit.rs`).
     fn split(&self, id: PageId, copy: &[u8], entry: (&[u8], &[u8]), slot: Slot) -> Result<Vec<Split>> {
         let node = Node::parse(copy)?;
         let mut entries = node.entries()?;
@@ -506,16 +511,7 @@ impl BLinkTree {
                 None
             }
         };
-        let (new, mut page) = self.pool.new_page(self.file)?;
-        let halves = match node::split(&node.shape(), &entries, run, (new, self.capacity)) {
-            Ok(halves) => halves,
-            Err(e) => {
-                drop(page);
-                // Never linked in, so nothing refers to it.
-                let _ = self.pool.free(self.file, new);
-                return Err(e);
-            }
-        };
+        let (new, mut page, halves) = self.split_to_new(&node, &entries, run)?;
         let mut splits = vec![Split { separator: halves.separator, right: new, level: node.level }];
         let right = self.fitted(halves.right, &mut splits).map(|right| *page = right);
         drop(page);
@@ -533,8 +529,8 @@ impl BLinkTree {
     }
 
     /// Locks the node one level above `split` that takes its separator, and
-    /// the slot for it: the node remembered on the way down, moved right
-    /// from as far as the separator needs (§5). Past the top of the path, a
+    /// the slot for it. That is the node remembered on the way down, moved
+    /// right from as far as the separator needs (§5). Past the top of the path, a
     /// new root takes it if the split's level is the root's, and `None` is
     /// returned; else the parent is found again from the root.
     fn lock_parent(&self, within: Within<'_>, path: &mut Path, split: &Split) -> Result<Option<(NodeLock<'_>, usize)>> {
@@ -558,10 +554,11 @@ impl BLinkTree {
         }
     }
 
-    /// Makes a new root above `split`'s level if that level is the root's:
-    /// its first child the root, the leftmost node of its level, and its one
-    /// entry the separator, with the right half. Under the meta page's lock,
-    /// the highest in the locking order. Whether it did.
+    /// Makes a new root above `split`'s level if that level is the root's.
+    /// The new root's first child is the old root, the leftmost node of its
+    /// level, and its one entry is the separator with the right half. It
+    /// works under the meta page's lock, the highest in the locking order.
+    /// It returns whether it made one.
     fn grow(&self, split: &Split) -> Result<bool> {
         let _meta = self.lock_meta()?;
         let root = PageId(self.root.load(Ordering::Acquire));
@@ -583,8 +580,8 @@ impl BLinkTree {
     }
 }
 
-// Unit tests: the concurrent paths, set up on one thread; where runs of
-// keys split; bulk loading; leaves taken out; the longest entry; and
-// malformed trees (RULES.md R-TEST-1, R-TEST-2).
+// The unit tests cover the concurrent paths set up on one thread, where
+// runs of keys split, bulk loading, leaves taken out, the longest entry,
+// and malformed trees (RULES.md R-TEST-1, R-TEST-2).
 #[cfg(test)]
 mod tests;

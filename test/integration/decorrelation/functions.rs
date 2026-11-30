@@ -8,9 +8,9 @@ use turborel::params::Params;
 
 use super::{both, unnested};
 
-/// Schema A: R and S, and functions over S: of a `<return statement>`,
-/// of a compound statement of it alone, of one that is not, and some that
-/// may not be inlined.
+/// Schema A with R and S, and functions over S. They are of a `<return
+/// statement>`, of a compound statement of it alone, of one that is not,
+/// and some that may not be inlined.
 fn functions() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE R (K INTEGER, V SMALLINT) CREATE TABLE S (K INTEGER, W INTEGER)").unwrap();
@@ -37,11 +37,11 @@ fn functions() -> Database {
 /// §16.2 GR1] (RULES.md D316) a deterministic function that reads SQL-data
 /// and returns one value, of a `<return statement>` or a compound
 /// statement of that statement alone, is inlined, and its correlated
-/// subquery unnested: the rows, and the errors of storing an argument in
-/// its parameter and the value in the result type, the same as invoking
-/// it; a function that is not deterministic, a null-call function, a body
-/// of more statements and a parameter its body does not read are invoked
-/// as before.
+/// subquery unnested. The rows, and the errors of storing an argument in
+/// its parameter and the value in the result type, are the same as
+/// invoking it. A function that is not deterministic, a null-call function, a body
+/// of more statements and a parameter its body does not read are invoked,
+/// not inlined.
 #[test]
 fn functions_are_inlined_and_unnested() {
     let db = functions();

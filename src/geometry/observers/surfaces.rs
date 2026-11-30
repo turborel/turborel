@@ -1,8 +1,9 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8, §5.1.13, §5.1.15] The
-//! surface observers: the rings of curve polygons, polygons and triangles
-//! (§8.2 to §8.4), the patches of polyhedral surfaces and TINs (§8.5),
-//! the parts of compound surfaces (§8.7) and the measure locators. The
-//! measures of surfaces are the planar engine's (`routines`).
+//! surface observers. They give the rings of curve polygons, polygons and
+//! triangles (§8.2 to §8.4), the patches of polyhedral surfaces and TINs
+//! (§8.5), and the parts of compound surfaces (§8.7). The measure locators
+//! are here too. The measures of surfaces are the planar engine's
+//! (`routines`).
 
 use super::{Observer, Parameter, Returns, Warned, array, found, int, number, part, whole};
 use crate::error::{Result, SqlState};
@@ -45,8 +46,8 @@ pub const RING_METHODS: [RingMethod; 5] = [
     RingMethod::CurvePolyToPoly,
 ];
 
-/// The ring type of a surface type's rings: ST_LineString of polygons
-/// and triangles, ST_Curve of curve polygons.
+/// The ring type of a surface type's rings. It is ST_LineString of
+/// polygons and triangles, and ST_Curve of curve polygons.
 fn ring_kind(of: Kind) -> Kind {
     if of.is_subtype_of(Kind::Polygon) { Kind::LineString } else { Kind::Curve }
 }

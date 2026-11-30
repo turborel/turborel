@@ -1,5 +1,5 @@
 //! Values of structured types compared by their orderings [ISO/IEC
-//! 9075-2:2023 §4.13, §8.2 GR, §9.10 to §9.14, §11.65]: by MAP, each
+//! 9075-2:2023 §4.13, §8.2 GR, §9.10 to §9.14, §11.65]. By MAP, each
 //! comparison, grouping and ordering operation compares the map function's
 //! values; by RELATIVE, a comparison is the relative function's value with
 //! 0, and a sort or a grouping is refused; by STATE, values compare by
@@ -8,9 +8,10 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-use crate::common::rows;
+use crate::common::query;
+use crate::common::refusing::refused_citing as refused;
 
-/// Schema A: PT of X and Y, ordered by MAP of X + Y; table T of four
+/// Schema A holds PT of X and Y, ordered by MAP of X + Y; table T of four
 /// points whose keys are 6, 6, 1 and 18.
 fn mapped() -> (Database, Session) {
     let db = Database::new();
@@ -29,25 +30,8 @@ fn mapped() -> (Database, Session) {
     (db, a)
 }
 
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
-}
-
-/// Asserts `sql` in `s`, read by a cursor if a query, is refused with
-/// SQLCODE class `code`, SQLSTATE `state` and a message citing `cited`;
-/// rolls back.
-fn refused(s: &Session, sql: &str, (code, state, cited): (Code, &str, &str)) {
-    let e = if sql.starts_with("SELECT") { s.open_cursor(sql).err() } else { s.run(sql).err() };
-    let e = e.unwrap_or_else(|| panic!("{sql} was not refused"));
-    let _ = s.rollback();
-    let msg = e.to_string();
-    assert_eq!((e.code, e.sqlstate().as_str()), (code, state), "{sql}: {msg}");
-    assert!(msg.contains(cited), "{sql}: {msg} does not cite {cited}");
-}
-
 /// Verifies: [ISO/IEC 9075-2:2023 §8.2 GR, §9.11, §11.65] Values of a
-/// type ordered by MAP compare by their map function's values: = and <>,
+/// type ordered by MAP compare by their map function's values. = and <>,
 /// BETWEEN, IS DISTINCT FROM, IN and quantified comparisons over a
 /// subquery, EXISTS of a correlated equality, NULLIF and a simple CASE all
 /// take (1, 5) and (3, 3), both of key 6, as equal.
@@ -68,7 +52,7 @@ fn comparisons_are_of_the_keys_8_2() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.12, §9.14] A grouping or ordering
-/// operation of values ordered by MAP compares their keys: ORDER BY, a
+/// operation of values ordered by MAP compares their keys. It covers ORDER BY, a
 /// window's ORDER BY and PARTITION BY, GROUP BY, DISTINCT, COUNT(DISTINCT),
 /// MAX and MIN, GREATEST, UNION, EXCEPT, the UNIQUE predicate, an
 /// aggregate's ORDER BY, and a row pattern's PARTITION BY.
@@ -94,7 +78,7 @@ fn groupings_and_orderings_are_of_the_keys_9_12() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §7.13 GR, §9.12] Grouping sets of a
-/// type ordered by MAP group by its keys: ROLLUP, GROUPING SETS with the
+/// type ordered by MAP group by its keys, as ROLLUP, GROUPING SETS with the
 /// empty set, and CUBE.
 #[test]
 fn grouping_sets_are_of_the_keys_7_13() {
@@ -114,7 +98,7 @@ fn grouping_sets_are_of_the_keys_7_13() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §9.11, §9.13] The elements of a
-/// multiset of a type ordered by MAP compare by their keys: SET, MEMBER,
+/// multiset of a type ordered by MAP compare by their keys, in SET, MEMBER,
 /// SUBMULTISET, IS A SET, MULTISET UNION DISTINCT and EXCEPT, the equality
 /// of two multisets, COLLECT(DISTINCT) and INTERSECTION; SET of a null
 /// multiset is null.
@@ -171,7 +155,7 @@ fn relative_orderings_compare_by_the_function_11_65() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §4.13, §9.10 SR3, §9.14 SR3, §11.65
-/// SR6a ii] An ordering by STATE is EQUALS ONLY: its values compare for
+/// SR6a ii] An ordering by STATE is EQUALS ONLY. Its values compare for
 /// equality by their attributes, and no ordering operation takes them;
 /// a type of no ordering is not even compared with =.
 #[test]

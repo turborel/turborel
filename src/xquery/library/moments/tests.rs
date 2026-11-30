@@ -16,7 +16,7 @@ fn at(kind: AtomicType, text: &str) -> Atomic {
 #[test]
 fn date_time_equality_examples() {
     let dt = |t: &str| at(AtomicType::DateTime, t);
-    let equal = |a: &str, b: &str| date_time_equal(&dt(a), &dt(b), MINUS_FIVE).unwrap();
+    let equal = |a: &str, b: &str| moment_order(&dt(a), &dt(b), AtomicType::DateTime, MINUS_FIVE).unwrap() == Ordering::Equal;
     assert!(equal("2002-04-02T12:00:00-01:00", "2002-04-02T17:00:00+04:00"));
     assert!(equal("2002-04-02T12:00:00", "2002-04-02T23:00:00+06:00"));
     assert!(!equal("2002-04-02T12:00:00", "2002-04-02T17:00:00"));
@@ -24,9 +24,10 @@ fn date_time_equality_examples() {
     assert!(equal("2002-04-02T23:00:00-04:00", "2002-04-03T02:00:00-01:00"));
     assert!(equal("1999-12-31T24:00:00", "2000-01-01T00:00:00"));
     assert!(!equal("2005-04-04T24:00:00", "2005-04-04T00:00:00"));
-    assert!(date_time_less_than(&dt("2002-04-02T12:00:00"), &dt("2002-04-02T12:00:01"), 0).unwrap());
-    assert!(date_time_greater_than(&dt("2002-04-02T12:00:00Z"), &dt("2002-04-02T12:00:00+01:00"), 0).unwrap());
-    assert!(date_time_equal(&dt("2002-04-02T12:00:00"), &at(AtomicType::Date, "2002-04-02"), 0).is_err());
+    let order = |a: &str, b: &str| moment_order(&dt(a), &dt(b), AtomicType::DateTime, 0).unwrap();
+    assert_eq!(order("2002-04-02T12:00:00", "2002-04-02T12:00:01"), Ordering::Less);
+    assert_eq!(order("2002-04-02T12:00:00Z", "2002-04-02T12:00:00+01:00"), Ordering::Greater);
+    assert!(moment_order(&dt("2002-04-02T12:00:00"), &at(AtomicType::Date, "2002-04-02"), AtomicType::DateTime, 0).is_err());
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.4.11.1
@@ -35,21 +36,21 @@ fn date_time_equality_examples() {
 /// before 23:59:59.
 #[test]
 fn date_and_time_examples() {
-    let d = |t: &str| at(AtomicType::Date, t);
-    let t = |x: &str| at(AtomicType::Time, x);
-    assert!(!date_equal(&d("2004-12-25Z"), &d("2004-12-25+07:00"), MINUS_FIVE).unwrap());
-    assert!(date_equal(&d("2004-12-25-12:00"), &d("2004-12-26+12:00"), MINUS_FIVE).unwrap());
-    assert!(date_less_than(&d("2004-12-25Z"), &d("2004-12-25-05:00"), MINUS_FIVE).unwrap());
-    assert!(!date_less_than(&d("2004-12-25-12:00"), &d("2004-12-26+12:00"), MINUS_FIVE).unwrap());
-    assert!(date_greater_than(&d("2004-12-25Z"), &d("2004-12-25+07:00"), MINUS_FIVE).unwrap());
-    assert!(!date_greater_than(&d("2004-12-25-12:00"), &d("2004-12-26+12:00"), MINUS_FIVE).unwrap());
-    assert!(!time_equal(&t("08:00:00+09:00"), &t("17:00:00-06:00"), MINUS_FIVE).unwrap());
-    assert!(time_equal(&t("21:30:00+10:30"), &t("06:00:00-05:00"), MINUS_FIVE).unwrap());
-    assert!(time_equal(&t("24:00:00+01:00"), &t("00:00:00+01:00"), MINUS_FIVE).unwrap());
-    assert!(!time_less_than(&t("12:00:00"), &t("23:00:00+06:00"), MINUS_FIVE).unwrap());
-    assert!(time_less_than(&t("11:00:00"), &t("17:00:00Z"), MINUS_FIVE).unwrap());
-    assert!(!time_less_than(&t("23:59:59"), &t("24:00:00"), MINUS_FIVE).unwrap());
-    assert!(!time_greater_than(&t("08:00:00+09:00"), &t("17:00:00-06:00"), MINUS_FIVE).unwrap());
+    let date = |a: &str, b: &str| moment_order(&at(AtomicType::Date, a), &at(AtomicType::Date, b), AtomicType::Date, MINUS_FIVE).unwrap();
+    let time = |a: &str, b: &str| moment_order(&at(AtomicType::Time, a), &at(AtomicType::Time, b), AtomicType::Time, MINUS_FIVE).unwrap();
+    assert_ne!(date("2004-12-25Z", "2004-12-25+07:00"), Ordering::Equal);
+    assert_eq!(date("2004-12-25-12:00", "2004-12-26+12:00"), Ordering::Equal);
+    assert_eq!(date("2004-12-25Z", "2004-12-25-05:00"), Ordering::Less);
+    assert_ne!(date("2004-12-25-12:00", "2004-12-26+12:00"), Ordering::Less);
+    assert_eq!(date("2004-12-25Z", "2004-12-25+07:00"), Ordering::Greater);
+    assert_ne!(date("2004-12-25-12:00", "2004-12-26+12:00"), Ordering::Greater);
+    assert_ne!(time("08:00:00+09:00", "17:00:00-06:00"), Ordering::Equal);
+    assert_eq!(time("21:30:00+10:30", "06:00:00-05:00"), Ordering::Equal);
+    assert_eq!(time("24:00:00+01:00", "00:00:00+01:00"), Ordering::Equal);
+    assert_ne!(time("12:00:00", "23:00:00+06:00"), Ordering::Less);
+    assert_eq!(time("11:00:00", "17:00:00Z"), Ordering::Less);
+    assert_ne!(time("23:59:59", "24:00:00"), Ordering::Less);
+    assert_ne!(time("08:00:00+09:00", "17:00:00-06:00"), Ordering::Greater);
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §6.18 GR3] [XQueryFO §10.4.17.1
@@ -57,7 +58,7 @@ fn date_and_time_examples() {
 /// their starting instants in a template.
 #[test]
 fn gregorian_examples() {
-    let eq = |kind, a: &str, b: &str| gregorian_equal(&at(kind, a), &at(kind, b), kind, MINUS_FIVE).unwrap();
+    let eq = |kind, a: &str, b: &str| moment_order(&at(kind, a), &at(kind, b), kind, MINUS_FIVE).unwrap() == Ordering::Equal;
     assert!(!eq(AtomicType::GYearMonth, "1976-02", "1976-03Z"));
     assert!(!eq(AtomicType::GYearMonth, "1976-03", "1976-03Z"));
     assert!(!eq(AtomicType::GYear, "2005-12:00", "2005+12:00"));

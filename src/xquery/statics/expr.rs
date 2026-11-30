@@ -1,12 +1,14 @@
 //! The expressions typed [XQueryFS §4], each as its normalization into the
-//! Core is [XQueryFS §3.2.2]: primaries, paths, sequences, arithmetic and
-//! comparisons, logic, FLWOR, quantified, conditional and typeswitch
-//! expressions, and the expressions on sequence types; function calls in
-//! `statics/functions.rs`, constructors in `statics/constructors.rs`.
+//! Core is [XQueryFS §3.2.2]. They are primaries, paths, sequences,
+//! arithmetic and comparisons, logic, FLWOR, quantified, conditional and
+//! typeswitch expressions, and the expressions on sequence types. Function
+//! calls are typed in `statics/functions.rs`, and constructors in
+//! `statics/constructors.rs`.
 
 use std::sync::Arc;
 
 use super::super::ast::Comparator;
+use super::super::error::{beyond, missing};
 use super::super::plan::{Arith, Callee, Clause, CompareOp, FlworOp, Op, PathOp, PathStart, QuantifiedOp, StepOp, TypeswitchOp};
 use super::axes::step;
 use super::functions::{DATA, LAST, Pick, calls, is_numeric_literal, is_one, pick};
@@ -20,14 +22,14 @@ use crate::error::Result;
 use crate::xml::AtomicType;
 
 impl Statics<'_> {
-    /// [XQueryFS §3.2.3] `statEnv |- op : Type`: the static type of `op`
-    /// in `frame`; [XQuery §2.3.1] err:XPST0005 if it is the empty type,
-    /// but of `()`, of fn:data of `()`, and of a call of a function whose
-    /// type is the empty type [XQueryFS §4].
+    /// [XQueryFS §3.2.3] `statEnv |- op : Type`, the static type of `op`
+    /// in `frame`. It is [XQuery §2.3.1] err:XPST0005 if it is the empty
+    /// type, but not of `()`, of fn:data of `()`, or of a call of a function
+    /// whose type is the empty type [XQueryFS §4].
     pub(super) fn expr(&mut self, op: &Op, frame: &mut Frame) -> Result<Type> {
         self.depth = self.depth.saturating_add(1);
         let typed = if self.depth > super::super::MAX_DEPTH {
-            Err(super::beyond("the static typing nests deeper than turborel's limit"))
+            Err(beyond("the static typing nests deeper than turborel's limit"))
         } else {
             self.typed(op, frame)
         };
@@ -49,7 +51,10 @@ impl Statics<'_> {
             Op::Empty => Ok(Type::Empty),
             Op::Atomic(a) => Ok(Type::atomic(a.kind)),
             Op::Sequence(ops) => self.all(ops, frame).map(Type::seq),
-            Op::Local(slot) => Ok(frame.slots.get(*slot).cloned().flatten().unwrap_or(Type::None)),
+            Op::Local(slot) => frame.slots.get(*slot).cloned().flatten().ok_or_else(|| missing("variable")),
+            // A library module's globals are given places before the
+            // modules it imports, so through a cycle of imports one may be
+            // read before it is typed. It is then of no type.
             Op::Global(at) => Ok(self.globals.get(*at).cloned().unwrap_or(Type::None)),
             Op::ContextItem => frame.focus.clone().ok_or_else(|| super::no_focus(".")),
             Op::Path(p) => self.path(p, frame),
@@ -82,14 +87,14 @@ impl Statics<'_> {
         }
     }
 
-    /// A filter expression [XQueryFS §4.3.2]: its primary filtered.
+    /// A filter expression [XQueryFS §4.3.2], its primary filtered.
     fn filter(&mut self, primary: &Op, predicates: &[Op], frame: &mut Frame) -> Result<Type> {
         let t = self.expr(primary, frame)?;
         self.predicates(t, predicates, frame)
     }
 
     /// [XQueryFS §4.3.1, §7.1.11] `to`, `fs:to` of two optional integers
-    /// converted as a function's arguments are: integers.
+    /// converted as a function's arguments are. It gives integers.
     fn range(&mut self, operands: &[Op; 2], frame: &mut Frame) -> Result<Type> {
         let integer = Type::occur(Type::atomic(AtomicType::Integer), Occ::Optional);
         for operand in operands {
@@ -102,14 +107,14 @@ impl Statics<'_> {
         Ok(Type::occur(Type::atomic(AtomicType::Integer), Occ::Star))
     }
 
-    /// [XQueryFS §4.4] A unary operator: of a number, its type.
+    /// [XQueryFS §4.4] A unary operator, of a number and of its type.
     fn unary(&mut self, operand: &Op, frame: &mut Frame) -> Result<Type> {
         let t = self.operand(operand, frame)?;
         binary(&t, &Type::atomic(AtomicType::Integer), "a unary operator", &unary)
     }
 
-    /// [XQueryFS §4.6] `and` and `or`: of each operand's effective boolean
-    /// value, `xs:boolean`.
+    /// [XQueryFS §4.6] `and` and `or`. Each operand's effective boolean
+    /// value is defined, and the type is `xs:boolean`.
     fn logical(&mut self, ops: &[Op], frame: &mut Frame) -> Result<Type> {
         for o in ops {
             let t = self.expr(o, frame)?;
@@ -118,8 +123,8 @@ impl Statics<'_> {
         Ok(Type::boolean())
     }
 
-    /// [XQueryFS §4.10] `if`: of its test's effective boolean value, the
-    /// choice of its branches' types.
+    /// [XQueryFS §4.10] `if`. Its test's effective boolean value is defined,
+    /// and the type is the choice of its branches' types.
     fn conditional(&mut self, parts: &[Op; 3], frame: &mut Frame) -> Result<Type> {
         let [test, then, otherwise] = parts;
         let t = self.expr(test, frame)?;
@@ -127,10 +132,10 @@ impl Statics<'_> {
         Ok(Type::choice(vec![self.expr(then, frame)?, self.expr(otherwise, frame)?]))
     }
 
-    /// [XQueryFS §4.12.3] `cast as`: of the target type, optional if `?`.
+    /// [XQueryFS §4.12.3] `cast as`, of the target type, optional if `?`.
     fn cast(&mut self, operand: &Op, target: &super::super::plan::CastTarget, frame: &mut Frame) -> Result<Type> {
         self.cast_operand(operand, target.optional, frame)?;
-        // [XQuery §3.12.3] of a user-defined type, a value of it.
+        // [XQuery §3.12.3] A cast to a user-defined type makes a value of it.
         let to = target.defined.as_ref().map_or(Atom::Of(target.to), |d| Atom::Defined(Arc::clone(d)));
         Ok(Type::occur(Type::Item(Item::Atomic(to)), if target.optional { Occ::Optional } else { Occ::One }))
     }
@@ -140,8 +145,8 @@ impl Statics<'_> {
         ops.iter().map(|o| self.expr(o, frame)).collect()
     }
 
-    /// An arithmetic operand: `fs:convert-operand(fn:data(op), 1.0E0)`
-    /// [XQueryFS §4.4], its untyped values doubles.
+    /// An arithmetic operand, `fs:convert-operand(fn:data(op), 1.0E0)`
+    /// [XQueryFS §4.4], its untyped values made doubles.
     fn operand(&mut self, op: &Op, frame: &mut Frame) -> Result<Type> {
         let t = data(&self.expr(op, frame)?)?;
         super::values::convert_untyped(&t, &Type::atomic(AtomicType::Double))
@@ -159,10 +164,11 @@ impl Statics<'_> {
         Ok(t)
     }
 
-    /// [XQueryFS §4.5] A comparison: of values, `fs:op` of its operands
-    /// atomized and converted [XQueryFS §4.5.1]; general, of each pair of
-    /// the atomized operands' item types [XQueryFS §4.5.2]; of nodes,
-    /// [XQueryFS Appendix B.2] of two optional nodes.
+    /// [XQueryFS §4.5] A comparison. A value comparison is `fs:op` of its
+    /// operands atomized and converted [XQueryFS §4.5.1]. A general one is
+    /// typed for each pair of the atomized operands' item types [XQueryFS
+    /// §4.5.2]. A node comparison is of two optional nodes [XQueryFS
+    /// Appendix B.2].
     fn compare(&mut self, c: &CompareOp, frame: &mut Frame) -> Result<Type> {
         let left = self.expr(&c.left, frame)?;
         let right = self.expr(&c.right, frame)?;
@@ -201,7 +207,7 @@ impl Statics<'_> {
         }
     }
 
-    /// [XQueryFS §7.2.14] `union`: its operands' items, nodes alone, in
+    /// [XQueryFS §7.2.14] `union`. Its operands' items, nodes alone, are in
     /// one choice of their quantifiers combined.
     fn union(&mut self, ops: &[Op], frame: &mut Frame) -> Result<Type> {
         let types = self.all(ops, frame)?;
@@ -211,8 +217,8 @@ impl Statics<'_> {
         factored(&Type::Seq(types))
     }
 
-    /// [XQueryFS §7.2.14] `intersect` and `except`: of the operands' items,
-    /// of `except` the first's, optional.
+    /// [XQueryFS §7.2.14] `intersect` and `except`. They are of the
+    /// operands' items, `except` of the first's, optional.
     fn intersect_except(&mut self, first: &Op, rest: &[(super::super::ast::SetOp, Op)], frame: &mut Frame) -> Result<Type> {
         let mut t = self.expr(first, frame)?;
         nodes_only(&t, "intersect or except")?;
@@ -225,9 +231,9 @@ impl Statics<'_> {
         Ok(t)
     }
 
-    /// [XQueryFS §4.12.3, §4.12.4] A cast's operand: `let $v as
-    /// xdt:anyAtomicType(?) := fn:data(op)`, one atomic value, or none if
-    /// `optional`.
+    /// [XQueryFS §4.12.3, §4.12.4] A cast's operand, `let $v as
+    /// xdt:anyAtomicType(?) := fn:data(op)`. It is one atomic value, or none
+    /// if `optional`.
     fn cast_operand(&mut self, op: &Op, optional: bool, frame: &mut Frame) -> Result<()> {
         let t = data(&self.expr(op, frame)?)?;
         let atomic = Type::occur(Type::Item(Item::Atomic(Atom::Any)), if optional { Occ::Optional } else { Occ::One });
@@ -237,9 +243,9 @@ impl Statics<'_> {
         Err(type_error(&format!("the operand of a cast is of {t}, not of {atomic} [XQueryFS §4.12.3]")))
     }
 
-    /// [XQueryFS §4.13] `validate`: of an element or a document of one
-    /// element, of what the in-scope schema definitions declare of it;
-    /// a document validated a document of it.
+    /// [XQueryFS §4.13] `validate`, of an element or a document of one
+    /// element. It is of what the in-scope schema definitions declare of
+    /// it. A document validated is a document of it.
     fn validate(&mut self, operand: &Op, frame: &mut Frame) -> Result<Type> {
         let t = self.expr(operand, frame)?;
         let element = super::sequence::any_element();
@@ -261,18 +267,16 @@ impl Statics<'_> {
     }
 
     /// [XQueryFS §8.6.1] What validating an element or document of item
-    /// type `item` makes: of each global element declaration of the
-    /// in-scope schema definitions of its name, the element it declares;
-    /// of none, an element of `xs:anyType`, as lax validation makes it.
+    /// type `item` makes. Each global element declaration of its name in the
+    /// in-scope schema definitions gives the element it declares. An element
+    /// of `xs:anyType` is added, as lax validation makes it of no
+    /// declaration. A document's name is that of its first element type.
     fn validated(&self, item: &Item) -> Result<Type> {
         let (name, document) = match item {
             Item::Element(n) => (n.name.clone(), false),
             Item::Document(content) => {
-                let names: Vec<_> = prime(content)?
-                    .into_iter()
-                    .filter_map(|i| if let Item::Element(n) = i { Some(n.name.clone()) } else { None })
-                    .collect();
-                (names.into_iter().next().unwrap_or(super::types::Name::ANY), true)
+                let first = prime(content)?.into_iter().find_map(|i| if let Item::Element(n) = i { Some(n.name) } else { None });
+                (first.unwrap_or(super::types::Name::ANY), true)
             }
             Item::Attribute(_) | Item::Text | Item::Comment | Item::Pi | Item::Atomic(_) => return Ok(Type::None),
         };
@@ -285,20 +289,22 @@ impl Statics<'_> {
         Ok(Type::Item(Item::Document(Box::new(Type::All(vec![element, Type::of_prime(vec![Item::Pi, Item::Comment], Occ::Star)])))))
     }
 
-    /// [XQueryFS §4.2] A path: its first step of the focus, or of the root
-    /// of the focus's tree, `fn:root(self::node()) treat as
-    /// document-node()`, a focus of documents itself; each step after of each node the steps before it
-    /// give, as its focus [XQueryFS §4.2, normalization of `/`].
+    /// [XQueryFS §4.2] A path. Its first step is of the focus, or of the
+    /// root of the focus's tree, `fn:root(self::node()) treat as
+    /// document-node()`, which of a focus of documents is the focus itself.
+    /// Each step after is of each node the steps before it give, as its
+    /// focus [XQueryFS §4.2, normalization of `/`].
     fn path(&mut self, p: &PathOp, frame: &mut Frame) -> Result<Type> {
         let mut current = match p.start {
             PathStart::Context => None,
             PathStart::Root => {
                 let focus = frame.focus.clone().ok_or_else(|| super::no_focus("/"))?;
                 step(&focus, super::super::plan::Axis::SelfNode, &super::super::plan::StepTest::Kind(super::super::types::NodeKind::Any))?;
-                // [XQuery §5.2.3.1] [XQueryFS §6.1.1] a static typing
-                // extension: a document is its own tree's root, so the root
+                // [XQuery §5.2.3.1] [XQueryFS §6.1.1] This is a static typing
+                // extension. A document is its own tree's root, so the root
                 // of a focus of documents alone is of its type, more precise
-                // than fn:root's `document` [XQueryFS §7.2].
+                // than fn:root's `document` [XQueryFS §7.2]. The self step
+                // above only checks that the focus is of nodes.
                 let documents = prime(&focus)?.iter().all(|i| matches!(i, Item::Document(_)));
                 Some(if documents { focus } else { Type::Item(any_document()) })
             }
@@ -312,10 +318,10 @@ impl Statics<'_> {
         current.map_or_else(|| Ok(Type::Item(any_document())), Ok)
     }
 
-    /// `before / s` [XQueryFS §4.2]: `before` nodes alone \[err:XPTY0019\],
-    /// `s` of each as the focus, its type of `before`'s quantifier, its
-    /// nodes in document order, nodes or atomic values alone
-    /// \[err:XPTY0018\].
+    /// `before / s` [XQueryFS §4.2]. `before` is of nodes alone
+    /// \[err:XPTY0019\]. `s` is typed with each as the focus, and its type
+    /// takes `before`'s quantifier. Its nodes are in document order, and it
+    /// is of nodes or atomic values alone \[err:XPTY0018\].
     fn after(&mut self, before: &Type, s: &StepOp, frame: &mut Frame) -> Result<Type> {
         let nodes = Type::occur(Type::of_prime(node_items(), Occ::One), Occ::Star);
         if !subtype(before, &nodes)? {
@@ -340,8 +346,8 @@ impl Statics<'_> {
         ))
     }
 
-    /// A step [XQueryFS §4.2.1]: an axis step of the focus, its nodes in
-    /// document order, or a filter expression; then its predicates.
+    /// A step [XQueryFS §4.2.1], an axis step of the focus, its nodes in
+    /// document order, or a filter expression. Then come its predicates.
     fn step(&mut self, s: &StepOp, frame: &mut Frame) -> Result<Type> {
         match s {
             StepOp::Axis(axis, test, predicates) => {
@@ -363,10 +369,10 @@ impl Statics<'_> {
     }
 
     /// [XQueryFS §4.2.2, §4.3.2] `t` filtered by `predicates`, each in
-    /// turn: a numeric literal, or fn:last(), picks an item
-    /// (`functions::pick`); any other is typed with each item of `t` as
-    /// the focus, its type one whose effective boolean value is defined or
-    /// a number, and leaves `t`'s items, optional.
+    /// turn. A numeric literal, or fn:last(), picks an item
+    /// (`functions::pick`). Any other is typed with each item of `t` as the
+    /// focus. Its type is a number or one whose effective boolean value is
+    /// defined, and it leaves `t`'s items, optional.
     fn predicates(&mut self, t: Type, predicates: &[Op], frame: &mut Frame) -> Result<Type> {
         let mut t = t;
         for p in predicates {
@@ -386,11 +392,11 @@ impl Statics<'_> {
         Ok(t)
     }
 
-    /// [XQueryFS §4.8] A FLWOR expression: each clause binding its variable
-    /// as `for` or `let` does, the `where` an `if` of its result, the
-    /// `order by` keys each compared by `gt` with itself [XQueryFS §4.8.4];
-    /// its type its result's, times the quantifier of each `for`'s input,
-    /// optional of a `where`.
+    /// [XQueryFS §4.8] A FLWOR expression. Each clause binds its variable as
+    /// `for` or `let` does, and the `where` is an `if` of its result. The
+    /// `order by` keys are each compared by `gt` with themselves [XQueryFS
+    /// §4.8.4]. Its type is its result's, times the quantifier of each
+    /// `for`'s input, and optional if it has a `where`.
     fn flwor(&mut self, f: &FlworOp, frame: &mut Frame) -> Result<Type> {
         let mut occ = Occ::One;
         for clause in &f.clauses {
@@ -427,7 +433,7 @@ impl Statics<'_> {
     }
 
     /// [XQueryFS §4.8.2, §4.11] The type of a `for` or quantified variable
-    /// over `t`: its declared type, of which each item of `t` is, else
+    /// over `t`. It is its declared type, of which each item of `t` is, else
     /// `prime(t)`.
     fn bound_each(t: &Type, declared: Option<&super::super::types::SeqType>) -> Result<Type> {
         let each = Type::of_prime(prime(t)?, Occ::One);
@@ -439,8 +445,8 @@ impl Statics<'_> {
         Ok(d)
     }
 
-    /// [XQueryFS §4.8.3] The type of a `let` variable bound to `t`: its
-    /// declared type, of which `t` is a subtype, else `t`.
+    /// [XQueryFS §4.8.3] The type of a `let` variable bound to `t`. It is
+    /// its declared type, of which `t` is a subtype, else `t`.
     fn bound_whole(t: Type, declared: Option<&super::super::types::SeqType>) -> Result<Type> {
         let Some(d) = declared else { return Ok(t) };
         let d = normalized(d);
@@ -450,8 +456,8 @@ impl Statics<'_> {
         Ok(d)
     }
 
-    /// [XQueryFS §4.11] `some` and `every`: each variable bound as `for`
-    /// binds it, the test's effective boolean value defined.
+    /// [XQueryFS §4.11] `some` and `every`. Each variable is bound as `for`
+    /// binds it, and the test's effective boolean value is defined.
     fn quantified(&mut self, q: &QuantifiedOp, frame: &mut Frame) -> Result<Type> {
         for (slot, declared, input) in &q.bindings {
             let t = self.expr(input, frame)?;
@@ -463,9 +469,9 @@ impl Statics<'_> {
         Ok(Type::boolean())
     }
 
-    /// [XQueryFS §4.12.2] `typeswitch`: each case's variable of its
-    /// sequence type, the default's of the operand's type; of the union of
-    /// the clauses' types.
+    /// [XQueryFS §4.12.2] `typeswitch`. Each case's variable is of its
+    /// sequence type, and the default's of the operand's type. It is of the
+    /// union of the clauses' types.
     fn typeswitch(&mut self, t: &TypeswitchOp, frame: &mut Frame) -> Result<Type> {
         let operand = self.expr(&t.operand, frame)?;
         let mut types = Vec::with_capacity(t.cases.len().saturating_add(1));
@@ -500,8 +506,8 @@ fn nodes_only(t: &Type, operator: &str) -> Result<()> {
     Err(type_error(&format!("an operand of {operator} is of {t}, not of node()* [XQueryFS §7.2.14] [XQuery §3.3.3]")))
 }
 
-/// [XQueryFS Appendix B.2] The type of a unary operator of a number `a`:
-/// `a`'s numeric type.
+/// [XQueryFS Appendix B.2] The type of a unary operator of a number `a`,
+/// which is `a`'s numeric type.
 fn unary(a: &Atom, _: &Atom) -> Option<AtomicType> {
     super::operators::rank(a).map(super::operators::numeric_at)
 }
@@ -519,8 +525,9 @@ fn arith_name(op: Arith) -> &'static str {
 }
 
 impl Statics<'_> {
-    /// [XQueryFS §4] Whether `op` may be of the empty type: `()`, fn:data
-    /// of `()`, or a call of a function whose type is the empty type.
+    /// [XQueryFS §4] Whether `op` may be of the empty type. Those that may
+    /// are `()`, fn:data of `()`, and a call of a function whose type is
+    /// the empty type.
     fn exempt(&self, op: &Op) -> bool {
         let Op::Call(call) = op else { return matches!(op, Op::Empty) };
         let declared_empty = match &call.callee {

@@ -1,33 +1,34 @@
 //! \[DESIGN\] Byte streams in chains of pages, for the vector index
 //! engines' images and change logs. Each page holds a tag, the format
-//! version and the next page's id, then the stream's next bytes: as many
-//! as its pager stores inline (`BufferPool::capacity`), so no page needs
-//! overflow pages. A stream is read a page at a time, never whole.
+//! version and the next page's id, and then the stream's next bytes. It
+//! holds as many as its pager stores inline (`BufferPool::capacity`), so no
+//! page needs overflow pages. A stream is read a page at a time, never
+//! whole.
 //!
-//! An appended stream (`Tail`) gains whole records only: the pages a
-//! record needs are allocated before any is written, so a failed append
-//! leaves the stream as it was. A record cut short at the end, as a
-//! checkpoint taken during an append may hold, is cut off when the stream
-//! is opened again (`Tail::cut`).
-
-use std::collections::HashSet;
+//! An appended stream (`Tail`) gains whole records only. The pages a
+//! record needs are allocated before any is written, so a failed
+//! allocation leaves the stream as it was. A record cut short at the end,
+//! as a checkpoint taken during an append may hold, is cut off when the
+//! stream is opened again (`Tail::cut`).
 
 use crate::disk::buffer::{BufferPool, FileId};
 use crate::disk::pager::PageId;
 use crate::error::{Code, Result, SqlError};
+use crate::hash::xxhash::Xxh3Set;
 
 /// A chain page's tag, 'C'.
 const TAG: u8 = 67;
 /// The chain page format.
 const VERSION: u8 = 1;
-/// A chain page's header: tag, version, next page.
+/// A chain page's header of tag, version and next page.
 pub const HEADER: usize = 10;
 /// Where the next page's id is, after the tag and version.
 const NEXT_AT: usize = 2;
-/// The id of no page: the last page's next.
+/// The id of no page, the last page's next.
 pub const NO_PAGE: u64 = u64::MAX;
-/// \[DESIGN\] The fewest stream bytes a page must hold, so a varint or a
-/// fixed field of a record crosses at most one page boundary per page.
+/// \[DESIGN\] The fewest stream bytes a page must hold. A varint or a fixed
+/// field of a record, at most 10 bytes, then crosses at most one page
+/// boundary.
 const MIN_PAYLOAD: usize = 64;
 
 /// The stream bytes each page of `file` holds.
@@ -90,7 +91,7 @@ impl<'p> Writer<'p> {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; pages too small.
+    /// The buffer pool's, and SQLCODE -910 for pages too small.
     pub fn new(pool: &'p BufferPool, file: FileId) -> Result<Writer<'p>> {
         let payload = payload(pool, file)?;
         let current = new_page(pool, file)?;
@@ -101,7 +102,7 @@ impl<'p> Writer<'p> {
     ///
     /// # Errors
     ///
-    /// The buffer pool's; the pages written are in `pages` to free.
+    /// The buffer pool's. The pages written are in `pages`, to be freed.
     pub fn put(&mut self, mut bytes: &[u8]) -> Result<()> {
         while !bytes.is_empty() {
             if self.buffer.len() >= self.payload {
@@ -125,7 +126,7 @@ impl<'p> Writer<'p> {
         Ok(())
     }
 
-    /// Writes the last page: the stream's first page and every page.
+    /// Writes the last page. Gives the stream's first page and every page.
     ///
     /// # Errors
     ///
@@ -154,19 +155,19 @@ pub struct Reader<'p> {
     at: usize,
     id: PageId,
     next: u64,
-    seen: HashSet<u64>,
+    seen: Xxh3Set<u64>,
     ended: bool,
     /// Every page read, in order.
     pub pages: Vec<PageId>,
 }
 
 impl<'p> Reader<'p> {
-    /// The stream whose first page is `head`: a cycle of links is
+    /// The stream whose first page is `head`. A cycle of links is
     /// corruption, never a loop.
     ///
     /// # Errors
     ///
-    /// The buffer pool's; SQLCODE -916 for a malformed page.
+    /// The buffer pool's, and SQLCODE -916 for a malformed page.
     pub fn new(pool: &'p BufferPool, file: FileId, head: PageId) -> Result<Reader<'p>> {
         let mut reader = Reader {
             pool,
@@ -175,7 +176,7 @@ impl<'p> Reader<'p> {
             at: HEADER,
             id: head,
             next: head.0,
-            seen: HashSet::new(),
+            seen: Xxh3Set::default(),
             ended: false,
             pages: Vec::new(),
         };
@@ -183,7 +184,7 @@ impl<'p> Reader<'p> {
         Ok(reader)
     }
 
-    /// Reads the next page; false at the stream's end.
+    /// Reads the next page. Gives false at the stream's end.
     fn advance(&mut self) -> Result<bool> {
         if self.next == NO_PAGE {
             return Ok(false);
@@ -221,7 +222,7 @@ impl<'p> Reader<'p> {
         Ok(false)
     }
 
-    /// Reads to the end: every page of the stream.
+    /// Reads to the end, and gives every page of the stream.
     ///
     /// # Errors
     ///
@@ -236,7 +237,7 @@ impl<'p> Reader<'p> {
         self.ended
     }
 
-    /// Where the next byte is: its page and its place in the page.
+    /// Where the next byte is, as its page and its place in the page.
     pub fn mark(&self) -> (PageId, usize) {
         (self.id, self.at)
     }
@@ -290,7 +291,7 @@ impl<'p> Reader<'p> {
     ///
     /// # Errors
     ///
-    /// As `bytes`; SQLCODE -916 past 64 bits.
+    /// As `bytes`, and SQLCODE -916 past 64 bits.
     pub fn varint(&mut self) -> Result<u64> {
         let mut value = 0_u64;
         for shift in (0..u64::BITS).step_by(VARINT_BITS) {
@@ -341,7 +342,7 @@ pub fn put_floats(out: &mut Vec<u8>, floats: &[f32]) {
     }
 }
 
-/// The end of an appended stream: its first page and its last.
+/// The end of an appended stream, as its first page and its last.
 #[derive(Debug, Clone, Copy)]
 pub struct Tail {
     /// The stream's first page.
@@ -362,7 +363,8 @@ impl Tail {
         Ok(Tail { head, last: head })
     }
 
-    /// Appends `record` whole, or, failing, nothing.
+    /// Appends `record` whole. A failure to allocate its pages appends
+    /// nothing.
     ///
     /// # Errors
     ///
@@ -377,7 +379,7 @@ impl Tail {
             match new_page(pool, file) {
                 Ok(id) => fresh.push(id),
                 Err(error) => {
-                    // Never linked, so nothing refers to them; a failed
+                    // Never linked, so nothing refers to them, and a failed
                     // free leaks pages only.
                     let _ = free_pages(pool, file, &fresh);
                     return Err(error);
@@ -398,8 +400,8 @@ impl Tail {
         Ok(())
     }
 
-    /// The stream of `head`, read to its end; a record cut short at the
-    /// end, from `mark`, the end of the last whole record, cut off.
+    /// The stream of `head`, read to its end. A record cut short at the
+    /// end is cut off from `mark`, the end of the last whole record.
     ///
     /// # Errors
     ///

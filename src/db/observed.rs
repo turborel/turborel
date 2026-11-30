@@ -1,10 +1,10 @@
 //! \[DESIGN\] What a server observes of a session and its database for the
-//! session's client (RULES.md D190, D194): the session's current
-//! authorization identifier and the settings it set for itself, which
-//! the client is told of as they change, the rows its last statement
-//! changed and the identity values it generated, which a completion
-//! carries (D197, D198), and the log position the database has applied,
-//! which a replica's session waits for before it reads.
+//! session's client (RULES.md D190, D194). The client is told of the
+//! session's current authorization identifier and the settings it set for
+//! itself as they change. A completion carries the rows its last statement
+//! changed and the identity values it generated (D197, D198). A replica's
+//! session waits for the log position the database has applied before it
+//! reads.
 
 use super::{Database, Session};
 use crate::error::Result;
@@ -21,13 +21,13 @@ impl Session {
 
     /// [ISO/IEC 9075:1992 §18.1 GR1e] The rows its last statement but GET
     /// DIAGNOSTICS inserted, updated, deleted or merged, as ROW_COUNT
-    /// gives them; 0 of a statement of another kind (RULES.md D197).
+    /// gives them. It is 0 of a statement of another kind (RULES.md D197).
     pub fn row_count(&self) -> usize {
         self.rows_affected()
     }
 
     /// \[DESIGN\] The values its last INSERT generated for its table's
-    /// identity column, in the order of its rows; none of another
+    /// identity column, in the order of its rows. There are none of another
     /// statement, or of an INSERT that gave the column its values (RULES.md
     /// D198).
     pub fn generated(&self) -> Vec<Value> {
@@ -35,7 +35,7 @@ impl Session {
     }
 
     /// The settings it set for itself (RULES.md D36), each its name and its
-    /// value, in the order set: none, of a session that set none.
+    /// value, in the order set. There are none of a session that set none.
     pub fn own_settings(&self) -> Vec<(String, Value)> {
         let own = self.own.borrow();
         if own.is_empty() {
@@ -46,9 +46,9 @@ impl Session {
     }
 
     /// \[DESIGN\] Whether its database takes changes now (RULES.md D57,
-    /// D190): serving, as a database alone does and a group's primary; not
-    /// following a log another replica writes, deposed or retired. A
-    /// database closed takes none.
+    /// D190). It does when serving, as a database alone does and a group's
+    /// primary. It does not when following a log another replica writes,
+    /// deposed or retired. A database closed takes none.
     pub fn takes_changes(&self) -> bool {
         self.own_snapshot().is_ok_and(|st| st.tx.held().is_none())
     }
@@ -60,8 +60,8 @@ impl Session {
     }
 
     /// \[DESIGN\] Whether its current authorization identifier sees what
-    /// every session runs (RULES.md D520): its database's owner, or a user
-    /// the role MONITOR the owner created is applicable to. A server lets
+    /// every session runs (RULES.md D520). That is its database's owner, or
+    /// a user the role MONITOR the owner created is applicable to. A server lets
     /// such a user attach a debugger to any connection's session (D1031).
     pub fn may_monitor(&self) -> bool {
         self.own_snapshot().is_ok_and(|st| crate::system::may_monitor(&st, self.auth().as_str()))
@@ -70,9 +70,9 @@ impl Session {
 
 impl Database {
     /// \[DESIGN\] The log position whose commit a session of it reads
-    /// (RULES.md D194): of a database following its replica group's log,
-    /// the last it replayed; of one serving, the end of its log, every
-    /// commit in it applied; none, of a database with no log.
+    /// (RULES.md D194). Of a database following its replica group's log it
+    /// is the last it replayed. Of one serving it is the end of its log,
+    /// every commit in it applied. It is none of a database with no log.
     ///
     /// # Errors
     ///

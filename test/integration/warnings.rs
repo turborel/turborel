@@ -1,5 +1,5 @@
 //! Warnings an expression raises as a statement runs [ISO/IEC 9075:1992
-//! §3.3.4.1]: a CAST that cuts a string [§6.10; ISO/IEC 9075-2:2023
+//! §3.3.4.1]. A CAST that cuts a string [§6.10; ISO/IEC 9075-2:2023
 //! §6.13], a set function that eliminates a null [§6.5 GR1b]; the statement's
 //! completion, read as its rows are read by batches and row by row, in
 //! the diagnostics area [§18.1] too.
@@ -11,7 +11,7 @@ use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::{exec, rows};
 
-/// Schema A: W, of every kind of column a batch holds, its second row all
+/// Schema A holds W, of every kind of column a batch holds, its second row all
 /// nulls.
 fn warned_db() -> Database {
     let db = Database::new();
@@ -34,8 +34,8 @@ fn warning(s: &Session, sql: &str) -> Option<SqlState> {
 }
 
 /// `warning`, read row by row (EXECUTOR.BATCHES OFF), then by batches
-/// where it can be, which leaves its condition in the diagnostics area:
-/// the two the same, or the query named.
+/// where it can be, which leaves its condition in the diagnostics area,
+/// the two the same or the query named.
 fn both_ways(s: &Session, sql: &str) -> Option<SqlState> {
     exec(s, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
     let row_by_row = warning(s, sql);
@@ -53,13 +53,12 @@ fn returned(s: &Session) -> String {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.10 GR5c ii, GR6c ii,
-/// §3.3.4.1] a CAST that cuts a character string to CHARACTER or
-/// CHARACTER VARYING completes with the warning string data, right
-/// truncation, 01004, if a character cut is not a space: of a query, read
-/// by batches and row by row, of a constant too, which is not folded
-/// away; of SELECT ... INTO and INSERT, and of a CHECK constraint the
-/// INSERT checks; GET DIAGNOSTICS gives it, and the next statement clears
-/// it.
+/// §3.3.4.1] a CAST that cuts a character string to CHARACTER or CHARACTER
+/// VARYING completes with the warning string data, right truncation, 01004,
+/// if a character cut is not a space. It does so of a query, read by
+/// batches and row by row, of a constant too, which is not folded away; of
+/// SELECT ... INTO and INSERT, and of a CHECK constraint the INSERT checks;
+/// GET DIAGNOSTICS gives it, and the next statement clears it.
 #[test]
 fn a_cast_that_cuts_a_character_string_warns_6_10() {
     let db = warned_db();
@@ -101,7 +100,7 @@ fn a_cast_that_cuts_a_binary_string_warns_6_13() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 GR1b, §3.3.4.1] a set
 /// function whose argument takes out a null completes with the warning
 /// null value eliminated in set function, 01003, read by batches and row
-/// by row: of a column of each kind a batch holds, of an expression of
+/// by row. It does so of a column of each kind a batch holds, of an expression of
 /// integers, of approximate numbers, of a constant and of one evaluated a
 /// row at a time; grouped or not, DISTINCT or not, in a subquery too.
 /// COUNT(*) eliminates none, nor does a set function of no null.
@@ -133,13 +132,13 @@ fn a_set_function_that_eliminates_a_null_warns_6_5() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §20.11 GR6c ii 2 B, §6.13 GR12d ii,
-/// ISO/IEC 9075:1992 §3.3.4.1] RULES.md D391, D15: a cursor of a prepared
+/// ISO/IEC 9075:1992 §3.3.4.1] RULES.md D391, D15. A cursor of a prepared
 /// query whose `?`, compared with a VARCHAR(4) column, its cast cuts
-/// completes with 01004 whether or not the query orders its rows, read
-/// row by row and by batches, executed again from its kept plan too; a
-/// value that fits raises nothing. Regression test: without ORDER BY the
-/// cursor read its rows as it was fetched, after its completion was
-/// taken, and the warning was lost.
+/// completes with 01004 whether or not the query orders its rows, read row
+/// by row and by batches, executed again from its kept plan too; a value
+/// that fits raises nothing. Regression test. Without ORDER BY the cursor
+/// once read its rows as it was fetched, after its completion was taken,
+/// and the warning was lost.
 #[test]
 fn a_cursor_compared_with_a_parameter_cut_warns_with_or_without_order_by() {
     let db = warned_db();

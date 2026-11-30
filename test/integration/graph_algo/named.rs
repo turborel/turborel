@@ -1,8 +1,8 @@
 //! \[EXTENSION\] [GS §18] A property graph's name in place of the edges
-//! of a function of GRAPH_ALGO: each vertex its identity, its element
-//! table and key [GS §5 R5.1], of any number of vertex tables, keys of
-//! any number of columns and endpoints that reference any columns; and a
-//! schema's SYS_GRAPH, each vertex its `$NODE_ID`.
+//! of a function of GRAPH_ALGO. Each vertex is its identity, its element
+//! table and key [GS §5 R5.1]. The graph may have any number of vertex
+//! tables, keys of any number of columns, and endpoints that reference any
+//! columns. A schema's SYS_GRAPH serves too, each vertex its `$NODE_ID`.
 
 use turborel::db::{Database, Session};
 
@@ -22,11 +22,11 @@ pub(super) fn identity(table: &str, key: &str) -> String {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §5 R5.1] A property graph's name in
-/// place of the edges: its edge tables' endpoints are the edges, an
-/// undirected one's both ways; its vertex tables' rows the vertices, each
-/// its identity, so START is one too; COST a column every edge table has;
-/// of another schema by its name. A value naming no graph, or VERTICES
-/// with a graph, is refused (-103).
+/// place of the edges. Its edge tables' endpoints are the edges, an
+/// undirected one's both ways. Its vertex tables' rows are the vertices,
+/// each its identity, so START is one too. COST names a column every edge
+/// table has. A graph of another schema is named with its schema. A value
+/// naming no graph, or VERTICES with a graph, is refused (-103).
 #[test]
 fn property_graphs_by_name() {
     let db = graph();
@@ -51,10 +51,11 @@ fn property_graphs_by_name() {
     assert_eq!(refused(&s, "SELECT * FROM GRAPH_ALGO.WCC(NOSUCH) AS C").0, -103);
 }
 
-/// The bank of [GS §23.1] as tables of schema B: accounts a1 to a6,
-/// places c1 and c2, phones p1 and p2, each table's keys from 1, so keys
-/// of the three tables meet; the transfers t1 to t8, where each account
-/// is, and its phones; and the graph BANK of them, `HAS_PHONE` undirected.
+/// The bank of [GS §23.1] as tables of schema B. It has accounts a1 to a6,
+/// places c1 and c2 and phones p1 and p2, each table's keys from 1, so keys
+/// of the three tables meet. It has the transfers t1 to t8, where each
+/// account is, and its phones. The graph BANK is made of them, `HAS_PHONE`
+/// undirected.
 fn bank() -> Database {
     let db = Database::new();
     banked(&db);
@@ -94,10 +95,11 @@ pub(super) fn banked(db: &Database) {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §23.1] [GS §5 R5.1] The bank graph
-/// of three vertex tables whose keys meet: each vertex is its table and
-/// key, so its ten vertices stay ten; the accounts and phones are one
+/// of three vertex tables whose keys meet. Each vertex is its table and
+/// key, so its ten vertices stay ten. The accounts and phones are one
 /// strong component through the cycles of transfers and the undirected
-/// phones, each place its own; BFS_LEVELS from Dave reaches every vertex.
+/// phones, and each place is its own. BFS_LEVELS from Dave reaches every
+/// vertex.
 #[test]
 fn several_vertex_tables_keep_their_vertices_apart() {
     let db = bank();
@@ -125,7 +127,7 @@ fn several_vertex_tables_keep_their_vertices_apart() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §4.1 R4.2] Keys and endpoints of
-/// two columns: each vertex's identity holds its key's values in order,
+/// two columns. Each vertex's identity holds its key's values in order,
 /// and an edge joins the vertices its two columns reference.
 #[test]
 fn keys_of_several_columns() {
@@ -146,9 +148,9 @@ fn keys_of_several_columns() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §4.1 R4.2] An endpoint that
-/// references columns other than its vertex table's key: an edge joins the
-/// vertex whose referenced columns hold its own, named by its key, and an
-/// edge referencing no vertex is none.
+/// references columns other than its vertex table's key. An edge joins the
+/// vertex whose referenced columns hold its own, named by its key. An edge
+/// referencing no vertex is no edge.
 #[test]
 fn endpoints_referencing_other_columns() {
     let db = graph();
@@ -168,9 +170,10 @@ fn endpoints_referencing_other_columns() {
 }
 
 /// Verifies: [EXTENSION] [GS §18] [GS §4.2] SYS_GRAPH, the implicit
-/// graph of a schema's node and edge tables, in place of the edges: each
-/// vertex its `$NODE_ID`, joinable to its node table, of any of its node
-/// tables; each edge its `$FROM_ID` and `$TO_ID`, COST one of its columns.
+/// graph of a schema's node and edge tables, in place of the edges. Each
+/// vertex is its `$NODE_ID`, joinable to its node table, of any of its node
+/// tables. Each edge is its `$FROM_ID` and `$TO_ID`, and COST names one of
+/// its columns.
 #[test]
 fn native_graphs_by_name() {
     let db = Database::new();

@@ -1,5 +1,5 @@
 //! The functions that escape strings for URIs [XQueryFO §7.4.10 to
-//! §7.4.12]: each character a function does not keep written as the
+//! §7.4.12]. Each character a function does not keep is written as the
 //! octets of its UTF-8, each `%HH` of upper case hexadecimal digits.
 
 use std::fmt::Write;

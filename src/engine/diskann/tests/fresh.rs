@@ -1,8 +1,8 @@
-//! FreshDiskANN updates: an index built by inserts, counted entries,
-//! tombstones and consolidation, failure leftovers, concurrent writers.
+//! FreshDiskANN updates. They cover an index built by inserts, counted
+//! entries, tombstones and consolidation, failure leftovers, and
+//! concurrent writers.
 
 use super::*;
-use crate::disk::pager::PageId;
 use node::Node;
 
 fn empty(dims: u32, degree: u32, pq: bool) -> DiskAnn {
@@ -11,7 +11,7 @@ fn empty(dims: u32, degree: u32, pq: bool) -> DiskAnn {
 }
 
 /// Verifies: [EXTENSION] An index built only by inserts (as online CREATE
-/// INDEX fills one) reaches 95% recall@10; once it holds
+/// INDEX fills one) reaches 95% recall@10. Once it holds
 /// `Tuning::train_at` nodes, maintenance trains its codes and recall stays.
 #[test]
 fn an_index_built_by_inserts_reaches_recall_and_trains_its_codes() {
@@ -30,9 +30,9 @@ fn an_index_built_by_inserts_reaches_recall_and_trains_its_codes() {
     assert!(!index.maintain().unwrap());
 }
 
-/// Verifies: [DESIGN] Entries are counted: a repeat is one node of count
-/// two, removed by two removes; removing an absent entry changes nothing;
-/// inserting a removed entry brings its tombstone back to life.
+/// Verifies: [DESIGN] Entries are counted. A repeat is one node of count
+/// two, removed by two removes. Removing an absent entry changes nothing.
+/// Inserting a removed entry brings its tombstone back to life.
 #[test]
 fn entries_are_counted_and_tombstones_come_back() {
     let index = empty(4, 8, false);
@@ -59,9 +59,10 @@ fn entries_are_counted_and_tombstones_come_back() {
 }
 
 /// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Tombstoned rows are
-/// never returned; once a fifth of the nodes are dead consolidation is
-/// due, frees them all, repairs the edges into them so recall over the
-/// rest stays at 95%, and new inserts reuse the freed slots.
+/// never returned. Once more than a fifth of the nodes are dead,
+/// consolidation is due. It frees them all and repairs the edges into
+/// them, so recall over the rest stays at 95%. New inserts reuse the freed
+/// slots.
 #[test]
 fn consolidation_frees_tombstones_and_keeps_recall() {
     let (points, queries) = dataset(1500, 60, (16, 15), 4);
@@ -97,10 +98,10 @@ fn consolidation_frees_tombstones_and_keeps_recall() {
     assert!(all >= 0.95_f64, "recall@10 after reinserting {all}");
 }
 
-/// Verifies: [DESIGN] (D19) A node an insert left unfinished, as a failure
-/// before its row map entry and live flag would, is never returned nor
-/// found by `rows`; consolidation frees it, while a node an insert still
-/// holds is left alone.
+/// Verifies: [DESIGN] (R-ERR-5) A node an insert left unfinished, as a
+/// failure before its row map entry and live flag would, is never returned
+/// nor found by `rows`. Consolidation frees it, while a node an insert
+/// still holds is left alone.
 #[test]
 fn unfinished_nodes_are_invisible_and_freed() {
     let index = empty(4, 8, false);
@@ -125,13 +126,12 @@ fn unfinished_nodes_are_invisible_and_freed() {
     assert!(!node.free());
     index.read_node(0, &mut node).unwrap();
     assert!(!node.neighbours.contains(&orphan));
-    let _ = PageId(0);
 }
 
 /// Verifies: [DESIGN] Concurrent writers each insert their rows through
-/// shared nodes' optimistic edge updates and per-node latches; every row
-/// is then found by `rows` and the graph keeps 90% recall. Checked after
-/// joining, however the threads were scheduled (R-TEST-5).
+/// shared nodes' optimistic edge updates and per-node latches. Every row
+/// is then found by `rows`, and the graph keeps 90% recall. This is checked
+/// after joining, however the threads were scheduled (R-TEST-5).
 #[test]
 fn concurrent_inserts_keep_every_row() {
     let (points, queries) = dataset(1200, 40, (8, 12), 6);
@@ -184,11 +184,11 @@ fn a_search_list_grows_past_the_dead() {
     }
 }
 
-/// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) consolidation with
-/// no dead node changes nothing; with the medoid dead, the live node
-/// nearest it becomes the medoid and searches find the rest; with every
-/// node dead, no medoid is left, a search finds nothing, and an insert
-/// starts the graph again.
+/// Verifies: [EXTENSION] (FreshDiskANN Algorithm 4) Consolidation with no
+/// dead node changes nothing. With the medoid dead, the live node nearest
+/// it becomes the medoid, and searches find the rest. With every node dead
+/// no medoid is left, a search finds nothing, and an insert starts the
+/// graph again.
 #[test]
 fn consolidation_replaces_a_dead_medoid() {
     let index = empty(4, 8, false);
@@ -217,4 +217,74 @@ fn consolidation_replaces_a_dead_medoid() {
     assert_eq!(index.search(&points[3], &ten()).unwrap().0.len(), 0);
     index.insert(&points[3], 3).unwrap();
     assert_eq!(index.search(&points[3], &ten()).unwrap().0.len(), 1);
+}
+
+/// Verifies: [DESIGN] A row map entry past an empty probe is found. This
+/// is the state consolidation leaves when it frees the node at a row's
+/// first probe and a second vector of that row shares its hash. The entry
+/// is moved to the second probe here, as no two test vectors share an
+/// XXH3 hash. A repeat insert counts the node, and a remove takes the
+/// reference back. This is a regression test. Before the fix, the lookup
+/// stopped at the empty first probe, so the insert made a second node and
+/// the remove did nothing.
+#[test]
+fn an_entry_past_an_empty_probe_is_found() {
+    let index = empty(4, 8, false);
+    let a = [1.0_f32, 2.0, 3.0, 4.0];
+    index.insert(&a, 7).unwrap();
+    let mut stored = Vec::new();
+    index.inner.shape.vector_bytes(&a, &mut stored);
+    let hash = rowmap::hash_of(&stored);
+    let (first, second) = (rowmap::key(hash, 7), rowmap::key(hash.wrapping_add(1), 7));
+    let value = index.inner.rowmap.delete(&first).unwrap().unwrap();
+    assert!(index.inner.rowmap.insert(&second, &value).unwrap());
+    index.insert(&a, 7).unwrap();
+    assert_eq!((index.counts().live, index.counts().allocated), (1, 1));
+    index.remove(&a, 7).unwrap();
+    assert_eq!(index.rows(&a).unwrap(), [7]);
+    index.remove(&a, 7).unwrap();
+    assert_eq!(index.rows(&a).unwrap(), Vec::<u64>::new());
+}
+
+/// Verifies: [EXTENSION] (R10.10) Consolidation is due once the dead nodes
+/// exceed 20% of the nodes, not when they reach it. Two dead of ten leave
+/// it not due, and three make it due. This is a regression test. Before
+/// the fix, two of ten made it due.
+#[test]
+fn consolidation_is_due_past_a_fifth_dead() {
+    let index = empty(4, 8, false);
+    let points: Vec<[f32; 4]> = (0..10_u8).map(|i| [f32::from(i), 0.0, 1.0, 2.0]).collect();
+    for (row, p) in (0_u64..).zip(&points) {
+        index.insert(p, row).unwrap();
+    }
+    for (row, p) in (0_u64..2).zip(&points) {
+        index.remove(p, row).unwrap();
+    }
+    assert!(!index.maintenance_due());
+    index.remove(&points[2], 2).unwrap();
+    assert!(index.maintenance_due());
+}
+
+/// Verifies: [EXTENSION] A search counts as expanded only the nodes it
+/// expands. A free node an edge still leads to is read and skipped, so it
+/// is not counted. This is a regression test. Before the fix, every node of
+/// a round's batch was counted, the free one too.
+#[test]
+fn a_free_node_skipped_is_not_counted_expanded() {
+    let index = empty(4, 8, false);
+    for row in 0..20_u64 {
+        index.insert(&[f32::from(u8::try_from(row).unwrap()); 4], row).unwrap();
+    }
+    let free = index.allocate().unwrap();
+    lock_builtin(&index.inner.pending).remove(&free);
+    let vector = vec![3.5_f32; 4];
+    index.put(free, &Node { flags: node::FREE, row: 99, count: 0, vector: vector.clone(), norm: 0.0, neighbours: vec![0] }).unwrap();
+    index.link(0, free, &vector).unwrap();
+    let mut node = Node::default();
+    index.read_node(0, &mut node).unwrap();
+    assert!(node.neighbours.contains(&free), "an edge leads to the free node");
+    let mut stats = SearchStats::default();
+    let expanded = index.walk(&vector, (64, 4), &mut stats).unwrap();
+    assert!(expanded.iter().all(|e| e.id != free));
+    assert_eq!(usize::try_from(stats.expanded).unwrap(), expanded.len());
 }

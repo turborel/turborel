@@ -1,8 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.14] The linear
-//! referencing well-known text: reading it (`wkt/read.rs`, the
-//! ST_...FromText functions and the CHARACTER LARGE OBJECT constructors)
-//! and writing it (`wkt/write.rs`, what ST_AsText of §15.1.1 Description
-//! 1 and its peers return).
+//! referencing well-known text. `wkt/read.rs` reads it for the
+//! ST_...FromText functions and the CHARACTER LARGE OBJECT constructors.
+//! `wkt/write.rs` writes it for ST_AsText of §15.1.1 Description 1 and its
+//! peers.
 //!
 //! §15.14 gives text for ST_PositionExp, ST_LinearElement and its
 //! subtypes, ST_LRM and ST_DistanceExp. Its productions for ST_LRMeasure
@@ -12,17 +12,17 @@
 //! read and written as the text of those types too \[EXTENSION\], so every
 //! type has one.
 //!
-//! Implementation-defined choices, as §15.14 leaves a text that is not
-//! producible to the implementation [§15.6.9 Description 2a]:
+//! §15.14 leaves a text that is not producible to the implementation
+//! [§15.6.9 Description 2a], so these choices are implementation-defined.
 //!
 //! - Text not producible in the BNF raises SQLSTATE 2FF22.
 //! - `LRM LRMID n` and `LINEARELEMENT LEID n` alone produce an INTEGER
 //!   [§15.14.2 Description 1a i, §15.14.3 Description 1c i], no value of
 //!   the type, so they are refused at the top.
-//! - \[EXTENSION\] What the BNF cannot write is written so: a `<text>`
-//!   holding a double quote doubles it; a null linear element type, offset
-//!   distance, attribute or constraint is the key word NULL; an empty ARRAY is `()`; a
-//!   unit name that its `<letters>` would not end is a `<text>`.
+//! - \[EXTENSION\] What the BNF cannot write is written thus. A `<text>`
+//!   holding a double quote doubles it. A null linear element type, offset
+//!   distance, attribute or constraint is the key word NULL. An empty ARRAY
+//!   is `()`. A unit name that its `<letters>` would not end is a `<text>`.
 //! - A geometry inside the text, `<point text representation>`, `<curve
 //!   text representation>` or `<well-known text representation>`, is read
 //!   and written by the crate's well-known text of §5.1.67
@@ -120,8 +120,8 @@ pub(crate) const Z: &str = "Z";
 /// \[EXTENSION\] NULL, the null value.
 pub(crate) const NULL: &str = "NULL";
 
-/// The key words that end a `<unit of measure>`: those that may follow a
-/// measure in the same production.
+/// The key words that end a `<unit of measure>`, being those that may
+/// follow a measure in the same production.
 pub(crate) const STOP_WORDS: [&str; 2] = [FROM, TOWARDS];
 
 /// [§15.1.11, §15.2.9, §15.3.5, §15.4.6, §15.5.6, §15.6.9, §15.9.11] The
@@ -165,6 +165,15 @@ pub fn as_text(v: &LrValue) -> Result<String> {
     Ok(text)
 }
 
+/// The well-known text of `v` as it is shown, of any length.
+///
+/// # Errors
+///
+/// As `as_text`, but for its length.
+pub(crate) fn shown(v: &LrValue) -> Result<String> {
+    write::value(v)
+}
+
 /// [§5.1.67] The geometry of well-known text `text`, of SRID 0.
 ///
 /// # Errors
@@ -183,7 +192,7 @@ pub(crate) fn write_geometry(g: &Geom) -> Result<String> {
     write_geom(g)
 }
 
-/// SQLCODE -900: text past ST_MaxLRAsText.
+/// SQLCODE -900, of text past ST_MaxLRAsText.
 fn too_long() -> SqlError {
     SqlError::new(Code::Unsupported, "[DESIGN] a linear referencing text is longer than ST_MaxLRAsText (RULES.md D85)")
 }

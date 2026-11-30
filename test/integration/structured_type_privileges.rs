@@ -9,7 +9,7 @@
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-use crate::common::rows;
+use crate::common::{committed_each, query, rows};
 
 /// Schemas A, B and C. Schema A holds structured type PT of attribute X,
 /// with the type-preserving method FROMINT and the method GREET, its
@@ -20,7 +20,7 @@ fn database() -> Database {
     for auth in ["A", "B", "C"] {
         db.schema(&format!("CREATE SCHEMA AUTHORIZATION {auth}")).unwrap();
     }
-    ok(
+    committed_each(
         &db.session("A"),
         &[
             "CREATE TYPE PT AS (X INTEGER) NOT FINAL REF IS SYSTEM GENERATED \
@@ -40,24 +40,11 @@ fn database() -> Database {
     db
 }
 
-/// Runs each of `sql` in `s`, which must succeed, and commits.
-fn ok(s: &Session, sql: &[&str]) {
-    for one in sql {
-        s.run(one).unwrap_or_else(|e| panic!("{one}: {e}"));
-    }
-    s.commit().unwrap();
-}
-
 /// The SQLSTATE `sql` completes with in `s`, committed.
 fn completed(s: &Session, sql: &str) -> String {
     let state = s.run(sql).unwrap_or_else(|e| panic!("{sql}: {e}")).sqlstate().as_str().to_owned();
     s.commit().unwrap();
     state
-}
-
-/// The rows of `sql` in `s`, which must succeed.
-fn query(s: &Session, sql: &str) -> Vec<String> {
-    rows(s, sql).unwrap_or_else(|c| panic!("{sql}: {c:?}"))
 }
 
 /// Asserts `sql` in `s` is refused with SQLCODE class `code`, SQLSTATE
@@ -103,10 +90,10 @@ fn usage_and_under_are_granted_on_a_structured_type_12_2() {
     refused(&a, "GRANT SELECT ON TYPE PT TO B", SR, &["§12.3 SR4a, SR4c"]);
     refused(&a, "REVOKE SELECT ON TYPE PT FROM B RESTRICT", SR, &["§12.3 SR4a, SR4c"]);
     refused(&c, "GRANT USAGE ON TYPE A.PT TO B", HELD, &["§12.2 AR1", "C holds no privilege"]);
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT UNDER ON TYPE PT TO B"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT UNDER ON TYPE PT TO B"]);
     assert_eq!(udt_privileges(&a), ["A,B,TYPE USAGE,NO", "A,B,UNDER,NO"]);
     assert_eq!(completed(&b, "GRANT UNDER ON TYPE A.PT TO C"), "01007");
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B WITH GRANT OPTION"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B WITH GRANT OPTION"]);
     assert_eq!(udt_privileges(&a), ["A,B,TYPE USAGE,YES", "A,B,UNDER,NO"]);
     assert_eq!(completed(&b, "GRANT ALL PRIVILEGES ON TYPE A.PT TO C"), "01007");
     assert_eq!(udt_privileges(&c), ["B,C,TYPE USAGE,NO"]);
@@ -122,8 +109,8 @@ fn usage_and_under_are_granted_on_a_structured_type_12_2() {
 fn revoke_of_usage_on_a_type_drops_its_columns_12_7() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B WITH GRANT OPTION"]);
-    ok(&b, &["CREATE TABLE U (K INTEGER, P A.PT)", "INSERT INTO U (K) VALUES (7)"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B WITH GRANT OPTION"]);
+    committed_each(&b, &["CREATE TABLE U (K INTEGER, P A.PT)", "INSERT INTO U (K) VALUES (7)"]);
     refused(&a, "REVOKE USAGE ON TYPE PT FROM B RESTRICT", DEPENDENT, &["§12.7 GR12q", "abandons column B.U.P"]);
     assert_eq!(completed(&a, "REVOKE GRANT OPTION FOR USAGE ON TYPE PT FROM B RESTRICT"), "00000");
     assert_eq!(udt_privileges(&a), ["A,B,TYPE USAGE,NO"]);
@@ -142,8 +129,8 @@ fn revoke_of_usage_on_a_type_drops_its_columns_12_7() {
 fn revoke_of_under_on_a_type_drops_its_subtypes_12_7() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT UNDER ON TYPE PT TO B"]);
-    ok(&b, &["CREATE TYPE SUB UNDER A.PT AS (Y INTEGER) NOT FINAL"]);
+    committed_each(&a, &["GRANT UNDER ON TYPE PT TO B"]);
+    committed_each(&b, &["CREATE TYPE SUB UNDER A.PT AS (Y INTEGER) NOT FINAL"]);
     let own = "SELECT USER_DEFINED_TYPE_NAME FROM INFORMATION_SCHEMA.USER_DEFINED_TYPES WHERE USER_DEFINED_TYPE_SCHEMA = 'B'";
     assert_eq!(query(&b, own), ["SUB"]);
     refused(&a, "REVOKE UNDER ON TYPE PT FROM B RESTRICT", DEPENDENT, &["§12.7 GR12q", "abandons type B.SUB"]);
@@ -160,8 +147,8 @@ fn revoke_of_under_on_a_type_drops_its_subtypes_12_7() {
 fn revoke_of_usage_on_a_type_drops_a_view_12_7() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT SELECT ON PLAIN TO B"]);
-    ok(&b, &["CREATE VIEW W AS SELECT K FROM A.PLAIN WHERE CAST(NULL AS A.PT) IS NULL"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT SELECT ON PLAIN TO B"]);
+    committed_each(&b, &["CREATE VIEW W AS SELECT K FROM A.PLAIN WHERE CAST(NULL AS A.PT) IS NULL"]);
     assert_eq!(query(&b, "SELECT K FROM W"), ["1"]);
     let own = "SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'B'";
     assert_eq!(query(&b, own), ["W"]);
@@ -179,10 +166,10 @@ fn a_reference_type_needs_usage_on_its_structured_type_6_1() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
     refused(&b, "CREATE TABLE R (R REF(A.PT))", HELD, &["§6.1 AR1", "B holds no USAGE on type A.PT"]);
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B"]);
     refused(&b, "CREATE TABLE R (R REF(A.MONEY))", SR, &["§6.1 SR44"]);
     refused(&b, "CREATE TABLE R (R REF(A.PT) SCOPE A.PLAIN)", SR, &["§6.1 SR45", "A.PLAIN"]);
-    ok(&b, &["CREATE TABLE R (K INTEGER, R REF(A.PT) SCOPE A.PTS)"]);
+    committed_each(&b, &["CREATE TABLE R (K INTEGER, R REF(A.PT) SCOPE A.PTS)"]);
     assert_eq!(query(&b, "SELECT COUNT(*) FROM R"), ["0"]);
 }
 
@@ -198,7 +185,7 @@ fn table_method_privileges_name_methods_of_the_tables_type_12_3() {
     let (a, b) = (db.session("A"), db.session("B"));
     refused(&a, "GRANT SELECT (METHOD GREET () FOR PT) ON PLAIN TO B", SR, &["§12.3 SR6", "no table of a structured type"]);
     refused(&a, "GRANT SELECT (METHOD HELLO () FOR OTHER) ON PTS TO B", SR, &["§12.3 SR6", "is no method of the table's"]);
-    ok(
+    committed_each(
         &a,
         &[
             "GRANT SELECT (SPECIFIC METHOD PT_X_OBSERVER) ON PTS TO C",
@@ -212,7 +199,7 @@ fn table_method_privileges_name_methods_of_the_tables_type_12_3() {
     assert_eq!(before.len(), 2, "{before:?}");
     assert_eq!(before[0], "PTS,PT_X_OBSERVER");
     assert!(before[1].starts_with("SUBS,PT_GREET"), "{before:?}");
-    ok(&a, &["ALTER TYPE SUBA ADD OVERRIDING METHOD GREET () RETURNS INTEGER"]);
+    committed_each(&a, &["ALTER TYPE SUBA ADD OVERRIDING METHOD GREET () RETURNS INTEGER"]);
     let after = query(&a, shown);
     assert_eq!(after.len(), 2, "{after:?}");
     assert_eq!(after[0], "PTS,PT_X_OBSERVER");
@@ -232,7 +219,7 @@ fn table_method_privileges_name_methods_of_the_tables_type_12_3() {
 fn transforms_are_checked_by_their_rules_11_67() {
     let db = database();
     let a = db.session("A");
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE SPECIFIC METHOD PT_FROMINT_1 RETURN NEW PT().X(V)",
@@ -253,7 +240,7 @@ fn transforms_are_checked_by_their_rules_11_67() {
     refused(&a, incompatible, SR, &["§11.67 SR4h"]);
     refused(&a, "CREATE TRANSFORM FOR PT G4 (FROM SQL WITH FUNCTION PT_ANY (PT))", SR, &["§11.67 SR4c", "A.PT_ANY"]);
     refused(&a, "CREATE TRANSFORM FOR PT G5 (TO SQL WITH FUNCTION INT_INT (INTEGER))", SR, &["§11.67 SR4f, §11.69 SR8b"]);
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE TRANSFORM FOR PT G6 (TO SQL WITH METHOD FROMINT (INTEGER) FOR PT)",
@@ -264,7 +251,7 @@ fn transforms_are_checked_by_their_rules_11_67() {
     let groups =
         "SELECT UDT_NAME, GROUP_NAME, TRANSFORM_TYPE FROM INFORMATION_SCHEMA.TRANSFORMS WHERE GROUP_NAME LIKE 'G_' ORDER BY 1, 2, 3";
     assert_eq!(query(&a, groups), ["MONEY,G1,FROM SQL", "PT,G1,FROM SQL", "PT,G1,TO SQL", "PT,G6,TO SQL", "PT,G7,TO SQL"]);
-    ok(&a, &["ALTER TRANSFORM FOR PT G1 (DROP (TO SQL RESTRICT))", "DROP TRANSFORM G7 FOR PT CASCADE"]);
+    committed_each(&a, &["ALTER TRANSFORM FOR PT G1 (DROP (TO SQL RESTRICT))", "DROP TRANSFORM G7 FOR PT CASCADE"]);
     assert_eq!(query(&a, groups), ["MONEY,G1,FROM SQL", "PT,G1,FROM SQL", "PT,G6,TO SQL"]);
 }
 
@@ -278,10 +265,10 @@ fn transforms_are_checked_by_their_rules_11_67() {
 fn a_method_and_a_cast_are_of_their_schemas_owner_11_60() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B"]);
     refused(&a, "CREATE SPECIFIC METHOD NOPE RETURN 1", SR, &["§11.60 SR8a iii", "A.NOPE"]);
     refused(&b, "CREATE SPECIFIC METHOD A.PT_FROMINT_1 RETURN NEW A.PT().X(V)", HELD, &["§11.60 AR1", "which B does not own"]);
-    ok(
+    committed_each(
         &a,
         &[
             "CREATE SPECIFIC METHOD PT_FROMINT_1 RETURN NEW PT().X(V)",
@@ -291,7 +278,7 @@ fn a_method_and_a_cast_are_of_their_schemas_owner_11_60() {
     );
     assert_eq!(query(&a, "SELECT CAST(NEW PT().FROMINT(5) AS INTEGER) FROM PLAIN"), ["5"]);
     refused(&b, "DROP CAST (A.PT AS INTEGER) CASCADE", HELD, &["§11.64 AR1", "B does not own"]);
-    ok(&a, &["DROP CAST (PT AS INTEGER) CASCADE"]);
+    committed_each(&a, &["DROP CAST (PT AS INTEGER) CASCADE"]);
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §12.7 GR9, GR12q] A grant whose grantor
@@ -303,12 +290,12 @@ fn a_method_and_a_cast_are_of_their_schemas_owner_11_60() {
 fn a_grant_depending_on_a_grant_option_is_abandoned_12_7() {
     let db = database();
     let (a, b, c) = (db.session("A"), db.session("B"), db.session("C"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B WITH GRANT OPTION"]);
-    ok(&b, &["GRANT USAGE ON TYPE A.PT TO C"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B WITH GRANT OPTION"]);
+    committed_each(&b, &["GRANT USAGE ON TYPE A.PT TO C"]);
     let dependent = (Code::SyntaxRule, "2B000");
     refused(&a, "REVOKE GRANT OPTION FOR USAGE ON TYPE PT FROM B RESTRICT", dependent, &["§12.7 GR12q", "a grant of it"]);
     refused(&a, "REVOKE USAGE ON TYPE PT FROM B RESTRICT", dependent, &["§12.7 GR12q"]);
-    ok(&a, &["REVOKE GRANT OPTION FOR USAGE ON TYPE PT FROM B CASCADE"]);
+    committed_each(&a, &["REVOKE GRANT OPTION FOR USAGE ON TYPE PT FROM B CASCADE"]);
     assert_eq!(udt_privileges(&a), ["A,B,TYPE USAGE,NO"]);
     refused(&c, "CREATE TABLE T (P A.PT)", (Code::Privilege, "42000"), &["§6.1 AR1"]);
 }
@@ -321,8 +308,8 @@ fn a_grant_depending_on_a_grant_option_is_abandoned_12_7() {
 fn a_routine_using_a_type_is_abandoned_with_usage_on_it_12_7() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT USAGE ON TYPE MONEY TO B"]);
-    ok(
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT USAGE ON TYPE MONEY TO B"]);
+    committed_each(
         &b,
         &[
             "CREATE FUNCTION OF_PT (P A.PT) RETURNS INTEGER CONTAINS SQL RETURN 1",
@@ -335,9 +322,9 @@ fn a_routine_using_a_type_is_abandoned_with_usage_on_it_12_7() {
     let dependent = (Code::SyntaxRule, "2B000");
     refused(&a, "REVOKE USAGE ON TYPE PT FROM B RESTRICT", dependent, &["§12.7 GR12q"]);
     refused(&a, "REVOKE USAGE ON TYPE MONEY FROM B RESTRICT", dependent, &["§12.7 GR12q"]);
-    ok(&a, &["REVOKE USAGE ON TYPE PT FROM B CASCADE"]);
+    committed_each(&a, &["REVOKE USAGE ON TYPE PT FROM B CASCADE"]);
     assert_eq!(query(&b, routines), ["OF_MONEY"]);
-    ok(&a, &["REVOKE USAGE ON TYPE MONEY FROM B CASCADE"]);
+    committed_each(&a, &["REVOKE USAGE ON TYPE MONEY FROM B CASCADE"]);
     assert_eq!(query(&b, routines), Vec::<String>::new());
 }
 
@@ -349,10 +336,10 @@ fn a_routine_using_a_type_is_abandoned_with_usage_on_it_12_7() {
 fn a_constraint_using_a_type_is_abandoned_with_usage_on_it_12_7() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B"]);
-    ok(&b, &["CREATE TABLE T (K INTEGER, CONSTRAINT C CHECK (CAST(NULL AS A.PT) IS NULL OR K > 0))"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B"]);
+    committed_each(&b, &["CREATE TABLE T (K INTEGER, CONSTRAINT C CHECK (CAST(NULL AS A.PT) IS NULL OR K > 0))"]);
     refused(&a, "REVOKE USAGE ON TYPE PT FROM B RESTRICT", (Code::SyntaxRule, "2B000"), &["§12.7 GR12q"]);
-    ok(&a, &["REVOKE USAGE ON TYPE PT FROM B CASCADE"]);
+    committed_each(&a, &["REVOKE USAGE ON TYPE PT FROM B CASCADE"]);
     let constraints = "SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA = 'B'";
     assert_eq!(query(&b, constraints), Vec::<String>::new());
     assert_eq!(query(&b, "SELECT COUNT(*) FROM T"), ["0"]);
@@ -368,24 +355,24 @@ fn a_constraint_using_a_type_is_abandoned_with_usage_on_it_12_7() {
 fn an_observer_and_a_mutator_are_granted_and_revoked_12_2() {
     let db = database();
     let (a, b, c) = (db.session("A"), db.session("B"), db.session("C"));
-    ok(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT USAGE ON TYPE SUBA TO B"]);
-    ok(&b, &["CREATE TABLE T (P A.PT, S A.SUBA)", "INSERT INTO T VALUES (NULL, NULL)"]);
+    committed_each(&a, &["GRANT USAGE ON TYPE PT TO B", "GRANT USAGE ON TYPE SUBA TO B"]);
+    committed_each(&b, &["CREATE TABLE T (P A.PT, S A.SUBA)", "INSERT INTO T VALUES (NULL, NULL)"]);
     assert_eq!(rows(&b, "SELECT T.P.X FROM T"), Err(Code::Privilege));
     refused(&a, "GRANT EXECUTE ON METHOD X FOR PT TO B", SR, &["§10.6 SR3c", "both the observer and the mutator"]);
     refused(&a, "GRANT SELECT ON SPECIFIC FUNCTION PT_X_OBSERVER TO B", SR, &["§12.3 SR4d"]);
-    ok(&a, &["GRANT EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER TO B"]);
+    committed_each(&a, &["GRANT EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER TO B"]);
     assert_eq!(query(&b, "SELECT T.P.X, T.S.X FROM T"), ["NULL,NULL"]);
     refused(&b, "UPDATE T SET P.X = 1", HELD, &["§9.18 SR6"]);
-    ok(&a, &["GRANT EXECUTE ON METHOD X (INTEGER) FOR PT TO B"]);
-    ok(&b, &["UPDATE T SET P.X = 1 WHERE P IS NOT NULL"]);
+    committed_each(&a, &["GRANT EXECUTE ON METHOD X (INTEGER) FOR PT TO B"]);
+    committed_each(&b, &["UPDATE T SET P.X = 1 WHERE P IS NOT NULL"]);
     assert_eq!(completed(&b, "GRANT EXECUTE ON SPECIFIC METHOD A.PT_X_OBSERVER TO C"), "01007");
     refused(&c, "GRANT EXECUTE ON SPECIFIC FUNCTION A.PT_X_OBSERVER TO B", HELD, &["§12.2 AR1", "observer of attribute X"]);
     let privileges = "SELECT GRANTEE, SPECIFIC_NAME FROM INFORMATION_SCHEMA.ROUTINE_PRIVILEGES \
                       WHERE SPECIFIC_NAME LIKE 'PT_X_%' AND GRANTOR = 'A' ORDER BY 2";
     assert_eq!(query(&a, privileges), ["B,PT_X_MUTATOR", "B,PT_X_OBSERVER"]);
-    ok(&b, &["CREATE VIEW V AS SELECT T.P.X AS X FROM T"]);
+    committed_each(&b, &["CREATE VIEW V AS SELECT T.P.X AS X FROM T"]);
     refused(&a, "REVOKE EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER FROM B RESTRICT", (Code::SyntaxRule, "2B000"), &["§12.7 GR12q"]);
-    ok(
+    committed_each(
         &a,
         &[
             "REVOKE EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER FROM B CASCADE",
@@ -404,12 +391,12 @@ fn an_observer_and_a_mutator_are_granted_and_revoked_12_2() {
 fn an_observer_grant_depending_on_a_grant_option_is_abandoned_12_7() {
     let db = database();
     let (a, b) = (db.session("A"), db.session("B"));
-    ok(&a, &["GRANT EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER TO B WITH GRANT OPTION"]);
-    ok(&b, &["GRANT EXECUTE ON SPECIFIC FUNCTION A.PT_X_OBSERVER TO C"]);
+    committed_each(&a, &["GRANT EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER TO B WITH GRANT OPTION"]);
+    committed_each(&b, &["GRANT EXECUTE ON SPECIFIC FUNCTION A.PT_X_OBSERVER TO C"]);
     let dependent = (Code::SyntaxRule, "2B000");
     refused(&a, "REVOKE GRANT OPTION FOR EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER FROM B RESTRICT", dependent, &["a grant of it"]);
     assert_eq!(completed(&a, "REVOKE EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER FROM C CASCADE"), "01006");
-    ok(&a, &["REVOKE GRANT OPTION FOR EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER FROM B CASCADE"]);
+    committed_each(&a, &["REVOKE GRANT OPTION FOR EXECUTE ON SPECIFIC FUNCTION PT_X_OBSERVER FROM B CASCADE"]);
     let privileges = "SELECT GRANTOR, GRANTEE, IS_GRANTABLE FROM INFORMATION_SCHEMA.ROUTINE_PRIVILEGES \
                       WHERE SPECIFIC_NAME = 'PT_X_OBSERVER' AND GRANTOR <> '_SYSTEM'";
     assert_eq!(query(&a, privileges), ["A,B,NO"]);

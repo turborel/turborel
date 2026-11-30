@@ -55,7 +55,7 @@ pub(super) struct Scanned<'a> {
 pub(super) fn split(db: &State, tx: TxId, scanned: &Scanned<'_>, (est, rows): (usize, usize)) -> Result<Option<Arc<dyn Split>>> {
     let Scanned { table, index, probe, columns, covering } = *scanned;
     let storage: Arc<dyn TableStorage> = if crate::catalog::is_global_index(index) {
-        Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table))
+        Arc::new(crate::db::partitions::dispatch::Dispatched::of(db, table)?)
     } else {
         Arc::clone(db.storage_of(table)?)
     };

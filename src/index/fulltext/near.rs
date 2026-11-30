@@ -1,21 +1,22 @@
 //! \[DESIGN\] A plan answered as a stream of document numbers (RULES.md
-//! D86, D34): each set of terms a union of their cursors, `&` an
-//! intersection, `|` a union, every document the number entries
-//! (`cursor.rs`); and the places of a phrase, a proximity or a context
-//! condition checked in each document their words meet in [ISO/IEC
+//! D86, D34). Each set of terms is a union of their cursors, `&` an
+//! intersection, `|` a union, and every document the number entries
+//! (`cursor.rs`). The places of a phrase, a proximity or a context
+//! condition are checked in each document their words meet in [ISO/IEC
 //! 13249-2:2002 (CD, SC32 N0640) §5.3.1 Description 5e to 5g].
 //!
 //! The checks keep a superset of the documents Contains finds, so they
 //! ask only what any reading of the words' places must give.
 //!
-//! * A phrase's words are consecutive tokens [§6.6.2]: each word's ordinal
-//!   follows the one before's by the tokens between, stop words counted,
-//!   a stop word or a word not posted one, an optional word one or none.
-//! * A proximity's two words are within its distance [§6.8.2]: their
-//!   ordinals, sentence or paragraph numbers apart by at most the
-//!   distance; in CHARACTERS, counted from a word's end, whose length the
-//!   postings do not keep, only their order; the first list's first if IN
-//!   ORDER.
+//! * A phrase's words are consecutive tokens [§6.6.2]. Each word's ordinal
+//!   follows the one before's by the tokens between, stop words counted.
+//!   A stop word or a word not posted counts one, and an optional word one
+//!   or none.
+//! * A proximity's two words are within its distance [§6.8.2]. Their
+//!   ordinals, sentence or paragraph numbers are apart by at most the
+//!   distance. In CHARACTERS the distance counts from a word's end, whose
+//!   length the postings do not keep, so only their order is checked. With
+//!   IN ORDER the first list's word comes first.
 //! * A context condition's words are in one sentence or one paragraph,
 //!   by their numbers.
 
@@ -124,7 +125,7 @@ fn passes(check: &Check, slots: &[Vec<Position>]) -> bool {
 }
 
 /// Whether a place of each slot follows one of the slot before by one of
-/// its gap's ordinals: the ordinals reached, slot by slot.
+/// its gap's ordinals. It keeps the ordinals reached, slot by slot.
 fn phrase(slots: &[Vec<Position>], gaps: &[(u32, u32)]) -> bool {
     let Some((first, others)) = slots.split_first() else { return true };
     let mut reached: Vec<u32> = first.iter().map(|p| p.ordinal).collect();
@@ -146,8 +147,8 @@ fn phrase(slots: &[Vec<Position>], gaps: &[(u32, u32)]) -> bool {
 }
 
 /// A place's position in `unit`, and the most a later one may be past it
-/// within `distance`: any for CHARACTERS, which counts from the word's
-/// end, as a word's length is not kept.
+/// within `distance`. That is any for CHARACTERS, which counts from the
+/// word's end, because a word's length is not kept.
 fn measure(position: &Position, (unit, distance): (Unit, u64)) -> (u64, u64) {
     match unit {
         Unit::Characters => (u64::from(position.offset), u64::MAX),

@@ -8,6 +8,8 @@ mod backup;
 mod bigint;
 mod bounded;
 mod call_floor;
+mod case_folding;
+mod character_sets;
 mod check_rebind;
 mod cli;
 mod client;
@@ -276,8 +278,8 @@ pub const MUTATIONS: [Mutation; 13] = [
         package: Package::Core,
         breaks: "UNIQUE: two rows of one key are let in",
         file: "src/db/integrity/keys.rs",
-        original: "            }\n            if holders > 1 {",
-        replacement: "            }\n            if holders > 2 {",
+        original: "            if self.holders(found, &**self.storage, key, usize::MAX)? > 1 {",
+        replacement: "            if self.holders(found, &**self.storage, key, usize::MAX)? > 2 {",
         integration: &[
             "statements::insert_enforces_unique_and_not_null_4_5",
             "unique_checks::update_checks_the_unique_constraints_it_could_break_8_12",

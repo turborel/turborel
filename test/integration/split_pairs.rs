@@ -1,5 +1,5 @@
 //! \[DESIGN\] (RULES.md D1326) A count of distinct values by a key one
-//! value of which most rows hold, run in parallel: the partition of that
+//! value of which most rows hold, run in parallel. The partition of that
 //! value is merged and grouped again a sub-part at a time on several
 //! threads. Its groups, their order and each set function's value are
 //! those the plan run alone, a row at a time, gives.
@@ -14,7 +14,7 @@ use crate::alike_runs::three_ways;
 const ROWS: i64 = 8_000;
 
 /// T, of the column store in groups of 2048, its rows in the order of
-/// K: G is 0 in nine rows of ten and else one of 40 values, and null in
+/// K. G is 0 in nine rows of ten and else one of 40 values, and null in
 /// every 97th row; X a value of its own every third row, null in every
 /// 13th; N its name; F, K and a tenth.
 fn table() -> (Database, Session) {
@@ -51,7 +51,7 @@ fn table() -> (Database, Session) {
 /// §10.9 GR4] (RULES.md D1326, D1113) a count of distinct values by a
 /// key one value of which nine rows in ten hold gives, by batch on one
 /// thread and on four threads, the groups, their order and the counts
-/// the plan gives a row at a time: alone, beside COUNT(\*) and exact
+/// the plan gives a row at a time. It does so alone, beside COUNT(\*) and exact
 /// sums, means and extremes, under HAVING, under a sort that asks for
 /// its first rows, of a key of two columns, and beside an approximate
 /// sum, whose partition is not split.

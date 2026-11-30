@@ -1,4 +1,4 @@
-//! Unit tests of CONTAINS answered by a full-text index: the rows found
+//! Unit tests of CONTAINS answered by a full-text index. The rows found
 //! are a superset of those Contains holds of on random corpora, a bad
 //! pattern finds every row, masks read the dictionary within their
 //! prefix, and FullText values in two languages share one index, their
@@ -24,8 +24,8 @@ fn found(index: &Arc<FullTextIndex>, pattern: &str) -> Vec<RowId> {
     rows
 }
 
-/// Whether CONTAINS(`document`, `pattern`) is 1, as the recheck finds;
-/// true if it raises an error, which the index leaves to the recheck.
+/// Whether CONTAINS(`document`, `pattern`) is 1, as the recheck finds. It
+/// is true if it raises an error, which the index leaves to the recheck.
 fn holds(document: &Value, pattern: &str) -> bool {
     let Ok(Value::Exact(one)) = Contains.call(&[document.clone(), Value::Char(pattern.into())]) else { return true };
     one.cmp_value(&Decimal::new(1, 0)).is_eq()
@@ -44,14 +44,14 @@ impl Draw {
     }
 }
 
-/// The words of the random documents: stop words, forms of one stem,
-/// words alike by a prefix, and sentence and paragraph ends.
+/// The words of the random documents. They are stop words, forms of one
+/// stem, words alike by a prefix, and sentence and paragraph ends.
 const WORDS: [&str; 18] = [
     "the", "and", "of", "jump", "jumped", "jumping", "jumps", "fox", "foxes", "brown", "quick", "quiet", "quilt", "dog", "lazy", ".",
     ".\n\n", "standard",
 ];
 
-/// The patterns each corpus is searched by: words, masks, phrases with
+/// The patterns each corpus is searched by. They are words, masks, phrases with
 /// stop words and optional words, stems, IS ABOUT, proximity, context,
 /// NOT, `&` and `|`, and expansions answered as every row.
 const PATTERNS: [&str; 26] = [

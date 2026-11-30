@@ -1,7 +1,8 @@
-//! \[DESIGN\] A frozen row group written (RULES.md D31, D1148): of rows,
-//! or of a load's columns given as records, each column's chunks made of
-//! its values written, and its zones, Bloom filters, imprints and sketch of
-//! them read where they are (`column.rs`), so either makes the same group.
+//! \[DESIGN\] A frozen row group written (RULES.md D31, D1148), of rows or
+//! of a load's columns given as records. Each column's chunks are made of
+//! its values written, and its zones, Bloom filters, imprints and sketch
+//! of them read where they are (`column.rs`). So either makes the same
+//! group.
 
 use std::borrow::Cow;
 
@@ -17,10 +18,10 @@ use crate::storage::lanes::Records;
 use crate::value::{DataType, Value};
 
 /// \[DESIGN\] (RULES.md D1342) Hangs on each chunk of `columns` the table
-/// of symbols its column's texts were coded by, of `fields`, one shared by
-/// the column's chunks, for the group's header to hold once. It is asked
-/// of the fields after their chunks are written, so a column none of whose
-/// chunks ended coded by its table holds none.
+/// of symbols its column's texts were coded by, of `fields`. One table is
+/// shared by the column's chunks, for the group's header to hold once. It
+/// is asked of the fields after their chunks are written, so a column none
+/// of whose chunks ended coded by its table holds none.
 fn tabled(fields: &[Fields<'_>], columns: &mut [Vec<Zone>]) {
     for (zones, table) in columns.iter_mut().zip(fields.iter().map(Fields::coded_by)) {
         for zone in zones {
@@ -31,20 +32,24 @@ fn tabled(fields: &[Fields<'_>], columns: &mut [Vec<Zone>]) {
 
 impl Group {
     /// Writes `rows`, whose ids are `ids`, a column of each of `types`, as
-    /// a group, in their order.
+    /// a group, in their order. Its rows are in the order of the columns at
+    /// `order`. Those at `bloom` get Bloom filters, and those at `named`
+    /// sketches, if they take them.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the rows are not of the types; -900 if there are too
-    /// many; an error of the pages; nothing written is kept. Its rows are
-    /// in the order of the columns at `order`, those at `bloom` have
-    /// Bloom filters, and those at `named` sketches, if they take them.
+    /// SQLCODE -910 if the rows are not of the types or not one for each id,
+    /// -900 if there are too many, or an error of the pages. Nothing written
+    /// is then kept.
     pub fn write<S: Seal, R: AsRef<[Value]>>(
         pages: &Pages<'_, S>,
         types: &[DataType],
         (ids, rows): (&[RowId], &[R]),
         (order, bloom, named): (&[usize], &[usize], &[usize]),
     ) -> Result<Group> {
+        if ids.len() != rows.len() {
+            return Err(SqlError::new(Code::Api, "[DESIGN] a group's rows are not one for each of its ids"));
+        }
         let fields = (0..types.len())
             .zip(types)
             .map(|(at, t)| Fields::of(t, rows.iter().map(|r| r.as_ref().get(at).unwrap_or(&Value::Null))))
@@ -53,16 +58,17 @@ impl Group {
         Self::write_from(pages, types, (ids, &fields, &columns), (order, bloom, named))
     }
 
-    /// \[DESIGN\] (RULES.md D1148) As `write`, of rows given by column:
-    /// of each of `types`, in order, its values as their type writes them
-    /// in a record, each column's chunks made of its records as they are.
-    /// The group is the one `write` makes of the same rows, byte for byte.
+    /// \[DESIGN\] (RULES.md D1148) As `write`, of rows given by column. For
+    /// each of `types`, in order, its values are given as their type writes
+    /// them in a record, and each column's chunks are made of its records
+    /// as they are. The group is the one `write` makes of the same rows,
+    /// byte for byte.
     ///
     /// # Errors
     ///
-    /// SQLCODE -900 if there are too many; -910 if there is not a column
-    /// of each type, each a value of each id; an error of the pages;
-    /// nothing written is kept.
+    /// SQLCODE -900 if there are too many, -910 if there is not a column of
+    /// each type with a value of each id, or an error of the pages. Nothing
+    /// written is then kept.
     pub fn write_records<S: Seal>(
         pages: &Pages<'_, S>,
         types: &[DataType],
@@ -103,8 +109,9 @@ impl Group {
         let (Some(&first), Some(&last)) = (ids.iter().min(), ids.iter().max()) else {
             return Err(SqlError::new(Code::Api, "[DESIGN] a frozen row group of no rows"));
         };
-        let id_runs = write_ids(pages, ids, written)?;
-        let by_id = write_by_id(pages, ids, written)?;
+        let (id_runs, id_keys) = write_ids(pages, ids, written)?;
+        let (by_id, by_id_keys) = write_by_id(pages, ids, written)?;
+        let keys = if by_id.is_empty() { id_keys } else { by_id_keys };
         let mut columns = if pages.pax {
             pax::write_pax(pages, types, (fields, values, bloom), written)?
         } else {
@@ -114,7 +121,7 @@ impl Group {
         tabled(fields, &mut columns);
         let edges = imprints::put_all(pages, (types, values), &mut columns, written)?;
         let sketches = sketch::put_all(pages, (types, values, named), &mut columns, written)?;
-        // A lengths lane of each VARCHAR column, but in the hybrid layout (RULES.md D1319).
+        // Each VARCHAR column gets a lengths lane, except in the hybrid layout (RULES.md D1319).
         let lanes = if pages.pax { vec![None; types.len()] } else { super::lanes::write(pages, types, fields, written)? };
         let mut group = Group {
             first,
@@ -122,6 +129,7 @@ impl Group {
             rows: count32(values.first().map_or(ids.len(), Column::len))?,
             ids: id_runs,
             by_id,
+            keys,
             columns: columns.into_iter().map(Some).collect(),
             order: order.to_vec(),
             pax: pages.pax,

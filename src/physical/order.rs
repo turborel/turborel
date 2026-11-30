@@ -1,4 +1,4 @@
-//! \[DESIGN\] Join ordering (RULES.md D35): the operands of a product are
+//! \[DESIGN\] Join ordering (RULES.md D35). The operands of a product are
 //! joined in the order estimated to be cheapest, not necessarily the order
 //! of the FROM clause.
 //!
@@ -6,19 +6,21 @@
 //! operands (relations) and the conjuncts of its conditions, then built
 //! again left-deep in a new order, each conjunct over the first product
 //! that has all its columns, under a projection that puts the columns back
-//! in the FROM clause's order. The product's rows are the same; only their
+//! in the FROM clause's order. The product's rows are the same. Only their
 //! order differs, which no ORDER BY asked for. A conjunct is evaluated on
 //! rows of the product it belongs to either way, but on fewer of them, so
 //! no condition of the chain may raise an error (RULES.md D15). One that
 //! can, reading one operand's columns alone, is moved onto that operand,
-//! over a guard, before (`optimizer::PushRaisingFilterIntoProduct`): such
+//! over a guard, before (`optimizer::PushRaisingFilterIntoProduct`). Such
 //! an operand is one relation, evaluated whole wherever it is placed.
 //!
-//! The order: from each relation in turn, the relation joined next is the
-//! one that costs least and yields fewest rows, by a hash join, or by
-//! probes of an index of its table (`physical/indexed.rs`); the cheapest of these
-//! orders is taken if it is estimated cheaper than the FROM clause's by the
-//! gain PLANNER.REORDER_GAIN gives (`CostModel::reorder_gain`). The relation of the first key of the order asked for stays first.
+//! An order is built from each relation in turn. The relation joined next
+//! is the one that costs least and yields fewest rows, by a hash join or
+//! by probes of an index of its table (`physical/indexed.rs`). The
+//! cheapest of these orders is taken if it is estimated cheaper than the
+//! FROM clause's by the gain PLANNER.REORDER_GAIN gives
+//! (`CostModel::reorder_gain`). The relation of the first key of the order
+//! asked for stays first.
 
 use super::PhysicalPlanner;
 use super::cost::HASH_ROW;
@@ -27,7 +29,7 @@ use crate::logical::{Cond, Expr, LogicalPlan, SortKey, and_all, cond_columns, ma
 use crate::optimizer::is_guarded;
 use crate::value::CompOp;
 
-/// One operand of the chain: a plan that is not a product.
+/// One operand of the chain, a plan that is not a product.
 struct Relation<'p> {
     plan: &'p LogicalPlan,
     /// Its first column in the chain's columns, and how many it has.
@@ -117,7 +119,7 @@ impl PhysicalPlanner<'_> {
     }
 
     /// Of each relation, the distinct values of its columns the equalities
-    /// of `conds` read, and the probes of those an index answers: no other
+    /// of `conds` read, and the probes of those an index answers. No other
     /// column is joined by, so no other is probed.
     fn keyed(&self, relations: &mut [Relation<'_>], conds: &[Cond]) {
         let mut keys: Vec<usize> = conds.iter().filter_map(equated).flat_map(|(a, b)| [a, b]).collect();
@@ -140,9 +142,9 @@ fn equated(c: &Cond) -> Option<(usize, usize)> {
     Some((*a, *b))
 }
 
-/// Whether `plan` is a product, or a filter over a chain; not a relation
-/// whose conjuncts that can raise an error are over a guard
-/// (`optimizer::is_guarded`), which is one relation.
+/// Whether `plan` is a product, or a filter over a chain. A filter whose
+/// conjuncts that can raise an error are over a guard
+/// (`optimizer::is_guarded`) is not, as it is one relation.
 fn is_chain(plan: &LogicalPlan) -> bool {
     if let LogicalPlan::Filter { input, .. } = plan {
         return !is_guarded(plan) && is_chain(input);
@@ -150,8 +152,8 @@ fn is_chain(plan: &LogicalPlan) -> bool {
     matches!(plan, LogicalPlan::Product { .. })
 }
 
-/// From each relation in turn (only `first`, if given), the order that
-/// joins next the relation costing least: the cheapest of them.
+/// The cheapest of the orders that start from each relation in turn, or
+/// from `first` alone if given, and join next the relation costing least.
 fn best_order(relations: &[Relation<'_>], conjuncts: &[Conjunct], first: Option<usize>) -> Option<Vec<usize>> {
     let starts: Vec<usize> = first.map_or_else(|| (0..relations.len()).collect(), |f| vec![f]);
     starts
@@ -169,8 +171,8 @@ fn best_order(relations: &[Relation<'_>], conjuncts: &[Conjunct], first: Option<
         .min_by(|a, b| cost(a, relations, conjuncts).total_cmp(&cost(b, relations, conjuncts)))
 }
 
-/// The estimated cost of joining in `order`: the first relation's read,
-/// a row each, then each join's, and the rows it yields.
+/// The estimated cost of joining in `order`. It is the first relation's
+/// read, a row each, then each join's cost and the rows it yields.
 fn cost(order: &[usize], relations: &[Relation<'_>], conjuncts: &[Conjunct]) -> f64 {
     let first = order.first().and_then(|&r| relations.get(r)).map_or(0.0_f64, |r| r.rows);
     first
@@ -180,10 +182,10 @@ fn cost(order: &[usize], relations: &[Relation<'_>], conjuncts: &[Conjunct]) -> 
 }
 
 /// The estimated cost of joining relation `next` to the product of
-/// `placed`, and the rows that yields: a hash join reads `next` and hashes
-/// each row of either side (`HASH_ROW`), if a conjunct equates a column of
-/// each, or each row of the product probes an index of `next`'s, if that
-/// costs less; a nested loop pairs every row.
+/// `placed`, and the rows that yields. If a conjunct equates a column of
+/// each, a hash join reads `next` and hashes each row of either side
+/// (`HASH_ROW`), or each row of the product probes an index of `next`'s,
+/// if that costs less. Otherwise a nested loop pairs every row.
 fn step(placed: &[usize], next: usize, relations: &[Relation<'_>], conjuncts: &[Conjunct]) -> f64 {
     let rows = |order: &[usize]| order.iter().filter_map(|&r| relations.get(r)).map(|r| r.rows).product::<f64>();
     let inner = relations.get(next).map_or(0.0_f64, |r| r.rows);
@@ -213,8 +215,8 @@ fn probed_column(c: &Cond, next: Option<&Relation<'_>>) -> Option<usize> {
 }
 
 /// \[DESIGN\] (RULES.md D1297) The cost of a probe of an index of `next`'s
-/// table by its columns `by` the join equates: the cheapest of its probes
-/// whose columns are all among them; infinite if none is.
+/// table by its columns `by` the join equates. It is the cheapest of its
+/// probes whose columns are all among them, or infinite if none is.
 fn probe_cost(by: &[usize], next: &Relation<'_>) -> f64 {
     let fits = |(columns, _): &&KeyProbe| columns.iter().all(|c| by.contains(c));
     next.probes.iter().filter(fits).map(|(_, cost)| *cost).fold(f64::INFINITY, f64::min)
@@ -230,8 +232,8 @@ fn joined_fraction(placed: &[usize], relations: &[Relation<'_>], conjuncts: &[Co
 }
 
 /// For an equality of two columns of different relations, the fraction of
-/// pairs it keeps: one in as many as the more distinct of its columns has
-/// values, each taken to be a key of its relation if not known.
+/// pairs it keeps. That is one in as many as the more distinct of its
+/// columns has values, each taken to be a key of its relation if not known.
 fn equality_fraction(c: &Cond, relations: &[Relation<'_>]) -> Option<f64> {
     let Cond::Compare(Expr::Column(a), CompOp::Eq, Expr::Column(b)) = c else { return None };
     let of = |column: usize| relations.iter().find(|r| r.has(column));

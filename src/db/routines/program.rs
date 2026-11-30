@@ -1,20 +1,21 @@
-//! [ISO/IEC 9075-4:2006 draft Clause 14] A program the session runs: the
-//! body of a procedure a CALL invokes, a triggered action, or an SQL
+//! [ISO/IEC 9075-4:2006 draft Clause 14] A program the session runs. It is
+//! the body of a procedure a CALL invokes, a triggered action, or an SQL
 //! control statement executed directly (RULES.md D76).
 //!
 //! The program is bound as it runs, a procedure's body once and kept
-//! (`kept.rs`), over a frame of the values of the statement's parameters: the
-//! procedure's SQL parameters, or the action's transition variables, then
-//! its variables. Once it has run, the parameters' values go back, so the
-//! CALL reads its output parameters and the BEFORE trigger its new row.
+//! (`kept.rs`). It runs over a frame of the values of the statement's
+//! parameters, which are the procedure's SQL parameters or the action's
+//! transition variables, then its variables. Once it has run, the
+//! parameters' values go back, so the CALL reads its output parameters
+//! and the BEFORE trigger its new row.
 //!
 //! The session is its host (`exec/program.rs`). Each statement it runs is
 //! the session's, in the scope of the variables and cursors where it is,
 //! and one that may change data is marked as it begins, so it is undone
 //! alone if it fails [ISO/IEC 9075-2:2023 §4.41.5]. Its local cursors are
 //! the session's cursors, named so no `<cursor name>` can name them
-//! (`binder/psm.rs`, `cursor_key`), so a positioned UPDATE or DELETE reads them as
-//! any other. Its diagnostics area is the session's.
+//! (`binder/psm.rs`, `cursor_key`), so a positioned UPDATE or DELETE
+//! reads them as any other. Its diagnostics area is the session's.
 //!
 //! A function whose body is an SQL control statement runs where a query
 //! evaluates it, its host the query's (`program/executor.rs`).
@@ -49,10 +50,9 @@ use crate::params::{Params, RoutineScope};
 use crate::value::Value;
 
 /// [ISO/IEC 9075-2:2023 §4.41.5; ISO/IEC 9075-4:2006 draft §4.10.4]
-/// Whether `stmt` is atomic: undone whole if it fails. CALL, RETURN, a
-/// savepoint's statement [ISO/IEC 9075-2:2023 §4.41.5], a compound
-/// statement not ATOMIC, and the assignment, CASE, FOR, IF, LOOP,
-/// REPEAT and WHILE statements are not.
+/// Whether `stmt` is atomic, so undone whole if it fails. CALL, RETURN, a
+/// savepoint statement, a compound statement not ATOMIC, and the
+/// assignment, CASE, FOR, IF, LOOP, REPEAT and WHILE statements are not.
 pub(in crate::db) fn atomic(stmt: &SqlStatement) -> bool {
     let SqlStatement::Control(c) = stmt else {
         return !matches!(stmt, SqlStatement::Call(_) | SqlStatement::Return(_) | SqlStatement::Savepoint(_));
@@ -90,9 +90,10 @@ pub(super) fn written(stmt: &SqlStatement) -> DataAccess {
 impl Session {
     /// [ISO/IEC 9075-4:2006 draft Clause 14] The SQL control statement, or
     /// SIGNAL or RESIGNAL, `stmt` in `cx`, of the procedure, triggered
-    /// action or session `params` are of: bound and run, the parameters'
-    /// values as it left them. Run directly, of the session's own, it runs
-    /// in a context of its own, as it may end its transaction [§4.10.4].
+    /// action or session `params` are of, bound and run. The parameters'
+    /// values are left as it left them. Run directly, of the session's own,
+    /// it runs in a context of its own, as it may end its transaction
+    /// [§4.10.4].
     ///
     /// # Errors
     ///
@@ -107,7 +108,7 @@ impl Session {
     }
 
     /// `control_statement`, of the body of the procedure `routine` keeps,
-    /// if given: its program as it keeps it (RULES.md D406).
+    /// if given. That body runs as the program it keeps (RULES.md D406).
     fn control_kept(
         &self,
         cx: StatementContext<'_>,
@@ -129,7 +130,7 @@ impl Session {
         let ended = if direct {
             run_program(program, &mut inner, &mut SessionHost::direct(self, cx))?
         } else if let Some(compiled) = routine.and_then(|_| compiled_procedures(cx.st, self).then(|| kept.compiled()).flatten()) {
-            // [DESIGN] RULES.md D841: a procedure's body kept runs compiled.
+            // [DESIGN] A procedure's body kept runs compiled (RULES.md D841).
             compiled::run_compiled((self, cx), (&kept, compiled), &mut inner)?
         } else {
             let kept = routine.is_some().then_some(&kept);
@@ -144,8 +145,8 @@ impl Session {
         }
     }
 
-    /// The program of `stmt`, bound over the frame of `params`: as
-    /// `routine` keeps it, if given (`kept.rs`).
+    /// The program of `stmt`, bound over the frame of `params`. It is the
+    /// one `routine` keeps, if given (`kept.rs`).
     ///
     /// # Errors
     ///
@@ -176,7 +177,7 @@ impl Session {
     }
 
     /// The body `body` of the procedure `routine` keeps, run in `cx` with
-    /// `params`: a statement that is atomic undone alone if it fails, as
+    /// `params`. A body that is atomic is undone alone if it fails, as
     /// CALL is not atomic [ISO/IEC 9075-2:2023 §4.41.5]. A control
     /// statement runs as the program `routine` keeps.
     ///
@@ -244,8 +245,8 @@ impl Session {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §4.41.5] What `run` gives in `cx`: undone alone
-/// if it fails, if it is `atomic`.
+/// [ISO/IEC 9075-2:2023 §4.41.5] What `run` gives in `cx`. If it is
+/// `atomic`, it is undone alone if it fails.
 fn marked(cx: StatementContext<'_>, atomic: bool, run: impl FnOnce() -> Result<Completion>) -> Result<Completion> {
     if !atomic {
         return run();
@@ -293,5 +294,5 @@ pub(super) fn step_command(step: &Step) -> Command {
 
 /// Whether `step` is GET DIAGNOSTICS, which leaves the area as it was.
 pub(super) fn diagnostics(step: &Step) -> bool {
-    matches!(step, Step::Statement(c) if matches!(c.statement(), SqlStatement::GetDiagnostics(_)))
+    if let Step::Statement(c) = step { matches!(c.statement(), SqlStatement::GetDiagnostics(_)) } else { false }
 }

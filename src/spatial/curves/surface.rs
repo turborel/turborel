@@ -2,8 +2,8 @@
 //! (DIS, SC32 N2593) §8.1.2 to §8.1.7, with arcs taken exactly. Each ring
 //! is a fan of triangles from one reference point to its pieces' end
 //! points, plus the region between each piece and its chord. A conic
-//! piece's region is an affine image of a circular segment: area
-//! det(U, V) (θ - sin θ)/2 and centroid 4 sin³(θ/2) / (3 (θ - sin θ))
+//! piece's region is an affine image of a circular segment. Its area is
+//! det(U, V) (θ - sin θ)/2 and its centroid lies 4 sin³(θ/2) / (3 (θ - sin θ))
 //! out along the middle angle. Other pieces' regions are integrated.
 //! Rings carry vector areas, so the 3D methods use the plane's normal.
 
@@ -33,7 +33,7 @@ pub struct Moments {
     pub moment: V3,
 }
 
-/// The paths of a polygon's rings, exterior first; none when empty.
+/// The paths of a polygon's rings, exterior first, none when empty.
 ///
 /// # Errors
 ///
@@ -54,7 +54,7 @@ pub fn rings<G: Geodesy>(curves: &[Curve], geo: &G) -> Result<Option<Vec<Path>>>
     Ok(Some(out))
 }
 
-/// The vector area of a ring: half its integral of c × dc.
+/// The vector area of a ring, half its integral of c × dc.
 ///
 /// # Errors
 ///
@@ -105,8 +105,8 @@ pub fn moments<G: Geodesy>(ring: &Path, reference: V3, normal: V3, metric: Metri
     Ok(Moments { area: area.value(), moment: moment.map(Sum::value) })
 }
 
-/// The piece's triangle and region, each as area and centroid; a
-/// region with no area is given with its moment folded in.
+/// The piece's triangle and region, each as area and centroid. A region
+/// with no area weighs nothing in the moment.
 fn piece_moments<G: Geodesy>(piece: &Piece, reference: V3, normal: V3, metric: Metric, geo: &G) -> Result<[(f64, V3); 2]> {
     let (c0, c1) = ends(piece, reference, metric, geo)?;
     let triangle = (HALF * dot(cross(c0, c1), normal), scale(add(c0, c1), THIRD));
@@ -153,7 +153,7 @@ fn ends<G: Geodesy>(piece: &Piece, reference: V3, metric: Metric, geo: &G) -> Re
     Ok((sub(lay(piece.point(lo, geo)?, metric), r), sub(lay(piece.point(hi, geo)?, metric), r)))
 }
 
-/// `v` in the metric's space: its z dropped for the plane.
+/// `v` in the metric's space, its z dropped for the plane.
 fn lay(v: V3, metric: Metric) -> V3 {
     match metric {
         Metric::Plane => flat(v),
@@ -194,7 +194,7 @@ pub fn normal<G: Geodesy>(exterior: &Path, metric: Metric, geo: &G) -> Result<V3
 }
 
 /// ST_Area (`Metric::Plane`) or ST_3DArea of a curve polygon, §8.1.2,
-/// §8.1.3: the exterior's area less the interiors'.
+/// §8.1.3, the exterior's area less the interiors'.
 ///
 /// # Errors
 ///
@@ -229,8 +229,8 @@ pub fn polygon<G: Geodesy>(paths: &[Path], metric: Metric, geo: &G) -> Result<Mo
     Ok(Moments { area: area.value(), moment })
 }
 
-/// ST_Perimeter (`Metric::Plane`) or ST_3DPerimeter, §8.1.4, §8.1.5:
-/// the length of every ring.
+/// ST_Perimeter (`Metric::Plane`) or ST_3DPerimeter, §8.1.4, §8.1.5, the
+/// length of every ring.
 ///
 /// # Errors
 ///

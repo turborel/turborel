@@ -2,8 +2,8 @@
 //! does not decide them alone (RULES.md D85). At the cell's reference
 //! point the sweep knows every ring's parity, and rings without edges in
 //! the cell have the same parity at every point of it. So a polygon none
-//! of whose rings touch the cell holds all of it or none: if one holds it,
-//! the cell is interior. A polygon whose shell does not touch the cell and
+//! of whose rings touch the cell holds all of it or none, and if one holds
+//! it, the cell is interior. A polygon whose shell does not touch the cell and
 //! does not hold it holds none of the cell, so it is left out. For each
 //! other polygon a record keeps whether its shell touches the cell or holds
 //! it, the first of its holes, in order, that holds the cell without
@@ -11,10 +11,10 @@
 //! point. A point is then located from those rings' edges near it, and the
 //! polygons combined as exact location combines them (`path.rs`).
 //!
-//! A record is a sequence of words: the number of polygons, then for each
-//! its shell's word, its first holding hole's ring or `NO_HOLE`, the count
-//! of its touching rings, and each of those rings' index times two plus its
-//! parity, in ring order.
+//! A record is a sequence of words. The first is the number of polygons.
+//! Then for each polygon come its shell's word, its first holding hole's
+//! ring or `NO_HOLE`, the count of its touching rings, and each of those
+//! rings' index times two plus its parity, in ring order.
 
 use super::{BOUNDARY, EXTERIOR, INTERIOR, NEAR_SEVERAL, Parity};
 
@@ -23,9 +23,9 @@ pub(super) const SHELL_TOUCHES: u32 = 0;
 pub(super) const SHELL_HOLDS: u32 = 1;
 /// No hole of the polygon holds the cell without touching it.
 pub(super) const NO_HOLE: u32 = u32::MAX;
-/// The most rings a record keeps: one bit each in a word.
+/// The most rings a record keeps, one bit each in a 64-bit word (`path.rs`).
 pub(super) const MOST_RINGS: usize = 64;
-/// Holes searched for the first that holds the cell; a polygon with more
+/// Holes searched for the first that holds the cell. A polygon with more
 /// leaves such a cell to the exact edge tests.
 const MOST_HOLES: usize = 1_024;
 
@@ -75,7 +75,7 @@ impl Records {
 }
 
 /// Writes the record of a cell the sorted rings `rings` touch and returns
-/// its state; none if it cannot be written.
+/// its state. None if it cannot be written.
 fn record(parity: &Parity<'_>, rings: &[usize], words: &mut Vec<u32>) -> Option<u8> {
     if rings.len() > MOST_RINGS {
         return None;
@@ -110,7 +110,7 @@ fn record(parity: &Parity<'_>, rings: &[usize], words: &mut Vec<u32>) -> Option<
 }
 
 /// The first hole of `polygon`, in order, that holds the cell without
-/// touching it; `NO_HOLE` when its odd holes all touch it, as their count
+/// touching it. `NO_HOLE` when its odd holes all touch it, as their count
 /// shows without a search.
 fn first_holding_hole(parity: &Parity<'_>, polygon: usize, rings: &[usize], odd_holes: usize) -> Option<u32> {
     let odd_touching =

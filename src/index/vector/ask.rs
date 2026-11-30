@@ -1,15 +1,17 @@
 //! \[EXTENSION\] What an approximate search asks of an engine, from the
 //! query's `Approximation` (the vector design document §9.2, R9.3, R9.4,
-//! R13.2): the rows wanted, the candidate list of a graph (DiskANN's L,
-//! HNSW's ef), DiskANN's beam width, IVF's probes, a radius.
+//! R13.2). It asks the rows wanted, the candidate list of a graph
+//! (DiskANN's L, HNSW's ef), DiskANN's beam width, IVF's probes, and a
+//! radius.
 //!
 //! A query's own search list or probes, or VECTOR.SEARCH_LIST and
 //! VECTOR.BEAM_WIDTH, which the planner puts there, come first. Else a
 //! TARGET ACCURACY is mapped to them, \[DESIGN\] as the share of the
-//! candidates a search may miss: a list of `first × 100 / (101 −
-//! accuracy)`, about nine times the rows at 90%, fifty at 99%; probes in
-//! the same proportion, a 90% target scanning about one list in nine,
-//! near IVF's default of one in eight. Else the index's own option. A
+//! candidates a search may miss. The list is `first × 100 / (101 −
+//! accuracy)`, about nine times the rows at 90% and fifty at 99%. The
+//! probes are in the same proportion, so a 90% target scans about one
+//! list in nine, near IVF's default of one in eight. Else the index's own
+//! option serves. A
 //! widened search (R9.3) multiplies the list and the probes, and a
 //! post-filter's selectivity divides the rows the engine is asked for.
 
@@ -17,15 +19,15 @@ use crate::index::{Approximation, FilterHint};
 
 /// A percentage's whole.
 const PERCENT: usize = 100;
-/// One past it: an accuracy of 100% maps to a hundred times the rows.
+/// One past it, so an accuracy of 100% maps to a hundred times the rows.
 const PAST_PERCENT: usize = 101;
 /// The lists a search scans at an accuracy's share of `PERCENT`, divided
-/// by this: about one in nine at 90%.
+/// by this, about one in nine at 90%.
 const PROBE_SHARE: usize = 80;
 /// The most candidates a search asks for, as DISKANN.SEARCH_LIST's and
 /// HNSW.EF_SEARCH's greatest.
 pub(crate) const MOST_LIST: usize = 10_000;
-/// The least share of rows a post-filter is taken to keep: below it the
+/// The least share of rows a post-filter is taken to keep. Below it the
 /// rows asked would pass `MOST_LIST`.
 const LEAST_SHARE: f64 = 0.001;
 
@@ -35,7 +37,7 @@ const LEAST_SHARE: f64 = 0.001;
 pub(crate) struct Ask {
     /// The rows the query asks for.
     pub(crate) first: usize,
-    /// The rows the engine is asked for: `first`, over a post-filter's
+    /// The rows the engine is asked for, `first` over a post-filter's
     /// share.
     pub(crate) wanted: usize,
     search_list: Option<u32>,
@@ -77,34 +79,35 @@ impl Ask {
     }
 
     /// This request of an index whose TARGET_ACCURACY is `accuracy`, none
-    /// if its own list or probes are set (`options.rs`): a search that
+    /// if its own list or probes are set (`options.rs`). A search that
     /// sets neither its list nor its accuracy aims at it (R9.4, R10.2).
     pub(crate) fn of_index(self, accuracy: Option<u8>) -> Ask {
         Ask { index_accuracy: accuracy, ..self }
     }
 
-    /// The accuracy aimed at: the query's, else the index's.
+    /// The accuracy aimed at, the query's, else the index's.
     fn aim(&self) -> Option<u8> {
         self.accuracy.or(self.index_accuracy)
     }
 
-    /// The candidate list: the query's, else its accuracy's, else the
-    /// index's accuracy's, else the index's `own`; widened, at least the
-    /// rows wanted, at most `MOST_LIST`.
+    /// The candidate list. It is the query's, else its accuracy's, else
+    /// the index's accuracy's, else the index's `own`. It is widened, at
+    /// least the rows wanted, and at most `MOST_LIST`.
     pub(crate) fn list(&self, own: usize) -> usize {
         let base = match (self.search_list, self.aim()) {
-            (Some(list), _) => usize::try_from(list).unwrap_or(MOST_LIST),
+            (Some(list), None | Some(_)) => usize::try_from(list).unwrap_or(MOST_LIST),
             (None, Some(accuracy)) => self.wanted.saturating_mul(PERCENT).checked_div(missed(accuracy)).unwrap_or(MOST_LIST),
             (None, None) => own,
         };
         base.saturating_mul(self.widening()).max(self.wanted).min(MOST_LIST.max(self.wanted))
     }
 
-    /// The lists scanned of `lists`: the query's, else its accuracy's,
-    /// else none for the index's own; widened, at most `lists`.
+    /// The lists scanned of `lists`. They are the query's, else its
+    /// accuracy's or the index's, else the index's `own`. They are
+    /// widened, at least 1, and at most `lists`.
     pub(crate) fn probes(&self, lists: usize, own: usize) -> usize {
         let base = match (self.probes, self.aim()) {
-            (Some(probes), _) => usize::try_from(probes).unwrap_or(lists),
+            (Some(probes), None | Some(_)) => usize::try_from(probes).unwrap_or(lists),
             (None, Some(accuracy)) => {
                 lists.saturating_mul(PERCENT).checked_div(missed(accuracy).saturating_mul(PROBE_SHARE)).unwrap_or(lists).max(1)
             }
@@ -126,8 +129,8 @@ fn missed(accuracy: u8) -> usize {
 /// `first` over `share`, rounded up, at most `MOST_LIST`.
 fn rows_over(first: usize, share: f64) -> usize {
     let mut rows = first;
-    // Doubled up to the share's inverse: no float converts to an integer
-    // without a cast (R-NUM-2).
+    // Doubled up to the share's inverse, because no float converts to an
+    // integer without a cast (R-NUM-2).
     let mut kept = share;
     while kept < 1.0_f64 && rows < MOST_LIST {
         rows = rows.saturating_mul(2);
@@ -137,7 +140,7 @@ fn rows_over(first: usize, share: f64) -> usize {
 }
 
 /// How far a share times a hundred may sit above a whole percentage and
-/// round to it: a product's rounding error.
+/// round to it, a product's rounding error.
 const ROUNDING: f64 = 1e-9;
 
 /// `share`, a fraction, as a whole percentage, at least 1.

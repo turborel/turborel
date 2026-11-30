@@ -1,6 +1,6 @@
-//! The file manager (RULES.md D56): a database's files opened through it,
-//! no more open at once than FILES.MAX_OPEN, the one used least recently
-//! closed and opened again as needed, each shown in
+//! The file manager (RULES.md D56). A database's files are opened through
+//! it, no more open at once than FILES.MAX_OPEN. The one used least
+//! recently is closed and opened again as needed. Each is shown in
 //! INFORMATION_SCHEMA.FILES to the database's owner.
 
 use std::sync::{Arc, Mutex};
@@ -18,10 +18,10 @@ use turborel::value::{Decimal, Value};
 use crate::common::{Kept, Scratch, os, rows, small_segments};
 use crate::faults::{FaultyFs, Op, Rule};
 
-/// Verifies: [DESIGN] RULES.md D56, D36: a database of more files than
+/// Verifies: [DESIGN] RULES.md D56, D36. A database of more files than
 /// FILES.MAX_OPEN, its log and its older rows' in many small segments,
-/// works as any: what it writes is read back, through a checkpoint and a
-/// close and an open again; no more than the limit are open at once; and
+/// works as any. What it writes is read back, through a checkpoint and a
+/// close and an open again. No more than the limit are open at once.
 /// INFORMATION_SCHEMA.FILES shows its owner each file, of its kind, and
 /// another user none.
 #[test]
@@ -52,7 +52,7 @@ fn a_database_of_more_files_than_its_limit() {
     assert!(files > 4 && open_now <= 4, "{files} files, {open_now} open");
     let kinds = shown("SELECT DISTINCT KIND FROM INFORMATION_SCHEMA.FILES ORDER BY KIND");
     assert!(["CATALOG", "DATA", "LOG", "UNDO"].iter().all(|k| kinds.contains(&(*k).to_owned())), "{kinds:?}");
-    // As the Operator's Guide shows it.
+    // As the Operator's Guide shows it (`doc/operator/03-databases.md`).
     assert!(shown("SELECT KIND, CLASS, COUNT(*) FROM INFORMATION_SCHEMA.FILES GROUP BY KIND, CLASS").len() >= 4);
     assert_eq!(rows(&db.session("OTHER"), "SELECT COUNT(*) FROM INFORMATION_SCHEMA.FILES"), Ok(vec!["0".into()]));
     a.commit().unwrap();
@@ -66,8 +66,8 @@ fn a_database_of_more_files_than_its_limit() {
     assert_eq!(rows(&again.session("A"), "SELECT COUNT(*) FROM T WHERE S = 'changed'"), Ok(vec!["400".into()]));
 }
 
-/// Verifies: [DESIGN] RULES.md D56: on Unix, the directories and files a
-/// database makes are its user's alone: directories 0700, files 0600.
+/// Verifies: [DESIGN] RULES.md D56. On Unix, the directories and files a
+/// database makes are its user's alone, directories 0700 and files 0600.
 #[cfg(unix)]
 #[test]
 fn files_made_are_their_users_alone() {
@@ -93,9 +93,10 @@ fn files_made_are_their_users_alone() {
     assert!(seen > 3, "the directory, and its files: {seen}");
 }
 
-/// Verifies: [DESIGN] RULES.md D56: closing a database removes the spill
-/// files left in its `tmp/` before it gives up its directory, and, every
-/// file closed, tells of none left: its last event is that it closed.
+/// Verifies: [DESIGN] RULES.md D56. Closing a database removes the spill
+/// files left in its `tmp/` before it gives up its directory. With every
+/// file closed, it tells of none left, and its last event is that it
+/// closed.
 #[test]
 fn closing_removes_spill_files_and_closes_every_file() {
     let scratch = Scratch::new("file-close");
@@ -156,7 +157,7 @@ pub(crate) fn keeping() -> (Box<Keeping>, Given) {
     (Box::new(engine), host)
 }
 
-/// Verifies: [DESIGN] RULES.md D56, `Host::files`: a plug-in keeps files of
+/// Verifies: [DESIGN] RULES.md D56, `Host::files`. A plug-in keeps files of
 /// its own in a directory of its name, under the database's `plugins/`
 /// once it is kept in a directory, though given before it opened, shown
 /// in INFORMATION_SCHEMA.FILES as PLUGIN; in memory for a database kept in
@@ -189,13 +190,13 @@ fn plug_ins_keep_files_of_their_own() {
     assert_eq!(refused("fine_name-1"), None);
 }
 
-/// Verifies: [DESIGN] RULES.md D56, D30: over the operating system's file
+/// Verifies: [DESIGN] RULES.md D56, D30. Over the operating system's file
 /// system, a file with writes not yet synced whose sync fails as it is to
 /// be closed for another stays open, its failure told, until a sync of it
-/// succeeds and it is closed; its next sync, opened again, returns that
+/// succeeds and it is closed. Opened again, its next sync returns that
 /// failure, though the fault has passed, so no sync stands for the writes
-/// lost; the one after succeeds, and what was written is there. Regression
-/// test (R-TEST-7): the file was closed unsynced, and a sync of it opened
+/// lost. The one after succeeds, and what was written is there. Regression
+/// test (R-TEST-7). The file was closed unsynced, and a sync of it opened
 /// again succeeded.
 #[test]
 fn a_failed_sync_before_closing_fails_the_files_next_sync() {

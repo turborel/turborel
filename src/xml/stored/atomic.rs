@@ -1,8 +1,8 @@
-//! An atomic item of a stored value (RULES.md D106): its type's tag, its
-//! canonical lexical form, of a qualified name its namespace URI, then
+//! An atomic item of a stored value (RULES.md D106). It is its type's tag,
+//! its canonical lexical form, of a qualified name its namespace URI, then
 //! whether it is of a user-defined atomic type, and if so that type's name
-//! [XQueryDM §2.6.1, §3.3.1.2]; and the names of the stored form, written
-//! and read alike wherever they are.
+//! [XQueryDM §2.6.1, §3.3.1.2]. The names of the stored form are here too,
+//! written and read alike wherever they are.
 
 use std::sync::Arc;
 
@@ -14,13 +14,13 @@ use crate::xml::sequence::{Atomic, AtomicType};
 use crate::xml::tree::QName;
 
 /// What follows an atomic item's lexical form, and its namespace URI of a
-/// qualified name: none, of a value of a built-in type.
+/// qualified name, of a value of a built-in type. Nothing more follows.
 const BUILT_IN: u8 = 0;
 /// A user-defined atomic type's name.
 const USER_DEFINED: u8 = 1;
 
-/// `name` written: its flags, its prefix and namespace URI if it has them,
-/// and its local name.
+/// `name` written as its flags, its prefix and namespace URI if it has
+/// them, and its local name.
 pub(super) fn put_name(out: &mut Vec<u8>, name: &QName) {
     out.put_u8(if name.prefix.is_some() { HAS_PREFIX } else { 0 } | if name.uri.is_some() { HAS_URI } else { 0 });
     if let Some(prefix) = &name.prefix {

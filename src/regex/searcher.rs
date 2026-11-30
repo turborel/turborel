@@ -1,12 +1,12 @@
 //! \[DESIGN\] (RULES.md D1188) Searches of one regular expression over
 //! text after text. A search first asks the expression's automaton
-//! (`regex/dfa.rs`), if it has one, where the match ends: a text with no
+//! (`regex/dfa.rs`), if it has one, where the match ends. A text with no
 //! match is done there, and so is a search that asks only whether there
 //! is one. What a match's groups captured is then found by the matcher
 //! that marks (`regex/bounded.rs`), reading no further than that end, or
 //! by the matcher of threads past its marks. The automaton's states are
 //! kept from one text to the next, so a searcher lives as long as the
-//! texts it is given: a call over a vector of texts makes one for the
+//! texts it is given. A call over a vector of texts makes one for the
 //! vector. A search of one text alone makes no automaton.
 //!
 //! \[DESIGN\] (RULES.md D1189) A search leaves where its match's groups
@@ -16,19 +16,19 @@
 //!
 //! Before a search that asks what was captured, the automaton is a pass
 //! more over a text that matches, and the whole search of one that does
-//! not. On `bench/regex.rs` what the pass costs the texts that match and
-//! what it saves those that do not balance where about half the texts
-//! have no match. So the searcher counts what its
-//! searches for captures found, a window of them at a time, and asks the
-//! automaton first only while at least half of the last window found
-//! none. A search that asks only whether there is a match always asks it.
+//! not. What the pass costs the texts that match and what it saves those
+//! that do not balance where about half the texts have no match (RULES.md
+//! D1188). So the searcher counts what its searches for captures found, a
+//! window of them at a time, and asks the automaton first only while at
+//! least half of the last window found none. A search that asks only
+//! whether there is a match always asks it.
 //!
 //! \[DESIGN\] (RULES.md D1292) A searcher done leaves what it kept, its
 //! automaton, its count of what its searches found and its scratch, with
 //! its expression (`Leavings`), and the next searcher of that expression
 //! takes them up. A call over vectors makes a searcher a vector, so the
-//! automaton's states and the window's verdict now last the column, not
-//! the vector.
+//! automaton's states and the window's verdict last the column, not the
+//! vector.
 
 use std::sync::Mutex;
 
@@ -51,8 +51,8 @@ pub struct Searcher<'r> {
 }
 
 /// \[DESIGN\] (RULES.md D1292) What a searcher done leaves for the next
-/// of its expression: its automaton, if it has one still, what its last
-/// window of searches found, and its scratch.
+/// of its expression. That is its automaton, if it has one still, what its
+/// last window of searches found, and its scratch.
 pub(super) struct Left {
     pub(super) dfa: Option<dfa::Dfa>,
     pub(super) found: Found,
@@ -106,17 +106,17 @@ impl Drop for Searcher<'_> {
 /// \[DESIGN\] (RULES.md D1188) The searches for captures a searcher counts
 /// before it decides again whether the automaton is asked first. The
 /// share of them that found none is known from n searches to within
-/// 1/(2√n), its standard error near one half: of 64, one sixteenth, so a
-/// share under three eighths or over five eighths, two errors from the
-/// half that decides, is taken for the other side of it about once in
-/// forty windows, and between those the two ways cost nearly the same.
-/// A window is one thirty-second of a vector's rows
-/// (`storage::BATCH_ROWS`), so what the first window of a vector costs by
-/// asking unasked is within a few hundredths of the vector's searches.
+/// 1/(2√n), its standard error near one half. Of 64 that is one sixteenth.
+/// So a share under three eighths or over five eighths, two errors from
+/// the half that decides, is taken for the other side of it about once in
+/// forty windows. Between those the two ways cost nearly the same. A
+/// window is one thirty-second of a vector's rows (`storage::BATCH_ROWS`),
+/// so the first window of a vector, which asks unasked, costs a few
+/// hundredths of the vector's searches at most.
 const WINDOW: u32 = 64;
 
 /// How many searches for captures of the window being counted there were,
-/// how many found no match, and whether the automaton is asked first: at
+/// how many found no match, and whether the automaton is asked first. At
 /// first it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Found {
@@ -133,8 +133,8 @@ impl Default for Found {
 
 impl Found {
     /// Counts a search that found a match, or `none`, and at the end of a
-    /// window decides whether the next asks the automaton first: if at
-    /// least half found none.
+    /// window decides whether the next asks the automaton first. It does if
+    /// at least half found none.
     fn count(&mut self, none: bool) {
         self.searches = self.searches.saturating_add(1);
         self.none = self.none.saturating_add(u32::from(none));
@@ -315,7 +315,7 @@ impl Searcher<'_> {
     }
 }
 
-// Unit tests: a searcher against the first matchers over a corpus
+// Unit tests of a searcher against the matchers alone over a corpus
 // (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

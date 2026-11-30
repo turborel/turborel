@@ -1,12 +1,12 @@
 //! \[DESIGN\] The fraction of rows a condition keeps, its selectivity
-//! (RULES.md D31): from the table's statistics, which its engine gives as
+//! (RULES.md D31). From the table's statistics, which its engine gives as
 //! far as its layout tells it (`stats.rs`), and from defaults for what
 //! they do not answer. A conjunction is estimated as one
-//! (`estimate/conjunction.rs`, RULES.md D382): its conjuncts on one column
-//! as a range, equalities an index's key answers by its distinct keys,
-//! conjuncts that go together on the table's sample of rows
-//! (`estimate/sampled.rs`), the rest by exponential backoff
-//! (`estimate/backoff.rs`). A LIKE of a prefix is a range
+//! (`estimate/conjunction.rs`, RULES.md D382). Its conjuncts on one column
+//! are taken as a range. Equalities an index's key answers are taken by its
+//! distinct keys. Conjuncts that go together are taken on the table's
+//! sample of rows (`estimate/sampled.rs`). The rest are combined by
+//! exponential backoff (`estimate/backoff.rs`). A LIKE of a prefix is a range
 //! (`estimate/like.rs`). Disjuncts are taken as independent.
 
 mod backoff;
@@ -28,7 +28,7 @@ use crate::value::{CompOp, Value};
 
 use super::CostModel;
 
-/// What an estimate knows: a table's statistics, if any, and the cost
+/// What an estimate knows, a table's statistics, if any, and the cost
 /// model's guesses for what they do not tell.
 #[derive(Clone, Copy)]
 pub struct Known<'a> {
@@ -67,7 +67,8 @@ fn of_cond(cond: &Cond, known: Known<'_>) -> f64 {
         // A pattern of a prefix restricts to its range; any other as an
         // order comparison does, by default.
         Cond::Like(..) => like::selectivity(cond, known).unwrap_or(guess.range_selectivity),
-        // A subquery's result is not known before it runs.
+        // A subquery's result is not known before it runs. Nor is the truth
+        // of an IS test or of a boolean value, so each takes the default.
         Cond::Exists(_) | Cond::Unique(..) | Cond::Match { .. } | Cond::Is(..) | Cond::Value(_) => guess.range_selectivity,
         Cond::IsNull(e, not) => {
             let column = if let Expr::Column(c) = e { Some(*c) } else { None };
@@ -108,7 +109,7 @@ fn default_compare(op: CompOp, guess: &CostModel) -> f64 {
     }
 }
 
-// Unit tests: a conjunction on the sample, by ranges and by backoff
+// Unit tests of a conjunction on the sample, by ranges and by backoff
 // (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

@@ -1,11 +1,11 @@
-//! \[DESIGN\] An outer join as a range join (RULES.md D580): a LEFT join
-//! whose left rows search its right operand sorted, each left row no pair
-//! is kept of given with nulls [ISO/IEC 9075:1992 §7.5 GR1c, GR3-GR5]; a RIGHT join
-//! as the LEFT one of its operands swapped, put back in order by a
-//! projection. A FULL join keeps the right's unmatched rows too, which no
+//! \[DESIGN\] An outer join as a range join (RULES.md D580). A LEFT join's
+//! left rows search its right operand sorted, and each left row no pair is
+//! kept of is given with nulls [ISO/IEC 9075:1992 §7.5 GR1c, GR3-GR5]. A
+//! RIGHT join is the LEFT one of its operands swapped, put back in order by
+//! a projection. A FULL join keeps the right's unmatched rows too, which no
 //! search finds, and stays as it is (`physical/join.rs`). The whole `<join
 //! condition>` must be unable to raise, so no conjunct is an operand's own
-//! (`Plan::OuterJoin`): each is judged only of the pairs it is of.
+//! (`Plan::OuterJoin`). Each is judged only of the pairs it is of.
 
 use super::planned::{Made, range_plan};
 use crate::logical::{Cond, LogicalPlan, OuterJoin};
@@ -21,8 +21,8 @@ impl PhysicalPlanner<'_> {
         (kind, cond): (OuterJoin, &Cond),
         (left, right): (&LogicalPlan, &LogicalPlan),
     ) -> Option<Built> {
-        // The preserved operand searches: the left of a LEFT join, the
-        // right of a RIGHT one, as the left of the join swapped.
+        // The preserved operand searches. That is the left of a LEFT join,
+        // and the right of a RIGHT one, as the left of the join swapped.
         let (probe, build) = match kind {
             OuterJoin::Left => (left, right),
             OuterJoin::Right => (right, left),

@@ -1,4 +1,4 @@
-//! \[EXTENSION\] The routine debugger (RULES.md D1003 to D1012): one
+//! \[EXTENSION\] The routine debugger (RULES.md D1003 to D1014). One
 //! session attached to another stops its procedures, functions and
 //! triggered actions at breakpoints, steps through them, reads their call
 //! stack and their frames' values, and lets the target go on as it
@@ -17,8 +17,8 @@ use turborel::value::{Decimal, Value};
 /// How long a test waits for an event that comes.
 const COMES: Duration = Duration::from_secs(20);
 
-/// Schema A, owned by A: T (K), procedures P and Q, function F, P's lines
-/// numbered from its CREATE's.
+/// Schema A, owned by A, with T (K), procedures P and Q, and function F.
+/// P's lines are numbered from its CREATE's.
 fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
@@ -63,8 +63,8 @@ fn named(ident: &str) -> QualifiedName {
 }
 
 /// A target session of `user` on a thread of its own, its handle, and the
-/// word that has it run `sql` and commit: it returns the SQLCODE of the
-/// first that failed, if one did.
+/// word that has it run `sql` and commit. The thread returns the SQLCODE
+/// of the first of them that failed, if one did.
 fn target(db: &Database, user: &str, sql: &'static str) -> (DebugTarget, Sender<()>, JoinHandle<Option<i32>>) {
     let (db, user) = (db.clone(), user.to_owned());
     let (handle, held) = channel();
@@ -96,6 +96,7 @@ fn value(f: &Frame, name: &str) -> String {
     f.parameters.iter().chain(&f.variables).find(|n| n.name == name).map(|n| n.value.to_string().trim().to_owned()).unwrap()
 }
 
+/// The exact number `n`.
 fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
@@ -110,7 +111,7 @@ fn keys(s: &Session) -> Vec<String> {
     out
 }
 
-/// Verifies: [EXTENSION] RULES.md D1003, D1007: a breakpoint by line
+/// Verifies: [EXTENSION] RULES.md D1003, D1007. A breakpoint by line
 /// pauses the target there, its frame showing the routine, the place, the
 /// parameters, the variables and the cursors with their values; continued,
 /// it runs to its end as if never paused.
@@ -137,7 +138,7 @@ fn a_breakpoint_pauses_and_shows_the_frame() {
     assert_eq!(keys(&a), ["11", "12", "110"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1007: stepping into a CALL pauses in
+/// Verifies: [EXTENSION] RULES.md D1007. Stepping into a CALL pauses in
 /// the procedure called, its frame atop its caller's; out of it, at the
 /// caller's next statement; over a statement that invokes a function, at
 /// the next of the same frame; into it, in the function's own frame.
@@ -170,7 +171,7 @@ fn steps_go_into_over_and_out_of_calls() {
     assert_eq!(keys(&a), ["11", "12", "110"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1007: stepping over a CALL pauses at
+/// Verifies: [EXTENSION] RULES.md D1007. Stepping over a CALL pauses at
 /// the caller's next statement, the procedure called run whole.
 #[test]
 fn a_step_over_a_call_runs_it_whole() {
@@ -188,7 +189,7 @@ fn a_step_over_a_call_runs_it_whole() {
     assert_eq!(thread.join().unwrap(), None);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1006: a prepared CALL, which runs its
+/// Verifies: [EXTENSION] RULES.md D1006. A prepared CALL, which runs its
 /// procedure compiled, runs it interpreted while a debugger is attached,
 /// so a breakpoint pauses it; detached, it runs compiled again.
 #[test]
@@ -220,7 +221,7 @@ fn a_compiled_call_pauses_interpreted() {
     assert_eq!(keys(&a), ["2", "3", "11", "12", "21", "22"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1009: a conditional breakpoint pauses
+/// Verifies: [EXTENSION] RULES.md D1009. A conditional breakpoint pauses
 /// only where its condition is true of the frame.
 #[test]
 fn a_conditional_breakpoint_pauses_where_it_holds() {
@@ -236,7 +237,7 @@ fn a_conditional_breakpoint_pauses_where_it_holds() {
     assert_eq!(thread.join().unwrap(), None);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1011: a pause past
+/// Verifies: [EXTENSION] RULES.md D1011. A pause past
 /// DEBUGGER.PAUSE_TIMEOUT_MS goes on by itself, and the debugger is told.
 #[test]
 fn a_pause_times_out() {
@@ -254,7 +255,7 @@ fn a_pause_times_out() {
     assert_eq!(debugger.resume(Action::Continue).unwrap_err().sqlstate(), SqlState::DEBUGGER, "no longer paused");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1010: a debugger detached, or dropped
+/// Verifies: [EXTENSION] RULES.md D1010. A debugger detached, or dropped
 /// as its connection is, lets its paused target go on, as if never
 /// debugged; the target's next debugger may attach.
 #[test]
@@ -279,7 +280,7 @@ fn detaching_or_dropping_lets_the_target_go_on() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D1010: the target session ending tells
+/// Verifies: [EXTENSION] RULES.md D1010. The target session ending tells
 /// its debugger, which waits no more.
 #[test]
 fn the_target_ending_ends_the_debugger() {
@@ -294,7 +295,7 @@ fn the_target_ending_ends_the_debugger() {
     assert!(debugger.wait(&a, COMES).unwrap().is_none(), "nothing more comes");
 }
 
-/// Verifies: [EXTENSION] RULES.md D1010: a paused statement cancelled
+/// Verifies: [EXTENSION] RULES.md D1010. A paused statement cancelled
 /// fails as cancelled (SQLCODE -920), and the debugger is told.
 #[test]
 fn a_paused_statement_is_cancelled() {
@@ -310,7 +311,7 @@ fn a_paused_statement_is_cancelled() {
     assert_eq!(thread.join().unwrap(), Some(-920));
 }
 
-/// Verifies: [EXTENSION] RULES.md D1008: a debugger whose user holds no
+/// Verifies: [EXTENSION] RULES.md D1008. A debugger whose user holds no
 /// DEBUG on a routine sets no breakpoint in it, and steps over its frames,
 /// which show its name alone; DEBUG granted, it may.
 #[test]
@@ -335,7 +336,27 @@ fn a_debugger_sees_into_what_it_may_debug() {
     assert_eq!(thread.join().unwrap(), None);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1004, D1008: a triggered action pauses
+/// Verifies: [EXTENSION] RULES.md D1008. A regression test. A breakpoint
+/// follows the privileges of the user the debugger was attached as, not
+/// those of the session that sets it. It failed when DEBUG was checked for
+/// the setting session's user.
+#[test]
+fn a_breakpoint_follows_the_attached_users_privileges() {
+    let db = defined();
+    let a = db.session("A");
+    a.run("GRANT DEBUG ON PROCEDURE P TO B").unwrap();
+    a.commit().unwrap();
+    let (b, c) = (db.session("B"), db.session("C"));
+    let target = db.session("A");
+    let as_c = c.attach(&target.debug_target()).unwrap();
+    let refusal = as_c.break_at(&b, (Kind::Procedure, &named("P")), 6, None).unwrap_err();
+    assert_eq!(refusal.code, Code::Privilege, "C holds no DEBUG, whoever sets the breakpoint");
+    as_c.detach();
+    let as_b = b.attach(&target.debug_target()).unwrap();
+    as_b.break_at(&c, (Kind::Procedure, &named("P")), 6, None).unwrap();
+}
+
+/// Verifies: [EXTENSION] RULES.md D1004, D1008. A triggered action pauses
 /// at a breakpoint of its trigger set by the owner of its schema, its frame
 /// showing its transition variables' columns and its variables.
 #[test]
@@ -365,9 +386,10 @@ fn a_triggered_action_pauses() {
     assert_eq!(thread.join().unwrap(), None);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1014: each statement of a plain
-/// triggered action, of no declarations, pauses: stepped into or over from
-/// the first, at the second, each invocation's transition values shown.
+/// Verifies: [EXTENSION] RULES.md D1014. Each statement of a plain
+/// triggered action, of no declarations, pauses. Stepped into or over from
+/// the first, it pauses at the second, and each invocation's transition
+/// values are shown.
 #[test]
 fn a_plain_triggered_actions_statements_pause() {
     let db = defined();
@@ -406,7 +428,7 @@ fn a_plain_triggered_actions_statements_pause() {
     assert_eq!(keys, ["1", "2", "10", "20"]);
 }
 
-/// Verifies: [EXTENSION] RULES.md D1013: each request its target's state
+/// Verifies: [EXTENSION] RULES.md D1013. Each request its target's state
 /// does not allow is refused, SQLSTATE TBD01, and a breakpoint in no
 /// routine or at no line, SQLCODE -103.
 #[test]

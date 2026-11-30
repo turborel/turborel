@@ -1,5 +1,5 @@
 //! Period predicates of two tables' periods [ISO/IEC 9075-2:2023 §8.20]
-//! as range joins and hash joins (RULES.md D581): of application-time
+//! as range joins and hash joins (RULES.md D581). Of application-time
 //! periods meeting, nested, equal and apart, and of a system-time period,
 //! each predicate gives the rows the nested loop gives.
 
@@ -8,7 +8,7 @@ use turborel::db::Database;
 use super::{agree, physical};
 use crate::common::exec;
 
-/// Schema Q: P of 200 application-time periods of one to nine days on a
+/// Schema Q holds P of 200 application-time periods of one to nine days on a
 /// grid of days, many of equal starts or ends, R of 60 likewise, and H
 /// a system-versioned table of 30 rows, changed once.
 fn periods() -> Database {
@@ -39,8 +39,8 @@ fn periods() -> Database {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4b iv to ix, GR4a v]; [DESIGN]
-/// RULES.md D580, D581: each predicate of two application-time periods,
-/// and CONTAINS of a point in time, gives the nested loop's rows: of
+/// RULES.md D580, D581. Each predicate of two application-time periods,
+/// and CONTAINS of a point in time, gives the nested loop's rows, of
 /// order comparisons by a range join, of equalities by a hash join.
 #[test]
 fn each_period_predicate_joins_as_the_nested_loop_8_20() {
@@ -67,7 +67,7 @@ fn each_period_predicate_joins_as_the_nested_loop_8_20() {
     }
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4]; [DESIGN] RULES.md D581: a
+/// Verifies: [ISO/IEC 9075-2:2023 §8.20 GR4]; [DESIGN] RULES.md D581. A
 /// period predicate under NOT is judged whole, a null bound of an outer
 /// join's missing row making it False, not Unknown; a written period,
 /// whose bounds can raise, keeps the nested loop.
@@ -84,7 +84,7 @@ fn predicates_not_a_conjunct_are_judged_whole_8_20() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §8.20, §7.6 SR16]; [DESIGN] RULES.md
-/// D580, D581: an application-time period overlapping a system-time
+/// D580, D581. An application-time period overlapping a system-time
 /// period of every row version read FOR SYSTEM_TIME FROM ... TO gives
 /// the nested loop's rows.
 #[test]

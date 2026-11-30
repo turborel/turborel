@@ -1,10 +1,11 @@
-//! The FullText type [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.1]: a
-//! document's text and its language, a value of an extension type (RULES.md
-//! D53) whose payload `fulltext/value.rs` writes.
+//! The FullText type [ISO/IEC 13249-2:2002 (CD, SC32 N0640) §5.1.1]. A
+//! value is a document's text and its language. It is a value of an
+//! extension type (RULES.md D53) whose payload `fulltext/value.rs` writes.
 //!
 //! The draft gives FullText no ordering. \[DESIGN\] Values of it compare as
-//! their payloads do, octet by octet: by language, in an order of their
-//! names' lengths then their names, then by text in code-point order. Two
+//! their payloads do, octet by octet. So they order by language, in an
+//! order of their names' lengths then their names, then by text in
+//! code-point order. Two
 //! are so equal if they are of one language and one text, and every pair
 //! is ordered, so a column of it may be grouped, sorted and keyed. Its
 //! text is what it shows and what CAST to a character string gives
@@ -28,7 +29,7 @@ pub struct FullTextType;
 /// The kind of FullText values.
 pub static FULLTEXT_TYPE: FullTextType = FullTextType;
 
-/// It, as a type of it holds it.
+/// The type as a `&dyn SqlType`, so `kind` can lend a `'static` reference to it.
 static FULLTEXT_KIND: &dyn SqlType = &FULLTEXT_TYPE;
 
 /// The kind of FULLTEXT, as the type registry holds it.
@@ -52,14 +53,14 @@ pub fn full_text(language: Language, text: &str) -> Result<Value> {
     if !fits(text, FT_MAX_TEXT_LENGTH) {
         return Err(too_long("FullText value", FT_MAX_TEXT_LENGTH));
     }
-    Ok(Value::Extension(ExtensionValue { kind: &FULLTEXT_TYPE, bytes: encode(language, text).into() }))
+    Ok(Value::Extension(ExtensionValue { kind: &FULLTEXT_TYPE, bytes: encode(language, text)?.into() }))
 }
 
-/// Whether `bytes` are a payload `encode` writes: one `decode` reads, its
-/// language's name as `encode` spells it, so equal values have equal
-/// bytes.
+/// Whether `bytes` are a payload `encode` writes. Such a payload is one
+/// `decode` reads, its language's name spelled as `encode` spells it, so
+/// equal values have equal bytes.
 fn canonical(bytes: &[u8]) -> bool {
-    decode(bytes).is_ok_and(|(language, _)| bytes.starts_with(&encode(language, "")))
+    decode(bytes).is_ok_and(|(language, _)| encode(language, "").is_ok_and(|head| bytes.starts_with(&head)))
 }
 
 /// The language and text of `v`, a FullText value.

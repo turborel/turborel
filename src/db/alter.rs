@@ -1,27 +1,28 @@
-//! \[EXTENSION\] ALTER TABLE [ISO/IEC 9075:1992 §11.10]: ADD COLUMN
-//! [§11.11] and DROP COLUMN [§11.15]; ALTER COLUMN [§11.12]
-//! (`db/defaults.rs`), its nullability and data type [ISO/IEC 9075-2:2023
-//! §11.15, §11.16, §11.19] (`nullability.rs`, `retype.rs`); ADD and DROP
-//! of a table constraint [§11.16, §11.17] (`db/alter/constraints.rs`); the
-//! table's storage (`db/alter/storage.rs`); and RENAME TO (`renamed.rs`);
-//! in a transaction (`db/ddl.rs`).
+//! \[EXTENSION\] ALTER TABLE [ISO/IEC 9075:1992 §11.10], in a transaction
+//! (`db/ddl.rs`). This file holds ADD COLUMN [§11.11] and DROP COLUMN
+//! [§11.15]. The other actions have their own files. ALTER COLUMN [§11.12]
+//! is in `db/defaults.rs`, `nullability.rs`, `retype.rs`, `identity.rs`,
+//! `scope.rs` and `rename.rs`. Table constraints [§11.16, §11.17] are in
+//! `constraints.rs`, periods and versioning in `periods.rs` and
+//! `versioning.rs`, the storage in `storage.rs`, TRUNCATE in `truncate.rs`
+//! and RENAME TO in `renamed.rs`.
 //!
 //! A column added or dropped gives the table a new generation of its storage
-//! (`TableDesc::generation`), and its rows are copied there, each with the
-//! column added (its default [§11.11 GR2]) or removed [§11.15 GR4], by the
-//! transaction's own writes: logged, under
-//! its locks, and undone with it. Its indexes are made new on it, their
-//! columns renumbered [§11.15 GR6]. Readers of earlier snapshots go on
-//! reading the old generation, discarded once none does; a statement or
-//! transaction that began before is refused at its next use of the table
+//! (`TableDesc::generation`). Its rows are copied there, each with the column
+//! added (its default [§11.11 GR2]) or removed [§11.15 GR4]. The copies are
+//! the transaction's own writes, so they are logged, under its locks, and
+//! undone with it. Its indexes are made new, their columns renumbered
+//! [§11.15 GR6]. Readers of earlier snapshots go on reading the old
+//! generation, discarded once none does. A statement or transaction that
+//! began before is refused at its next use of the table
 //! (`TableLock::check_generation`).
 //!
-//! The views over the table, and the CHECKs that read it, keep their
-//! meaning [§11.11 GR2, note]: each sees the columns the table had when it
-//! was defined (`Horizon`), so a column added is none of theirs; a view
-//! that refers to a dropped column, by name or by *, is one RESTRICT
-//! refuses and CASCADE drops [§11.15 SR4, GR2], found by binding it again
-//! without the column.
+//! The views over the table and the CHECKs that read it keep their meaning
+//! [§11.11 GR2, note]. Each sees the columns the table had when it was
+//! defined (`Horizon`), so a column added is none of theirs. A view that
+//! refers to a dropped column, by name or by *, is found by binding it again
+//! without the column. RESTRICT refuses it and CASCADE drops it [§11.15 SR4,
+//! GR2].
 
 mod columns;
 mod constraints;
@@ -72,7 +73,7 @@ pub(super) struct Made {
 }
 
 impl Made {
-    /// Discards them: they were never published.
+    /// Discards them, since they were never published.
     pub(super) fn discard(&self) {
         if let Some(storage) = &self.storage {
             storage.discard();
@@ -97,7 +98,7 @@ impl Made {
 /// How each row of the table changes.
 #[derive(Clone, Copy)]
 pub(super) enum Reshape {
-    /// None: the rows copied as they are, to storage made anew
+    /// No change. The rows are copied as they are, to storage made anew
     /// (`db/alter/storage.rs`).
     Keep,
     /// A column added last, null until its default is given it
@@ -166,10 +167,10 @@ impl State {
     /// [ISO/IEC 9075:1992 §11.10] Alters base table `qn` as `action` says,
     /// the names `action` writes without a schema of schema `names` [§5.4
     /// SR8], a datetime it writes without a displacement of `zone`'s [§5.3
-    /// SR18]: its descriptor, indexes, views and privileges, and a new generation
-    /// of its storage, `made`'s if given, else new; the epoch of an identity
-    /// column's generator it adds or restarts from `epochs`. What it took
-    /// away, what it made, and how its rows change.
+    /// SR18]. It changes the descriptor, indexes, views and privileges, and
+    /// gives a new generation of its storage, `made`'s if given, else new. An
+    /// identity column's generator it adds or restarts takes its epoch from
+    /// `epochs`. Returns what it took away, what it made, and how rows change.
     ///
     /// # Errors
     ///
@@ -216,12 +217,12 @@ impl State {
             AlterAction::DetachPartition(table) => self.detach_partition((qn, names), table, tx),
             AlterAction::RenameTable { to, generation } => self.rename_table(qn, (to, *generation), made),
         };
-        // [EXTENSION] The property graphs that read it (§4.1 R4.7).
         let (mut dropped, mut built, reshape) = altered?;
-        // [EXTENSION] a partitioned table's keys are its partitions' indexes (RULES.md D157).
+        // [EXTENSION] A partitioned table's keys are its partitions' indexes (RULES.md D157).
         if let AlterAction::AddConstraint(_) | AlterAction::DropConstraint { .. } = action {
             dropped.indexes.extend(self.sync_templates(qn, (&mut built, made, tx))?);
         }
+        // [EXTENSION] The property graphs that read it (§4.1 R4.7).
         dropped.absorb(self.graphs_altered(qn, action)?);
         self.refresh_sys_graphs()?;
         Ok((dropped, built, reshape))
@@ -256,7 +257,7 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.44 GR2] The columns of `qn` of collation
-    /// `name` made of the character set's: its rows copied, so its indexes
+    /// `name` given the character set's. Its rows are copied, so its indexes
     /// are in the order of the collation they now have, and its constraints
     /// hold by it.
     fn revert_collation(
@@ -324,9 +325,9 @@ impl State {
 
     /// Table `qn`, `desc` until now, made `next`, its rows to change as
     /// `reshape` says, with `others`, other tables' descriptors its change
-    /// changed: a new generation of its storage (`made`'s, if given), its
-    /// indexes made new, its views, checks and privileges as `action`
-    /// leaves them. What it took away, and what it made.
+    /// changed. It gets a new generation of its storage (`made`'s, if given)
+    /// and new indexes, and its views, checks and privileges are left as
+    /// `action` leaves them. Returns what it took away, and what it made.
     fn regenerate(
         &mut self,
         qn: &QualifiedName,
@@ -393,7 +394,7 @@ impl State {
         Err(rule(format!("[ISO/IEC 9075:1992 §11.10 {clause}] {qn} is {what}")))
     }
 
-    /// A name for a UNIQUE constraint's index on `next`: of as many names as
+    /// A name for a UNIQUE constraint's index on `next`. Of as many names as
     /// it has indexes, and one more, one is free of those `kept` too.
     fn free_index_name(&self, next: &TableDesc, names: usize, kept: &[IndexDesc]) -> Result<String> {
         let free = (0..=names)
@@ -428,17 +429,7 @@ impl State {
         // Of as many names as the table has indexes, and one more, one is free.
         let names = self.catalog.indexes(&next.name).len().saturating_add(added.len());
         for columns in added {
-            let ix = IndexDesc {
-                name: self.free_index_name(next, names, &kept)?,
-                table: next.name.clone(),
-                columns,
-                method: self.constraint_method().to_owned(),
-                unique: true,
-                options: Vec::new(),
-                collations: Vec::new(),
-                nulls: false,
-                expressions: Vec::new(),
-            };
+            let ix = self.constraint_index(&next.name, &self.free_index_name(next, names, &kept)?, columns);
             kept.push(self.with_derived(ix, next)?);
         }
         let mut out = Vec::new();
@@ -467,8 +458,8 @@ impl State {
 
     /// The views that read `table`, once its column at a position is
     /// removed as `reshape` says, each seeing one column fewer of it if it
-    /// saw that one [§11.15 GR4]: before they are bound again, so one that
-    /// read it by * no longer binds as it did [§11.15 SR4].
+    /// saw that one [§11.15 GR4]. This is done before they are bound again,
+    /// so one that read it by * no longer binds as it did [§11.15 SR4].
     fn narrowed_views(&self, table: &QualifiedName, reshape: Reshape) -> Vec<ViewDesc> {
         let Reshape::Remove(at) = reshape else { return Vec::new() };
         self.catalog
@@ -479,8 +470,8 @@ impl State {
             .collect()
     }
 
-    /// The views over `table` once it is altered: each must bind as before
-    /// [§11.11 GR2, note]; after a DROP COLUMN, one that does not refers
+    /// The views over `table` once it is altered. Each must bind as before
+    /// [§11.11 GR2, note]. After a DROP COLUMN, one that does not refers
     /// to the column, and is dropped with the views over it if CASCADE,
     /// else refused [§11.15 SR4, GR2], with the triggers on or naming
     /// them [ISO/IEC 9075-2:2023 §11.33 GR3b v]. An updatable view's
@@ -551,8 +542,8 @@ impl State {
     }
 
     /// The privileges on `table`, `before` it was altered, with their
-    /// columns moved: INSERT, UPDATE or REFERENCES of a column dropped
-    /// revoked [§11.15 GR1]; of every column, extended to one added [§11.11
+    /// columns moved. INSERT, UPDATE or REFERENCES of a column dropped is
+    /// revoked [§11.15 GR1]. Of every column, it extends to one added [§11.11
     /// GR3; §10.3 GR3–GR5].
     fn alter_privileges(&mut self, table: &QualifiedName, before: &TableDesc, reshape: Reshape) {
         let every: BTreeSet<usize> = (0..before.columns.len()).collect();
@@ -583,13 +574,12 @@ impl State {
     }
 }
 
-/// The columns of one privilege of a set of them: of INSERT, UPDATE or
-/// REFERENCES.
+/// The columns of one privilege, of INSERT, UPDATE or REFERENCES.
 type Columns = fn(&Actions) -> &BTreeSet<usize>;
 
 /// Whether the privilege `of` picks, held on `every` column by `p`'s
-/// grantee of `p`'s grantor, in any of `descs`, is `p`'s: of the grantable
-/// descriptor if it is grantable on every column, else of the other. So a
+/// grantee of `p`'s grantor, in any of `descs`, is `p`'s. It is the grantable
+/// descriptor's if it is grantable on every column, else the other's. So a
 /// privilege on the table goes to a column added, once [ISO/IEC 9075:1992
 /// §11.11 GR3].
 fn on_every_column(descs: &[PrivilegeDesc], p: &PrivilegeDesc, (of, every): (Columns, &BTreeSet<usize>)) -> bool {

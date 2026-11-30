@@ -1,6 +1,6 @@
 //! [ISO/IEC 9075-2:2023 §7.15, §6.10] The window functions of one window
 //! partitioning and ordering, computed over the rows of a query's table
-//! expression or of its groups: each row given with the value of each
+//! expression or of its groups. Each row is given with the value of each
 //! function for it appended.
 
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use crate::value::Value;
 
 /// [ISO/IEC 9075-2:2023 §7.15] The window functions over the rows of
 /// `input`, of plans `P`, partitioned by `partition` and ordered by
-/// `order`: each row of it is a row of `input`, then one column for each
+/// `order`. Each row of it is a row of `input`, then one column for each
 /// of `calls`, in order.
 #[derive(Debug, Clone)]
 pub struct Window<P> {
@@ -30,8 +30,8 @@ pub struct Window<P> {
 pub struct WindowCall {
     /// What it computes.
     pub kind: WindowKind,
-    /// The rows of its frame [§7.15 GR5]: of an aggregate or a value
-    /// function, those it is computed over.
+    /// The rows of its frame [§7.15 GR5]. Of an aggregate or a value
+    /// function, they are those it is computed over.
     pub frame: Frame,
     /// The call as written, its column's display name.
     pub label: String,
@@ -43,8 +43,8 @@ pub struct WindowCall {
 }
 
 impl WindowCall {
-    /// Its expressions but its frame's offsets: its kind's, and its nested
-    /// window functions'.
+    /// Its expressions but its frame's offsets. They are its kind's, and
+    /// its nested window functions'.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         self.kind.exprs().into_iter().chain(self.nested.iter().flat_map(Nested::exprs))
     }
@@ -56,36 +56,36 @@ impl WindowCall {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §6.11] A `<nested window function>`: of a row
-/// marker, plus or minus an offset, ROW_NUMBER, or VALUE_OF a value
+/// [ISO/IEC 9075-2:2023 §6.11] A `<nested window function>`. It is a row
+/// marker, plus or minus an offset, of ROW_NUMBER, or of VALUE_OF a value
 /// expression at it.
 #[derive(Debug, Clone)]
 pub struct Nested {
     /// The row it reads at.
     pub marker: Marker,
-    /// The `<row marker delta>`, if written: whether subtracted, and the
-    /// offset, over no columns.
+    /// The `<row marker delta>`, if written. It holds whether it is
+    /// subtracted, and the offset, over no columns.
     pub delta: Option<(bool, Expr)>,
     /// Of VALUE_OF, the value expression, read at the row the marker and
     /// delta give, and the default, read at the frame's row, each of
-    /// VALUE_OF's type \[SR3\]; none of ROW_NUMBER.
+    /// VALUE_OF's type \[SR3\]. ROW_NUMBER has none.
     pub value: Option<(Expr, Expr)>,
 }
 
 /// [ISO/IEC 9075-2:2023 §6.11] A `<row marker>` [§4.17.15].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Marker {
-    /// BEGIN_PARTITION: the partition's first row.
+    /// BEGIN_PARTITION, the partition's first row.
     BeginPartition,
-    /// BEGIN_FRAME: the frame's first row.
+    /// BEGIN_FRAME, the frame's first row.
     BeginFrame,
-    /// CURRENT_ROW: the row the window function is computed for.
+    /// CURRENT_ROW, the row the window function is computed for.
     CurrentRow,
-    /// FRAME_ROW: the frame's row its set function takes.
+    /// FRAME_ROW, the frame's row its set function takes.
     FrameRow,
-    /// END_FRAME: the frame's last row.
+    /// END_FRAME, the frame's last row.
     EndFrame,
-    /// END_PARTITION: the partition's last row.
+    /// END_PARTITION, the partition's last row.
     EndPartition,
 }
 
@@ -113,7 +113,7 @@ impl Marker {
 }
 
 impl Nested {
-    /// Its expressions: its offset, and VALUE_OF's value expression and
+    /// Its expressions, its offset and VALUE_OF's value expression and
     /// default.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         self.delta.iter().map(|(_, e)| e).chain(self.value.iter().flat_map(|(v, d)| [v, d]))
@@ -135,15 +135,15 @@ impl Nested {
 /// [ISO/IEC 9075-2:2023 §6.10] What a window function computes.
 #[derive(Debug, Clone)]
 pub enum WindowKind {
-    /// ROW_NUMBER: its row's place in its partition [§9.23 SR5f].
+    /// ROW_NUMBER, its row's place in its partition [§9.23 SR5f].
     RowNumber,
-    /// RANK: 1 plus the rows of the peer groups before its own [§9.23 SR5d].
+    /// RANK, 1 plus the rows of the peer groups before its own [§9.23 SR5d].
     Rank,
-    /// DENSE_RANK: 1 plus the peer groups before its own [§9.23 SR5e].
+    /// DENSE_RANK, 1 plus the peer groups before its own [§9.23 SR5e].
     DenseRank,
-    /// PERCENT_RANK: (RANK - 1) / (rows - 1), or 0 of one row [§9.23 SR5g].
+    /// PERCENT_RANK, (RANK - 1) / (rows - 1), or 0 of one row [§9.23 SR5g].
     PercentRank,
-    /// CUME_DIST: the rows up to its peer group's last, over the rows
+    /// CUME_DIST, the rows up to its peer group's last, over the rows
     /// [§9.23 SR5h].
     CumeDist,
     /// An `<aggregate function>`, its argument over the columns of the
@@ -156,16 +156,16 @@ pub enum WindowKind {
     /// FIRST_VALUE, LAST_VALUE or NTH_VALUE, over its frame [§6.10 GR1c,
     /// GR1d].
     Value(Valued),
-    /// [ISO/IEC 9075-2:2023 §6.10 GR1e] A `<window row pattern measure>`:
-    /// the measure numbered so of its frame's `matching`, evaluated in the
-    /// row's designated row pattern match, null if its skip indicator is
-    /// set.
+    /// [ISO/IEC 9075-2:2023 §6.10 GR1e] A `<window row pattern measure>`.
+    /// It is the measure numbered so of its frame's `matching`, evaluated
+    /// in the row's designated row pattern match, and null if its skip
+    /// indicator is set.
     Measure(usize),
 }
 
-/// [ISO/IEC 9075-2:2023 §6.10 GR1b] LEAD or LAG: the extent of the row
-/// `offset` rows after or before the current row in its partition, else
-/// the default.
+/// [ISO/IEC 9075-2:2023 §6.10 GR1b] LEAD or LAG. It is the extent of the
+/// row `offset` rows after or before the current row in its partition,
+/// else the default.
 #[derive(Debug, Clone)]
 pub struct Offset {
     /// LEAD rather than LAG.
@@ -177,19 +177,19 @@ pub struct Offset {
     /// The default, over the columns of the window's input, of the
     /// extent's type [§9.23 SR5j iii].
     pub default: Expr,
-    /// IGNORE NULLS: rows whose extent is null are not counted.
+    /// IGNORE NULLS, so rows whose extent is null are not counted.
     pub ignore_nulls: bool,
 }
 
 /// [ISO/IEC 9075-2:2023 §6.10 GR1c, GR1d] FIRST_VALUE, LAST_VALUE or
-/// NTH_VALUE: the argument of a row of the frame.
+/// NTH_VALUE, the argument of a row of the frame.
 #[derive(Debug, Clone)]
 pub struct Valued {
     /// Which row of the frame.
     pub pick: Pick,
     /// The argument, over the columns of the window's input.
     pub arg: Expr,
-    /// IGNORE NULLS: rows whose argument is null are not counted.
+    /// IGNORE NULLS, so rows whose argument is null are not counted.
     pub ignore_nulls: bool,
 }
 
@@ -197,11 +197,11 @@ pub struct Valued {
 /// takes.
 #[derive(Debug, Clone)]
 pub enum Pick {
-    /// FIRST_VALUE: the first.
+    /// FIRST_VALUE, the first.
     First,
-    /// LAST_VALUE: the last.
+    /// LAST_VALUE, the last.
     Last,
-    /// NTH_VALUE: the `row`th, over no columns, from the last if
+    /// NTH_VALUE, the `row`th, over no columns, from the last if
     /// `from_last`.
     Nth {
         /// The `<nth row>`.
@@ -212,7 +212,7 @@ pub enum Pick {
 }
 
 impl WindowKind {
-    /// Its expressions: its argument and filter, extent, default and
+    /// Its expressions, its argument and filter, extent, default and
     /// counts.
     pub fn exprs(&self) -> Vec<&Expr> {
         match self {
@@ -257,8 +257,8 @@ impl WindowKind {
         }
     }
 
-    /// Whether it is computed over a frame: an aggregate's or a value
-    /// function's.
+    /// Whether it is computed over a frame, as an aggregate or a value
+    /// function is.
     pub fn framed(&self) -> bool {
         match self {
             WindowKind::Aggregate(_) | WindowKind::Value(_) | WindowKind::Measure(_) => true,
@@ -273,7 +273,7 @@ impl WindowKind {
     }
 }
 
-/// [ISO/IEC 9075-2:2023 §7.15] A window frame: units, bounds and
+/// [ISO/IEC 9075-2:2023 §7.15] A window frame, its units, bounds and
 /// exclusion, the defaults made explicit [SR11, GR5a].
 #[derive(Debug, Clone)]
 pub struct Frame {
@@ -294,12 +294,12 @@ pub struct Frame {
 /// [ISO/IEC 9075-2:2023 §7.15] `<window frame units>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Units {
-    /// ROWS: rows counted [GR5b i 2].
+    /// ROWS, rows counted [GR5b i 2].
     Rows,
-    /// RANGE: rows by the value of the single sort key [GR5b i 1], or
+    /// RANGE, rows by the value of the single sort key [GR5b i 1], or
     /// peer groups of no offset.
     Range,
-    /// GROUPS: peer groups counted [GR5b i 3].
+    /// GROUPS, peer groups counted [GR5b i 3].
     Groups,
 }
 
@@ -307,7 +307,7 @@ pub enum Units {
 /// no columns.
 #[derive(Debug, Clone)]
 pub enum Bound {
-    /// UNBOUNDED PRECEDING: the partition's first row.
+    /// UNBOUNDED PRECEDING, the partition's first row.
     UnboundedPreceding,
     /// The offset PRECEDING.
     Preceding(Expr),
@@ -315,7 +315,7 @@ pub enum Bound {
     CurrentRow,
     /// The offset FOLLOWING.
     Following(Expr),
-    /// UNBOUNDED FOLLOWING: the partition's last row.
+    /// UNBOUNDED FOLLOWING, the partition's last row.
     UnboundedFollowing,
 }
 
@@ -326,15 +326,15 @@ pub enum Exclusion {
     NoOthers,
     /// EXCLUDE CURRENT ROW.
     CurrentRow,
-    /// EXCLUDE GROUP: the current row and its peers.
+    /// EXCLUDE GROUP, the current row and its peers.
     Group,
-    /// EXCLUDE TIES: the current row's peers, not itself.
+    /// EXCLUDE TIES, the current row's peers, not itself.
     Ties,
 }
 
 impl Frame {
-    /// The frame of no window framing clause: the whole partition, or of
-    /// an ordering, the rows up to the current row's last peer [§7.15 GR5a].
+    /// The frame of no window framing clause. It is the whole partition, or
+    /// of an ordering the rows up to the current row's last peer [§7.15 GR5a].
     pub fn implied(ordered: bool) -> Frame {
         let end = if ordered { Bound::CurrentRow } else { Bound::UnboundedFollowing };
         Frame { units: Units::Range, start: Bound::UnboundedPreceding, end, exclusion: Exclusion::NoOthers, matching: None }
@@ -394,9 +394,10 @@ impl<P> Window<P> {
         Window { partition: self.partition.clone(), order: self.order.clone(), calls: self.calls.clone(), input: f(&self.input) }
     }
 
-    /// The expressions of its calls: their arguments, counts and frames'
-    /// offsets, and their frames' row pattern measures' and definitions'
-    /// values'; not their definitions' conditions, which `conds` gives.
+    /// The expressions of its calls. They are their arguments, counts and
+    /// frames' offsets, and their frames' row pattern measures' and
+    /// definitions' values. Their definitions' conditions are not, and
+    /// `conds` gives them.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         self.calls.iter().flat_map(|c| c.exprs().chain(c.frame.offsets()).chain(c.frame.matching.iter().flat_map(|m| m.exprs())))
     }
@@ -421,21 +422,21 @@ impl<P> Window<P> {
         }
     }
 
-    /// Whether computing it can raise a run-time error: an aggregate's, an
-    /// expression's of a call, or a frame's offset's (`exec/window.rs`), or
-    /// a row pattern search's.
+    /// Whether computing it can raise a run-time error. An aggregate can,
+    /// an expression of a call, a frame's offset (`exec/window.rs`), or a
+    /// row pattern search.
     pub fn can_raise(&self) -> bool {
         let matched = self.calls.iter().any(|c| c.frame.matching.is_some());
         matched || self.calls.iter().any(|c| matches!(c.kind, WindowKind::Aggregate(_))) || self.exprs().next().is_some()
     }
 
-    /// Its own columns' display names, after its input's: its calls'.
+    /// Its own columns' display names, its calls', after its input's.
     pub fn names(&self) -> impl Iterator<Item = String> + '_ {
         self.calls.iter().map(|c| c.label.clone())
     }
 
-    /// It as text, its input's columns named `names`: its partitioning,
-    /// ordering and calls, each with its frame.
+    /// It as text, its input's columns named `names`. It shows its
+    /// partitioning, ordering and calls, each with its frame.
     pub fn render(&self, names: &[String]) -> String {
         let partition: Vec<String> = self.partition.iter().map(|&c| column_name(names, c)).collect();
         let calls: Vec<String> = self

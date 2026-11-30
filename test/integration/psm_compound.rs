@@ -2,35 +2,15 @@
 //! procedure's body [ISO/IEC 9075-4:2006 draft §14.1, §14.4 to §14.13]
 //! (Feature P002).
 
-use turborel::db::{Database, Session};
+use crate::common::made::defined;
+use crate::common::made::integer;
+use crate::common::texts::texts as rows;
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, Spelled, Value};
-
-/// Schema A: T (K, N).
-fn defined() -> Database {
-    let db = Database::new();
-    db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N INTEGER)").unwrap();
-    db
-}
-
-/// The rows of `query` in `s`, each its values as text joined by commas.
-fn rows(s: &Session, query: &str) -> Vec<String> {
-    let mut c = s.open_cursor(query).unwrap();
-    let mut out = Vec::new();
-    while let Some(row) = c.fetch().unwrap() {
-        out.push(row.iter().map(|v| v.to_string().trim_end().to_owned()).collect::<Vec<_>>().join(","));
-    }
-    out
-}
-
-/// An INTEGER host parameter's type.
-fn integer() -> DataType {
-    DataType::Exact { precision: 9, scale: 0, spelled: Spelled::Integer }
-}
+use turborel::value::{Decimal, Value};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-4:2006 draft §14.1 GR2, GR3, §14.4 GR1, §14.5 GR1, §14.11]
 /// A compound statement creates its variables, of their defaults, and runs
-/// its statements in turn: a WHILE loop sums and inserts.
+/// its statements in turn. A WHILE loop sums and inserts.
 #[test]
 fn a_loop_sums_into_a_variable_14_1() {
     let db = defined();
@@ -120,13 +100,14 @@ fn a_direct_compound_statement_is_not_atomic_4_10_4() {
     assert_eq!(e.sqlstate().as_str(), "75002");
     assert_eq!(e.msg, "stop");
     assert_eq!(rows(&a, "SELECT K FROM T"), ["1"]);
-    assert!(a.run("BEGIN ATOMIC INSERT INTO T VALUES (2, 2); SIGNAL SQLSTATE '75002'; END").is_err());
+    let atomic = a.run("BEGIN ATOMIC INSERT INTO T VALUES (2, 2); SIGNAL SQLSTATE '75002'; END").unwrap_err();
+    assert_eq!(atomic.sqlstate().as_str(), "75002");
     assert_eq!(rows(&a, "SELECT K FROM T"), ["1"]);
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §11.60 SR23c, SR23d; ISO/IEC 9075-4:2006 draft §14.1 SR10, §14.13]
-/// A routine's SQL-data access counts every statement its program holds:
-/// a CONTAINS SQL body that inserts in a compound statement, or a READS
+/// A routine's SQL-data access counts every statement its program holds.
+/// A CONTAINS SQL body that inserts in a compound statement, or a READS
 /// SQL DATA one that updates in an IF, is refused; two variables of one
 /// name in a compound statement are refused; a positioned UPDATE of a FOR
 /// statement's named cursor changes the row it is on.

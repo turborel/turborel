@@ -20,7 +20,7 @@ pub const QUERIES: usize = 20;
 /// The methods tested, each of its own metric option group.
 pub const METHODS: [&str; 3] = ["diskann", "hnsw", "ivf"];
 
-/// Readies `db` for the tests: background work run only when asked. VECTOR
+/// Readies `db` for the tests, its background work run only when asked. VECTOR
 /// and its functions are built in.
 pub fn register(db: &Database) {
     db.set_job_policy(JobPolicy::Manual).unwrap();
@@ -35,7 +35,7 @@ pub fn unit(seed: u64) -> f64 {
     f64::from(u32::try_from(x >> 32).unwrap()) / 4_294_967_296.0
 }
 
-/// The vector of row `id`: near one of 16 centres, as embeddings cluster.
+/// The vector of row `id`, near one of 16 centres, as embeddings cluster.
 pub fn vector_of(id: u64) -> Vec<f64> {
     let centre = id % 16;
     (0..DIMS as u64).map(|d| (unit(centre * 131 + d) * 10.0 + unit(id * 977 + d) * 2.0 * 100.0).round() / 100.0).collect()

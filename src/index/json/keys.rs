@@ -1,17 +1,17 @@
-//! \[DESIGN\] The keys of a json index's tree (RULES.md D34), tagged by
-//! their first byte:
+//! \[DESIGN\] The keys of a json index's tree (RULES.md D34). Each is tagged
+//! by its first byte, and each item below gives a key, then its value.
 //!
-//! * `D`, the row and the document's hash: the versions holding it, a
-//!   count of four bytes; one for each row and document, so versions of a
-//!   row with one document post once;
-//! * `H`, the hash and the row: nothing, so the rows of a document are
-//!   found by its hash (`Index::rows`);
-//! * `P`, a term, the hash and the row: nothing, a posting; a term's
-//!   postings are in order of hash and row, so they merge and are looked
-//!   up by one descent;
-//! * `P`, a term, then `COUNT_TAIL`: the documents posting the term, eight
-//!   bytes, after its postings, so a bulk load writes it as it passes
-//!   them, and a scan of the postings stops before it.
+//! * `D`, the row and the document's hash, holds the versions holding it,
+//!   a count of four bytes. There is one for each row and document, so
+//!   versions of a row with one document post once.
+//! * `H`, the hash and the row, holds nothing. The rows of a document are
+//!   found by its hash (`Index::rows`).
+//! * `P`, a term, the hash and the row, holds nothing and is a posting. A
+//!   term's postings are in order of hash and row, so they merge and are
+//!   looked up by one descent.
+//! * `P`, a term, then `COUNT_TAIL`, holds the documents posting the term,
+//!   eight bytes. It sorts after its postings, so a bulk load writes it as
+//!   it passes them, and a scan of the postings stops before it.
 
 use super::terms::{TERM_BYTES, Term};
 use crate::error::{Code, Result, SqlError};
@@ -28,9 +28,9 @@ pub(super) const DOCUMENT: u8 = b'D';
 /// The tag of a hash's key.
 const HASHED: u8 = b'H';
 /// The tag of a posting's or a count's key.
-const POSTING: u8 = b'P';
-/// What follows a term in its count's key: longer than a posting's tail,
-/// and above it, so it sorts after every posting of the term.
+pub(super) const POSTING: u8 = b'P';
+/// What follows a term in its count's key. It is longer than a posting's
+/// tail, and above it, so it sorts after every posting of the term.
 const COUNT_TAIL: [u8; COUNT_TAIL_BYTES] = [0xFF; COUNT_TAIL_BYTES];
 /// Bytes of `COUNT_TAIL`, one past a posting's tail.
 const COUNT_TAIL_BYTES: usize = DOC_BYTES + 1;
@@ -38,8 +38,8 @@ const COUNT_TAIL_BYTES: usize = DOC_BYTES + 1;
 /// A document's hash.
 pub(super) type DocHash = [u8; HASH_BYTES];
 
-/// What a posting points at: the document's hash, then its row, as their
-/// bytes sort.
+/// What a posting points at, the document's hash and then its row, as
+/// their bytes sort.
 pub(super) type Doc = [u8; DOC_BYTES];
 
 /// The error of a key or value not of this layout.
@@ -131,8 +131,8 @@ pub(super) fn posting_doc(key: &[u8]) -> Result<Doc> {
     key.get(1 + TERM_BYTES..).and_then(|tail| tail.try_into().ok()).ok_or_else(corrupt)
 }
 
-/// The keys of `term`'s postings: from its first, at `from` if given, to
-/// its last, inclusive, its count past them.
+/// The keys of `term`'s postings, from its first, at `from` if given, to
+/// its last, inclusive. Its count is past them.
 pub(super) fn posting_range(term: &Term, from: Option<&Doc>) -> (Vec<u8>, Vec<u8>) {
     let low = posting_key(term, from.unwrap_or(&[0; DOC_BYTES]));
     let high = posting_key(term, &[0xFF; DOC_BYTES]);
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(count_of(&versions_value(3)).unwrap(), 3);
     }
 
-    /// Verifies: [DESIGN] a json index's entries, R-ERR-2: a document key,
+    /// Verifies: [DESIGN] a json index's entries, R-ERR-2. A document key,
     /// a hashed key, a posting key and a count cut short, or a count of
     /// a length that is neither four nor eight, are refused with SQLCODE
     /// -916.

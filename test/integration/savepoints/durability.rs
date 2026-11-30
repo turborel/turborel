@@ -1,5 +1,5 @@
 //! Changes of definitions staged after a savepoint and cancelled by
-//! ROLLBACK TO SAVEPOINT [ISO/IEC 9075-2:2023 §17.8 GR3d]: gone for the
+//! ROLLBACK TO SAVEPOINT [ISO/IEC 9075-2:2023 §17.8 GR3d]. Gone for the
 //! transaction at once, never published as it commits, and left out by
 //! recovery after a crash and by a standby following the log, as the
 //! rows written after the savepoint are.
@@ -11,7 +11,7 @@ use turborel::log::{Log, Lsn, MemoryLog};
 
 use super::values;
 
-/// A database logging to `log`: schema A with T (K, V), row 1 committed.
+/// A database logging to `log`, with schema A with T (K, V), row 1 committed.
 fn primary(log: &Arc<MemoryLog>) -> Database {
     let db = Database::new();
     db.set_log(Arc::clone(log) as Arc<dyn Log>).unwrap();
@@ -40,13 +40,13 @@ fn cancelled_after_a_savepoint(db: &Database) {
     a.run("DROP TABLE W CASCADE").unwrap();
     a.run("INSERT INTO T VALUES (2, 'two', 2)").unwrap();
     a.run("ROLLBACK TO SAVEPOINT S").unwrap();
-    assert!(a.run("INSERT INTO V VALUES (2)").is_err(), "V cancelled");
+    assert_eq!(a.run("INSERT INTO V VALUES (2)").err().map(|e| e.code), Some(turborel::error::Code::SyntaxRule), "V cancelled");
     a.run("INSERT INTO T VALUES (3, 'tri')").unwrap();
     a.run("INSERT INTO W VALUES (3)").unwrap();
     a.commit().unwrap();
 }
 
-/// What the tests compare of a database: the tables of A, T's rows with
+/// What the tests compare of a database, the tables of A, T's rows with
 /// every column, U's and W's rows, and T_V's entries.
 fn holds(db: &Database) -> (Vec<String>, Vec<String>, Vec<String>, usize) {
     let a = db.session("A");

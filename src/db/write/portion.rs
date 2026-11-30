@@ -1,11 +1,11 @@
 //! [ISO/IEC 9075-2:2023 §15.8 GR9, §15.14 GR12] The parts of the rows a
 //! searched DELETE or UPDATE FOR PORTION OF a period changed that lie
-//! outside the portion, kept as rows of their own: each a copy of the old
-//! row, its period ending where the portion begins or beginning where it
-//! ends, its identity column and generated columns given again as DEFAULT
-//! gives them \[GR9b, GR12b\]. They are inserted once every row is
-//! changed, as an INSERT inserts rows, its triggers executed and the
-//! constraints checked as the statement ends (NOTE 707, NOTE 714).
+//! outside the portion, kept as rows of their own. Each is a copy of the
+//! old row, its period ending where the portion begins or beginning where
+//! it ends. Its identity column and generated columns are given again as
+//! DEFAULT gives them \[GR9b, GR12b\]. They are inserted once every row is
+//! changed, as an INSERT inserts rows. Its triggers execute, and the
+//! constraints are checked as the statement ends (NOTE 707, NOTE 714).
 
 use super::Written;
 use crate::db::generated::Generating;
@@ -17,19 +17,19 @@ use crate::storage::Row;
 
 /// The rows kept of a statement's parts outside the portion.
 pub(in crate::db) struct Leftovers {
-    /// What gives a row kept its identity and generated columns, of a
-    /// statement FOR PORTION OF; none of any other.
+    /// What gives a row kept its identity and generated columns, for a
+    /// statement FOR PORTION OF. Any other statement has none.
     generating: Option<Generating>,
     /// The rows kept.
     rows: HeldRows<Row>,
 }
 
 impl Leftovers {
-    /// Of the statement `w`, none yet.
+    /// The rows kept of the statement `w`, none yet.
     ///
     /// # Errors
     ///
-    /// As `Generating::of`.
+    /// As `Generating::of` fails.
     pub(in crate::db) fn of(st: &State, w: &Written) -> Result<Leftovers> {
         let generating = w.bound.portion.as_ref().map(|_| Generating::of(st, &w.bound.desc, true)).transpose()?;
         Ok(Leftovers { generating, rows: HeldRows::new(st.list_space()) })

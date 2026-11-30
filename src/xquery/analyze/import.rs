@@ -1,15 +1,15 @@
-//! Schema imports [XQuery §4.10]: a registered XML Schema imported by its
-//! target namespace into the in-scope schema definitions, and the schema
-//! types, element declarations and attribute declarations it brings, by
-//! which a sequence type's names are resolved [XQuery §2.5.4.3 to
-//! §2.5.4.6].
+//! Schema imports [XQuery §4.10]. A registered XML Schema is imported by
+//! its target namespace into the in-scope schema definitions. So are the
+//! schema types, element declarations and attribute declarations it
+//! brings. A sequence type's names are resolved by them [XQuery §2.5.4.3
+//! to §2.5.4.6].
 //!
-//! \[DESIGN\] Implementation-defined, RULES.md D106: the schema of a target
+//! \[DESIGN\] Implementation-defined, RULES.md D106. The schema of a target
 //! namespace is the registered XML Schema of it the current user may use
-//! whose schema location is a location hint, else the one of the least
-//! name, a permanently registered one last; a schema imported brings the
-//! components of every namespace it has. A library module imports among
-//! those it kept as it was registered (`LibraryModule::importable`).
+//! whose schema location is a location hint. Else it is the one of the
+//! least name, a permanently registered one last. A schema imported brings
+//! the components of every namespace it has. A library module imports
+//! among those it kept as it was registered (`LibraryModule::importable`).
 
 use std::sync::Arc;
 
@@ -24,9 +24,9 @@ use crate::xml::QName;
 use crate::xml::schema::{ElementId, Expanded, MAX_CHAIN, Schema, TypeDef, annotation_name, defined_twice};
 
 impl Analysis<'_> {
-    /// [XQuery §4.10] `import` applied: the registered XML Schema of its
-    /// target namespace imported, its prefix bound to that namespace or
-    /// that namespace made the default element/type namespace.
+    /// [XQuery §4.10] `import` applied. The registered XML Schema of its
+    /// target namespace is imported. Its prefix is bound to that namespace,
+    /// or that namespace is made the default element/type namespace.
     ///
     /// # Errors
     ///
@@ -73,10 +73,10 @@ impl Analysis<'_> {
         self.imported.iter().find_map(|i| i.schema.type_names.get(&key).map(|def| schema_type(&i.schema, *def)))
     }
 
-    /// [XQuery §2.5.4.4] The schema element test of `name`: of the global
-    /// element declaration of that name of an imported schema, its name and
-    /// those of the substitution group it heads, its type, and its
-    /// nillable.
+    /// [XQuery §2.5.4.4] The schema element test of `name`. It is made of
+    /// the global element declaration of that name of an imported schema.
+    /// It holds the declaration's name and those of the substitution group
+    /// it heads, its type, and its nillable.
     ///
     /// # Errors
     ///
@@ -95,9 +95,9 @@ impl Analysis<'_> {
         Err(undeclared(name, "element", "§2.5.4.4"))
     }
 
-    /// [XQuery §2.5.4.6] The schema attribute test of `name`: of the
-    /// global attribute declaration of that name of an imported schema, its
-    /// name and its type.
+    /// [XQuery §2.5.4.6] The schema attribute test of `name`. It holds the
+    /// name and type of the global attribute declaration of that name of an
+    /// imported schema.
     ///
     /// # Errors
     ///
@@ -114,8 +114,8 @@ impl Analysis<'_> {
     }
 }
 
-/// The schema type of `def` of `schema`: a built-in one, by its name, else
-/// the type definition of the schema imported.
+/// The schema type of `def` of `schema`. It is a built-in one, by its name,
+/// else the type definition of the schema imported.
 pub(in crate::xquery) fn schema_type(schema: &Arc<Schema>, def: TypeDef) -> SchemaType {
     let name = annotation_name(schema, def);
     SchemaType::named(name.uri.as_deref(), &name.local)
@@ -123,8 +123,8 @@ pub(in crate::xquery) fn schema_type(schema: &Arc<Schema>, def: TypeDef) -> Sche
 }
 
 /// Whether element declaration `e` of `schema` is in the substitution
-/// group `head` heads [Schema1 §3.3.6]: `head` reached by its substitution
-/// group affiliations, within `MAX_CHAIN` of them.
+/// group `head` heads [Schema1 §3.3.6]. That is whether `head` is reached
+/// by its substitution group affiliations, within `MAX_CHAIN` of them.
 pub(in crate::xquery) fn heads(schema: &Schema, e: ElementId, head: ElementId) -> bool {
     let mut at = Some(e);
     for _ in 0..MAX_CHAIN {

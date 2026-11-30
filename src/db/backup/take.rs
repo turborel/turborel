@@ -1,12 +1,13 @@
 //! \[EXTENSION\] An online backup (RULES.md D160, D162). A checkpoint is
 //! taken, then an export (`db/export.rs`), which holds the checkpoints'
-//! turn shared, so no checkpoint changes the data file or truncates the
-//! log while the backup reads them; readers and writers go on, writing to
+//! turn shared. So no checkpoint changes the data file or truncates the
+//! log while the backup reads them. Readers and writers go on, writing to
 //! the log and the side files. Each durable file is copied a chunk at a
-//! time, every chunk of a full backup, of an incremental one the chunks
-//! whose digest differs from its parent's; then the checkpoint's image;
-//! then the log's records from the first recovery from it reads to the
-//! log's end, synced first. The manifest is written last. Restored, the
+//! time. A full backup copies every chunk, and an incremental one the
+//! chunks whose digest differs from its parent's. Then the checkpoint's
+//! image is copied. Then the log's records are copied, from the first that
+//! recovery from it reads to the log's end, and the log is synced through
+//! the last. The manifest is written last. Restored, the
 //! backup is recovered from its checkpoint with those records, as after a
 //! crash at its stop position, so it holds every transaction committed
 //! before it and no other. Backups run at once, each holding the turn
@@ -34,8 +35,8 @@ use crate::txn::Stop;
 pub struct BackupOptions {
     /// Its target's location.
     pub location: String,
-    /// The backup it follows, if incremental: its id, or empty for the
-    /// newest in the target.
+    /// The backup it follows, if incremental. It is its id, or empty for
+    /// the newest in the target.
     pub incremental: Option<String>,
     /// Its label.
     pub label: String,
@@ -59,8 +60,8 @@ pub struct BackupReport {
     pub written: u64,
 }
 
-/// A backup being copied: where to, in what formats, what it follows,
-/// how it is cancelled, and what it wrote.
+/// A backup being copied. It holds where to, in what formats, how it is
+/// cancelled, and what it wrote.
 struct Copying<'a> {
     db: &'a Database,
     target: &'a dyn BackupTarget,
@@ -133,8 +134,9 @@ impl Copying<'_> {
         Ok(ManifestFile { within: name, owner: owner(file), length: file.length, chunks })
     }
 
-    /// Copies the log's records from `from` to its end, synced first: the
-    /// position after the last, and how many there were.
+    /// Copies the log's records from `from` to its end, then syncs the log
+    /// through the last. Returns the position after the last, and how many
+    /// there were.
     fn records(&mut self, from: Lsn) -> Result<(Lsn, u64)> {
         let log = self.db.snapshot()?.log.clone().ok_or_else(|| super::super::api("[EXTENSION] a database kept in files has a log"))?;
         let end = log.end();
@@ -176,13 +178,13 @@ fn read_fully(source: &mut dyn StateSource, index: usize, at: u64, into: &mut [u
 
 impl Database {
     /// \[EXTENSION\] Takes a backup as `options` say, while the database
-    /// goes on serving (RULES.md D160): see the module's documentation.
+    /// goes on serving (RULES.md D160), as the module says.
     ///
     /// # Errors
     ///
-    /// SQLCODE -910 if the database is not kept in files, or a parent
-    /// asked for is not in the target; -916 (SQLSTATE TBB01) if the parent
-    /// is damaged; the target's; a checkpoint's.
+    /// SQLCODE -910 if the database is not kept in files, or a parent asked
+    /// for is not in the target. SQLCODE -916 (SQLSTATE TBB01) if the parent
+    /// is damaged. Else as the target or a checkpoint fails.
     pub fn backup(&self, options: &BackupOptions) -> Result<BackupReport> {
         self.backup_stopping(options, None)
     }
@@ -233,7 +235,7 @@ impl Database {
 }
 
 impl Copying<'_> {
-    /// Copies the backup: its files, its image, its records, then its
+    /// Copies the backup's files, its image, its records, then its
     /// manifest.
     fn backup(
         &mut self,
@@ -279,10 +281,13 @@ impl Copying<'_> {
 }
 
 impl Database {
-    /// Notes a backup begun: under way, and in the history.
+    /// Notes a backup begun, as under way and in the history. If the
+    /// history cannot take it, it is not left under way.
     fn begin_backup(&self, entry: &BackupEntry, total: u64) -> Result<()> {
         lock_builtin(&self.backups().running).insert(entry.id.clone(), Progress { entry: entry.clone(), done: 0, total });
-        self.record_history(Entry::Backup(entry.clone()))
+        self.record_history(Entry::Backup(entry.clone())).inspect_err(|_| {
+            lock_builtin(&self.backups().running).remove(&entry.id);
+        })
     }
 
     /// Counts `bytes` more copied of backup `id`.
@@ -292,8 +297,8 @@ impl Database {
         }
     }
 
-    /// Notes a backup ended as `made` says: completed, or failed or
-    /// cancelled, what it wrote then removed.
+    /// Notes a backup ended as `made` says. It is completed, or failed or
+    /// cancelled with what it wrote removed.
     fn end_backup(
         &self,
         mut entry: BackupEntry,
@@ -315,7 +320,7 @@ impl Database {
                     // is no backup without its manifest, written last.
                     let _ = target.remove(&name);
                 }
-                // The failure is what is reported; a history entry lost
+                // The failure is what is reported. A history entry lost
                 // shows the backup as interrupted.
                 let _ = self.record_history(Entry::Backup(entry));
                 Err(e)
@@ -323,8 +328,8 @@ impl Database {
         }
     }
 
-    /// An id for a backup to `target`: when it begins, then a count, so
-    /// ids sort as backups began.
+    /// An id for a backup to `target`. It is when it begins, then a count,
+    /// so ids sort as backups began.
     fn new_backup_id(&self, target: &dyn BackupTarget) -> Result<String> {
         let micros = u64::try_from(self.snapshot()?.clock.now()).unwrap_or(0);
         loop {

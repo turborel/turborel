@@ -1,5 +1,5 @@
 //! The XML types of XMLSCHEMA [ISO/IEC 9075-14:2006 draft §4.2.2, §6.1,
-//! §11.6]: columns of them, what is assigned and cast to them [§4.2.4,
+//! §11.6]. Columns of them, what is assigned and cast to them [§4.2.4,
 //! §6.5, §6.6, §10.2], the types values of them bring together make
 //! [§10.3], what they keep through storage and recovery, and what they
 //! keep from being dropped.
@@ -49,11 +49,11 @@ fn columns_of_xmlschema_types_6_1() {
 }
 
 /// Verifies: [ISO/IEC 9075-14:2006 draft §11.6 SR1, SR2b ii, AR1, GR1]
-/// implementation-defined [SR4b, SR4d iii]: a name of no registered XML
+/// implementation-defined [SR4b, SR4d iii]. A name of no registered XML
 /// Schema, or a URI of none, is SQLCODE -103; one another's, -104; a
 /// namespace the schema has not is SQLSTATE 2201M, a global element it
 /// does not declare 2201N, as the type is defined; a permanently
-/// registered one, of an element it declares, is a type: a column of it
+/// registered one, of an element it declares, is a type. A column of it
 /// takes a schema document INFORMATION_SCHEMA.XS validates, and
 /// XMLVALIDATE refuses another, SQLSTATE 2201R.
 #[test]
@@ -155,7 +155,7 @@ fn xmlcast_to_xmlschema_types_6_6() {
 /// Verifies: [ISO/IEC 9075-14:2006 draft §10.3 SR1b ii 2 B III to IX] the
 /// values of a UNION ALL of types of XMLSCHEMA of one registered XML
 /// Schema are of a type of it, of the namespace and element all have,
-/// DOCUMENT if all are: so one of the element of all is assigned to a
+/// DOCUMENT if all are. So one of the element of all is assigned to a
 /// column of it, and one of two elements is not, SQLCODE -103; with an
 /// UNTYPED type, XML(CONTENT(ANY)), no column of XMLSCHEMA's.
 #[test]
@@ -176,7 +176,7 @@ fn xmlschema_types_brought_together_10_3() {
     assert_eq!(refused(&a, &untyped).0, -103);
 }
 
-/// Verifies: [DESIGN] RULES.md D106: a value of a type of XMLSCHEMA is one
+/// Verifies: [DESIGN] RULES.md D106. A value of a type of XMLSCHEMA is one
 /// a validation made, so one sent as text, a parameter's, is not taken
 /// for one, SQLSTATE 2201R.
 #[test]
@@ -190,9 +190,9 @@ fn a_parameter_of_an_xmlschema_type_is_validated_first() {
     assert_eq!(e.sqlstate().as_str(), "2201R");
 }
 
-/// Verifies: [DESIGN] RULES.md D25, D106: a column of a type of XMLSCHEMA
+/// Verifies: [DESIGN] RULES.md D25, D106. A column of a type of XMLSCHEMA
 /// and the type annotations of its values survive reopening, after a
-/// checkpoint and a close and from the log alone after a failure: its
+/// checkpoint and a close and from the log alone after a failure. Its
 /// integer is still an `xs:integer`, and an untyped value still refused.
 #[test]
 fn typed_values_survive_reopening() {
@@ -223,7 +223,7 @@ fn typed_values_survive_reopening() {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D106: DROP XML SCHEMA is refused, even
+/// Verifies: [EXTENSION] RULES.md D106. DROP XML SCHEMA is refused, even
 /// with CASCADE, while a column, a domain or a distinct type is of a type
 /// of XMLSCHEMA of it, SQLCODE -103; RESTRICT is refused while a routine
 /// has a parameter of one, and CASCADE drops the routine.

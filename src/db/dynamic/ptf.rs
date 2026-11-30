@@ -1,10 +1,9 @@
 //! [ISO/IEC 9075-2:2023 §4.35.4, §9.24, §20.6] The PTF descriptor areas of
-//! a PTF data area: SQL descriptor areas made as the compilation of a
-//! polymorphic table function's invocation makes them, read for its
-//! result row type, and changed by the statements of its component
-//! procedures that SQL descriptor areas of a session have none of, COPY
-//! DESCRIPTOR and FETCH from a PTF cursor; GET and SET DESCRIPTOR are
-//! `areas.rs`'s, of either.
+//! a PTF data area. They are SQL descriptor areas, made as the compilation
+//! of a polymorphic table function's invocation makes them and read for
+//! its result row type. Two statements of its component procedures change
+//! them and no session's area, COPY DESCRIPTOR and FETCH from a PTF
+//! cursor. GET and SET DESCRIPTOR serve both kinds and are in `areas.rs`.
 
 use std::sync::Arc;
 
@@ -52,7 +51,7 @@ const FIRST: i64 = 1;
 const LAST: i64 = -1;
 
 /// An exception of dynamic SQL, invalid descriptor index (07009), of the
-/// General Rule `rule`: `msg`.
+/// General Rule `rule` and message `msg`.
 fn bad_index(rule: &str, msg: &str) -> SqlError {
     dynamic_error(SqlState::INVALID_DESCRIPTOR_INDEX, format!("[ISO/IEC 9075-2:2023 {rule}] {msg}"))
 }
@@ -80,8 +79,8 @@ pub(crate) fn of_row(columns: &[(String, DataType)], more: usize, catalog: &str)
 }
 
 /// [ISO/IEC 9075-2:2023 §9.24 GR2b iii 1] A PTF descriptor area of the
-/// partitioning of a table argument: an item of LEVEL 0 named for each
-/// partitioning column, its other components undefined.
+/// partitioning of a table argument. It has an item of LEVEL 0 named for
+/// each partitioning column, its other components undefined.
 pub(crate) fn of_names(names: &[String]) -> Descriptor {
     let mut area = Descriptor::new(number(names.len()));
     let items = names.iter().map(|n| top_named(n)).collect();
@@ -90,9 +89,9 @@ pub(crate) fn of_names(names: &[String]) -> Descriptor {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.24 GR2b iii 2] A PTF descriptor area of the
-/// ordering of a table argument: an item of LEVEL 0 for each ordering
-/// column, its name, whether DESC and whether NULLS FIRST, SORT_DIRECTION
-/// and NULL_ORDERING 1 or −1.
+/// ordering of a table argument. It has an item of LEVEL 0 for each
+/// ordering column, given its name, whether DESC and whether NULLS FIRST.
+/// SORT_DIRECTION and NULL_ORDERING are 1 or −1.
 pub(crate) fn of_ordering(columns: &[(String, bool, bool)]) -> Descriptor {
     let mut area = Descriptor::new(number(columns.len()));
     let items = columns
@@ -117,24 +116,25 @@ fn top_named(name: &str) -> Item {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR12k ii, iii] The NAME of each of the first
-/// COUNT items of `area`, if each is of LEVEL 0: else none.
+/// COUNT items of `area`, or none if one of them is not of LEVEL 0.
 pub(crate) fn top_names(area: &Descriptor) -> Option<Vec<String>> {
     (1..=area.count).map(|n| area.item(n)).map(|i| (i.level() == 0).then(|| i.text(DescriptorItem::Name))).collect()
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 SR12l iii, SR12m] The columns `area`
-/// describes: each item of LEVEL 0 among its first COUNT, its NAME and
-/// the declared type it matches with its subordinate items; none if one
-/// matches no declared type.
+/// describes. Each is an item of LEVEL 0 among its first COUNT, with its
+/// NAME and the declared type it matches with its subordinate items. There
+/// are none if one matches no declared type.
 pub(crate) fn columns(area: &Descriptor, catalog: &str) -> Option<Vec<(String, DataType)>> {
     let tops = area.tops(catalog)?;
     Some(tops.into_iter().map(|(n, t)| (area.item(n).text(DescriptorItem::Name), t)).collect())
 }
 
 /// [ISO/IEC 9075-2:2023 §20.28 GR11] The value of each column `area`
-/// describes, of the types `types` it describes: null if its INDICATOR is
-/// negative; of a row, its fields' items' values; else DATA. \[DESIGN\] A
-/// DATA left undefined gives the null value.
+/// describes, of the types `types` it describes. It is null if its
+/// INDICATOR is negative. A row takes its fields' items' values, and any
+/// other type its DATA. \[DESIGN\] A DATA left undefined gives the null
+/// value.
 pub(crate) fn data(area: &Descriptor, types: &[DataType], catalog: &str) -> Vec<Value> {
     let mut out = Vec::with_capacity(types.len());
     let mut n = 1_i64;
@@ -146,8 +146,8 @@ pub(crate) fn data(area: &Descriptor, types: &[DataType], catalog: &str) -> Vec<
 }
 
 /// The value of item `n` of `area`, of type `t`, as `data` takes it, at
-/// `depth`: types nest at most `MAX_TYPE_NESTING` deep, so this does too
-/// (RULES.md R-CF-6).
+/// `depth`. Types nest at most `MAX_TYPE_NESTING` deep, so this recursion
+/// does too (RULES.md R-CF-6).
 fn value_at(area: &Descriptor, n: i64, t: &DataType, (catalog, depth): (&str, usize)) -> Value {
     let item = area.item(n);
     if item.number(DescriptorItem::Indicator) < 0 || depth >= MAX_TYPE_NESTING {
@@ -168,8 +168,8 @@ fn value_at(area: &Descriptor, n: i64, t: &DataType, (catalog, depth): (&str, us
 
 /// [ISO/IEC 9075-2:2023 §20.12 GR5e i] The row `row`, of the types `types`,
 /// put in the items of LEVEL 0 of `area`, one for each, as FETCH INTO a
-/// PTF descriptor area puts a cursor's row: each item set to reflect its
-/// value, and its subordinate items too.
+/// PTF descriptor area puts a cursor's row. Each item and its subordinate
+/// items are set to reflect its value.
 pub(crate) fn put_row(area: &mut Descriptor, row: &[Value], types: &[DataType], catalog: &str) {
     let mut n = 1_i64;
     for (v, t) in row.iter().zip(types) {
@@ -238,10 +238,11 @@ pub(crate) fn copy_item(source: &Descriptor, from: i64, (target, to): (&mut Desc
 }
 
 /// [ISO/IEC 9075-2:2023 §20.6 GR7h iii 2] The type of item `from` of
-/// `source` copied to item `to` of `target`: with its subordinate items'
-/// LEVEL and type, each to the item as far after `to` as it is after
-/// `from`. \[DESIGN\] GR7h iii 2 B III 1 reads the source's items from
-/// item 2's number, which is item 1's.
+/// `source` copied to item `to` of `target`, with its subordinate items'
+/// LEVEL and type. Each goes to the item as far after `to` as it is after
+/// `from`. \[DESIGN\] GR7h iii 2 B III 1 takes the source's items at IN2
+/// plus k. That reads as a slip for IN1 plus k, so they are read from
+/// `from`.
 fn copy_type(source: &Descriptor, from: i64, (target, to): (&mut Descriptor, i64)) -> Result<()> {
     let subordinates = (from.saturating_add(1)..=source.count).take_while(|k| source.item(*k).level() > 0).count();
     let k = number(subordinates);
@@ -279,9 +280,10 @@ fn grow(area: &mut Descriptor, to: i64) {
 }
 
 /// [ISO/IEC 9075-2:2023 §9.24 GR2c, §20.16] The PTF descriptor area a
-/// `<descriptor value constructor>` of `columns` specifies: an item of
-/// LEVEL 0 for each, its NAME the column's name and, if its type is
-/// written, the components that describe it, with its subordinate items.
+/// `<descriptor value constructor>` of `columns` specifies. It has an item
+/// of LEVEL 0 for each, its NAME the column's name. If its type is written,
+/// the item has the components that describe it, with its subordinate
+/// items.
 pub(crate) fn of_descriptor_columns(columns: &[(String, Option<DataType>)], catalog: &str) -> Descriptor {
     let mut items = Vec::new();
     for (name, t) in columns {

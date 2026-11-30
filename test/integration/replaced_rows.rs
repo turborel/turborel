@@ -1,5 +1,5 @@
 //! \[DESIGN\] The row an UPDATE or DELETE replaced, as the write found it,
-//! not read before it is written (RULES.md D417): what a trigger's old
+//! not read before it is written (RULES.md D417). What a trigger's old
 //! row, the undo of a statement and a transaction's rollback see of it.
 
 use turborel::db::{Database, Session};
@@ -7,7 +7,7 @@ use turborel::threads::JobPolicy;
 
 use crate::common::sorted;
 
-/// Schema A: T of the row store, and C of the column store frozen: K, a
+/// Schema A holds T of the row store, and C of the column store frozen, of K, a
 /// key, V a number, B a long text kept out of line, of C a long character
 /// string; and O, each old row an update or delete replaced, as its
 /// trigger saw it.
@@ -39,7 +39,7 @@ fn defined(db: &Database) -> Session {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §15.13, §15.7]; [DESIGN] RULES.md
-/// D417: the old rows of an update of a row committed, of one already
+/// D417. The old rows of an update of a row committed, of one already
 /// changed in the transaction, of a delete after an update, each with its
 /// long text out of line, are the rows each write replaced, in the row
 /// store and of rows frozen in the column store; a statement refused

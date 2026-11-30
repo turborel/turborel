@@ -1,5 +1,5 @@
-//! Tests of values an XML index holds as large objects: kept by their
-//! entries, so taken back unread.
+//! Tests of values an XML index holds as large objects. They are kept by
+//! their entries, so taken back unread.
 
 use std::sync::atomic::AtomicBool;
 
@@ -60,10 +60,10 @@ fn by_id(id: u64, source: &Object) -> Key {
     Key(vec![Value::Xml(XmlValue::stored(Lob::of_reference(LobKind::Binary, id, (octets, chars))))])
 }
 
-/// Verifies: [DESIGN] RULES.md D106, D79: a value held as a large object
-/// is found as one its row holds is; added again by its id alone, from
-/// the entries kept of it; and taken back with its object freed, by id or
-/// read through it, unread, leaving no entry.
+/// Verifies: [DESIGN] RULES.md D106, D79. A value held as a large object is
+/// found as one its row holds is; added again by its id alone, from the
+/// entries kept of it; and taken back with its object freed, by id or read
+/// through it, unread, leaving no entry.
 #[test]
 fn an_object_is_taken_back_unread() {
     for method in [Method::Path, Method::Value, Method::Property] {
@@ -84,7 +84,7 @@ fn an_object_is_taken_back_unread() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D106, R-ERR-5: an object named by its id
+/// Verifies: [DESIGN] RULES.md D106, R-ERR-5. An object named by its id
 /// alone that the index does not hold cannot be read, SQLCODE -910, and
 /// leaves nothing; one of a value refused leaves nothing either.
 #[test]
@@ -98,7 +98,7 @@ fn an_object_not_held_is_refused() {
     index.remove(&by_id(3, &source), 1).unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D106: the rows of a value held as an object
+/// Verifies: [DESIGN] RULES.md D106. The rows of a value held as an object
 /// are those it was added of, by its id.
 #[test]
 fn the_rows_of_an_object_are_its_rows() {
@@ -109,7 +109,7 @@ fn the_rows_of_an_object_are_its_rows() {
     assert_eq!(index.rows(&by_id(6, &source)).unwrap(), Vec::<RowId>::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D106, D79: a value of no one document node
+/// Verifies: [DESIGN] RULES.md D106, D79. A value of no one document node
 /// held as a large object is given by every lookup, added again by its id
 /// alone, and taken back unread, its object freed, leaving no mark.
 #[test]

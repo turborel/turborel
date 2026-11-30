@@ -1,9 +1,10 @@
-//! \[EXTENSION\] Embedding models (the vector design's §12.1, §12.2, §16):
-//! CREATE, ALTER and DROP EMBEDDING MODEL, EXECUTE on one granted and
-//! revoked, EMBED and EMBED_VERSION of one, its calls batched and their
-//! failures, the views INFORMATION_SCHEMA.EMBEDDING_MODELS and
-//! EMBEDDING_MODEL_PRIVILEGES, and models through reopen and crash
-//! recovery. Pipelines and the queue after commit are `vector_pipelines.rs`.
+//! \[EXTENSION\] Embedding models (the vector design's §12.1, §12.2, §16).
+//! The tests cover CREATE, ALTER and DROP EMBEDDING MODEL, and EXECUTE on
+//! one granted and revoked. They cover EMBED and EMBED_VERSION of one, its
+//! calls batched and their failures, and the views
+//! INFORMATION_SCHEMA.EMBEDDING_MODELS and EMBEDDING_MODEL_PRIVILEGES. They
+//! cover models through reopen and crash recovery. Pipelines and the queue
+//! after commit are `vector_pipelines.rs`.
 
 pub mod counted;
 
@@ -23,7 +24,7 @@ fn texts(s: &Session, n: usize) {
     }
 }
 
-/// Verifies: [EXTENSION] vector design §12.1, R12.1, R12.5: a model is
+/// Verifies: [EXTENSION] vector design §12.1, R12.1, R12.5. A model is
 /// made of a plug-in registered and its options; EMBED of it, named by a
 /// literal or a bare name, is of VECTOR of its shape, and EMBED_VERSION
 /// is its name and version; EMBEDDING_MODELS shows it.
@@ -41,15 +42,16 @@ fn a_model_is_made_of_a_plug_in_r12_1() {
         "SELECT MODEL_SCHEMA, MODEL_NAME, MODEL_TYPE, DIMENSIONS, ELEMENT_FORMAT, LAYOUT, MODEL_VERSION, MODEL_FILE, IS_REGISTERED, MODEL_OWNER FROM INFORMATION_SCHEMA.EMBEDDING_MODELS",
     );
     assert_eq!(shown.unwrap(), ["U,M,HASH_DENSE,16,FLOAT32,DENSE,2,NULL,YES,U"]);
-    // EMBED of a plug-in by its name, as before.
+    // EMBED also takes a plug-in by its name.
     assert_eq!(rows(&s, "VALUES (EMBED('HASH_SPARSE', 'w') IS NULL)").unwrap(), ["FALSE"]);
 }
 
-/// Verifies: [EXTENSION] vector design §12.1 VEC-0030, VEC-0031: a model
+/// Verifies: [EXTENSION] vector design §12.1 VEC-0030, VEC-0031. A model
 /// is refused of a plug-in not registered, without TYPE, of a shape its
 /// plug-in does not give, of an option the plug-in or the database does
 /// not take, of a name its schema holds, or in a schema the user does not
-/// own; a call naming no model is refused.
+/// own. A call naming no model, or of a text that is no character
+/// string, is refused.
 #[test]
 fn a_model_is_refused_of_what_it_cannot_be_vec_0030() {
     let (db, _) = database();
@@ -75,7 +77,7 @@ fn a_model_is_refused_of_what_it_cannot_be_vec_0030() {
     assert_eq!(rows(&s, "VALUES (EMBED('M', 1))"), Err(Code::SyntaxRule));
 }
 
-/// Verifies: [EXTENSION] vector design §16: EXECUTE on a model is its
+/// Verifies: [EXTENSION] vector design §16. EXECUTE on a model is its
 /// schema's owner's, grantably; a call of it needs it; it is granted and
 /// revoked, with a grant made of it abandoned only by CASCADE, and
 /// EMBEDDING_MODEL_PRIVILEGES shows the grants.
@@ -109,7 +111,7 @@ fn execute_on_a_model_is_granted_and_revoked_r16() {
     assert_eq!(rows(&v, "SELECT * FROM INFORMATION_SCHEMA.EMBEDDING_MODELS").unwrap(), Vec::<String>::new());
 }
 
-/// Verifies: [EXTENSION] vector design §12.1, R12.5: ALTER EMBEDDING
+/// Verifies: [EXTENSION] vector design §12.1, R12.5. ALTER EMBEDDING
 /// MODEL merges its options into the model's, a new VERSION giving a new
 /// version tag, the plug-in given its options and FROM FILE's path; it
 /// refuses a change of its vectors' shape, or a model not there.
@@ -133,10 +135,10 @@ fn alter_changes_a_models_options_r12_5() {
     assert_eq!(exec(&s, "ALTER EMBEDDING MODEL M WITH (TYPE = 'HASH_DENSE')"), Err(Code::SyntaxRule), "another shape");
 }
 
-/// Verifies: [EXTENSION] vector design §12.1: DROP EMBEDDING MODEL is
-/// refused, RESTRICT, of a model a generated column embeds by, and with
-/// CASCADE drops it first; DROP SCHEMA drops its models with CASCADE
-/// alone.
+/// Verifies: [EXTENSION] vector design §12.1. DROP EMBEDDING MODEL is
+/// refused, RESTRICT, of a model a generated column embeds by. With
+/// CASCADE it drops the column first. A user who does not own the schema
+/// cannot drop it. DROP SCHEMA drops its models with CASCADE alone.
 #[test]
 fn drop_model_restrict_and_cascade() {
     let (db, _) = database();
@@ -160,7 +162,7 @@ fn drop_model_restrict_and_cascade() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM INFORMATION_SCHEMA.EMBEDDING_MODELS").unwrap(), ["0"]);
 }
 
-/// Verifies: [EXTENSION] vector design R12.3: EMBED of a model of the
+/// Verifies: [EXTENSION] vector design R12.3. EMBED of a model of the
 /// catalog gives the plug-in the texts of many rows at once, BATCH_SIZE at
 /// a time, as a projection read by batches calls it.
 #[test]
@@ -178,7 +180,7 @@ fn calls_are_batched_across_rows_r12_3() {
     assert!(batches.iter().all(|&b| b <= 6) && batches.len() < 20, "{batches:?}");
 }
 
-/// Verifies: [EXTENSION] vector design R12.4: ON_ERROR = 'FAIL' fails
+/// Verifies: [EXTENSION] vector design R12.4. ON_ERROR = 'FAIL' fails
 /// the statement; 'NULL' gives the null value for the text the model
 /// refuses alone; 'RETRY' asks again, up to MAX_RETRIES times.
 #[test]
@@ -202,7 +204,7 @@ fn a_models_failures_follow_on_error_r12_4() {
     assert_eq!(rows(&s, "VALUES (EMBED('R', 'ok'))"), Err(Code::Data), "no fourth");
 }
 
-/// Verifies: [EXTENSION] vector design §12.1, §16: models, their options
+/// Verifies: [EXTENSION] vector design §12.1, §16. Models, their options
 /// and grants survive a checkpoint, a crash and reopen; reopened before
 /// its plug-in is registered, a model is shown unregistered and a call of
 /// it refused (VEC-0030), though what names it is defined again; once the

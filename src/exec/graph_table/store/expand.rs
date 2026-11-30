@@ -7,19 +7,18 @@
 //! (RULES.md D34). A vertex's hops are those it would have alone, so a
 //! search's results do not change.
 
-use std::collections::HashMap;
-
 use super::{Store, key_of, table_id, values_of};
 use crate::error::Result;
 use crate::graph::adjacency::{Direction, Step};
 use crate::graph::view::{ElementId, Hop, Orientation, Way};
+use crate::hash::xxhash::Xxh3Map;
 use crate::index::Key;
 use crate::logical::EndShape;
 use crate::storage::{Row, RowId};
 
 /// The edge rows read of a frontier's lists, by edge table and id, with
 /// none of a row the reader does not see.
-type EdgeRows = HashMap<(usize, RowId), Option<Row>>;
+type EdgeRows = Xxh3Map<(usize, RowId), Option<Row>>;
 
 /// A frontier being expanded, with what is asked and its vertices' rows.
 struct Frontier<'a> {
@@ -53,7 +52,7 @@ impl Store {
     pub(super) fn expand_all(&self, asked: &[(ElementId, Orientation)], out: &mut Vec<Vec<Hop>>) -> Result<()> {
         let frontier = Frontier { asked, rows: self.vertex_rows(asked)? };
         let mut found: Vec<Vec<Hop>> = vec![Vec::new(); asked.len()];
-        let mut edges = EdgeRows::new();
+        let mut edges = EdgeRows::default();
         for (t, source) in self.graph.tables.iter().enumerate() {
             let Some(ends) = &source.ends else { continue };
             let (out_way, in_way) = if ends.directed { (Way::Right, Way::Left) } else { (Way::Undirected, Way::Undirected) };

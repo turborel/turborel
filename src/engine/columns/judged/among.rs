@@ -3,11 +3,11 @@
 //! A join tells its probing side's scan the keys its built rows hold. The
 //! scan asks them of the key's column, a vector of integers, after the
 //! conjuncts that cost less a row and before the other columns are
-//! decoded: once a run of equal keys where the column is kept as runs,
-//! else of each row. A run of which few rows are kept is then decoded at
-//! those rows alone (`rows/frozen/batches/run.rs`), so the filter over
-//! the scan, the join's own filter step and its probe see those rows and
-//! no others of it.
+//! decoded. It asks them once a run of equal keys where the column is
+//! kept as runs, and of each row if not. A run of which few rows are kept
+//! is then decoded at those rows alone (`rows/frozen/batches/run.rs`), so
+//! the filter over the scan, the join's own filter step and its probe see
+//! those rows and no others of it.
 //!
 //! A row left out is one no built row matches, which the join drops. A
 //! row kept is judged again by the join, so a Bloom filter's false hit
@@ -36,9 +36,9 @@ impl Pred {
 }
 
 /// The rows of `given`, or of all, of `ints` whose key `members` may
-/// hold, a null never, as the filter is of a key no null matches: asked
-/// once a run of integers kept as runs (`Ints::kept_by_runs`), else of
-/// each row.
+/// hold. A null is never kept, because the filter is of a key no null
+/// matches. The keys are asked once a run of integers kept as runs
+/// (`Ints::kept_by_runs`), and of each row if not.
 pub(super) fn kept(members: &Members, ints: &Ints, given: Option<&[u32]>) -> Vec<u32> {
     let holds = |u: i64| members.may_hold(u, ints.scale);
     if ints.runs().is_some()
@@ -50,7 +50,7 @@ pub(super) fn kept(members: &Members, ints: &Ints, given: Option<&[u32]>) -> Vec
     rows(ints.units.len(), given).iter().copied().filter(|&r| unit(r).is_some_and(holds)).collect()
 }
 
-// Unit tests: the rows a join's keys keep of a vector and of a group's
-// runs, and when the scan stops asking (RULES.md R-TEST-1, R-TEST-8).
+// Unit tests of the rows a join's keys keep of a vector and of a group's
+// runs, and of when the scan stops asking (RULES.md R-TEST-1, R-TEST-8).
 #[cfg(test)]
 mod tests;

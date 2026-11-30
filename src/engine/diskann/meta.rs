@@ -1,9 +1,10 @@
-//! \[DESIGN\] The meta page: what reopens an index. Its layout (dimensions,
-//! degree bound R, element format), the build seed, the medoid search
-//! starts from [DiskANN, NeurIPS 2019 §2.3], the node counter and free
-//! list, the live and dead counts that make consolidation due, and the
-//! heads of the node and code chunk directories, the codebook chain and
-//! the row map. Format versions are refused, never guessed.
+//! \[DESIGN\] The meta page, which reopens an index. It holds the layout
+//! (dimensions, degree bound R, element format) and the build seed. It
+//! holds the medoid that searches start from [DiskANN, NeurIPS 2019
+//! §2.3], the node counter and the free list, and the live and dead counts
+//! that make consolidation due. It holds the heads of the node and code
+//! chunk directories, of the codebook chain and of the row map. Another
+//! format version is refused, never guessed.
 
 use crate::bytes::{Put, Reader};
 use crate::disk::pager::PageId;
@@ -15,7 +16,7 @@ use super::node::Element;
 const TAG: u8 = 78;
 /// The meta page's format.
 const VERSION: u8 = 1;
-/// No node: an empty free list, or no medoid yet.
+/// No node, as of an empty free list or of no medoid yet.
 pub(super) const NO_NODE: u32 = u32::MAX;
 
 /// What the meta page holds.

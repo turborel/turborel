@@ -2,15 +2,15 @@
 //! and DROP ROUTINE.
 //!
 //! A routine's body is bound as the routine is defined (`body.rs`), so its
-//! Syntax and Access Rules are checked then, and what it names and the
-//! routines it invokes are kept with its descriptor, for what is dropped
+//! Syntax and Access Rules are checked then. What it names and the
+//! routines it invokes are kept with its descriptor, so that it is dropped
 //! with what it names (`dependents.rs`). Its subject routines are fixed
-//! then [§4.35.2]: a routine defined later, or dropped and defined again,
+//! then [§4.35.2]. A routine defined later, or dropped and defined again,
 //! is none of them.
 //!
 //! \[DESIGN\] A routine's implicit specific name is its name, an
-//! underscore, and its order of creation [SR9s] (UV102), another
-//! underscore and a count if a routine has that specific name already.
+//! underscore, and its order of creation [SR9s] (UV102). If a routine has
+//! that specific name already, another underscore and a count follow.
 
 use std::sync::Arc;
 
@@ -35,10 +35,10 @@ fn listed(types: &[DataType]) -> String {
     types.iter().map(ToString::to_string).collect::<Vec<_>>().join(", ")
 }
 
-/// Where a routine is defined: the schema its name is of if written
-/// without one, `schema`; that of the other names its definition writes
-/// without one, `names`; and the SQL-server module it is of, if one
-/// [ISO/IEC 9075-4:2006 draft §9.21 SR7, §9.24 SR3].
+/// Where a routine is defined [ISO/IEC 9075-4:2006 draft §9.21 SR7, §9.24
+/// SR3]. `schema` is the schema of its name if written without one.
+/// `names` is that of the other names its definition writes without one.
+/// `module` is the SQL-server module it is of, if any.
 #[derive(Clone, Copy)]
 pub(in crate::db) struct Home<'a> {
     pub(in crate::db) schema: &'a str,
@@ -48,22 +48,23 @@ pub(in crate::db) struct Home<'a> {
 
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.60] CREATE FUNCTION or CREATE PROCEDURE
-    /// `r`, its names without a schema in `schema`: its routine descriptor
-    /// added [GR3], and EXECUTE on it granted its owner by `_SYSTEM`
+    /// `r`, its names without a schema in `schema`. Its routine descriptor
+    /// is added [GR3], and `_SYSTEM` grants EXECUTE on it to its owner
     /// [GR1].
     ///
     /// # Errors
     ///
     /// SQLCODE -103 for a Syntax Rule it breaks [SR9q, SR9t, SR9u, SR16,
     /// SR23], or if it is not told apart from a routine of its name in its
-    /// schema (`told_apart`); a parameter's type's, or its body's, bound.
+    /// schema (`told_apart`). A parameter's type's, or its body's, bound.
     pub(in crate::db) fn create_routine(&mut self, schema: &str, r: &RoutineDefinition) -> Result<Defined> {
         self.routine_in(Home { schema, names: schema, module: None }, r).map(|(defined, _)| defined)
     }
 
-    /// The routine `r` defined in `home`: as `create_routine` defines it,
-    /// and of a module, of its module, with no privilege of its own [§11.60
-    /// GR1]. Whether the privileges its body needs are held grantably.
+    /// The routine `r` defined in `home`, as `create_routine` defines it. A
+    /// routine of a module is of that module and has no privilege of its
+    /// own [§11.60 GR1]. Also gives whether the privileges its body needs
+    /// are held grantably.
     ///
     /// # Errors
     ///
@@ -114,7 +115,7 @@ impl State {
         desc.horizon = Horizon::of(&*self.catalog, &bound.reads).invoking(bound.invokes).indicating(bound.indicates).typing(bound.typed);
         (desc.reads, desc.sequences) = (bound.reads, bound.sequences);
         super::super::vectors::distance_defined(self, &desc).or_at(r.name.at)?;
-        // [ISO/IEC 9075-4:2006 draft §9.21 GR2] of a module's, the
+        // [ISO/IEC 9075-4:2006 draft §9.21 GR2] For a module's routine, the
         // privilege is on the module.
         if module.is_none() {
             desc.execute = vec![UsageDesc { grantor: SYSTEM_GRANTOR.to_owned(), grantee: Some(owner), grantable: bound.grantable }];
@@ -126,10 +127,10 @@ impl State {
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR20] That a routine `name` of kind
     /// `kind` and of the SQL parameters `parameters` is told apart from the
-    /// other routines of its name in its schema (Feature T341): a procedure
-    /// from each procedure of as many parameters [SR20a]; a function from
-    /// each function, an SQL-invoked function's or a distinct type's, by
-    /// the types of its parameters [SR20b].
+    /// other routines of its name in its schema (Feature T341). A procedure
+    /// must differ from each procedure in its count of parameters [SR20a].
+    /// A function must differ from each function, an SQL-invoked one or a
+    /// distinct type's, in the types of its parameters [SR20b].
     ///
     /// # Errors
     ///
@@ -196,10 +197,10 @@ impl State {
         Ok(specific)
     }
 
-    /// Whether a routine of its schema has the specific name `specific`:
-    /// an SQL-invoked routine, or a distinct type's function.
+    /// Whether a routine of its schema has the specific name `specific`.
+    /// That may be an SQL-invoked routine or a distinct type's function.
     fn specific_taken(&self, specific: &QualifiedName) -> bool {
-        // And a structured type's routines and method specifications'
+        // So may a structured type's routines and method specifications
         // [§11.51 SR9b vii] (`db/structured.rs`).
         self.specific_in_use(specific)
     }
@@ -217,7 +218,7 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.60 SR16, §6.1 AR1] The `<parameter type>`
-    /// or `<returns data type>` `t`, a `<data type>`, no domain.
+    /// or `<returns data type>` `t`. It is a `<data type>`, never a domain.
     pub(super) fn parameter_type(&self, t: &TypeName, (schema, owner): (&str, &str)) -> Result<DataType> {
         match self.resolve_type(t, (schema, sole(&*self.catalog, owner)))? {
             (_, Some(d)) => Err(rule(format!(
@@ -228,15 +229,15 @@ impl State {
         }
     }
 
-    /// The routines of `<schema definition>` `s`, of owner `owner`, made
-    /// once its tables, views, grants and assertions are, in the order
-    /// written, before its triggers, whose actions may invoke them; then
-    /// its grants of EXECUTE on them: whether one granted less than it
-    /// named.
+    /// The routines of `<schema definition>` `s`, of owner `owner`. They
+    /// are made in the order written, after its tables, views, grants and
+    /// assertions and before its triggers, whose actions may invoke them.
+    /// Then its grants of EXECUTE on them are made. Gives whether one
+    /// granted less than it named.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if one is named in another schema [SR9q]; as
+    /// SQLCODE -103 if one is named in another schema [SR9q]. As
     /// `create_routine` and GRANT say.
     pub(in crate::db) fn schema_routines(&mut self, s: &Schema, owner: &str) -> Result<bool> {
         for (at, r) in s.routines.iter().enumerate() {
@@ -255,10 +256,10 @@ impl State {
         Ok(warned)
     }
 
-    /// [ISO/IEC 9075-2:2023 §12.7 SR3b, GR12o] That routine `r` may still
-    /// be defined as it is: its owner holds USAGE on its parameters' and
-    /// result's types [§6.1 AR1], and its body binds, under its owner, with
-    /// the privileges it needs, and within its SQL-data access indication.
+    /// [ISO/IEC 9075-2:2023 §12.7 GR12o] That routine `r` may still be
+    /// defined as it is. Its owner must hold USAGE on its parameters' and
+    /// result's types [§6.1 AR1]. Its body must bind under its owner, with
+    /// the privileges it needs and within its SQL-data access indication.
     ///
     /// # Errors
     ///
@@ -274,8 +275,8 @@ impl State {
     }
 
     /// The routines of specific names `specifics`, and each routine that
-    /// invokes one, at any remove [§11.62 GR1]: those DROP ... CASCADE of
-    /// them drops.
+    /// invokes one, at any remove [§11.62 GR1]. These are what DROP ...
+    /// CASCADE of them drops.
     pub(in crate::db) fn invokers_of(&self, specifics: &[QualifiedName]) -> Vec<QualifiedName> {
         let mut all: Vec<QualifiedName> = specifics.to_vec();
         let mut at = 0;
@@ -291,25 +292,26 @@ impl State {
     }
 
     /// [ISO/IEC 9075-2:2023 §11.62] DROP of the routine of specific name
-    /// `specific`: with CASCADE, each routine that invokes it, and each
-    /// view, constraint, generated column and trigger that does, dropped
-    /// too [GR1]; its descriptor, with its privileges, destroyed [GR6].
+    /// `specific`. With CASCADE, each routine, view, constraint, generated
+    /// column and trigger that invokes it is dropped too [GR1]. Its
+    /// descriptor is destroyed with its privileges [GR6].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if there is no such routine, or without CASCADE a
+    /// SQLCODE -103 if there is no such routine. Without CASCADE, also if a
     /// routine, view, constraint, generated column or trigger invokes it
-    /// [SR4c], or it is the function of an ordering, a transform or a cast
-    /// [SR4a, SR4d].
+    /// [SR4c], or if it is the function of an ordering, a transform or a
+    /// cast [SR4a, SR4d].
     pub(in crate::db) fn drop_routine(&mut self, specific: &QualifiedName, cascade: bool) -> Result<Dropped> {
         let Some(desc) = self.catalog.routine(specific).cloned() else {
             return Err(rule(format!("[ISO/IEC 9075-2:2023 §11.62 SR1] there is no routine of specific name {specific}")));
         };
-        // [ISO/IEC 9075-4:2006 draft §9.2 GR2a, §10.3 GR7] with its module.
+        // [ISO/IEC 9075-4:2006 draft §9.2 GR2a, §10.3 GR7] A module's
+        // routine is dropped with its module.
         if let Some(module) = desc.module_name() {
             return self.drop_module(&module, cascade);
         }
-        // [§11.62 SR4a, SR4d, GR2 to GR4] what it is the function of.
+        // [§11.62 SR4a, SR4d, GR2 to GR4] What it is the function of.
         let mut dropped = self.drop_function_uses(specific, cascade)?;
         let refused =
             |first: String| format!("[ISO/IEC 9075-2:2023 §11.62 SR4c] {first} invokes routine {}: drop it with CASCADE", desc.name);
@@ -317,15 +319,15 @@ impl State {
         Ok(dropped)
     }
 
-    /// The routines of specific names `own` dropped, with CASCADE each
-    /// routine that invokes one and each view, constraint, generated
-    /// column and trigger that does, and the modules of those routines, as
-    /// `module_closure` says: what was taken away.
+    /// The routines of specific names `own` dropped. With CASCADE, each
+    /// routine, view, constraint, generated column and trigger that invokes
+    /// one goes too, with the modules of those routines as
+    /// `module_closure` says. Gives what was taken away.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103, not `cascade`, if anything invokes one of them, as
-    /// `refused` of the first says.
+    /// SQLCODE -103 if not `cascade` and anything invokes one of them, with
+    /// the message `refused` makes of the first.
     pub(in crate::db) fn drop_invoked(
         &mut self,
         own: &[QualifiedName],
@@ -357,11 +359,11 @@ impl State {
 impl Session {
     /// [ISO/IEC 9075-2:2023 §11.62 SR1 to SR3, AR1] The routine
     /// `designator` names, in a schema the session's authorization
-    /// identifier owns: one of its `<routine type>` [SR2, SR3].
+    /// identifier owns. It is one of its `<routine type>` [SR2, SR3].
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if it names not exactly one routine; -104 if the
+    /// SQLCODE -103 if it names not exactly one routine. -104 if the
     /// session's authorization identifier does not own its schema [AR1].
     pub(in crate::db) fn routine_target(&self, st: &State, designator: &RoutineDesignator) -> Result<DropTarget> {
         let schema = self.schema.borrow().clone();
@@ -372,7 +374,8 @@ impl Session {
         };
         let named = (&designator.name, object, designator.parameters.as_deref(), None);
         let auth = self.auth().clone();
-        // [§10.6 SR3b] METHOD ... FOR a type, of the type's methods.
+        // [§10.6 SR3b] METHOD ... FOR a type names one of the type's
+        // methods.
         let found = match &designator.udt {
             Some(udt) => st.method_designated((&auth, &schema), named, udt)?,
             None => st.sql_routine_named((&auth, &schema), named)?,
@@ -408,6 +411,7 @@ pub(in crate::db) fn of_schema_routine(s: &Schema, p: &PrivilegeDefinition) -> b
         PrivilegeObject::Table
         | PrivilegeObject::Domain
         | PrivilegeObject::Collation
+        | PrivilegeObject::CharacterSet
         | PrivilegeObject::Sequence
         | PrivilegeObject::Module
         | PrivilegeObject::Graph
@@ -416,8 +420,8 @@ pub(in crate::db) fn of_schema_routine(s: &Schema, p: &PrivilegeDefinition) -> b
         | PrivilegeObject::XQueryModule
         | PrivilegeObject::Type => false,
     };
-    // [ISO/IEC 9075-2:2023 §11.1] of a method of the schema, once it has
-    // its body.
+    // [ISO/IEC 9075-2:2023 §11.1] A grant may be of a method of the schema,
+    // once it has its body.
     let method = p.udt.is_some()
         || matches!(p.object, PrivilegeObject::SpecificRoutine(RoutineType::Method(_)) | PrivilegeObject::Routine(RoutineType::Method(_)));
     let defines_methods = s.defined.iter().any(|(_, d)| matches!(d, SchemaStatement::Method(_)));
@@ -427,15 +431,15 @@ pub(in crate::db) fn of_schema_routine(s: &Schema, p: &PrivilegeDefinition) -> b
 impl State {
     /// [ISO/IEC 9075-2:2023 §11.1] The methods, casts, orderings and
     /// transforms of `<schema definition>` `s`, owned by `owner`, written
-    /// after `at` of its routines and before the next: each made in the
-    /// schema, as it would be alone.
+    /// after `at` of its routines and before the next. Each is made in the
+    /// schema as it would be alone.
     ///
     /// # Errors
     ///
     /// SQLCODE -103 if a method is of a type of another schema [§11.60
-    /// SR9q]; -104 if `owner` owns not the schema of the type of a cast,
-    /// ordering or transform [§11.63 AR2, §11.65 AR1, §11.67 AR1]; as each
-    /// one's.
+    /// SR9q]. -104 if `owner` does not own the schema of the type of a
+    /// cast, ordering or transform [§11.63 AR2, §11.65 AR1, §11.67 AR1].
+    /// As each one's.
     fn schema_defined(&mut self, (s, owner): (&Schema, &str), at: usize) -> Result<()> {
         for (_, d) in s.defined.iter().filter(|(before, _)| *before == at) {
             if let (Some(n), cited) = super::super::structured::type_named(d) {

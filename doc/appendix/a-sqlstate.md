@@ -87,6 +87,8 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 22007 | Invalid datetime format |
 | 22008 | Datetime field overflow |
 | 22009 | Invalid time zone displacement value |
+| 2200B | Escape character conflict: SIMILAR's escape `:` in a pattern of a character set identifier |
+| 2200C | Invalid use of escape character: SIMILAR's escape, one of the characters its pattern gives a meaning, written alone in the pattern |
 | 2200D | Invalid escape octet: an octet LIKE's escape octet not of one octet |
 | 2200E | Null value in array target: an element assigned of a null array |
 | 2200H | Sequence generator limit exceeded: NEXT VALUE FOR of a generator of NO CYCLE past its last value |
@@ -107,7 +109,8 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | 22015 | Interval field overflow |
 | 22016 | Invalid argument for NTH_VALUE function: a row below 1 |
 | 22018 | Invalid character value for cast, text that is no vector among them |
-| 22019 | Invalid escape character |
+| 22019 | Invalid escape character: an escape of LIKE or SIMILAR not of one character |
+| 2201B | Invalid regular expression: a pattern of SIMILAR that is no regular expression |
 | 2201E | Invalid argument for natural logarithm: LN of 0 or below |
 | 2201F | Invalid argument for power function: POWER of 0 to a negative power, or of a negative number to a power not whole; SQRT of a negative number |
 | 2201G | Invalid argument for width bucket function: WIDTH_BUCKET of a count of buckets below 1, or of equal bounds |
@@ -315,6 +318,7 @@ own. A SIGNAL statement may raise any SQLSTATE a program chooses.
 | TBB02 | A restore's recovery target is not among the records the backup and the archive hold *(extension)* |
 | TBD01 | A debugger's request its target's state does not allow: attached already, not paused, or no such breakpoint *(extension)* |
 | TBR01 | A session's REPLICATION.READ_AFTER names a log position the database did not apply within STATEMENT.TIMEOUT_MS *(extension)* |
+| TBR02 | A table of an engine that keeps its state outside the database's directory and log, as a plug-in's engine does, which no state transfer carries. It is refused as it is made in a replicated database, and the database is not exported, started as a replica or promoted while it holds one. SQLCODE -900 *(extension)* |
 
 An error of the rules of a statement's form, its names or its privileges
 is class 42, whether the statement is run directly or prepared, by

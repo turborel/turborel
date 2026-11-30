@@ -2,6 +2,7 @@
 
 use super::*;
 
+/// The rows of `bounds` that meet `query`, compared one by one.
 fn linear(bounds: &[Option<Bounds>], query: Bounds) -> u64 {
     bounds.iter().enumerate().fold(
         0_u64,
@@ -11,10 +12,11 @@ fn linear(bounds: &[Option<Bounds>], query: Bounds) -> u64 {
     )
 }
 
-/// Verifies: [DESIGN] D85: mask lookup keeps exactly overlapping closed
-/// bounds, including repeated endpoints, touching edges, degenerate boxes,
-/// absent bounds, signed zero, subnormals and extreme finite coordinates.
-/// Every word bit, empty input and the capacity limit are exercised.
+/// Verifies: [DESIGN] RULES.md D85, mask lookup keeps exactly the
+/// overlapping closed bounds. It holds of repeated endpoints, touching
+/// edges, degenerate boxes, absent bounds, signed zero, subnormals and
+/// extreme finite coordinates. Every word bit, empty input and the
+/// capacity limit are exercised.
 #[test]
 fn boundary_masks_match_closed_bounds_at_every_bit_and_limit() {
     let tiny = f64::from_bits(1);

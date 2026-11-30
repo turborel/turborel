@@ -1,35 +1,36 @@
 //! \[DESIGN\] Statistics of a geometry column's envelopes (RULES.md D137),
-//! gathered in the same pass as the column's other statistics:
+//! gathered in the same pass as the column's other statistics. They hold
+//! three things.
 //!
-//! * a grid of `GRID_SIDE` × `GRID_SIDE` cells over the frame of every
-//!   envelope seen, each holding the share of a uniform sample of the
-//!   envelopes whose centres fall in it and their mean width and height,
-//!   from which the share of rows a window meets is estimated without
-//!   reading an index;
-//! * the coordinates a value holds, on average, which decoding and testing
-//!   it grow with;
-//! * how closely rows next to each other in the table lie in space: one
-//!   less the mean distance between the centres of rows read one after
-//!   another over that between random pairs of the sample, 1 of a table
-//!   laid out in space, near 0 of one in no spatial order.
+//! * A grid of `GRID_SIDE` × `GRID_SIDE` cells over the frame of every
+//!   envelope seen. Each cell holds the share of a uniform sample of the
+//!   envelopes whose centres fall in it, and their mean width and height.
+//!   The share of rows a window meets is estimated from it without reading
+//!   an index.
+//! * The coordinates a value holds, on average. Decoding and testing a
+//!   value grow with them.
+//! * How closely rows next to each other in the table lie in space. This is
+//!   one less the mean distance between the centres of rows read one after
+//!   another over that between random pairs of the sample. It is 1 of a
+//!   table laid out in space, and near 0 of one in no spatial order.
 //!
-//! The sample is kept as Vitter's Algorithm R keeps one (`parts::Reservoir`),
-//! envelopes alone, so a column of polygons of many vertices takes no more
-//! memory to gather than one of points.
+//! The sample is kept as Vitter's Algorithm R keeps one (`parts::Reservoir`).
+//! It holds envelopes alone, so a column of polygons of many vertices takes
+//! no more memory to gather than one of points.
 
 use super::parts::{count, xorshift};
 use crate::geometry::Geometry;
 use crate::spatial::Bounds;
 
-/// \[DESIGN\] Cells along each side of the grid: 256 in all, few enough
-/// that an estimate visits every cell in a few microseconds, enough that a
+/// \[DESIGN\] Cells along each side of the grid, 256 in all. They are few
+/// enough that an estimate visits every cell cheaply, and enough that a
 /// window of a sixteenth of the frame's side is placed within a cell.
 pub const GRID_SIDE: usize = 16;
 /// The seed of the sample's random choices, and of the random pairs.
 const SEED: u64 = 0x5851_F42D_4C95_7F2D;
 
-/// One cell of the grid: the share of the sampled envelopes whose centres
-/// fall in it, and their mean extent.
+/// One cell of the grid. It holds the share of the sampled envelopes whose
+/// centres fall in it, and their mean extent.
 #[derive(Debug, Clone, Copy, Default)]
 struct Cell {
     share: f64,
@@ -54,9 +55,9 @@ pub struct EnvelopeStats {
 
 impl EnvelopeStats {
     /// The share of the column's non-null values whose envelopes meet
-    /// `window`: of each cell, the share of its centres, taken as spread
-    /// evenly over it, that lie within the window grown by half the
-    /// cell's mean extent. An empty value meets none.
+    /// `window`. Each cell's centres are taken as spread evenly over it,
+    /// and those within the window grown by half the cell's mean extent
+    /// count. An empty value meets none.
     pub fn meeting(&self, window: Bounds) -> f64 {
         let Some(frame) = self.frame else { return 0.0_f64 };
         let (low, high) = (window.lower(), window.upper());
@@ -73,9 +74,9 @@ impl EnvelopeStats {
     }
 
     /// The share of `other`'s values a value of this column meets, on
-    /// average (RULES.md D138): each cell's share of a window of its mean
-    /// extent at its middle, as `meeting` estimates it, by the share of
-    /// this column's values in the cell. Empty values meet nothing.
+    /// average (RULES.md D138). Each cell gives a window of its mean extent
+    /// at its middle. `other.meeting` of that window is weighed by the share
+    /// of this column's values in the cell. Empty values meet nothing.
     pub fn joined(&self, other: &EnvelopeStats) -> f64 {
         let Some(frame) = self.frame else { return 0.0_f64 };
         let mut share = 0.0_f64;
@@ -97,8 +98,8 @@ impl EnvelopeStats {
         self.vertices
     }
 
-    /// How closely rows near in the table lie near in space: 1 of a table
-    /// laid out in space, 0 of one in no spatial order.
+    /// How closely rows near in the table lie near in space. It is 1 of a
+    /// table laid out in space, and 0 of one in no spatial order.
     pub fn clustering(&self) -> f64 {
         self.clustering
     }
@@ -112,8 +113,8 @@ fn span(frame: Bounds, axis: usize, at: usize) -> (f64, f64) {
     (edge(at), if at.saturating_add(1) >= GRID_SIDE { high } else { edge(at.saturating_add(1)) })
 }
 
-/// The share of `(low, high)` that `(from, to)` covers; of a point, 1 if
-/// it lies within, else 0.
+/// The share of `(low, high)` that `(from, to)` covers. Of a point, it is
+/// 1 if the point lies within, else 0.
 fn along((low, high): (f64, f64), (from, to): (f64, f64)) -> f64 {
     if high > low {
         ((to.min(high) - from.max(low)) / (high - low)).clamp(0.0, 1.0)
@@ -180,7 +181,7 @@ impl EnvelopeBuilder {
             self.sample.push(bounds);
             return;
         }
-        // Algorithm R: the n-th envelope replaces a kept one with chance
+        // By Algorithm R, the n-th envelope replaces a kept one with chance
         // `most` / n.
         let pick = xorshift(&mut self.random).checked_rem(seen).unwrap_or_default();
         if let Some(kept) = usize::try_from(pick).ok().and_then(|i| self.sample.get_mut(i)) {
@@ -202,8 +203,8 @@ impl EnvelopeBuilder {
     }
 
     /// One less the mean step between rows in the table's order over the
-    /// mean distance between random pairs of the sample, within 0 to 1;
-    /// 0 if there is no step, or no distance.
+    /// mean distance between random pairs of the sample, within 0 to 1.
+    /// It is 0 if there is no step, or no distance.
     fn clustering(&self) -> f64 {
         let length = u64::try_from(self.sample.len()).unwrap_or(u64::MAX);
         if self.stepped == 0 || length == 0 {

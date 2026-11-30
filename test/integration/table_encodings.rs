@@ -1,5 +1,5 @@
 //! A table's rows sealed through the encodings its option ENCODINGS names
-//! (RULES.md D30, D41, D48): its records and its values out of line, and
+//! (RULES.md D30, D41, D48). Its records and its values out of line, and
 //! its log records, read back through the encodings each was written with,
 //! whatever the option says by then; names not registered refused; a
 //! database opened without them still opens, its table's rows refused until
@@ -25,7 +25,7 @@ fn open(dir: &Path, registered: bool) -> Database {
     db
 }
 
-/// The S of row K = `k`: short enough for the record if `k` is even, else
+/// The S of row K = `k`, short enough for the record if `k` is even, else
 /// long enough to go out of line.
 fn text(k: u32) -> String {
     if k.is_multiple_of(2) { format!("secret {k}") } else { format!("secret {k} ").repeat(300) }
@@ -50,7 +50,7 @@ fn written(keys: impl Iterator<Item = u32>) -> Vec<String> {
     keys.map(|k| format!("{k},{:4000}", text(k))).collect()
 }
 
-/// Verifies: [EXTENSION] RULES.md D30, D41: rows of a table whose option
+/// Verifies: [EXTENSION] RULES.md D30, D41. Rows of a table whose option
 /// ENCODINGS names an encoding are sealed through it, records and values
 /// out of line alike, so the data file holds none of their text, as it
 /// does for a table naming none; they read back, through a checkpoint and
@@ -82,7 +82,7 @@ fn a_tables_rows_pass_through_its_encodings() {
     again.close().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D31, D48: the zone maps a checkpoint
+/// Verifies: [EXTENSION] RULES.md D31, D48. The zone maps a checkpoint
 /// saves of an encrypted table, its short columns' least and greatest
 /// values, are sealed as its rows are, so the data file holds none of
 /// them; reopened, the table reads its zones back through its encodings,
@@ -112,8 +112,8 @@ fn an_encrypted_tables_zone_maps_are_sealed() {
     assert_eq!(rows(&open(&dir, true).session("S"), wanted), Ok(vec!["39".to_owned()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D30, D41: ALTER TABLE SET (ENCODINGS
-/// = ...) changes in place: rows written after pass through the new
+/// Verifies: [EXTENSION] RULES.md D30, D41. ALTER TABLE SET (ENCODINGS
+/// = ...) changes in place. Rows written after pass through the new
 /// encodings, those before are read through their own, and updates and
 /// deletes of either work; DEFAULT names none again.
 #[test]
@@ -141,7 +141,7 @@ fn a_change_of_encodings_is_made_in_place() {
     assert_eq!(all(&db).len(), 9);
 }
 
-/// Verifies: [EXTENSION] RULES.md D41: an encoding not registered is
+/// Verifies: [EXTENSION] RULES.md D41. An encoding not registered is
 /// refused in CREATE TABLE and ALTER TABLE (SQLCODE -103); a database
 /// opened without the encodings its table names still opens, its rows
 /// refused (SQLCODE -910), read and written; with them registered again,
@@ -170,7 +170,7 @@ fn encodings_not_registered_are_refused() {
     assert_eq!(all(&open(&dir, true)), written(0..2));
 }
 
-/// Verifies: [EXTENSION] RULES.md D25, D48, D750: a table's log records,
+/// Verifies: [EXTENSION] RULES.md D25, D48, D750. A table's log records,
 /// of inserts, updates and deletes, are sealed through its encodings, so
 /// the log holds none of an encrypted table's text, as it does a plain
 /// table's; recovery reads them back through the encodings after a crash.
@@ -200,9 +200,9 @@ fn an_encrypted_tables_log_records_are_sealed() {
     assert_eq!(all(&again), expected, "recovered through them");
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: an index keeps its keys in order, in
+/// Verifies: [EXTENSION] RULES.md D48. An index keeps its keys in order, in
 /// the clear, so where the database's files are not encrypted, an
-/// encrypted table is refused one (SQLCODE -103): by CREATE INDEX, by a
+/// encrypted table is refused one (SQLCODE -103). By CREATE INDEX, by a
 /// UNIQUE constraint, and by ALTER TABLE encrypting a table with one. A
 /// table merely compressed may have them; and where the files are
 /// encrypted (STORAGE.ENCODINGS), an encrypted table may too.
@@ -230,7 +230,7 @@ fn an_encrypted_table_is_indexed_only_in_encrypted_files() {
     db.close().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D41, D48: a table of an engine that does
+/// Verifies: [EXTENSION] RULES.md D41, D48. A table of an engine that does
 /// not seal its rows (`StorageEngine::seals`) may name no encodings
 /// (SQLCODE -103), though it lists the option.
 #[test]
@@ -252,9 +252,9 @@ fn filled_with(db: &Database, table: &str, (prefix, n): (&str, usize)) {
     exec(&s, "COMMIT WORK").unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D38, D48: a spill area's files are
+/// Verifies: [EXTENSION] RULES.md D38, D48. A spill area's files are
 /// written as they are while nothing is encrypted, and through an
-/// encryption, with no key named (an ephemeral key), once a table is: so
+/// encryption, with no key named (an ephemeral key), once a table is, so
 /// what spills, here a sort's runs, never reaches the disk in the clear.
 #[test]
 fn spills_are_encrypted_while_anything_is() {
@@ -278,15 +278,15 @@ fn spills_are_encrypted_while_anything_is() {
     assert_eq!((sorted.len(), sorted[0].trim_end()), (6000, "plain 00000"), "read back through it");
 }
 
-/// Verifies: [EXTENSION] RULES.md D48: rows of a table written through
+/// Verifies: [EXTENSION] RULES.md D48. Rows of a table written through
 /// an encoding stay sealed through it after its option ENCODINGS names
 /// another, so a database opened without the first refuses them (SQLCODE
-/// -910); sealed again by `ALTER TABLE ... RESEAL`, by its schema's owner
-/// alone (SQLCODE -104), of a base table (-103), RESEAL a word in any
-/// case and a column's name elsewhere,
-/// short and kept out of line alike, they are read without it, with
-/// the rows written after, also once the database is opened again, after
-/// a crash, which makes the change again from the log, and a checkpoint.
+/// -910). `ALTER TABLE ... RESEAL` seals them again, by its schema's owner
+/// alone (SQLCODE -104) and of a base table (-103). RESEAL is a word in
+/// any case, and a column's name elsewhere. Rows short and kept out of
+/// line alike are then read without the first encoding, with the rows
+/// written after. So they are once the database is opened again, after a
+/// crash, which makes the change again from the log, and after a checkpoint.
 /// `Session::reseal_table` does the same, its table named AUTH.TABLE
 /// (-910).
 #[test]
@@ -317,7 +317,7 @@ fn a_tables_rows_are_sealed_again() {
     exec(&s, "alter table t reseal").unwrap();
     exec(&s, "COMMIT WORK").unwrap();
     assert_eq!(all(&db), written(0..6));
-    // A crash: recovery makes the table anew again from the log.
+    // A crash, after which recovery makes the table anew again from the log.
     drop((s, p, db));
     let recovered = open(&dir, true);
     assert_eq!(all(&recovered), written(0..6));
@@ -335,9 +335,9 @@ fn run_length_only(dir: &Path) -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D48, R-DOC-8: ALTER TABLE's page's
+/// Verifies: [EXTENSION] RULES.md D48, R-DOC-8. ALTER TABLE's page's
 /// example of RESEAL runs as printed, of its table STAFF of rows 1, Ada,
-/// 7200 and 2, Grace, 8100: done, its rows as they were.
+/// 7200 and 2, Grace, 8100. It is done, its rows as they were.
 #[test]
 fn the_reseal_example_of_alter_table_runs() {
     let db = Database::new();

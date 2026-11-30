@@ -1,4 +1,4 @@
-//! TRUNCATE TABLE [ISO/IEC 9075-2:2023 §14.10]: every row of a base table
+//! TRUNCATE TABLE [ISO/IEC 9075-2:2023 §14.10]. Every row of a base table
 //! deleted at once, its indexes emptied with it, and with RESTART IDENTITY
 //! its identity column restarted; its Syntax, Access and General Rules; a
 //! temporary table's rows of the session alone; the constraints that read
@@ -6,12 +6,13 @@
 
 use std::sync::Arc;
 
-use turborel::db::{Completion, Database, Direct, OpenOptions, Session};
+use turborel::db::{Completion, Database, Direct, Session};
 use turborel::disk::io::{FileSystem, OsFileSystem};
 use turborel::error::{Code, SqlError};
 use turborel::params::Params;
 use turborel::value::{DataType, Value};
 
+use crate::common::opened;
 use crate::common::{Scratch, after_crash};
 
 fn query(s: &Session, sql: &str) -> Vec<String> {
@@ -33,7 +34,7 @@ fn state<T>(result: Result<T, SqlError>) -> Option<String> {
     result.err().map(|e| e.sqlstate().as_str().to_owned())
 }
 
-/// Schema A: T (K INTEGER NOT NULL PRIMARY KEY, N INTEGER) of rows 1 to
+/// Schema A holds T (K INTEGER NOT NULL PRIMARY KEY, N INTEGER) of rows 1 to
 /// 3, N = 10 K, and U (K INTEGER).
 fn filled() -> Database {
     let db = Database::new();
@@ -92,7 +93,7 @@ fn rows_deleted_14_10() {
 /// CONTINUE IDENTITY, written or not, leaves the identity column's sequence
 /// generator as it was; RESTART IDENTITY restarts it at its start value,
 /// with the rows, and a rollback undoes both, its values never given
-/// twice; a start value beyond the generator's bounds now refuses the
+/// twice; a start value beyond the generator's bounds refuses the
 /// truncation, which deletes no row (SQLCODE -103).
 #[test]
 fn identity_restarted_14_10() {
@@ -121,7 +122,7 @@ fn identity_restarted_14_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.10 SR2, SR3, SR4, AR2; §5.2] the
-/// table is a base table of a schema: no table, a view, or a declared local
+/// table is a base table of a schema. No table, a view, or a declared local
 /// temporary table is refused (SQLCODE -103); so is one a foreign key
 /// references, another table's or its own; one of a schema the session
 /// does not own (-104); the `<identity column restart option>` is CONTINUE
@@ -189,7 +190,7 @@ fn read_only_and_cursors_14_10() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.6 GR3, §11.34 GR2;
 /// ISO/IEC 9075-2:2023 §14.10 GR5] each constraint that reads the table is
-/// checked whole once its rows go: an immediate assertion it breaks
+/// checked whole once its rows go. An immediate assertion it breaks
 /// refuses it (SQLCODE -201), the rows kept; a deferred one fails the
 /// commit; another table's CHECK with a subquery refuses it. A deferred
 /// UNIQUE constraint's checks of rows gone wait harmlessly.
@@ -224,8 +225,8 @@ fn constraints_checked_whole_14_10() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2] RULES.md D51 the
 /// totals an assertion keeps are put right once the rows it reads are
 /// truncated, immediate or deferred, so they are judged of the rows there
-/// are: of none, then 90, and not of the 60 gone. MC/DC of the deferred
-/// decision: deferred, the checks of rows of earlier statements waiting
+/// are, of none, then 90, and not of the 60 gone. MC/DC of the deferred
+/// decision. Deferred, the checks of rows of earlier statements waiting
 /// are forgotten, so neither the 30 inserted before the truncation nor the
 /// 30 an update took away counts against the 90 after; immediate, none
 /// waits.
@@ -253,7 +254,7 @@ fn totals_put_right_14_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.11 GR2, §11.16 GR2,
-/// §11.34 GR2] RULES.md D51 regression: ALTER TABLE adding a column copies
+/// §11.34 GR2] RULES.md D51, a regression test. ALTER TABLE adding a column copies
 /// the table's rows, and adding a constraint checks each, without counting
 /// them again in the totals an assertion that reads it keeps, so a sum of
 /// 60 under 100 is no sum of 120 refusing the ALTER TABLE, nor of 180
@@ -302,7 +303,7 @@ fn others_14_10() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.10 GR5, GR8] RULES.md D49 a temporary
 /// table's rows truncated are the session's alone, another's kept, and a
 /// rollback restores them; RESTART IDENTITY restarts its identity column.
-/// MC/DC of the restart's decision, RESTART and an identity column: of a
+/// MC/DC of the restart's decision, RESTART and an identity column. Of a
 /// table with one, it restarts, so a value is given again; without
 /// RESTART, it does not; of a table with none, RESTART alters nothing, so
 /// another session's transaction open on its instance does not refuse it.
@@ -342,16 +343,9 @@ fn temporary_14_10() {
     assert_eq!(query(&b, "SELECT K FROM H"), ["1"]);
 }
 
-/// The database in `dir`, opened from its files by `fs`.
-fn opened(fs: &Arc<dyn FileSystem>, dir: &std::path::Path) -> Database {
-    let db = Database::new();
-    db.open_files(fs, dir, &OpenOptions::default()).unwrap();
-    db
-}
-
 /// Verifies: [DESIGN] RULES.md D25, D27 a table truncated with RESTART
 /// IDENTITY, and a row inserted in the same transaction, are as committed
-/// after a close, a crash, and a crash after a checkpoint: the rows gone,
+/// after a close, a crash, and a crash after a checkpoint, the rows gone,
 /// the row inserted kept, its index of it alone, the generator restarted,
 /// a value given since never given again.
 #[test]

@@ -137,10 +137,10 @@ pub const LIKE_CODED: [Mutation; 26] = [
         package: Package::Core,
         breaks: "a chunk coded by another table of symbols is matched by the steps of the table before it",
         file: STEPPED,
-        original: "        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, of, _)| of.is(texts));",
+        original: "        let same = found.and_then(|n| self.held.get(n)).is_some_and(|(_, held, _)| Arc::ptr_eq(held, texts.shared()));",
         replacement: "        let same = found.and_then(|n| self.held.get(n)).is_some();",
         integration: &[],
-        unit: &[KEPT],
+        unit: &[KEPT, "engine::columns::fsst::stepped::tests::steps_of_a_groups_table_are_found_by_the_table_itself"],
     },
     Mutation {
         name: "like-scan-keeps-nulls",

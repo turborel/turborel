@@ -1,9 +1,9 @@
 //! Conditions that can raise an error read through an index below their
-//! guard (RULES.md D15): a conjunct of ON, or of WHERE over a product, of
-//! one operand's columns, moved onto it over a guard of the others, finds
-//! its rows by an index, and is still evaluated on every row the index
-//! gives only when the others have rows, so the results, and the errors,
-//! are those of a full read.
+//! guard (RULES.md D15). Take a conjunct of ON, or of WHERE over a product,
+//! of one operand's columns, moved onto it over a guard of the others. It
+//! finds its rows by an index. It is still evaluated on every row the index
+//! gives, but only when the others have rows. So the results, and the
+//! errors, are those of a full read.
 
 use turborel::db::{Database, Session};
 use turborel::error::SqlState;
@@ -17,9 +17,9 @@ const METHODS: [&str; 4] = ["XML_PATH", "XML_VALUE", "XML_PROPERTY", "XML_PRIMAR
 /// How many rows table T has.
 const ROWS: usize = 200;
 
-/// Schema A: table T (K INTEGER, X XML(DOCUMENT)) of `ROWS` rows, each an
-/// order of an item of a price; table E (K INTEGER), empty; table O (K
-/// INTEGER) of the keys 31 to 50.
+/// Makes schema A. Table T (K INTEGER, X XML(DOCUMENT)) has `ROWS` rows,
+/// each an order of an item of a price. Table E (K INTEGER) is empty.
+/// Table O (K INTEGER) holds the keys 31 to 50.
 fn database() -> Database {
     let db = Database::new();
     db.schema(
@@ -45,8 +45,8 @@ fn plan(a: &Session, query: &str) -> String {
 }
 
 /// Queries whose condition on T may raise an error, a numeric
-/// comparison's [XQuery §3.5.2], of T's column alone: of ON, of an inner
-/// and of a LEFT join, and of WHERE over a product.
+/// comparison's [XQuery §3.5.2], of T's column alone. The conditions are of
+/// ON of an inner and of a LEFT join, and of WHERE over a product.
 const QUERIES: [&str; 4] = [
     "SELECT O.K, T.K FROM O JOIN T ON O.K = T.K AND XMLEXISTS('//item[@price > 45]' PASSING BY REF T.X) ORDER BY O.K",
     "SELECT O.K, T.K FROM O LEFT JOIN T ON O.K = T.K AND XMLEXISTS('//item[@price > 44]' PASSING BY REF T.X) ORDER BY O.K",
@@ -55,10 +55,10 @@ const QUERIES: [&str; 4] = [
 ];
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c] RULES.md D15,
-/// D106: a condition of T's column that may raise an error, of ON or of
+/// D106. A condition of T's column that may raise an error, of ON or of
 /// WHERE over a product, finds T's rows by each XML method's index, read
-/// below its guard, EXPLAIN showing the index's read under the product
-/// with the guard and the condition over it; the rows are a full read's.
+/// below its guard. EXPLAIN shows the index's read under the product, with
+/// the guard and the condition over it. The rows are a full read's.
 #[test]
 fn raising_conditions_read_by_an_index_below_their_guard() {
     let db = database();
@@ -84,11 +84,11 @@ fn raising_conditions_read_by_an_index_below_their_guard() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.5 GR1c] [XQuery §3.5.2]
-/// RULES.md D15, D106: a row of a value the condition cannot cast fails
-/// the query, err:FORG0001, of an index read below the guard as of a full
-/// read, while the other operand has a row; while it has none the
-/// condition is evaluated on no row, and nothing fails, though the index
-/// gives the row.
+/// RULES.md D15, D106. A row of a value the condition cannot cast fails
+/// the query with err:FORG0001. It fails so of an index read below the
+/// guard as of a full read, while the other operand has a row. While it has
+/// none, the condition is evaluated on no row and nothing fails, though the
+/// index gives the row.
 #[test]
 fn errors_below_a_guard_are_a_full_reads() {
     let db = database();
@@ -114,8 +114,8 @@ fn errors_below_a_guard_are_a_full_reads() {
     }
 }
 
-/// Schema A: table DOCS (ID INTEGER, BODY FULLTEXT) of 300 documents, a
-/// fox in every fiftieth, and table O of the keys 1 to 20.
+/// Makes schema A. Table DOCS (ID INTEGER, BODY FULLTEXT) has 300
+/// documents, a fox in every fiftieth. Table O holds the keys 1 to 20.
 fn documents() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE DOCS (ID INTEGER, BODY FULLTEXT) CREATE TABLE O (K INTEGER)").unwrap();
@@ -132,10 +132,10 @@ fn documents() -> Database {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 13249-2:2002 §5.1.2] RULES.md D15,
-/// D34, D87: the guard is read below for any index method: a full-text
+/// D34, D87. An index of any method is read below the guard. A full-text
 /// search of ON, which may raise an error of its pattern, finds its rows
-/// by a full-text index below the guard, its rows a full read's; a
-/// pattern that fails, fails alike while the other operand has a row.
+/// by a full-text index below the guard, and its rows are a full read's. A
+/// pattern that fails fails alike while the other operand has a row.
 #[test]
 fn any_method_is_read_below_a_guard() {
     let db = documents();

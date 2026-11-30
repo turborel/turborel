@@ -1,6 +1,6 @@
-//! \[DESIGN\] What a caller gives an algorithm besides its graph: how many
-//! threads it may run on, the bytes it may hold, and what tells it to
-//! stop. The budget counts the arrays an algorithm makes, each charged
+//! \[DESIGN\] What a caller gives an algorithm besides its graph. That is
+//! how many threads it may run on, the bytes it may hold, and what tells it
+//! to stop. The budget counts the arrays an algorithm makes, each charged
 //! before it is made and given back when it is dropped, so a run past
 //! its bytes fails cleanly before it allocates.
 
@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::error::{Code, Result, SqlError};
 
-/// What tells a running algorithm to stop: a check it makes between
-/// pieces of its work, whose error it returns.
+/// What tells a running algorithm to stop. The algorithm makes this check
+/// between pieces of its work and returns its error.
 pub trait Cancel: Sync {
     /// Whether the run may go on.
     ///
@@ -116,7 +116,7 @@ impl Drop for Charge<'_> {
     }
 }
 
-/// What a caller gives a run: its width, its budget and its stop.
+/// What a caller gives a run, its width, its budget and its stop.
 #[derive(Debug, Clone, Copy)]
 pub struct Control<'a, C> {
     /// The threads it may run on at once, the caller's own among them; 0

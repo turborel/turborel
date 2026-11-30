@@ -1,17 +1,20 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68] A value's well-known
 //! binary representation, as ST_AsBinary gives it and as a value is
-//! stored: little-endian throughout, the codes of Table 15.
+//! stored. It is little-endian throughout, with the codes of Table 15.
 //!
-//! Where the grammar marks a value's part optional and lets the empty set
-//! be written by leaving it out, a part that some other part may follow
-//! leaves a reader nothing to tell the two apart by. So an empty value is
-//! written in full instead (RULES.md D119): an empty point as
-//! NaN ordinates, the form D85 reads; an empty value of a count
-//! as a count of zero; an empty triangle as three points of NaN; an empty
-//! elliptical curve, clothoid or spiral as its layout with every number
-//! NaN and no reference direction; an empty NURBS curve as degree 0 and no
-//! points and knots. A TIN's maximum side length that is null is NaN. A
-//! `<bit>` is a byte, 0 or 1, and a TIN element's identifier four bytes,
+//! The grammar lets the empty set be written by leaving an optional part
+//! out. Where some other part may follow, a reader could not tell the two
+//! apart. So an empty value is written in full instead (RULES.md D119).
+//!
+//! - An empty point is NaN ordinates, the form D85 reads.
+//! - An empty value of a count is a count of zero.
+//! - An empty triangle is three points of NaN.
+//! - An empty elliptical curve, clothoid or spiral is its layout with every
+//!   number NaN and no reference direction.
+//! - An empty NURBS curve is degree 0 with no points and no knots.
+//! - A TIN's maximum side length that is null is NaN.
+//!
+//! A `<bit>` is a byte, 0 or 1. A TIN element's identifier is four bytes,
 //! signed, in its element's byte order.
 
 use super::{Body, Collection, Coords, Curve, Dims, Geom, Kind, Measures, Placement, Surface, Tin, TinElement};
@@ -34,8 +37,8 @@ pub fn write_wkb(g: &Geom) -> Vec<u8> {
     w.out
 }
 
-/// AsBinary of Simple feature access: the representation of `g` in its
-/// form [OGC 06-103r4 §8.2] (`model/simple.rs`, RULES.md D136).
+/// AsBinary of Simple feature access, the representation of `g` in that
+/// standard's layout [OGC 06-103r4 §8.2] (`model/simple.rs`, RULES.md D136).
 pub fn write_simple_wkb(g: &Geom) -> Vec<u8> {
     let mut w = Writer { out: Vec::new(), dims: g.dims, simple: true };
     w.body(&g.body);
@@ -154,8 +157,8 @@ impl Writer {
         self.measures(s.measures);
     }
 
-    /// An empty curve given by parameters: an empty placement, `numbers`
-    /// NaN, and NaN measures of a value with m.
+    /// An empty curve given by parameters. It is an empty placement,
+    /// `numbers` NaN, and NaN measures of a value with m.
     fn empty_parametric(&mut self, numbers: usize) {
         self.placement(None);
         self.empty(numbers);
@@ -174,8 +177,8 @@ impl Writer {
         }
     }
 
-    /// [§5.1.68 `<affineplacement binary representation>`]; of none, a
-    /// location of NaN and no direction.
+    /// [§5.1.68 `<affineplacement binary representation>`]. Of none, it is
+    /// a location of NaN and no direction.
     fn placement(&mut self, p: Option<&Placement>) {
         let planar = self.dims.planar();
         self.out.push(LITTLE_ENDIAN);

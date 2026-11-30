@@ -6,8 +6,8 @@
 
 use super::super::group::{Group, LENGTH, Seal, Zone};
 use super::super::padding;
-use super::positions::words_of;
-use super::{Reading, nulls_of, zone_words};
+use super::positions::{asked_of, words_of};
+use super::{Reading, nulls_of, touches, zone_words};
 use crate::error::Result;
 use crate::index::Probe;
 use crate::storage::{Condition, Conjunct, Ints, Mask};
@@ -37,14 +37,7 @@ pub fn octets_at<S: Seal>(
     }
     let Some(zones) = group.zones(column)? else { return Ok(None) };
     let (mut units, mut nulls) = (Vec::with_capacity(positions.len()), Mask::default());
-    let mut rest = positions;
-    for zone in zones {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    for (zone, these) in asked_of(zones, positions) {
         let places: Vec<usize> = these.iter().map(|&p| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX)).collect();
         let held = prepared.with(pages, (column, zone, t), |chunk, _| Ok(chunk.octets(&places, (&mut units, &mut nulls))))?;
         if held.is_none() {
@@ -67,14 +60,8 @@ fn lane_at<S: Seal>(lane: &[Zone], (pages, prepared): Reading<'_, '_, S>, key: u
     let (mut units, mut nulls) = (Vec::with_capacity(positions.len()), Mask::default());
     let mut span = (Vec::new(), Mask::default());
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
-    let (mut rest, mut read) = (positions, Ok(Some(())));
-    for zone in lane {
-        let end = zone.run.first.saturating_add(zone.run.rows);
-        let (these, after) = rest.split_at(rest.partition_point(|&p| p < end));
-        rest = after;
-        if these.is_empty() {
-            continue;
-        }
+    let mut read = Ok(Some(()));
+    for (zone, these) in asked_of(lane, positions) {
         let held = prepared.with(pages, (key, zone, &LENGTH), |chunk, made| {
             Ok(words_of((chunk, made, pages.kernels), (zone.run.first, these), (&mut units, &mut nulls), (&mut span, &mut unpacked)))
         });
@@ -114,8 +101,8 @@ pub fn lane_of_run<S: Seal>(group: &Group, reading: Reading<'_, '_, S>, column: 
 /// the run `from` to `to` of `group`'s column `column` whose octet length
 /// `keeps`, judged of the column's lengths lane where each of its chunks
 /// keeps its lengths as runs, or as one value, with no null among the
-/// run's rows: a run's length tested once and its rows kept or passed
-/// over as a range, no length written for a row, as a column read only to
+/// run's rows. A run's length is tested once and its rows kept or passed
+/// over as a range, no length written for a row. So a column read only to
 /// be judged is judged of its encoding (Abadi, Myers, DeWitt and Madden,
 /// "Materialization Strategies in a Column-Oriented DBMS", 2007). None of
 /// a group with no lane of the column, or if a chunk is not so.
@@ -135,7 +122,7 @@ pub fn lane_kept<S: Seal>(
     let (mut kept, mut covered) = (Vec::new(), from);
     let mut unpacked = std::mem::take(&mut prepared.unpacked);
     let mut read = Ok(Some(()));
-    for zone in lane.iter().filter(|z| z.run.first < to && z.run.first.saturating_add(z.run.rows) > from) {
+    for zone in lane.iter().filter(|z| touches(z, (from, to))) {
         let (first, end) = (zone.run.first.max(from), zone.run.first.saturating_add(zone.run.rows).min(to));
         let at = |p: u32| usize::try_from(p.saturating_sub(zone.run.first)).unwrap_or(usize::MAX);
         // A chunk that does not go on from the rows judged so far leaves
@@ -165,8 +152,9 @@ pub fn lane_kept<S: Seal>(
 /// the parts `condition` may match, if it compares a column unpadded
 /// with the empty string and the group keeps the column's lengths. The
 /// comparison is that of the octet length with 0, so a part is passed
-/// over by the least and the greatest of its lengths: one with no empty
-/// value by an equality, one of empty values alone by an inequality. A
+/// over by the least and the greatest of its lengths. One with no empty
+/// value is passed over by an equality, one of empty values alone by an
+/// inequality. A
 /// part of nulls alone holds no row a comparison is true of. None of any
 /// other condition, or of a group with no lane of the column.
 pub(super) fn kept_parts(group: &Group, condition: &Conjunct) -> Option<Vec<(u32, u32)>> {

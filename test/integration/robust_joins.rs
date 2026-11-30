@@ -1,4 +1,4 @@
-//! A join's method chosen by its regret (RULES.md D386): an index
+//! A join's method chosen by its regret (RULES.md D386). An index
 //! nested-loop join is kept where its probes stay cheap even if the left
 //! operand gives PLANNER.ESTIMATE_MARGIN times its estimate, and a hash
 //! join taken where they would not; the rows are the same either way
@@ -13,7 +13,7 @@ use crate::common::{exec, sorted};
 /// The rows of each table.
 const ROWS: i32 = 6_000;
 
-/// Schema J: L of `ROWS` rows, K from 0 and F the same, F filtered so
+/// Schema J holds L of `ROWS` rows, K from 0 and F the same, F filtered so
 /// that no filter is implied on the join's key; R of as many,
 /// K indexed but not unique; U of as many, K its primary key.
 fn tables() -> Database {
@@ -49,13 +49,13 @@ fn planned(s: &Session, sql: &str, (margin, how): (&str, &str)) -> (bool, Vec<St
     (probed, sorted(s, sql))
 }
 
-/// Verifies: [DESIGN] RULES.md D386: as the left's estimate grows, a
+/// Verifies: [DESIGN] RULES.md D386. As the left's estimate grows, a
 /// margin of 1 keeps the index join as long as its probes are cheaper at
 /// the estimate, and the default margin hands it to the hash join sooner,
 /// at some estimate where the index join is cheaper but would be dearer
 /// at eight times it; a margin only ever moves the choice to the hash
 /// join; and every plan gives the same rows. MC/DC of the regret rule's
-/// choice: the margin alone decides it at that estimate.
+/// choice is that the margin alone decides it at that estimate.
 #[test]
 fn the_margin_hands_a_risky_index_join_to_the_hash_join() {
     let db = tables();
@@ -75,7 +75,7 @@ fn the_margin_hands_a_risky_index_join_to_the_hash_join() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D386: a probe of a unique key from a
+/// Verifies: [DESIGN] RULES.md D386. A probe of a unique key from a
 /// filtered small table stays an index join under the default margin,
 /// its probes cheap even at eight times its rows.
 #[test]

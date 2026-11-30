@@ -1,9 +1,9 @@
 //! \[DESIGN\] The bodies over vectors of built-in scalar functions
 //! (RULES.md D363, `ScalarFunction::eval_batch`): UPPER and LOWER of
-//! character strings fold a vector's text whole, as each string's letters
-//! fold one by one [ISO/IEC 9075:1992 §6.7 GR2c], or a dictionary's
-//! entries once; a length counts each string, or each entry once [§6.6
-//! GR4, GR5]; ABS of integers or approximate numbers negates those below
+//! character strings fold a vector's text, its ASCII whole and any other
+//! string by string [ISO/IEC 9075-2:2023 §6.33 GR7d], or a dictionary's
+//! entries once; a length counts each string, or each entry once
+//! [ISO/IEC 9075:1992 §6.6 GR4, GR5]; ABS of integers or approximate numbers negates those below
 //! 0 [ISO/IEC 9075-2:2023 §6.31 GR8]; EXTRACT of a datetime's field and
 //! CAST of a datetime to a datetime type compute a vector's microseconds
 //! (`datetimes.rs`, RULES.md D1320). Each gives what the function's call
@@ -13,20 +13,51 @@ pub(crate) mod datetimes;
 
 use std::sync::Arc;
 
+use super::strings::fold::folded_text;
 use crate::storage::mask::index;
 use crate::storage::{Coded, Floats, Ints, Mask, Texts};
 
-/// [ISO/IEC 9075:1992 §6.7 GR2c] `texts` folded to upper case, or lower:
-/// only the simple Latin letters change, a byte each, so every string
-/// keeps its place.
-pub(super) fn folded(texts: &Texts, upper: bool) -> Texts {
-    let fold = |s: &str| if upper { s.to_ascii_uppercase() } else { s.to_ascii_lowercase() };
+/// Which lengths a vector's fold may give its strings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Lengths {
+    /// Any, of the fold registered, which cuts nothing.
+    Any,
+    /// Each string's own, of a fold bound to a declared type, whose call
+    /// cuts a longer one (RULES.md D1448).
+    Kept,
+}
+
+/// [ISO/IEC 9075-2:2023 §6.33 GR7d] `texts` folded to upper case, or
+/// lower, each string as `folded_text` folds it, or a dictionary's entries
+/// once, or none if a string's length changed that `lengths` keeps.
+pub(super) fn folded(texts: &Texts, upper: bool, lengths: Lengths) -> Option<Texts> {
     if let Some(coded) = &texts.coded {
-        let entries = &coded.entries;
-        let made = Texts::new(fold(&entries.text), entries.ends.clone(), entries.nulls.clone());
-        return Texts::coded(Coded { codes: coded.codes.clone(), entries: Arc::new(made) }, texts.nulls.clone());
+        let made = folded_strings(&coded.entries, upper, lengths)?;
+        return Some(Texts::coded(Coded { codes: coded.codes.clone(), entries: Arc::new(made) }, texts.nulls.clone()));
     }
-    Texts::new(fold(&texts.text), texts.ends.clone(), texts.nulls.clone())
+    folded_strings(texts, upper, lengths)
+}
+
+/// The strings of `texts`, none coded, folded in their places, of ASCII
+/// alone a byte each, so every string keeps its place; else one by one,
+/// none if `lengths` keeps them and one's octets or characters changed.
+fn folded_strings(texts: &Texts, upper: bool, lengths: Lengths) -> Option<Texts> {
+    if texts.text.is_ascii() {
+        let text = if upper { texts.text.to_ascii_uppercase() } else { texts.text.to_ascii_lowercase() };
+        return Some(Texts::new(text, texts.ends.clone(), texts.nulls.clone()));
+    }
+    let (mut text, mut ends, mut start) = (String::with_capacity(texts.text.len()), Vec::with_capacity(texts.ends.len()), 0);
+    for &end in &texts.ends {
+        let source = texts.text.get(start..end)?;
+        let made = folded_text(source, upper).ok()?;
+        if lengths == Lengths::Kept && (made.len() != source.len() || made.chars().count() != source.chars().count()) {
+            return None;
+        }
+        text.push_str(&made);
+        ends.push(text.len());
+        start = end;
+    }
+    Some(Texts::new(text, ends, texts.nulls.clone()))
 }
 
 /// The count `count` gives of each of `texts`, an exact number of scale

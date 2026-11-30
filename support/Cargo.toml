@@ -38,7 +38,7 @@ client = ["dep:turborel-client"]
 server = ["client", "dep:turborel", "dep:turborel-protocol", "dep:turborel-server", "turborel-server/test-support", "dep:tokio"]
 tls = ["server", "dep:rcgen"]
 replication = ["database", "dep:turborel-replication"]
-database = ["dep:turborel"]
+database = ["dep:turborel", "turborel/test-hooks"]
 
 [lints]
 workspace = true

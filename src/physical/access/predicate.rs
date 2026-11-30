@@ -43,14 +43,14 @@ pub(super) fn candidates(conds: &[Cond], ix: &IndexDesc, values: Option<&[Value]
             let predicate = Box::new(Predicate { function: function.clone(), column, argument: Some(argument) });
             let probe = Probe::Predicate { predicate, value };
             let slots = slot.into_iter().map(|slot| ProbeSlot::of(Place::PredicateValue, slot)).collect();
-            // D34: even an exact index leaves the full WHERE check in place.
+            // Even an exact index leaves the full WHERE check in place (D34).
             Some(Candidate { slots, ..Candidate::one(probe, (vec![at], 0, all, true)) })
         })
         .collect()
 }
 
-/// The call a condition is a lookup of: a call of a BOOLEAN result, or one
-/// compared equal to the value its function declares it is where it stands
+/// The call a condition is a lookup of. It is a call of a BOOLEAN result,
+/// or one compared equal to the value its function declares it is where it stands
 /// for a predicate (`ScalarFunction::predicate_truth`, RULES.md D87), as
 /// `CONTAINS(doc, p) = 1`, either way round.
 pub(crate) fn predicate_call(c: &Cond) -> Option<(&ScalarRef, &[Expr])> {
@@ -71,7 +71,7 @@ fn probed<'a>(function: &ScalarRef, args: &'a [Expr]) -> Option<&'a [Expr]> {
 }
 
 /// Whether a call of `function` of `args` may raise in a way an index lookup
-/// would change (RULES.md D15): of an argument, or of a function that is
+/// would change (RULES.md D15). It may of an argument, or of a function that is
 /// neither an index predicate nor one whose errors the WHERE check raises
 /// as a scan would (D34, D87). Its constant compared with is never raising.
 fn raises(function: &ScalarRef, args: &[Expr]) -> bool {
@@ -80,8 +80,8 @@ fn raises(function: &ScalarRef, args: &[Expr]) -> bool {
     !promised || !f.deterministic() || args.iter().any(Expr::can_raise)
 }
 
-/// Whether `c` is a lookup the WHERE check rechecks (D87): a call of a
-/// function whose errors are of its arguments, alike for every row, of
+/// Whether `c` is a lookup the WHERE check rechecks (D87). It is a call of
+/// a function whose errors are of its arguments, alike for every row, of
 /// arguments none of which raises. An index given an argument that raises
 /// finds every row it holds of a value, and a null one raises nowhere, so
 /// the WHERE check raises where a scan would and the conjunct need not
@@ -92,13 +92,13 @@ pub(crate) fn rechecked_lookup(c: &Cond) -> bool {
     f.rechecked_errors() && f.deterministic() && args.iter().all(|a| !a.can_raise())
 }
 
-/// The conjuncts of `conds` an index probe may answer. RULES.md D15: a
+/// The conjuncts of `conds` an index probe may answer (RULES.md D15). A
 /// probe reads only the rows its conjuncts select, so the other conjuncts
 /// would not be evaluated on the rest. When one of them can raise an error
 /// it must see every row, so no index is probed then. A rechecked lookup
 /// raises where the scan would (D87). Of a kept write's plan, made
 /// `raising`, a comparison of a column with an element of a slot's array
-/// raises at no row unless at every one: the plan is run only with values
+/// raises at no row unless at every one. The plan is run only with values
 /// for which it raises at none (`Kept::places`, RULES.md D793).
 pub(super) fn answerable(conds: &[Cond], raising: bool) -> &[Cond] {
     let raises = |c: &Cond| c.can_raise() && !rechecked_lookup(c) && !(raising && super::super::probe::element_compared(c));
@@ -106,7 +106,7 @@ pub(super) fn answerable(conds: &[Cond], raising: bool) -> &[Cond] {
 }
 
 /// Returns the table column number, its position in the call and the other
-/// argument. Order matters: `f(column, value)` need not equal `f(value, column)`.
+/// argument. Order matters, as `f(column, value)` need not equal `f(value, column)`.
 pub(super) fn operands(args: &[Expr]) -> Option<(usize, usize, &Expr)> {
     match args {
         [Expr::Column(column), other] => Some((*column, 0, other)),
@@ -160,8 +160,8 @@ pub(super) fn supports(method: &dyn IndexMethod, probe: &Probe, (types, ordering
 /// Whether omitting null keys could hide a matching row. A function call
 /// rejects nulls in its argument column, but may leave other key columns null.
 pub(super) fn omits_rows(ix: &IndexDesc, columns: &[&ColumnDesc], probe: Option<&Probe>) -> bool {
-    // RULES.md D106: a query of a null context item is not true, nor
-    // otherwise than null, so its rows are none an XML lookup must give.
+    // A query of a null context item is not true, nor otherwise than null,
+    // so its rows are none an XML lookup must give (RULES.md D106).
     if matches!(probe, Some(Probe::Xml(_))) {
         return false;
     }
@@ -173,7 +173,7 @@ pub(super) fn omits_rows(ix: &IndexDesc, columns: &[&ColumnDesc], probe: Option<
 }
 
 /// Whether a function lookup may keep nulls in another key column. Such
-/// rows need an index that holds null keys; their order may still require
+/// rows need an index that holds null keys. Their order may still require
 /// a SQL sort (D34).
 pub(super) fn untested_nulls(columns: &[&ColumnDesc], probe: Option<&Probe>) -> bool {
     let Some(Probe::Predicate { predicate, .. }) = probe else { return false };
@@ -181,8 +181,8 @@ pub(super) fn untested_nulls(columns: &[&ColumnDesc], probe: Option<&Probe>) -> 
 }
 
 /// Whether the entries `probe` finds of `ix` on `columns` may hold a null
-/// in a key column: of a function lookup, in another column than its
-/// argument's (`untested_nulls`); of an index holding keys with a null, in
+/// in a key column. A function lookup's may, in another column than its
+/// argument's (`untested_nulls`). An index holding keys with a null may, in
 /// a column its comparisons do not test (RULES.md D403). A null sorts
 /// before every value in the index, where SQL's order may want it after,
 /// so the entries' order is not taken for it (D66).
@@ -208,9 +208,9 @@ mod tests {
     use crate::catalog::QualifiedName;
     use crate::functions::Registry;
 
-    /// Verifies: [DESIGN] D34: a function lookup cannot use an index that
+    /// Verifies: [DESIGN] D34. A function lookup cannot use an index that
     /// might omit a matching row. MC/DC pairs start with a nullable key
-    /// column outside the call: storing null keys, testing that column or
+    /// column outside the call. Storing null keys, testing that column or
     /// making it NOT NULL each independently permits the lookup. The last
     /// two also prevent surviving nulls, allowing the index to supply order.
     #[test]

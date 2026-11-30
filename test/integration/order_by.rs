@@ -1,12 +1,12 @@
 //! Sort keys that are value expressions [ISO/IEC 9075-2:2023 §7.17 SR26,
-//! §10.10, Features E121-02 and E121-03]: of a simple table query, keys of
-//! columns its select list leaves out, of expressions of them, alike a
-//! select item, of its result's names, with COLLATE, DESC and NULLS, of a
-//! window function, after a WITH clause, in ARRAY and through an updatable
-//! cursor; of a grouped query, keys of its grouping columns and columns
-//! functionally dependent on them; of any other query expression, keys of
-//! its result alone; each refusal; past the work area, and by batches or
-//! row by row.
+//! §10.10, Features E121-02 and E121-03]. A simple table query takes keys
+//! of columns its select list leaves out, of expressions of them, alike a
+//! select item, and of its result's names. They may have COLLATE, DESC and
+//! NULLS, and be of a window function, after a WITH clause, in ARRAY and
+//! through an updatable cursor. A grouped query takes keys of its grouping
+//! columns and columns functionally dependent on them. Any other query
+//! expression takes keys of its result alone. The tests cover each
+//! refusal, past the work area, and by batches or row by row.
 
 use turborel::db::{Completion, Database, Session};
 use turborel::error::Code;
@@ -15,8 +15,8 @@ use turborel::value::{DataType, Spelled, Value};
 
 use crate::common::{Counted, code, exec, expected, rows};
 
-/// Schema A: STAFF of four rows, one of no department and no salary, and
-/// a name of a small letter first.
+/// Schema A, with STAFF of four rows. One has no department and no
+/// salary, and one a name of a small letter first.
 fn staff() -> (Database, Session) {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE STAFF (ID INTEGER, NAME VARCHAR(20), DEPT CHAR(3), SALARY INTEGER)").unwrap();
@@ -53,7 +53,7 @@ fn a_value_expression_sorts_the_rows_7_17() {
     let (_db, a) = staff();
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF ORDER BY -ID"), expected(&["Barbara", "Edsger", "grace", "Ada"]));
     assert_eq!(rows(&a, "SELECT ID FROM STAFF ORDER BY CHAR_LENGTH(NAME) DESC, ID"), expected(&["4", "3", "2", "1"]));
-    // 6200, 6100, 2400 and null.
+    // The keys of IDs 1 to 4 are 6200, 6100, 2400 and null.
     assert_eq!(
         rows(&a, "SELECT NAME FROM STAFF ORDER BY SALARY - 1000 * ID NULLS FIRST"),
         expected(&["Barbara", "Edsger", "grace", "Ada"])
@@ -84,9 +84,9 @@ fn a_key_alike_a_select_item_sorts_by_its_column_7_17() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 SR26 d i 6, d ii] in a sort key, a
-/// name of a result's column is that column: of the result's columns
-/// alone, the key is of its rows; with a column left out, of the select
-/// item's value.
+/// name of a result's column is that column. Of the result's columns
+/// alone, the key is of its rows. With a column left out, it is of the
+/// select item's value.
 #[test]
 fn a_name_of_the_result_is_its_column_in_a_key_7_17() {
     let (_db, a) = staff();
@@ -267,8 +267,8 @@ fn an_updatable_cursor_is_ordered_by_its_keys_13_9() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.3, §10.10; ISO/IEC 9075:1992 §13.9
 /// SR4] an updatable cursor ordered by a collation opens, in its order, and
-/// sets no column the key reads (once SQLCODE -910, the sort under a
-/// projection not taken). One ordered by a window function is -900.
+/// sets no column the key reads. One ordered by a window function is not
+/// processed (SQLCODE -900).
 #[test]
 fn an_updatable_cursor_is_ordered_by_a_collation_13_9() {
     let (_db, a) = staff();

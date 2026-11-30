@@ -1,6 +1,6 @@
 //! The routines of linear referencing in SQL [ISO/IEC 13249-3:2016 (DIS,
 //! SC32 N2593) §15.2 to §15.13], each constructor, observer and mutator
-//! called through SQL: what it returns, and the SQLSTATE of each
+//! called through SQL. It covers what it returns, and the SQLSTATE of each
 //! exception condition it raises.
 
 use turborel::db::{Database, Session};
@@ -19,7 +19,7 @@ fn session() -> (Database, Session) {
     (db, a)
 }
 
-/// Checks each case: the value of the expression on the left, or, of an
+/// Checks each case, the value of the expression on the left, or, of an
 /// expected text starting "ERR ", the SQLSTATE it raises.
 fn check(a: &Session, cases: &[(&str, &str)]) {
     for (expr, expected) in cases {
@@ -136,7 +136,7 @@ fn vertical_and_vector_offset_routines_15_12() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.2] each of
-/// ST_DistanceExp's constructors: of its text, of a measure with no, one
+/// ST_DistanceExp's constructors, of its text, of a measure with no, one
 /// or two referents and a lateral, a vertical or a vector offset; one
 /// RETURNS NULL ON NULL INPUT of a null offset.
 #[test]
@@ -170,7 +170,7 @@ fn distance_constructors_15_9_2() {
 }
 
 /// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §15.9.3 to §15.9.11]
-/// ST_DistanceExp's observers and mutators: a null distance along raises
+/// ST_DistanceExp's observers and mutators. A null distance along raises
 /// 2FF03, a towards referent with no from referent 2FF90, a vector offset
 /// with a lateral one 2FF92; the GML of no number raises 2FF24.
 #[test]

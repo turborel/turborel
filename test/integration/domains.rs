@@ -1,14 +1,14 @@
-//! Domains [ISO/IEC 9075:1992 §11.21–§11.27]: columns of a domain, its
-//! default and constraints, the statements that change and drop it, CAST
-//! to it, and USAGE on it.
+//! Domains [ISO/IEC 9075:1992 §11.21–§11.27]. The tests cover columns of a
+//! domain, its default and constraints, the statements that change and drop
+//! it, CAST to it, and USAGE on it.
 
 use turborel::db::Database;
 use turborel::error::Code;
 
 use crate::common::{code, count, exec, rows, sorted};
 
-/// Schema A: domain AMOUNT, INTEGER, default 1, positive; table T of a
-/// column K of it and another, N.
+/// Schema A with domain AMOUNT, INTEGER, default 1, positive, and table T
+/// of a column K of it and another, N.
 fn domains() -> Database {
     let db = Database::new();
     db.schema(
@@ -42,7 +42,7 @@ fn a_column_of_a_domain_11_21() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.21 GR5; §14.2 SR1, GR2b,
 /// GR3b; §10.6 GR3] SET CONSTRAINTS names a domain's constraint, and sets
-/// it on each column of the domain: deferred, a row may break it; set
+/// it on each column of the domain. Deferred, a row may break it. Set
 /// immediate, it is checked then, and refused while a row breaks it.
 #[test]
 fn set_constraints_of_a_domain_14_2() {
@@ -178,9 +178,9 @@ fn cast_to_a_domain_checks_its_constraints_6_10() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.21 SR1, §6.2 SR5, §10.6
-/// SR2] refused (SQLCODE -103): a domain of a name taken, VALUE outside a
-/// domain constraint, a constraint of a name taken; a domain is defined
-/// by its schema's owner (SQLCODE -104).
+/// SR2] a domain of a name taken, VALUE outside a domain constraint, and a
+/// constraint of a name taken are refused (SQLCODE -103). A domain is
+/// defined by its schema's owner (SQLCODE -104).
 #[test]
 fn what_create_domain_refuses_11_21() {
     let db = domains();
@@ -219,11 +219,11 @@ fn domains_in_the_information_schema_21_2() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.27 SR2, GR2; §11.37 SR13,
 /// SR18] a view that CASTs to a domain keeps it from being dropped with
-/// RESTRICT, and goes with it under CASCADE; one of a schema whose owner
-/// loses USAGE on it keeps the revoke from RESTRICT, and goes under
-/// CASCADE.
+/// RESTRICT, and goes with it under CASCADE. Such a view of a schema whose
+/// owner loses USAGE on the domain keeps the revoke from RESTRICT, and goes
+/// under CASCADE.
 ///
-/// Regression test (R-TEST-7): the refusal gave SQLSTATE 42000, not 2B000
+/// Regression test (R-TEST-7). The refusal gave SQLSTATE 42000, not 2B000
 /// [ISO/IEC 9075-2:2023 §12.7 GR12q].
 #[test]
 fn views_that_cast_to_a_domain_11_27() {
@@ -264,9 +264,9 @@ fn assertions_that_cast_to_a_domain_11_27() {
     a.run("INSERT INTO T VALUES (500)").unwrap();
 }
 
-/// Verifies: [DESIGN] RULES.md D25: domains, a column's domain, and their
-/// changes are logged and kept by a checkpoint: as they were after a crash
-/// and after a clean close.
+/// Verifies: [DESIGN] RULES.md D25 domains, a column's domain, and their
+/// changes are logged, so they are as they were after a crash and after a
+/// clean close.
 #[test]
 fn domains_are_kept() {
     let open = |dir: &std::path::Path| {
@@ -297,11 +297,12 @@ fn domains_are_kept() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.21 GR4] a domain's owner
-/// holds USAGE on it grantable only while it holds grantable REFERENCES on
-/// each column its constraints reference, and grantable USAGE on each
-/// domain they CAST to, its own or another's: without, a grant gives a
-/// warning (SQLSTATE 01007) and grants nothing, and USAGE_PRIVILEGES says
-/// the owner's is not grantable; with, both as for any domain.
+/// holds USAGE on it grantable only while they hold grantable REFERENCES on
+/// each column its constraints reference. They must also hold grantable
+/// USAGE on each domain they CAST to, its own or another's. Without them, a
+/// grant gives a warning (SQLSTATE 01007) and grants nothing, and
+/// USAGE_PRIVILEGES says the owner's is not grantable. With them, both are
+/// as for any domain.
 #[test]
 fn usage_grantable_as_its_constraints_reference_11_21() {
     let db = domains();
@@ -377,12 +378,12 @@ fn usage_with_grant_option_11_37() {
     assert_eq!(exec(&a, "REVOKE SELECT ON DOMAIN AMOUNT FROM B RESTRICT").err(), Some(Code::SyntaxRule), "§11.37 SR1");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.21–§11.27] refused: a
-/// domain of no schema, a constraint of it named in another's schema, a
-/// domain constraint not a CHECK, ALTER and DROP of a domain not there or
-/// another's, a default not of its type, a table's CHECK that CASTs to it
-/// on DROP DOMAIN RESTRICT; a constraint that CASTs to it goes with it
-/// under CASCADE.
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.21–§11.27] what is refused.
+/// That is a domain of no schema, a constraint of it named in another's
+/// schema, a domain constraint not a CHECK, and ALTER and DROP of a domain
+/// not there or another's. It is also a default not of its type, and a
+/// table's CHECK that CASTs to it on DROP DOMAIN RESTRICT. A constraint that
+/// CASTs to it goes with it under CASCADE.
 #[test]
 fn what_domains_refuse_11_22() {
     let db = domains();
@@ -415,9 +416,9 @@ fn what_domains_refuse_11_22() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.21 SR4, §11.25 SR2] no domain is in
-/// usage by its own constraints: none CASTs to it, nor to a domain one of
-/// whose constraints CASTs to it, however far (SQLCODE -103); a domain
-/// CAST to by another's constraint is not in usage by its own.
+/// usage by its own constraints. None CASTs to it, nor to a domain one of
+/// whose constraints CASTs to it, however far (SQLCODE -103). A domain CAST
+/// to by another's constraint is not in usage by its own.
 #[test]
 fn a_domain_is_in_usage_by_none_of_its_constraints_11_21() {
     let db = domains();
@@ -439,10 +440,10 @@ fn a_domain_is_in_usage_by_none_of_its_constraints_11_21() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.37 SR13-SR16, SR18,
-/// GR3-GR6]: what CASTs to a domain in a schema left with no USAGE on it
-/// is abandoned: a view, a table's CHECK, another domain's constraint,
+/// GR3-GR6]. What CASTs to a domain in a schema left with no USAGE on it is
+/// abandoned. That is a view, a table's CHECK, another domain's constraint
 /// with its copies on columns, and an assertion. RESTRICT refuses to
-/// abandon any (SQLCODE -103); CASCADE drops each, and nothing else.
+/// abandon any (SQLCODE -103). CASCADE drops each, and nothing else.
 #[test]
 fn revoking_usage_abandons_what_casts_to_the_domain_11_37() {
     let db = domains();

@@ -6,9 +6,9 @@ use crate::logical::{AggCall, Cond, Expr};
 
 impl Plan {
     /// Whether running it can raise an error of a General Rule (an
-    /// overflow, a division by zero, a subquery's cardinality): through a
-    /// condition or expression that can, or a set function, which can
-    /// overflow. Reading a table can fail too, but that is the storage's
+    /// overflow, a division by zero, a subquery's cardinality). It can
+    /// through a condition or expression that can, or a set function, which
+    /// can overflow. Reading a table can fail too, but that is the storage's
     /// failure, not the statement's. A set function can raise as its
     /// argument or filter can, or itself (`raises`).
     pub fn can_raise(&self) -> bool {
@@ -16,9 +16,10 @@ impl Plan {
             Plan::SeqScan { .. } | Plan::IndexScan { .. } | Plan::WorkTable { .. } | Plan::Transition { .. } => false,
             // Past EXECUTOR.MAX_ITERATIONS a recursive query is refused,
             // a system table may fail to make its rows, and a count not a
-            // row count raises [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c]; a
+            // row count raises [ISO/IEC 9075-2:2023 §7.17 GR6b, GR7c]. A
             // polymorphic table function's component procedure may raise
-            // any exception.
+            // any exception, and a nearest read computes its measure of
+            // each row it refines.
             Plan::Recursive { .. } | Plan::System { .. } | Plan::Limit { .. } | Plan::Polymorphic(_) | Plan::Nearest(_) => true,
             Plan::Filter { cond, input, .. } => cond.can_raise() || input.can_raise(),
             Plan::Parallel(p) => p.input.can_raise(),
@@ -63,10 +64,10 @@ impl Plan {
 }
 
 /// \[DESIGN\] (RULES.md D552) Whether the set function call `a` can raise
-/// an error as it runs: its argument or filter can, an inverse distribution
-/// function's fraction can, or the function itself can. COUNT, MIN and MAX
-/// cannot: a count past BIGINT would take more rows than any statement
-/// reads, and MIN and MAX only compare their values. SUM and AVG can
+/// an error as it runs. It can if its argument or filter can, an inverse
+/// distribution function's fraction can, or the function itself can.
+/// COUNT, MIN and MAX cannot. A count past BIGINT would take more rows than
+/// any statement reads, and MIN and MAX only compare their values. SUM and AVG can
 /// overflow, and a function the core does not know may raise anything.
 fn raises(a: &AggCall) -> bool {
     let own = match a.func.0.columnar().map(|c| c.0) {

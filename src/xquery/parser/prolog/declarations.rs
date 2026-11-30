@@ -1,6 +1,6 @@
-//! The declarations of a prolog [XQuery Appendix A.1 \[7\] to \[28\]]:
-//! each begun by `declare` or `import` and the keyword after it, as none
-//! is reserved [XQuery Appendix A.2].
+//! The declarations of a prolog [XQuery Appendix A.1 \[7\] to \[28\]].
+//! Each is known by `declare` or `import` and the keyword after it, as
+//! none is reserved [XQuery Appendix A.2].
 
 use crate::error::Result;
 use crate::xquery::ast::{
@@ -43,7 +43,7 @@ impl Parser {
     }
 
     /// A declaration of a prolog's first part [XQuery Appendix A.1 \[6\]],
-    /// if one is next: a `DefaultNamespaceDecl` \[12\], `Setter` \[7\],
+    /// if one is next. It is a `DefaultNamespaceDecl` \[12\], `Setter` \[7\],
     /// `NamespaceDecl` \[10\] or `Import` \[8\].
     pub(super) fn setup(&mut self) -> Result<Option<Setup>> {
         let first = self.keyword_at(0);
@@ -133,7 +133,7 @@ impl Parser {
         Ok(DefaultNamespaceDecl { kind, uri: self.expect_string(rule)? })
     }
 
-    /// `CopyNamespacesDecl` [XQuery Appendix A.1 \[16\]] to \[18\].
+    /// `CopyNamespacesDecl` [XQuery Appendix A.1 \[16\] to \[18\]].
     fn copy_namespaces_decl(&mut self) -> Result<Setup> {
         let rule = "a copy-namespaces declaration is 'declare copy-namespaces', 'preserve' or 'no-preserve', ',', 'inherit' or 'no-inherit' [XQuery Appendix A.1 [16]]";
         self.skip(2);
@@ -162,7 +162,7 @@ impl Parser {
     }
 
     /// `SchemaImport` [XQuery Appendix A.1 \[21\]] and its `SchemaPrefix`
-    /// \[22\]: a prefix bound only to a target namespace \[err:XQST0057\]
+    /// \[22\]. A prefix is bound only to a target namespace \[err:XQST0057\]
     /// [XQuery §4.10].
     fn schema_import(&mut self) -> Result<SchemaImport> {
         let rule = "a schema import is 'import schema', a prefix if bound, a URI literal, then location hints after 'at' [XQuery Appendix A.1 [21], [22]]";
@@ -187,8 +187,8 @@ impl Parser {
         Ok(SchemaImport { prefix, uri, at: self.location_hints(rule)? })
     }
 
-    /// `ModuleImport` [XQuery Appendix A.1 \[23\]]: its target namespace of
-    /// nonzero length \[err:XQST0088\] [XQuery §4.11].
+    /// `ModuleImport` [XQuery Appendix A.1 \[23\]]. Its target namespace is
+    /// of nonzero length \[err:XQST0088\] [XQuery §4.11].
     fn module_import(&mut self) -> Result<ModuleImport> {
         let rule = "a module import is 'import module', 'namespace', a prefix and '=' if bound, a URI literal, then location hints after 'at' [XQuery Appendix A.1 [23]]";
         self.skip(2);
@@ -224,7 +224,7 @@ impl Parser {
     }
 
     /// A declaration of a prolog's second part [XQuery Appendix A.1 \[6\]],
-    /// if one is next: a `VarDecl` \[24\], `FunctionDecl` \[26\] or
+    /// if one is next. It is a `VarDecl` \[24\], `FunctionDecl` \[26\] or
     /// `OptionDecl` \[13\].
     pub(super) fn declaration(&mut self) -> Result<Option<Declaration>> {
         if !self.is_keyword(0, DECLARE) {
@@ -260,7 +260,9 @@ impl Parser {
     }
 
     /// `FunctionDecl` [XQuery Appendix A.1 \[26\]], its parameters each
-    /// named once \[err:XQST0039\] [XQuery §4.15].
+    /// named once as written \[err:XQST0039\] [XQuery §4.15]. The
+    /// analysis refuses two whose names differ as written but expand to
+    /// one.
     fn function_decl(&mut self) -> Result<FunctionDecl> {
         let rule = "a function declaration is 'declare function', a QName, its parameters in parentheses, 'as' and a type if declared, then its body in braces or 'external' [XQuery Appendix A.1 [26]]";
         self.skip(2);

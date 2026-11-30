@@ -1,10 +1,10 @@
-//! \[EXTENSION\] Property graphs over tables (RULES.md D140),
-//! Mode A of the property graph implementation standard (§4.1): CREATE,
-//! ALTER and DROP PROPERTY GRAPH, in a transaction as a view's statements
-//! are (`db/definitions.rs`, `db/drop.rs`).
+//! \[EXTENSION\] Property graphs over tables (RULES.md D140), Mode A of
+//! the property graph implementation standard (§4.1). CREATE, ALTER and
+//! DROP PROPERTY GRAPH run in a transaction as a view's statements do
+//! (`db/definitions.rs`, `db/drop.rs`).
 //!
 //! A graph's name is of the namespace of its schema's tables and views. It
-//! depends on what it reads as a view does: DROP of a table or view it
+//! depends on what it reads as a view does. DROP of a table or view it
 //! reads, or of a routine its properties invoke, is refused under
 //! RESTRICT and drops it under CASCADE, as is a revoke that leaves its
 //! owner without SELECT on one. A change of a table it reads that breaks
@@ -35,8 +35,8 @@ use crate::binder::{qualify, view_degree};
 use crate::catalog::{GraphDesc, QualifiedName};
 use crate::error::{At, Code, Result, SqlError, SqlState};
 
-/// The Syntax Rule error of a property graph: \[EXTENSION\], the condition
-/// of §22 it is if any, then `msg`.
+/// The Syntax Rule error of a property graph. Its message is
+/// \[EXTENSION\], the condition of §22 it is if any, then `msg`.
 pub(in crate::db) fn graph_rule(condition: Option<&str>, msg: impl Into<String>) -> SqlError {
     let msg: String = msg.into();
     let text = match condition {
@@ -47,8 +47,8 @@ pub(in crate::db) fn graph_rule(condition: Option<&str>, msg: impl Into<String>)
 }
 
 impl State {
-    /// CREATE PROPERTY GRAPH `def`, its names in schema `schema`: a graph
-    /// of the name there already replaced if OR REPLACE, its privileges
+    /// CREATE PROPERTY GRAPH `def`, its names in schema `schema`. A graph of
+    /// the name there already is replaced if OR REPLACE, its privileges
     /// kept, or left as it is if IF NOT EXISTS.
     ///
     /// # Errors
@@ -85,8 +85,8 @@ impl State {
         Ok(Defined { locks: in_schema(&qn, reads), ..Defined::default() })
     }
 
-    /// That `qn` may name a graph defined now: its schema exists, and has
-    /// no table, view or graph of its name.
+    /// Checks that `qn` may name a graph defined now. Its schema exists and
+    /// has no table, view or graph of its name.
     fn new_graph_name(&self, qn: &QualifiedName) -> Result<()> {
         if !self.catalog.schema_exists(&qn.auth) {
             let msg = format!("[EXTENSION] there is no schema {0}: CREATE SCHEMA AUTHORIZATION {0} first", qn.auth);
@@ -118,8 +118,8 @@ impl State {
     }
 
     /// DROP PROPERTY GRAPH `qn`, with the views that read it, and what
-    /// reads them, if `cascade`, and the privileges on it: what it took
-    /// away.
+    /// reads them, if `cascade`, and the privileges on it. It gives what it
+    /// took away.
     ///
     /// # Errors
     ///
@@ -137,7 +137,7 @@ impl State {
 
     /// The graphs that read one of `gone`, tables and views dropped,
     /// dropped with them if `cascade`, as DROP PROPERTY GRAPH ... CASCADE
-    /// drops them: what was taken away.
+    /// drops them. It gives what was taken away.
     ///
     /// # Errors
     ///
@@ -168,8 +168,8 @@ impl State {
         self.catalog.graphs().into_iter().filter(|g| g.name.auth == auth).map(|g| g.name.clone()).collect()
     }
 
-    /// The graphs `graphs` dropped, as DROP PROPERTY GRAPH ... CASCADE
-    /// drops them, of those still there: what was taken away.
+    /// Drops the graphs `graphs` still there, as DROP PROPERTY GRAPH ...
+    /// CASCADE drops them. It gives what was taken away.
     ///
     /// # Errors
     ///
@@ -188,7 +188,7 @@ impl State {
 impl State {
     /// The graphs of `<schema definition>` `s`, made once its tables,
     /// views and routines are, then the grants of SELECT on them by
-    /// `owner`: whether one was not granted.
+    /// `owner`. It gives whether one was not granted.
     ///
     /// # Errors
     ///

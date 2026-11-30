@@ -1,4 +1,4 @@
-//! Cursors of SQL-92 [ISO/IEC 9075:1992 §13.1, §13.3]: SCROLL and FETCH's
+//! Cursors of SQL-92 [ISO/IEC 9075:1992 §13.1, §13.3]. SCROLL and FETCH's
 //! orientations, INSENSITIVE, and the `<updatability clause>`, with the
 //! positioned statements it permits [§13.6, §13.9].
 
@@ -8,7 +8,7 @@ use turborel::params::Params;
 use turborel::value::Spelled;
 use turborel::value::{DataType, Decimal, Value};
 
-/// Schema A: T, of rows K 1 to 5, N 'A' to 'E'.
+/// Schema A holds T, of rows K 1 to 5, N 'A' to 'E'.
 fn five_rows() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER, N CHAR(2))").unwrap();
@@ -64,11 +64,11 @@ fn a_scroll_cursor_moves_anywhere_13_3() {
     assert_eq!(fetched(&s, &mut p, "NEXT"), Ok(Some("1".into())), "still before the first");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3 SR3, SR4; §13.1 Format] refused: an
+/// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3 SR3, SR4; §13.1 Format] what is refused. It refuses an
 /// orientation other than NEXT on a cursor not SCROLL; ABSOLUTE or
 /// RELATIVE of a value not exact with scale 0; and the null value
 /// (SQLCODE -301); a cursor named NEXT is a syntax error, NEXT being
-/// reserved; NEXT, written or not, fetches as before.
+/// reserved. NEXT, written or not, fetches the next row.
 #[test]
 fn what_fetch_refuses_13_3() {
     let db = five_rows();
@@ -99,7 +99,7 @@ fn what_fetch_refuses_13_3() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.21, §13.1 SR5a, SR12] an INSENSITIVE
 /// cursor does not see its transaction's changes made while it is open,
-/// and is read-only: a positioned UPDATE through it is refused, as is FOR
+/// and is read-only. A positioned UPDATE through it is refused, as is FOR
 /// UPDATE written with INSENSITIVE.
 #[test]
 fn an_insensitive_cursor_sees_no_change_13_1() {
@@ -149,7 +149,7 @@ fn the_updatability_clause_13_1() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.1 SR5, GR3; §13.9 SR4; §13.6] an
-/// ordered cursor FOR UPDATE is updatable, in its order: a positioned
+/// ordered cursor FOR UPDATE is updatable, in its order. A positioned
 /// UPDATE sets a column it is not ordered by, and not one it is; a
 /// positioned DELETE leaves it before the next row.
 #[test]

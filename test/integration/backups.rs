@@ -65,7 +65,7 @@ pub(crate) fn options(dir: &Path, location: &str) -> RestoreOptions {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D162: a full backup restores to the
+/// Verifies: [EXTENSION] RULES.md D160, D162. A full backup restores to the
 /// rows committed before it, and none after; the restored database
 /// reopens as any; the backup's chain verifies; a staging directory a
 /// crashed restore left is replaced.
@@ -92,7 +92,7 @@ fn a_full_backup_restores_what_was_committed_before_it() {
     assert_eq!(contents(&again).len(), 20);
 }
 
-/// Verifies: [EXTENSION] RULES.md D162: an incremental backup holds only
+/// Verifies: [EXTENSION] RULES.md D160, D162. An incremental backup holds only
 /// the chunks changed since its parent, and a chain of two restores to
 /// the rows of its newest.
 #[test]
@@ -116,7 +116,7 @@ fn an_incremental_chain_restores_its_newest() {
     assert!(got.contains(&"7,changed".to_owned()));
 }
 
-/// Verifies: [EXTENSION] RULES.md D161: a byte of a backup's object
+/// Verifies: [EXTENSION] RULES.md D161. A byte of a backup's object
 /// changed is found by verification and by a restore, naming the object,
 /// with SQLSTATE TBB01, and the restore leaves no directory.
 #[test]
@@ -142,7 +142,7 @@ fn a_damaged_backup_is_found() {
     assert!(!scratch.path("back").exists() && !scratch.path("back.restoring").exists());
 }
 
-/// Verifies: [EXTENSION] RULES.md D163, D164: with the log archived, a
+/// Verifies: [EXTENSION] RULES.md D163, D164. With the log archived, a
 /// restore stops at a time between two commits, at a restore point, at a
 /// position, or at the archive's end; one not met is refused, SQLSTATE
 /// TBB02.
@@ -192,7 +192,7 @@ fn a_restore_stops_at_its_target() {
     assert_eq!(e.sqlstate(), SqlState::RECOVERY_TARGET_NOT_REACHED, "{e}");
 }
 
-/// Verifies: [EXTENSION] RULES.md D162, R-TEST-8: a restore is refused by
+/// Verifies: [EXTENSION] RULES.md D162, R-TEST-8. A restore is refused by
 /// a database with files open (pair 1, 3) or with log storage of its own
 /// (2, 3), and runs from one of neither.
 #[test]
@@ -212,7 +212,8 @@ fn a_restore_runs_from_a_database_of_nothing() {
     assert_eq!(contents(&restored(&into, &clock)).len(), 3, "3");
 }
 
-/// Loads rows `from..to` into APP.G and commits, a batch of a group at a time.
+/// Loads rows `from..to` into APP.G and commits, a batch of a group's
+/// 4,096 rows at a time.
 fn load_groups(db: &Database, (from, to): (i64, i64)) {
     let s = db.session("APP");
     let p = s.prepare("INSERT INTO G (K, V) VALUES (?, ?)").unwrap();
@@ -224,7 +225,7 @@ fn load_groups(db: &Database, (from, to): (i64, i64)) {
     s.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D160, D1146: a backup carries the groups
+/// Verifies: [EXTENSION] RULES.md D160, D1146. A backup carries the groups
 /// loads wrote to segments, those a checkpoint named as files and those
 /// since as the log's records, and restores every row of them.
 #[test]

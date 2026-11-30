@@ -1,6 +1,7 @@
-//! \[EXTENSION\] The nearest read of a partitioned table (RULES.md D156):
-//! of each partition the read's condition admits, a nearest read of its
-//! own index, each giving its first rows by distance, the reads appended.
+//! \[EXTENSION\] The nearest read of a partitioned table (RULES.md D156).
+//! Each partition the read's condition admits has a nearest read of its
+//! own index, each giving its first rows by distance, and the reads are
+//! appended.
 //! The sort over them compares the exact measures of every candidate, so
 //! the first rows of all are the first of the partitions' first rows. A
 //! partition with no index that serves the read leaves the read to a scan
@@ -13,8 +14,8 @@ use crate::logical::split_and;
 
 impl PhysicalPlanner<'_> {
     /// The nearest reads `read` makes, its index chosen of `column` for
-    /// `query`: of its table, or of each partition of it its condition
-    /// admits, appended; none if a table has no index that serves it.
+    /// `query`. It reads its table, or each partition of it its condition
+    /// admits, appended. It is none if a table has no index that serves it.
     pub(super) fn nearest_reads(&self, read: &NearestRead, column: usize, query: &NearestQuery) -> Option<Plan> {
         let tables = if self.db.catalog.partitioning().is_partitioned(&read.table) {
             if read.located {

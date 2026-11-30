@@ -6,9 +6,9 @@
 //! DISTINCT, of a column known to hold no null (`unnesting::never_null`),
 //! or of a literal that is not the null value, becomes COUNT(*), its
 //! filter clause, type and label kept. Its rows are then counted with no
-//! value read: of a bare table, from what the storage counts (RULES.md
-//! D351, D1180); of batches, by their rows (`exec/batch.rs`). The column,
-//! read by nothing else, is not read at all.
+//! value read. A bare table's are taken from what the storage counts
+//! (RULES.md D351, D1180), and batches' from their rows (`exec/batch.rs`).
+//! The column, read by nothing else, is not read at all.
 
 use super::unnesting::never_null;
 use super::{Rule, RuleContext};

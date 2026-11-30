@@ -6,7 +6,7 @@
 use super::{Mutation, Package};
 
 /// The mutations of sampled statistics, in the order they run.
-pub const STATS: [Mutation; 17] = [
+pub const STATS: [Mutation; 16] = [
     Mutation {
         name: "stats-large-read-whole",
         package: Package::Core,
@@ -139,16 +139,6 @@ pub const STATS: [Mutation; 17] = [
         replacement: "",
         integration: &[],
         unit: &["engine::rows::stats::saved::tests::a_dropped_tables_statistics_page_is_freed"],
-    },
-    Mutation {
-        name: "stats-kept-earlier-meta-refused",
-        package: Package::Core,
-        breaks: "a table whose meta page names no statistics page, written before statistics were kept, does not open",
-        file: "src/engine/rows/meta.rs",
-        original: "        (Some(TABLE_FORMAT), META_LEN | META_LEN_BEFORE) => {}",
-        replacement: "        (Some(TABLE_FORMAT), META_LEN) => {}",
-        integration: &[],
-        unit: &["engine::rows::stats::saved::tests::a_meta_page_of_no_statistics_word_opens_with_none"],
     },
     Mutation {
         name: "chunk-in-place-always",

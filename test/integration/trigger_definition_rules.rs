@@ -1,11 +1,11 @@
 //! The Syntax Rules of a `<trigger definition>` [ISO/IEC 9075-2:2023
-//! §11.49]: the trigger's name and subject table, its trigger column
+//! §11.49]. The trigger's name and subject table, its trigger column
 //! list, and the statements its triggered action may contain.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
 
-/// Schema A: T (K, N), a log L, a temporary table G and a view CV WITH
+/// Schema A holds T (K, N), a log L, a temporary table G and a view CV WITH
 /// CHECK OPTION.
 fn defined() -> Database {
     let db = Database::new();
@@ -83,7 +83,7 @@ fn a_trigger_column_list_names_columns_of_its_table_once() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.49 SR13] a triggered action
-/// contains no SQL session statement or schema statement (IA046): one
+/// contains no SQL session statement or schema statement (IA046). One
 /// that does is refused with SQLCODE -103.
 #[test]
 fn a_triggered_action_contains_no_session_statement() {
@@ -110,8 +110,8 @@ fn an_instead_of_trigger_is_not_on_a_checked_view() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §14.8 SR1] [ISO/IEC 9075-4:2006
-/// draft §12.6] a positioned DELETE names a cursor declared in its scope:
-/// in a triggered action, which declares none, it is refused (SQLCODE
+/// draft §12.6] a positioned DELETE names a cursor declared in its scope.
+/// In a triggered action, which declares none, it is refused (SQLCODE
 /// -103); in a procedure's compound statement it deletes the row its
 /// cursor is on as the procedure runs, and the procedure names the table.
 #[test]
@@ -144,12 +144,11 @@ fn a_positioned_delete_is_of_a_cursor_in_scope() {
 }
 
 /// Verifies: [ISO/IEC 9075-2:2023 §11.31 SR7g] a table a triggered action
-/// names only in a subquery is one it references, wherever the subquery
-/// is written: a MERGE's inserted row or its update's source, a simple
+/// names only in a subquery is one it references, wherever the subquery is
+/// written, in a MERGE's inserted row or its update's source, a simple
 /// CASE's WHEN operand, a CASE statement's WHEN operand, an element of a
-/// multiple variable assignment; DROP
-/// TABLE of it RESTRICT is refused (SQLCODE -103) while the trigger is
-/// defined.
+/// multiple variable assignment; DROP TABLE of it RESTRICT is refused
+/// (SQLCODE -103) while the trigger is defined.
 #[test]
 fn a_table_named_deep_in_an_action_is_referenced() {
     let db = defined();

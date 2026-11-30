@@ -1,6 +1,6 @@
-//! Block-Max WAND against brute force: every quantization, rescored and
-//! not, positive and signed weights, filters, range searches, and the
-//! completeness a search reports.
+//! Block-Max WAND against brute force. The tests cover every quantization,
+//! rescored and not, positive and signed weights, filters, range searches,
+//! and the completeness a search reports.
 
 use super::*;
 use crate::error::Code;
@@ -18,8 +18,8 @@ fn exact(corpus: &[(u64, SparseVector)], query: &SparseVector, row: u64) -> Opti
 /// Verifies: [EXTENSION] (§10.4 "exact on the sparse dot product") For
 /// every quantization, positive and signed weights and k from 1 to past
 /// the rows, the top k by Block-Max WAND with a rescoring are exactly a
-/// brute force's, scores and ties to the lower row; and complete exactly
-/// when the k-th score is above 0.
+/// brute force's, scores and ties to the lower row. A search is complete
+/// exactly when the k-th score is above 0.
 #[test]
 fn rescored_top_k_equals_brute_force() {
     for signed in [false, true] {
@@ -48,7 +48,7 @@ fn rescored_top_k_equals_brute_force() {
 
 /// Verifies: [DESIGN] With FLOAT32 weights and no rescoring, scores are
 /// the weights' own, so the top k equal brute force's rows and scores to
-/// within the order of summation; with UINT8 and FLOAT16 weights, every
+/// within the order of summation. With UINT8 and FLOAT16 weights, every
 /// score is within the blocks' errors of the true one.
 #[test]
 fn unrescored_scores_are_exact_or_within_their_error() {
@@ -79,7 +79,7 @@ fn unrescored_scores_are_exact_or_within_their_error() {
     }
 }
 
-/// Verifies: [EXTENSION] (§9.3 R9.3, §13 R13.2 in-filter) A filtered top
+/// Verifies: [EXTENSION] (R9.3, §13 R13.2 in-filter) A filtered top
 /// k equals brute force over the rows the filter keeps, at selectivities
 /// of 1 in 2, 1 in 10 and 1 in 100, and a rescoring that refuses a row
 /// (one not visible) leaves it out.
@@ -107,8 +107,8 @@ fn filtered_top_k_equals_brute_force_over_rows_kept() {
 
 /// Verifies: [EXTENSION] (§9.4) A range search gives every row of a dot
 /// product of at least its least score, best first, equal to brute force,
-/// for every quantization under a rescoring; complete only for a least
-/// score above 0.
+/// for every quantization under a rescoring. It is complete only for a
+/// least score above 0.
 #[test]
 fn range_search_equals_brute_force() {
     let data = corpus(61, 2_000, true);
@@ -129,7 +129,7 @@ fn range_search_equals_brute_force() {
 }
 
 /// Verifies: [DESIGN] A query of no dimension the index holds, and k of
-/// 0, find nothing; a search whose cursors and heap pass the memory
+/// 0, find nothing. A search whose cursors and heap pass the memory
 /// budget is refused with SQLCODE -918.
 #[test]
 fn empty_searches_and_the_memory_budget() {
@@ -147,7 +147,7 @@ fn empty_searches_and_the_memory_budget() {
 
 /// Verifies: [DESIGN] Writers on several threads at once, inserting and
 /// removing rows of shared dimensions, leave every count and posting as
-/// one thread would: searches then equal brute force over the rows left,
+/// one thread would. Searches then equal brute force over the rows left,
 /// whatever the interleaving (R-TEST-5).
 #[test]
 fn concurrent_writers_leave_every_posting() {

@@ -1,12 +1,12 @@
 //! \[DESIGN\] The bound on the batches of the undo store kept in memory once
-//! written (RULES.md D31, D38, D746): which are kept, and their bytes. A
-//! batch stays until the store is truncated past it, or until the batches
-//! kept would pass their bound: then the oldest go first, as the newest are
-//! what readers of open snapshots go back to most, and a version of one gone
-//! is read from the log again (`undo.rs`).
+//! written (RULES.md D31, D38, D746). It tracks which are kept, and their
+//! bytes. A batch stays until the store is truncated past it, or until the
+//! batches kept would pass their bound. Then the oldest go first, as the
+//! newest are what readers of open snapshots go back to most, and a version
+//! of one gone is read from the log again (`undo.rs`).
 //!
 //! The bound is a share of the memory budget, `KEPT_SHARE`, reserved of it
-//! as batches are kept and given back as they go; a reservation the budget
+//! as batches are kept and given back as they go. A reservation the budget
 //! refuses makes the oldest go, as the bound does. A store with no budget
 //! keeps none.
 
@@ -16,10 +16,9 @@ use std::sync::Arc;
 use crate::error::Result;
 use crate::memory::{MemoryBudget, Reservation};
 
-/// \[DESIGN\] The share of the memory budget the batches kept may take:
-/// one sixteenth, 64 MiB of the default budget, some seconds of the
-/// versions a busy server appends, so readers of open snapshots find what
-/// they go back to in memory.
+/// \[DESIGN\] The share of the memory budget the batches kept may take, one
+/// sixteenth, so readers of open snapshots find what they go back to in
+/// memory (RULES.md D746).
 const KEPT_SHARE: usize = 16;
 
 /// What the reservation of the batches kept is listed as holding.
@@ -58,8 +57,9 @@ impl Kept {
     }
 
     /// Keeps batch `number` of `size` bytes, the oldest kept going first
-    /// past the bound or the budget: the numbers of those that went, and
-    /// whether it is kept, which it is not if it alone passes either.
+    /// past the bound or the budget. It answers the numbers of those that
+    /// went, and whether it is kept, which it is not if it alone passes
+    /// either.
     pub(super) fn keep(&mut self, number: u64, size: usize) -> (Vec<u64>, bool) {
         let mut gone = Vec::new();
         let after = |kept: &Kept| kept.bytes.saturating_add(size);
@@ -83,12 +83,12 @@ impl Kept {
         self.reserve_held();
     }
 
-    /// The bytes of the batches kept: for tests and statistics.
+    /// The bytes of the batches kept, for tests and statistics.
     pub(super) fn bytes(&self) -> usize {
         self.bytes
     }
 
-    /// The oldest batch kept, forgotten: its number.
+    /// Forgets the oldest batch kept, and answers its number.
     fn pop_oldest(&mut self) -> Option<u64> {
         let (number, size) = self.batches.pop_first()?;
         self.bytes = self.bytes.saturating_sub(size);
@@ -96,14 +96,14 @@ impl Kept {
         Some(number)
     }
 
-    /// Whether `bytes` are reserved of the budget, if there is one; with
+    /// Whether `bytes` are reserved of the budget, if there is one. With
     /// none, nothing need be.
     fn reserved(&mut self, bytes: usize) -> bool {
         self.budget.as_mut().is_none_or(|(_, reservation)| reservation.bytes() >= bytes || reservation.resize(bytes).is_ok())
     }
 
-    /// Makes the reservation hold no more than what is kept: less only, so
-    /// never refused.
+    /// Makes the reservation hold no more than what is kept. It only ever
+    /// shrinks it, so it is never refused.
     fn reserve_held(&mut self) {
         let bytes = self.bytes;
         if let Some((_, reservation)) = self.budget.as_mut()

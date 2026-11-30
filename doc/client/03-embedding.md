@@ -417,7 +417,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE NOTES (ID INTEGER, BODY CLOB)")?;
     let ann = db.session("ANN");
-    let l = ann.create_lob(LobKind::Character);
+    let l = ann.create_lob(LobKind::Character)?;
     for piece in ["Ada wrote ", "the first program."] {
         ann.append_lob(l, piece.as_bytes())?;
     }
@@ -427,7 +427,7 @@ fn main() -> Result<(), turborel::error::SqlError> {
     let mut rows = ann.open_cursor("SELECT BODY FROM NOTES")?;
     let Some(row) = rows.fetch()? else { panic!("no row") };
     let Value::Lob(body) = &row[0] else { panic!("not a CLOB") };
-    let locator = ann.locator_of(body.clone());
+    let locator = ann.locator_of(body.clone())?;
     assert_eq!(ann.read_lob(locator, (0, 3), true)?, b"Ada");
     ann.free_locator(locator)?;
     Ok(())
@@ -664,19 +664,21 @@ XMLNAME_TO_IDENTIFIER and IDENTIFIER_TO_XMLNAME
   each fully escaped and its periods escaped, joined by periods.
 - `identifier_of(name)` gives the characters of the identifier an XML
   Name stands for, each escape of an assigned character read as that
-  character.
+  character. It fails, SQLCODE -916, only if the built-in table of
+  Unicode characters is damaged.
 - `delimited(identifier)` gives the delimited identifier of those
   characters, in double quotes, each double quote doubled.
 
 ```rust
 use turborel::xml::{Escape, delimited, identifier_of, name_of, name_of_parts};
 
-fn main() {
+fn main() -> Result<(), turborel::error::SqlError> {
     assert_eq!(name_of("my column", Escape::Partial), "my_x0020_column");
     assert_eq!(name_of("a:b", Escape::Full), "a_x003A_b");
     assert_eq!(name_of_parts(&["S", "T.1"]), "S.T_x002E_1");
-    assert_eq!(identifier_of("my_x0020_column"), "my column");
-    assert_eq!(delimited(&identifier_of("say_x0020__x0022_hi_x0022_")), "\"say \"\"hi\"\"\"");
+    assert_eq!(identifier_of("my_x0020_column")?, "my column");
+    assert_eq!(delimited(&identifier_of("say_x0020__x0022_hi_x0022_")?), "\"say \"\"hi\"\"\"");
+    Ok(())
 }
 ```
 

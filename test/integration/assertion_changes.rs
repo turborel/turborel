@@ -1,10 +1,10 @@
 //! Assertions checked from the rows a statement changed [ISO/IEC 9075:1992
-//! §4.10.1, §11.34 GR2] (RULES.md D51): `NOT EXISTS` over one table's
-//! rows, and a count of them compared with a constant, each of conditions
-//! of the row alone; every other form, a deferred count, and a count read
-//! below one snapshot, checked whole. Whichever way, a statement fails
-//! exactly when its condition is false after it. The further forms are
-//! tested in `assertion_forms.rs`.
+//! §4.10.1, §11.34 GR2] (RULES.md D51). These are `NOT EXISTS` over one
+//! table's rows, and a count of them compared with a constant, each of
+//! conditions of the row alone. Every other form, a deferred count, and a
+//! count read below one snapshot are checked whole. Whichever way, a
+//! statement fails exactly when its condition is false after it. The
+//! further forms are tested in `assertion_forms.rs`.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -12,7 +12,7 @@ use turborel::error::Code;
 use crate::common::{Rng, exec, rows};
 use crate::functions::CountTimesTen;
 
-/// Schema A: table T (K INTEGER NOT NULL PRIMARY KEY, N INTEGER, S
+/// Schema A, of table T (K INTEGER NOT NULL PRIMARY KEY, N INTEGER, S
 /// VARCHAR(6)) of rows K 1 to 10, N K, S 'S' and K; and table U (K
 /// INTEGER, R INTEGER REFERENCES T ON DELETE CASCADE), of rows K 1 to 10,
 /// R K.
@@ -34,7 +34,7 @@ fn schema() -> (Database, Session) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2];
-/// [DESIGN] RULES.md D51: an assertion that no row of T has a condition of
+/// [DESIGN] RULES.md D51. An assertion that no row of T has a condition of
 /// the row is broken by a row inserted or updated to have it, by a
 /// referential action too, and not by changes of other rows.
 #[test]
@@ -56,7 +56,7 @@ fn no_row_may_have_the_condition_11_34() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2];
-/// [DESIGN] RULES.md D51: an assertion bounding a count of T's rows is
+/// [DESIGN] RULES.md D51. An assertion bounding a count of T's rows is
 /// broken by a change that moves the count past the bound, whichever side
 /// of the comparison the count is on, and not by one that moves it back or
 /// leaves it; each conjunct of an AND is held.
@@ -80,9 +80,9 @@ fn a_count_is_held_to_its_bound_11_34() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §10.6 GR3, §14.3 GR4];
-/// [DESIGN] RULES.md D51: a deferred assertion of a count is checked when
+/// [DESIGN] RULES.md D51. A deferred assertion of a count is checked when
 /// it is made immediate, or at commit, from the rows written while it was
-/// deferred: a statement that breaks it may be mended by another before.
+/// deferred. A statement that breaks it may be mended by another before.
 #[test]
 fn a_deferred_count_is_checked_when_made_immediate_14_3() {
     let (_db, s) = schema();
@@ -98,8 +98,8 @@ fn a_deferred_count_is_checked_when_made_immediate_14_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2]; [DESIGN] RULES.md
-/// D51: an assertion of a COUNT a plug-in replaced is checked whole: what
-/// the standard COUNT does tells nothing of it.
+/// D51. An assertion of a COUNT a plug-in replaced is checked whole, as
+/// what the standard COUNT does tells nothing of it.
 #[test]
 fn a_count_replaced_is_checked_whole_11_34() {
     let (db, s) = schema();
@@ -110,7 +110,7 @@ fn a_count_replaced_is_checked_whole_11_34() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.28, §14.1 GR5]; [DESIGN]
-/// RULES.md D29, D51: a count is judged of the count kept as the
+/// RULES.md D29, D51. A count is judged of the count kept as the
 /// statement's snapshot sees it. Read at a snapshot of each statement, the
 /// rows others added meanwhile count with the transaction's own; at one
 /// snapshot they do not, and the transaction fails at commit, as both
@@ -131,17 +131,17 @@ fn a_count_read_at_each_statement_counts_others_rows_11_34() {
             assert_eq!(unchanged, Err(Code::Constraint), "{level}: twelve committed, and its own");
         } else {
             assert!(unchanged.is_ok(), "{level}: {unchanged:?}");
-            assert!(s.commit().is_err(), "{level}: T changed since its first check");
+            assert_eq!(s.commit().map_err(|e| e.code), Err(Code::Conflict), "{level}: T changed since its first check");
         }
         s.rollback().unwrap();
     }
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.34 GR2]; [DESIGN] RULES.md
-/// D15, D51. Regression test (R-TEST-7): a query's condition over a view
+/// D15, D51. Regression test (R-TEST-7). A query's condition over a view
 /// merged into it is evaluated only on the rows the view's own keeps, as
-/// the whole check does, so a row the view leaves out raises nothing; it
-/// was evaluated first, dividing by zero.
+/// the whole check does, so a row the view leaves out raises nothing.
+/// Without the fix the condition was evaluated first and divided by zero.
 #[test]
 fn a_views_rows_are_kept_before_the_query_judges_them_11_34() {
     let (_db, s) = schema();
@@ -154,10 +154,11 @@ fn a_views_rows_are_kept_before_the_query_judges_them_11_34() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.12 GR2, §11.34 GR2];
-/// [DESIGN] RULES.md D15, D51. Regression test (R-TEST-7): every conjunct
+/// [DESIGN] RULES.md D15, D51. Regression test (R-TEST-7). Every conjunct
 /// of an assertion is evaluated on the change, as AND evaluates both its
 /// operands, so an error the second raises is raised though the first is
-/// false, as checked whole; the first false ended the check.
+/// false, as checked whole. Without the fix the first false conjunct
+/// ended the check.
 #[test]
 fn every_conjunct_is_evaluated_on_the_change_11_34() {
     let (_db, s) = schema();
@@ -170,8 +171,8 @@ fn every_conjunct_is_evaluated_on_the_change_11_34() {
     assert_eq!(found, Ok(Vec::new()), "neither inserted");
 }
 
-/// The assertions of the random test: each name, condition, and whether
-/// it is checked from a change.
+/// The assertions of the random test, each a name and a condition. Those
+/// after the comment are checked whole, the others from a change.
 const ASSERTED: [(&str, &str); 8] = [
     ("NEGATIVE", "NOT EXISTS (SELECT * FROM T WHERE (N IS NULL OR -N > K) AND (K > 30) IS TRUE)"),
     ("BOUNDED", "(SELECT COUNT(*) FROM T WHERE N > 20) <= 12"),
@@ -179,7 +180,7 @@ const ASSERTED: [(&str, &str); 8] = [
     ("MIXED", "NOT EXISTS (SELECT 1 FROM T WHERE N = K + 7 AND S NOT LIKE 'X%') AND (SELECT COUNT(*) FROM T WHERE N IS NULL) < 5"),
     ("CASED", "NOT EXISTS (SELECT * FROM T WHERE CASE WHEN N > 30 THEN K ELSE 0 END > 25)"),
     ("LINKS", "(SELECT COUNT(*) FROM U WHERE R > 3) <> 2"),
-    // Checked whole: a function, a CAST, a SUM.
+    // These are checked whole, for a function, a CAST and a SUM.
     ("FUNCTION", "NOT EXISTS (SELECT * FROM T WHERE CHARACTER_LENGTH(S) > 5) AND (SELECT SUM(N) FROM T) < 700"),
     ("CASTED", "NOT EXISTS (SELECT * FROM T WHERE CAST(N AS CHAR(3)) = '33')"),
 ];
@@ -207,7 +208,7 @@ fn broken(s: &Session) -> bool {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §4.10.1, §11.34 GR2];
-/// [DESIGN] RULES.md D51, R-TEST-5: random statements under assertions
+/// [DESIGN] RULES.md D51, R-TEST-5. Random statements under assertions
 /// checked from their changes, and whole, succeed exactly when the same
 /// statements on a twin of no assertions leave every assertion's condition
 /// not false there, at SERIALIZABLE and at READ COMMITTED.
@@ -246,7 +247,7 @@ fn assertions_checked_from_changes_answer_as_checked_whole() {
     drop(asserted);
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D51: a set function evaluates its
+/// Verifies: [DESIGN] RULES.md D15, D51. A set function evaluates its
 /// argument on every row, so a row of a change that raises is raised for
 /// however early another row settles the form. MAX and MIN reached, equal
 /// or unequal, immediate and deferred, each answer as the same assertion

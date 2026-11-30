@@ -1,5 +1,5 @@
-//! [ISO/IEC 9075-2:2023 §4.42, §12.4, §12.5] Roles: who creates them, the
-//! grants of them, and the privileges a role brings to a cell: to a
+//! [ISO/IEC 9075-2:2023 §4.42, §12.4, §12.5] Roles. They cover who creates them, the
+//! grants of them, and the privileges a role brings to a cell, to a
 //! statement once SET ROLE enables it, and to a definition only if its
 //! owner is the role (RULES.md D75).
 
@@ -39,7 +39,7 @@ pub fn direct(s: &turborel::db::Session, sql: &str) -> Result<(), Code> {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.4 AR1, SR1, IW141]; [EXTENSION]
-/// ALTER USER ... CREATE ROLE: the database's owner creates a role, and a
+/// ALTER USER ... CREATE ROLE. The database's owner creates a role, and a
 /// user it allows, until it is allowed no more; a role's name may be no
 /// authorization identifier known already, and no user is created of a
 /// role's name. INFORMATION_SCHEMA.USERS tells who may create one.
@@ -61,11 +61,11 @@ fn the_owner_and_users_it_allows_create_roles_12_4() {
     for taken in ["R", "S", "B", "A", "\"_SYSTEM\""] {
         assert_eq!(exec(&o, &format!("CREATE ROLE {taken}")), Err(Code::SyntaxRule), "SR1: {taken} is known");
     }
-    assert!(db.create_user("R", b"x").is_err(), "R is a role's name");
+    assert_eq!(db.create_user("R", b"x").err().map(|e| e.code), Some(Code::SyntaxRule), "R is a role's name");
     assert_eq!(exec(&o, "CREATE ROLE R2 WITH ADMIN CURRENT_ROLE"), Err(Code::SyntaxRule), "§12.8 SR2c: OWNER has no role");
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.5 SR1, GR1, GR2-GR5]: a role is
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.5 SR1, GR1, GR2-GR5]. A role is
 /// granted by one holding it WITH ADMIN OPTION, else SQLSTATE 0P000; a
 /// grant again WITH ADMIN OPTION makes it grantable; no role is granted to
 /// itself nor to a role applicable for it, a cycle; a role granted must be
@@ -88,7 +88,7 @@ fn granting_a_role_takes_its_admin_option_12_5() {
     o.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.42.4, §11.1 SR2b, §11.32 AR] T332: a
+/// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §4.42.4, §11.1 SR2b, §11.32 AR] T332. A
 /// role may own a schema, which a session creates and uses as the role's
 /// once SET ROLE enables it; what is defined there is checked with the
 /// role's applicable privileges, its roles' among them, while a definition

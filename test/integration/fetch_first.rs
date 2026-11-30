@@ -1,12 +1,12 @@
 //! ORDER BY, OFFSET and FETCH FIRST of any query expression [ISO/IEC
-//! 9075-2:2023 §7.17, Features F850 to F865]: at the top of a query, of a
-//! subquery, correlated too, of a query primary in parentheses, of a view,
-//! of a WITH clause's query and body, of an INSERT's query and of ARRAY;
-//! counts of literals, parameters and `?`, refused below their least or
-//! null; a query of OFFSET or FETCH FIRST not updatable; a recursive query
-//! of ORDER BY and OFFSET, FETCH FIRST refused there; past the work area,
-//! and by batches or row by row. PERCENT and WITH TIES are in
-//! `fetch_ties.rs`.
+//! 9075-2:2023 §7.17, Features F850 to F865]. They are tested at the top
+//! of a query, of a subquery, correlated too, of a query primary in
+//! parentheses, of a view, of a WITH clause's query and body, of an
+//! INSERT's query and of ARRAY. Counts are literals, parameters and `?`,
+//! refused below their least or null. A query of OFFSET or FETCH FIRST is
+//! not updatable. A recursive query takes ORDER BY and OFFSET, and FETCH
+//! FIRST is refused there. They work past the work area, and by batches or
+//! row by row. PERCENT and WITH TIES are in `fetch_ties.rs`.
 
 use turborel::db::Database;
 use turborel::error::Code;
@@ -18,9 +18,9 @@ use crate::common::{Counted, code, exec, expected, rows, staff, state};
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17 GR5, GR6, GR7,
 /// Features F850, F857, F861] a query's rows sorted, then OFFSET's count
-/// passed over and FETCH FIRST's count kept: FIRST or NEXT, ROW or ROWS,
-/// one row of no count; all passed over past the last; of no ORDER BY, as
-/// many rows.
+/// passed over and FETCH FIRST's count kept. FIRST or NEXT and ROW or ROWS
+/// are alike, and no count is one row. All are passed over past the last.
+/// Of no ORDER BY, as many rows are given.
 #[test]
 fn offset_and_fetch_first_keep_the_rows_in_order_7_17() {
     let (_db, a) = staff();
@@ -30,7 +30,10 @@ fn offset_and_fetch_first_keep_the_rows_in_order_7_17() {
     assert_eq!(rows(&a, &format!("{by_id} FETCH NEXT 2 ROW ONLY")), expected(&["Ada", "Grace"]));
     assert_eq!(rows(&a, &format!("{by_id} FETCH FIRST ROW ONLY")), expected(&["Ada"]), "GR7b iii");
     assert_eq!(rows(&a, &format!("{by_id} OFFSET 5 ROWS")), expected(&[]), "GR6c i");
-    assert_eq!(rows(&a, &format!("{by_id} OFFSET 0 ROWS FETCH FIRST 9 ROWS ONLY")).unwrap().len(), 5);
+    assert_eq!(
+        rows(&a, &format!("{by_id} OFFSET 0 ROWS FETCH FIRST 9 ROWS ONLY")),
+        expected(&["Ada", "Grace", "Edsger", "Barbara", "Alan"])
+    );
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF ORDER BY SALARY DESC NULLS LAST FETCH FIRST 2 ROWS ONLY"), expected(&["Grace", "Ada"]));
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF FETCH FIRST 3 ROWS ONLY").unwrap().len(), 3);
     assert_eq!(rows(&a, "SELECT NAME FROM STAFF OFFSET 4 ROWS").unwrap().len(), 1);
@@ -49,8 +52,8 @@ fn offset_and_fetch_first_keep_the_rows_in_order_7_17() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §7.17, Features F851, F858,
-/// F862] the clauses of a subquery: a scalar one, correlated, run for each
-/// row; under EXISTS and IN; of a derived table.
+/// F862] the clauses of a subquery. They work in a scalar one, correlated,
+/// run for each row, under EXISTS and IN, and in a derived table.
 #[test]
 fn a_subquery_is_ordered_and_limited_7_17() {
     let (_db, a) = staff();
@@ -110,7 +113,7 @@ fn a_view_and_a_cursor_of_the_clauses_7_17() {
     a.run("CREATE VIEW SKIPPED AS SELECT ID, SALARY FROM STAFF OFFSET 1 ROW").unwrap();
     assert_eq!(exec(&a, "DELETE FROM SKIPPED").err(), Some(Code::SyntaxRule), "§7.17 SR7");
     a.declare_cursor("DECLARE C CURSOR FOR SELECT ID FROM STAFF FETCH FIRST 1 ROW ONLY FOR UPDATE").unwrap();
-    assert!(a.execute("OPEN C", &mut Params::new()).is_err(), "§7.17 SR7");
+    assert_eq!(a.execute("OPEN C", &mut Params::new()).err().map(|e| e.code), Some(Code::SyntaxRule), "§7.17 SR7");
     a.declare_cursor("DECLARE R CURSOR FOR SELECT ID FROM STAFF ORDER BY ID OFFSET 3 ROWS").unwrap();
     let mut p = Params::new().declare("K", DataType::Exact { precision: 10, scale: 0, spelled: Spelled::Integer }, Value::Null);
     a.execute("OPEN R", &mut p).unwrap();
@@ -163,11 +166,12 @@ fn a_recursive_query_of_the_clauses_7_17() {
                    SELECT I FROM N ORDER BY I";
     assert_eq!(rows(&a, ordered), expected(&["1", "2", "3", "4", "5"]));
     // Each evaluation, of the rows found so far, passes over its least
-    // row: {2}, then {2, 4}, then {2, 4, 6}, which the next gives again.
+    // row. That is {2}, then {2, 4}, then {2, 4, 6}, which the next gives
+    // again.
     let skipped = "WITH RECURSIVE N (I) AS (VALUES 1, 2 UNION SELECT I + 2 FROM N WHERE I < 6 ORDER BY 1 OFFSET 1 ROW) \
                    SELECT I FROM N ORDER BY I";
     assert_eq!(rows(&a, skipped), expected(&["2", "4", "6"]));
-    // OFFSET of a derived table of the work table: of all its rows each
+    // OFFSET of a derived table of the work table is of all its rows each
     // time, not of those the last iteration added, which give 1, 2 and 3.
     let derived = "WITH RECURSIVE N (I) AS (VALUES 1, 2 UNION SELECT I + 1 FROM (SELECT I FROM N ORDER BY I OFFSET 1 ROW) X \
                    WHERE I < 5) SELECT I FROM N ORDER BY I";
@@ -219,18 +223,20 @@ fn the_clauses_past_the_work_area_and_both_ways_7_17() {
 
 /// Verifies: [DESIGN] a path in the order asked for, below FETCH FIRST, is
 /// priced by the rows it reads, OFFSET's and FETCH FIRST's (`Limit::read_rows`,
-/// `physical/access.rs`): a table's index is read in order and limited, no
-/// Sort, forward and backward, whether its zones are settled or not. Read
-/// whole, for a column the index does not hold, it is not: of no FETCH
-/// FIRST, of a count of every row, or of all but a few after OFFSET's, of
-/// WITH TIES and through a filter of few rows the table is scanned and
-/// sorted, as the index would fetch every row it reads (an index-only read
-/// is priced as its zones will be settled, RULES.md D1233). Through a filter of most rows
-/// the index is read in order, the rows read divided by the share the
-/// filter keeps (RULES.md D552).
+/// `physical/access.rs`). A table's index is read in order and limited,
+/// with no Sort, forward and backward, whether its zones are settled or
+/// not. Where it would be read whole, for a column the index does not
+/// hold, it is not. Of no FETCH FIRST, of a count of every row, of all but
+/// a few after OFFSET's, of WITH TIES and through a filter of few rows,
+/// the table is scanned and sorted. The index would fetch every row it
+/// reads. An index-only read is priced as its zones will be settled
+/// (RULES.md D1233). Through a filter of most rows the index is read in
+/// order, the rows read divided by the share the filter keeps (RULES.md
+/// D552).
 ///
-/// Regression test: the plan of FETCH FIRST 3 rows hung on background
-/// maintenance, and sorted the whole table until its zones were settled.
+/// Regression test (R-TEST-7). The plan of FETCH FIRST 3 rows hung on
+/// background maintenance, and sorted the whole table until its zones were
+/// settled.
 #[test]
 fn fetch_first_prices_a_path_in_order_by_the_rows_it_reads() {
     let db = Database::new();

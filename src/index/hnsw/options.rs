@@ -1,7 +1,7 @@
 //! \[EXTENSION\] An HNSW index's options (RULES.md D41), set by `CREATE
 //! INDEX ... USING hnsw WITH (...)` and changed by `ALTER INDEX ... SET`.
 //! Those fixing the graph's shape or what a node stores (M, the metric
-//! and the quantizer) make the index anew; the rest change in place
+//! and the quantizer) make the index anew. The rest change in place
 //! (`Hnsw::tune`). Defaults are the paper's where it gives one [Malkov
 //! and Yashunin, TPAMI 2020 §4.1, §5].
 
@@ -33,7 +33,7 @@ pub const RERANK: &str = "HNSW.RERANK";
 
 /// The group of its options.
 const GROUP: &str = "HNSW";
-/// The quantizer option's value for none: nodes keep full vectors.
+/// The quantizer option's value for none. Nodes then keep full vectors.
 pub const NO_QUANTIZER: &str = "NONE";
 /// The default metric (the vector document's R10.2).
 pub const COSINE: &str = "COSINE";
@@ -44,10 +44,11 @@ pub const ON: &str = "ON";
 /// A switch off.
 pub const OFF: &str = "OFF";
 
-/// \[DESIGN\] The default M: the paper finds 5 to 48 good [§5], higher
+/// \[DESIGN\] The default M. The paper finds 5 to 48 good [§5], higher
 /// for higher dimensions and recall.
 pub const DEFAULT_M: usize = 16;
-/// \[DESIGN\] The default efConstruction [§5: 100 to 200 gives ~0.95].
+/// \[DESIGN\] The default efConstruction, at the top of the range of 100
+/// to 200 the paper finds good [§5].
 pub const DEFAULT_EF_CONSTRUCTION: usize = 200;
 /// \[DESIGN\] The default efSearch.
 pub const DEFAULT_EF_SEARCH: usize = 64;
@@ -193,7 +194,7 @@ mod tests {
     }
 
     /// Verifies: [EXTENSION] (RULES.md D41) every option is named once,
-    /// upper case under HNSW.; unset options take the defaults; set ones
+    /// upper case under HNSW; unset options take the defaults; set ones
     /// are read, words in any case.
     #[test]
     fn hnsw_options_default_and_read_what_is_set() {

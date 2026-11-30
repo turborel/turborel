@@ -1,6 +1,7 @@
 //! Unit tests of a MERGE's decisions that its statements reach only in
-//! part: each target row's subject clause and the cardinality rule over
-//! its pairs, and each unmatched source row's WHEN NOT MATCHED clause.
+//! part. These are each target row's subject clause and the cardinality
+//! rule over its pairs, and each unmatched source row's WHEN NOT MATCHED
+//! clause.
 
 use super::decide::{Grouping, Subject, inserting};
 use crate::binder::{BoundAction, BoundWhen};
@@ -57,11 +58,11 @@ fn two_matching_rows_of_the_subject_clause_are_refused() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6a i 1 B I] M counts only the
-/// pairs the subject clause is true of. MC/DC of the choice: a later pair
-/// of an earlier clause restarts the count (clause 0 after two pairs of
-/// clause 1 is the subject, M = 1); a pair of a later clause is not
-/// counted (clause 2 after clause 0, M = 1); one of the same clause is
-/// (as `two_matching_rows_of_the_subject_clause_are_refused`).
+/// pairs the subject clause is true of. For MC/DC of the choice, a later
+/// pair of an earlier clause restarts the count (clause 0 after two pairs
+/// of clause 1 is the subject, M = 1). A pair of a later clause is not
+/// counted (clause 2 after clause 0, M = 1). One of the same clause is
+/// counted (as `two_matching_rows_of_the_subject_clause_are_refused`).
 #[test]
 fn only_pairs_of_the_subject_clause_are_counted() {
     let found = subjects(&[(5, Some(1), 1), (5, Some(1), 2), (5, Some(0), 3), (5, Some(2), 4)]).unwrap();
@@ -96,10 +97,10 @@ fn not_matched(flag: Option<usize>) -> BoundWhen {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §14.12 GR6a ii 5] an unmatched source
-/// row is inserted by the first WHEN NOT MATCHED clause that applies: one
-/// of no condition, or one whose flag is true, WHEN MATCHED clauses passed
-/// over. MC/DC of a clause applying: no flag applies; a flag true applies;
-/// a flag false or unknown does not.
+/// row is inserted by the first WHEN NOT MATCHED clause that applies. That
+/// is one of no condition, or one whose flag is true, with WHEN MATCHED
+/// clauses passed over. For MC/DC of a clause applying, no flag applies, a
+/// flag true applies, and a flag false or unknown does not.
 #[test]
 fn the_first_not_matched_clause_that_applies_inserts() {
     let clauses = vec![

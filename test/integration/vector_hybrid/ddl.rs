@@ -32,7 +32,7 @@ pub fn searched(s: &Session, index: &str, (text, vector): (&str, &[f64]), n: u32
     read(s, &q)
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1, R10.2: CREATE HYBRID
+/// Verifies: [EXTENSION] vector_standard §11.1, R10.2. CREATE HYBRID
 /// VECTOR INDEX names the method hybrid; VECTOR_IDX's TYPE its vector
 /// part's method, HNSW by default, its DISTANCE that method's METRIC and
 /// each other parameter the method's own; TEXT_IDX's each an option of the
@@ -68,7 +68,7 @@ fn parameters_desugar_to_the_options_of_each_part_11_1() {
     assert!(shown.contains("using H3 [hybrid]") && shown.contains("approximate EUCLIDEAN"), "{shown}");
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1: a hybrid index is of two
+/// Verifies: [EXTENSION] vector_standard §11.1. A hybrid index is of two
 /// columns, a text and a vector, or of a text alone and a MODEL; a MODEL
 /// of two columns, a CHUNKER or MODE of no MODEL, and a VECTOR_IDX TYPE
 /// of no vector method are refused, as is a temporary table's index.
@@ -87,11 +87,11 @@ fn what_a_hybrid_index_refuses_11_1() {
                      ON COMMIT PRESERVE ROWS";
     db.schema(temporary).unwrap();
     let p = db.session("P");
-    assert!(crate::common::exec(&p, "CREATE INDEX TH ON TD (BODY, EMB) USING hybrid").is_err());
+    assert_eq!(crate::common::exec(&p, "CREATE INDEX TH ON TD (BODY, EMB) USING hybrid").err(), Some(Code::SyntaxRule));
 }
 
-/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D19: the index is
-/// kept as rows change: a row inserted is found by its words and by its
+/// Verifies: [EXTENSION] vector_standard §11.1, RULES.md D19. The index is
+/// kept as rows change. A row inserted is found by its words and by its
 /// vector, an updated one by its new ones, a deleted one no more; a row
 /// of no embedding is found by its words, one of no text by its vector;
 /// a rolled back change leaves none.
@@ -113,8 +113,8 @@ fn the_hybrid_index_follows_the_rows() {
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM DOCS WHERE ID BETWEEN 6 AND 999").unwrap(), ["2"]);
 }
 
-/// Verifies: [DESIGN] RULES.md D25: a database of files keeps a hybrid
-/// index: reopened, it is read by its locator, both its parts answering
+/// Verifies: [DESIGN] RULES.md D25. A database of files keeps a hybrid
+/// index. Reopened, it is read by its locator, both its parts answering
 /// as before, and it still holds a row of no embedding by its words, its
 /// text part still read for RANK and for CONTAINS.
 #[test]

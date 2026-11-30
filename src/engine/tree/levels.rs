@@ -1,15 +1,14 @@
 //! \[DESIGN\] The nodes a descent read at each level above the one it
 //! stopped at (RULES.md D840), kept in place, so a descent allocates
-//! nothing. The path is only where a writer looks for a parent first: past
+//! nothing. The path is only where a writer looks for a parent first. Past
 //! its top, or with no node noted for a level, the parent is found again
-//! from the root (`tree.rs`, Lehman and Yao 1981, §5). So a path taller than
-//! it keeps gives up its top levels, which only costs such a search.
+//! from the root (`tree.rs`, Lehman and Yao 1981, §5). So a path taller
+//! than it keeps gives up its top levels, which only costs such a search.
 
 use crate::disk::pager::PageId;
 
-/// \[DESIGN\] The levels a path keeps: more than a tree of 8 KiB pages
-/// reaches, which at four entries a node, the fewest, would hold 4^24
-/// nodes.
+/// \[DESIGN\] The levels a path keeps. That is more than any tree reaches,
+/// as one of four entries a node, the fewest, would then hold 4^24 nodes.
 pub(super) const KEPT: usize = 24;
 
 /// A descent's nodes, the top first, the lowest last.
@@ -62,9 +61,9 @@ impl Levels {
 mod tests {
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D840: a path gives its nodes back lowest
-    /// first, and one taller than it keeps gives up its top nodes, keeping
-    /// the lowest `KEPT`.
+    /// Verifies: [DESIGN] RULES.md D840. A path gives its nodes back lowest
+    /// first. One taller than it keeps gives up its top nodes and keeps the
+    /// lowest `KEPT`.
     #[test]
     fn a_path_keeps_its_lowest_levels() {
         let mut path = Levels::default();

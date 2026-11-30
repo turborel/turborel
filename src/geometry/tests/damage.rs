@@ -2,10 +2,10 @@
 
 use super::*;
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67] D85:
-/// malformed numeric literals, arity, separators and trailing data are
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.67] D85.
+/// Malformed numeric literals, arity, separators and trailing data are
 /// data errors. Ring cardinality and closure, and both finite-coordinate
-/// conditions, fail independently; every type and coordinate dimension
+/// conditions, fail independently. Every type and coordinate dimension
 /// is read, as its linear form of x and y.
 #[test]
 fn malformed_text_never_becomes_a_partial_geometry() {
@@ -39,11 +39,11 @@ fn malformed_text_never_becomes_a_partial_geometry() {
     assert_eq!(Geometry::from_wkt("POINT Z (1 2 3)", 0).unwrap().to_wkt(), "POINT (1 2)");
 }
 
-/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68] D85:
-/// truncation at every byte but after the header, which leaves the value
+/// Verifies: [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §5.1.68] D85.
+/// Truncation at every byte but after the header, which leaves the value
 /// empty, trailing bytes, invalid byte order, overclaimed counts and
-/// mismatched homogeneous components are rejected; EWKB flags and codes
-/// of no type are refused; Z and M codes are read.
+/// mismatched homogeneous components are rejected. Flag bits outside the
+/// standard's codes and codes of no type are refused. Z and M codes are read.
 #[test]
 fn malformed_binary_counts_and_tags_are_rejected() {
     let g = Geometry::from_wkt("POLYGON ((0 0, 2 0, 2 2, 0 0))", 0).unwrap();
@@ -76,8 +76,8 @@ fn malformed_binary_counts_and_tags_are_rejected() {
 /// The bytes of a component's byte order and code.
 const HEADER: usize = 5;
 
-/// Verifies: [EXTENSION] D85: only two NaNs in a point denote EMPTY;
-/// either NaN alone, either infinity, and NaNs in a line are invalid.
+/// Verifies: [EXTENSION] D85. Only two NaNs in a point denote EMPTY.
+/// Either NaN alone, either infinity, and NaNs in a line are invalid.
 #[test]
 fn empty_point_nan_convention_does_not_admit_nonfinite_coordinates() {
     for (xy, empty) in [
@@ -105,8 +105,8 @@ fn empty_point_nan_convention_does_not_admit_nonfinite_coordinates() {
     assert_eq!(Geometry::from_wkb(&line, 0).unwrap_err().code, Code::Data);
 }
 
-/// Verifies: [DESIGN] D85, R-CF-6: WKT/WKB nesting and component budgets
-/// agree; oversized text and hostile binary counts stop before allocation.
+/// Verifies: [DESIGN] D85, R-CF-6. WKT and WKB nesting and component budgets
+/// agree. Oversized text and hostile binary counts stop before allocation.
 #[test]
 fn representation_limits_are_checked_before_unbounded_work() {
     let mut text = "POINT EMPTY".to_owned();

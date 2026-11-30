@@ -9,9 +9,9 @@ use turborel::params::Params;
 
 const JOIN: &str = "SELECT P.ID, Z.ID FROM ZONES Z JOIN SHAPES P ON ST_INTERSECTS(P.G, Z.G) = 1";
 
-/// SHAPES with zones beside it: small squares, a square with a hole, an
-/// empty geometry and a null, both tables indexed, their statistics
-/// gathered.
+/// SHAPES with ZONES beside it. The zones are small squares, a square with
+/// a hole, an empty geometry and a null. Both tables are indexed and their
+/// statistics gathered.
 fn zoned() -> Database {
     let db = populated();
     let a = db.session("A");
@@ -37,7 +37,7 @@ fn sorted(db: &Database, query: &str) -> Vec<String> {
     found
 }
 
-/// Verifies: [DESIGN] D138, [ISO/IEC 9075:1992 §7.5 GR1 to GR5]: inner,
+/// Verifies: [DESIGN] D138, [ISO/IEC 9075:1992 §7.5 GR1 to GR5]. Inner,
 /// LEFT, RIGHT and FULL joins of two indexed tables traverse both trees
 /// and equal the unindexed product, with holes, boundaries, NULL and
 /// empty geometries, outer filters, inner projections and residuals.
@@ -72,8 +72,8 @@ fn synchronized_spatial_joins_equal_unindexed_products() {
     }
 }
 
-/// Verifies: [DESIGN] D138: an ordered join, one of few outer rows, and
-/// a distance window keep their probes; EXPLAIN names both trees.
+/// Verifies: [DESIGN] D138. An ordered join, one of few outer rows, and
+/// a distance window keep their probes. EXPLAIN names both trees.
 #[test]
 fn synchronized_spatial_joins_are_chosen_by_cost_and_order() {
     let db = zoned();
@@ -94,11 +94,11 @@ fn synchronized_spatial_joins_are_chosen_by_cost_and_order() {
     }
 }
 
-/// Verifies: [DESIGN] D137, D138: a traversal is taken only when both
-/// tables' statistics put the pairs at about one an outer row; zones as
-/// many and as indexed, but broad enough to meet many shapes each, or
-/// without statistics, keep their probes. MC/DC: the grid's pairs and
-/// the statistics' presence each decide alone.
+/// Verifies: [DESIGN] D137, D138. A traversal is taken only when both
+/// tables' statistics put the pairs at about one an outer row. Zones as
+/// many and as indexed keep their probes when they are broad enough to
+/// meet many shapes each, or have no statistics. For MC/DC, the grid's
+/// pairs and the statistics' presence each decide alone.
 #[test]
 fn synchronized_spatial_joins_need_few_pairs_by_the_statistics() {
     let db = zoned();
@@ -122,7 +122,7 @@ fn synchronized_spatial_joins_need_few_pairs_by_the_statistics() {
     }
 }
 
-/// Verifies: [DESIGN] D15, D138: an error of the select list is raised
+/// Verifies: [DESIGN] D15, D138. An error of the select list is raised
 /// over the traversal's pairs as over the product's, and a join of an
 /// empty table, or of tables whose envelopes are apart, gives no rows.
 #[test]
@@ -142,7 +142,7 @@ fn synchronized_spatial_joins_raise_and_end_as_products_do() {
     assert_eq!(rows(&a, failing).unwrap_err(), Code::Data);
 }
 
-/// Verifies: [DESIGN] D29, D134, D138: a traversal records the whole
+/// Verifies: [DESIGN] D29, D134, D138. A traversal records the whole
 /// outer table and the probed rows meeting the outer tree's hull, so two
 /// serializable readers that each write what the other read cannot both
 /// commit, whether the first writes a zone anywhere or a shape inside it.

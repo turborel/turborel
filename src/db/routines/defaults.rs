@@ -2,20 +2,22 @@
 //! values of a procedure's input parameters (Features T522 and T523).
 //!
 //! A `<parameter default>` is bound as the procedure is defined, as its
-//! body is, under the owner of its schema, its names of the schema the
-//! procedure's names are of: its value one its parameter's type takes by
-//! store assignment [SR16e i, iii], what it names and invokes kept with
-//! the routine's descriptor, for what is dropped with it [§11.23 SR7d,
-//! §11.31 SR7f, §11.62 SR4c ii]. The descriptor keeps its text [GR3c vi].
+//! body is, under the owner of its schema. Its names are of the schema the
+//! procedure's names are of. Its value must be one its parameter's type
+//! takes by store assignment [SR16e i, iii]. What it names and invokes is
+//! kept with the routine's descriptor, so that it is dropped with what it
+//! names [§11.23 SR7d, §11.31 SR7f, §11.62 SR4c ii]. The descriptor keeps
+//! its text [GR3c vi].
 //!
-//! A CALL that takes it, by DEFAULT, by leaving its argument out past
-//! those written, or by naming none of it [§9.18 SR9h i 1 B, 2 B], binds
-//! that text again so, and evaluates it as the CALL's arguments are
-//! evaluated [GR3b ii 2]. Of a parameter of no default, DEFAULT is the
-//! null value [GR3b ii 1].
+//! A CALL may take it by DEFAULT, by leaving its argument out past those
+//! written, or by naming none of it [§9.18 SR9h i 1 B, 2 B]. The CALL binds
+//! that text again in the same way, and evaluates it as the CALL's
+//! arguments are evaluated [GR3b ii 2]. Of a parameter of no default,
+//! DEFAULT is the null value [GR3b ii 1].
 //!
-//! The default sees none of the procedure's parameters, as their scope is
-//! its body [§4.35.4], nor a host or dynamic parameter [§11.60 SR19].
+//! The default sees none of the procedure's parameters, because their
+//! scope is its body [§11.60 SR18]. Nor does it see a host or dynamic
+//! parameter [§11.60 SR19].
 
 use std::sync::Arc;
 
@@ -30,20 +32,20 @@ use crate::params::{Params, RoutineScope};
 use crate::parser::Parser;
 use crate::value::Value;
 
-/// The dynamic values a parameter default of `desc` is bound with: a
-/// scope of the routine's name, path and horizon, of no parameter.
+/// The dynamic values a parameter default of `desc` is bound with. They
+/// are a scope of the routine's name, path and horizon, of no parameter.
 fn default_params(catalog: &dyn Catalog, desc: &SqlRoutineDesc) -> Params {
     let scope = RoutineScope { parameters: Vec::new(), ..RoutineScope::of(desc, routine_path(catalog, desc)) };
     Params::of_routine(Vec::new(), Arc::new(scope))
 }
 
-/// [ISO/IEC 9075-2:2023 §11.60 SR16e i, iii, §9.2 SR2] The default `value`
-/// of the parameter `p`, bound in `cx`: the null value, or a value
+/// [ISO/IEC 9075-2:2023 §11.60 SR16e i, iii, §9.2 SR3] The default `value`
+/// of the parameter `p`, bound in `cx`. It is the null value, or a value
 /// expression of a type the parameter's takes by store assignment.
 ///
 /// # Errors
 ///
-/// SQLCODE -103 if its type is not one the parameter's takes; the value
+/// SQLCODE -103 if its type is not one the parameter's takes. The value
 /// expression's, bound.
 fn bind_default(cx: Context<'_>, p: &SqlParameter, value: &SqlArgument) -> Result<Expr> {
     let SqlArgument::Value(v) = value else { return Ok(Expr::Const(Value::Null)) };
@@ -52,15 +54,15 @@ fn bind_default(cx: Context<'_>, p: &SqlParameter, value: &SqlArgument) -> Resul
         return Ok(assigned);
     }
     Err(rule(format!(
-        "[ISO/IEC 9075-2:2023 §11.60 SR16e i, §9.2 SR2] the <parameter default> of parameter {} ({}) is a {t}, which cannot be stored \
+        "[ISO/IEC 9075-2:2023 §11.60 SR16e i, §9.2 SR3] the <parameter default> of parameter {} ({}) is a {t}, which cannot be stored \
          in it",
         p.name, p.data_type
     )))
 }
 
 /// [ISO/IEC 9075-2:2023 §9.18 GR3b ii] The value of the parameter `p` of
-/// `desc` given DEFAULT by a CALL bound in `cx`: its `<parameter
-/// default>`, bound as the procedure was defined; else the null value.
+/// `desc` given DEFAULT by a CALL bound in `cx`. It is its `<parameter
+/// default>`, bound as the procedure was defined, else the null value.
 ///
 /// # Errors
 ///

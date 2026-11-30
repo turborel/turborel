@@ -1,7 +1,7 @@
-//! Random queries [DESIGN]: a generator of SQL-92 query expressions over a
+//! Random queries [DESIGN]. A generator of SQL-92 query expressions over a
 //! fixed schema, each query run with every optimizer rule on and off, read
 //! by batches and row by row (EXECUTOR.BATCHES), the four outcomes
-//! compared. The standard governs results, not plans (RULES.md D15): no
+//! compared. The standard governs results, not plans (RULES.md D15). No
 //! rule and no way of reading may change a query's rows, their order where
 //! ORDER BY sets one, or its error.
 //!
@@ -23,13 +23,13 @@ use crate::common::{Rng, exec, rows, set_all_rules};
 pub(super) const DEFAULT_SEED: u64 = 0x5EED_1992_0000_0001;
 /// The environment variable that gives another seed.
 const SEED_VAR: &str = "TURBOREL_QUERY_SEED";
-/// The queries of a run when `COUNT_VAR` gives no number: enough to reach
+/// The queries of a run when `COUNT_VAR` gives no number, enough to reach
 /// each form many times, few enough to keep the suite fast.
 const DEFAULT_COUNT: u64 = 250;
 /// The environment variable that gives another number of queries.
 const COUNT_VAR: &str = "TURBOREL_QUERY_COUNT";
 
-/// The tables, each of the columns `NUMBERS` and `STRINGS`: A of the row
+/// The tables, each of the columns `NUMBERS` and `STRINGS`. A is of the row
 /// store with a B-link and a hash index, B of the column store, C of the
 /// row store with no index and few rows, and a derived table of A's
 /// columns in another order, so plans of every kind are made.
@@ -40,7 +40,7 @@ const COMPARISONS: [&str; 6] = ["=", "<>", "<", "<=", ">", ">="];
 const PATTERNS: [&str; 7] = ["'A%'", "'%B%'", "'_B%'", "'A_  '", "'%'", "'B%A%'", "'AB  '"];
 const STRING_VALUES: [&str; 5] = ["'A'", "'AB'", "'BA'", "'B'", "'ABC'"];
 
-/// Database with schema Q: tables A, B and C of `TABLES`, K a key, G a
+/// Database with schema Q, its tables A, B and C of `TABLES`, K a key, G a
 /// few groups, N signed, S short strings, V decimals; nulls in all but K.
 pub(super) fn schema() -> Database {
     let db = Database::new();
@@ -63,7 +63,7 @@ pub(super) fn schema() -> Database {
     db
 }
 
-/// Row `k` of a table whose values move by `step`: each column null at its
+/// Row `k` of a table whose values move by `step`, each column null at its
 /// own period, so the tables differ and nulls meet nulls in joins.
 fn row(k: i64, step: i64) -> String {
     let or_null = |period: i64, value: String| if k % period == 0 { "NULL".to_owned() } else { value };
@@ -79,7 +79,7 @@ fn row(k: i64, step: i64) -> String {
 }
 
 /// The correlation names in scope, and how many subqueries deep the
-/// generator is: it nests one, named S, and no deeper.
+/// generator is. It nests one, named S, and no deeper.
 struct Scope {
     names: Vec<String>,
     depth: usize,
@@ -94,7 +94,7 @@ impl Scope {
         format!("{}.{}", rng.pick(&self.names.iter().map(String::as_str).collect::<Vec<_>>()), rng.pick(&STRINGS))
     }
 
-    /// What to divide by: mostly G + 1, never zero; at times N, zero in a
+    /// What to divide by, mostly G + 1, never zero; at times N, zero in a
     /// row of 17 or so, so a division raises an error now and then (on
     /// rows that, RULES.md D15 says, the plan does not choose).
     fn divisor(&self, rng: &mut Rng) -> String {
@@ -108,7 +108,7 @@ impl Scope {
     }
 }
 
-/// A `<from clause>` and the scope it makes: one table, a product, an
+/// A `<from clause>` and the scope it makes, of one table, a product, an
 /// inner, outer or full join, one whose ON divides by one operand's
 /// column, or three tables.
 fn from_clause(rng: &mut Rng) -> (String, Scope) {
@@ -127,7 +127,7 @@ fn from_clause(rng: &mut Rng) -> (String, Scope) {
         5 => (format!("{x} X LEFT JOIN {y} Y ON {} AND Y.N > {}", on(rng), rng.number()), names(&["X", "Y"])),
         6 => {
             let (kind, own) = (rng.pick(&["LEFT", "RIGHT", "FULL"]), rng.pick(&["X", "Y"]));
-            // As `Scope::divisor`: at times N, zero now and then.
+            // As `Scope::divisor`, at times N, zero now and then.
             let divisor = if rng.chance(15_usize) { format!("{own}.N") } else { format!("({own}.G + 1)") };
             let on = format!("{} AND {own}.K / {divisor} > {}", on(rng), rng.number());
             (format!("{x} X {kind} JOIN {y} Y ON {on}"), names(&["X", "Y"]))
@@ -149,7 +149,7 @@ fn condition(rng: &mut Rng, scope: &Scope, depth: usize) -> String {
     }
 }
 
-/// A `<predicate>`: a comparison with a constant, a column or a quotient,
+/// A `<predicate>`, a comparison with a constant, a column or a quotient,
 /// IN, BETWEEN, LIKE, IS NULL, or one with a subquery.
 fn predicate(rng: &mut Rng, scope: &Scope) -> String {
     let not = if rng.chance(25_usize) { "NOT " } else { "" };
@@ -227,7 +227,7 @@ fn set_function(rng: &mut Rng, scope: &Scope) -> String {
     }
 }
 
-/// A `<value expression>` of a row: a column, or a number column with
+/// A `<value expression>` of a row, a column, or a number column with
 /// arithmetic, a quotient among it.
 fn value(rng: &mut Rng, scope: &Scope) -> String {
     match rng.below(5_usize) {
@@ -238,7 +238,7 @@ fn value(rng: &mut Rng, scope: &Scope) -> String {
     }
 }
 
-/// A `<query specification>` with an optional WHERE: of rows, with or
+/// A `<query specification>` with an optional WHERE, of rows, with or
 /// without DISTINCT; of set functions; or grouped, with or without HAVING.
 fn specification(rng: &mut Rng) -> String {
     let (from, scope) = from_clause(rng);
@@ -266,7 +266,7 @@ fn specification(rng: &mut Rng) -> String {
     }
 }
 
-/// A query of one column: a column or a set function grouped by one.
+/// A query of one column, a column or a set function grouped by one.
 fn one_column(rng: &mut Rng) -> String {
     let (from, scope) = from_clause(rng);
     let filter = condition(rng, &scope, 1_usize);
@@ -278,7 +278,7 @@ fn one_column(rng: &mut Rng) -> String {
     }
 }
 
-/// A `<query expression>`: a query specification, or UNION, EXCEPT or
+/// A `<query expression>`, a query specification, or UNION, EXCEPT or
 /// INTERSECT of two of one number column; ORDER BY its first column, at
 /// times.
 pub(super) fn query(rng: &mut Rng) -> String {
@@ -291,7 +291,7 @@ pub(super) fn query(rng: &mut Rng) -> String {
     if rng.chance(40_usize) { format!("{body} ORDER BY 1{}", rng.pick(&["", " DESC"])) } else { body }
 }
 
-/// What a query gave: its rows in the order read, or its error.
+/// What a query gave, its rows in the order read, or its error.
 pub(super) type Outcome = Result<Vec<String>, Code>;
 
 /// The outcome of `sql` in `s`, read by batches or not.
@@ -300,7 +300,7 @@ fn run(s: &Session, sql: &str, batches: bool) -> Outcome {
     rows(s, sql)
 }
 
-/// Whether two outcomes agree: the same error, or the same rows; in the
+/// Whether two outcomes agree, with the same error, or the same rows; in the
 /// same order of first columns when the query is ordered (rows equal in
 /// it may come in any order).
 pub(super) fn agree(sql: &str, a: &Outcome, b: &Outcome) -> bool {
@@ -321,7 +321,7 @@ fn plan() -> (u64, u64) {
     (read(SEED_VAR, DEFAULT_SEED), read(COUNT_VAR, DEFAULT_COUNT))
 }
 
-/// Verifies: [DESIGN] RULES.md D15, D31: random queries of joins (inner,
+/// Verifies: [DESIGN] RULES.md D15, D31. Random queries of joins (inner,
 /// outer, full, products), WHERE of AND, OR, NOT, comparisons, IN,
 /// BETWEEN, LIKE and IS NULL, subqueries (IN, EXISTS and quantified
 /// comparisons correlated, scalar),
@@ -369,14 +369,14 @@ fn random_queries_answer_alike_with_and_without_rules() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §8.8 GR1, §3.3.4.4, Annex C
-/// item 6]; [DESIGN] RULES.md D15: an EXISTS stops at the first row of its
+/// item 6]; [DESIGN] RULES.md D15. An EXISTS stops at the first row of its
 /// subquery that decides it, read by batches as row by row, with every
 /// optimizer rule on and off, so an error the subquery's condition would
-/// raise of a later row is not raised: B's row 16 divides by zero, and
+/// raise of a later row is not raised. B's row 16 divides by zero, and
 /// row 1, or the row of X's K, decides each EXISTS first. A subquery no
 /// row of which decides it before the failing row still raises its error.
 ///
-/// Regression test (R-TEST-7): read by batches of the column store, the
+/// Regression test (R-TEST-7). Read by batches of the column store, the
 /// whole first batch was judged and the error raised; row by row, not.
 /// Found by `random_queries_answer_alike_with_and_without_rules` with
 /// TURBOREL_QUERY_SEED=16 and TURBOREL_QUERY_COUNT=3000.

@@ -21,12 +21,13 @@
 //!
 //! \[DESIGN\] (RULES.md D1375) A run judged whole reads its column's lane
 //! as a run of a column of integers is read, each chunk's lengths at once
-//! and kept as runs where the chunk keeps them so, and judges them as a
-//! comparison of integers with 0 is judged: once a run, or by the kernel
+//! and kept as runs where the chunk keeps them so. It judges them as a
+//! comparison of integers with 0 is judged, once a run or by the kernel
 //! over the vector. No list of the run's places is made, no length is
 //! read at a place, and no row is judged alone. The lengths of a column
-//! measured are held for its batch as before. A run asked of some of its
-//! rows, and a conjunct true of a null, are judged as before.
+//! measured are still held for its batch. A run asked of some of its
+//! rows, and a conjunct true of a null, are judged of the lengths at
+//! their places.
 //!
 //! \[DESIGN\] (RULES.md D1430) Of a column not measured, whose lengths
 //! are not handed on, a run whose lane's chunks keep their lengths as
@@ -48,7 +49,7 @@ use crate::value::{CompOp, DataType, Decimal, Value};
 /// a column of type `t` the scan gives measured, if it compares the
 /// column unpadded with the empty string, a null as the conjunct is
 /// true of a null. None of any other conjunct or column, or if a chunk
-/// gives no lengths, the conjunct then judged as before.
+/// gives no lengths, and the conjunct is then judged of the texts.
 ///
 /// # Errors
 ///
@@ -62,15 +63,15 @@ pub(super) fn kept<S: Seal>(
 ) -> Result<Option<Vec<u32>>> {
     let Some(op) = emptied(pred) else { return Ok(None) };
     let measured = prepared.measures(pred.column);
-    // Of a column measured, or of one whose group keeps its lengths (RULES.md D1319).
+    // Only a column measured, or one whose group keeps its lengths, is judged so (RULES.md D1319).
     if !measured && group.lane(pred.column).is_none() {
         return Ok(None);
     }
-    // Of a whole run, its lane read whole, its lengths held for its batch
-    // if the column is measured (RULES.md D1375).
+    // A whole run reads its lane whole, its lengths held for its batch if
+    // the column is measured (RULES.md D1375).
     if given.is_none() && !pred.of_null {
-        // Of a column not measured, its lengths judged of the lane's runs,
-        // none written (RULES.md D1430).
+        // A column not measured is judged of the lane's runs, no length
+        // written (RULES.md D1430).
         let keeps = |length: i64| op.holds(length.cmp(&0));
         if !measured && let Some(kept) = lane_kept(group, (pages, &mut *prepared), pred.column, (from, to), &keeps)? {
             return Ok(Some(kept));
@@ -97,9 +98,9 @@ pub(super) fn kept<S: Seal>(
 
 /// \[DESIGN\] (RULES.md D1375) The rows of a run, places from its first,
 /// whose octet length `lengths` gives, as the lane holds them, compares
-/// with 0 as `op` asks, a null's row never: once a run where the lane
-/// keeps its lengths as runs (`Ints::kept_by_runs`), else by the kernel
-/// that judges a vector of integers.
+/// with 0 as `op` asks, a null's row never. It is judged once a run where
+/// the lane keeps its lengths as runs (`Ints::kept_by_runs`), and by the
+/// kernel that judges a vector of integers if not.
 fn kept_of_lane(lengths: &Ints, op: CompOp, kernels: &dyn Kernels) -> Vec<u32> {
     if let Some(kept) = lengths.kept_by_runs(None, |length| op.holds(length.cmp(&0))) {
         return kept;
@@ -120,18 +121,17 @@ fn emptied(pred: &Pred) -> Option<CompOp> {
 /// \[DESIGN\] (RULES.md D1319) Whether `pred`, a comparison of its column
 /// with the empty string, is true of every row the run `from` to `to`
 /// of `group` gives, by the bounds of the parts of the column's lengths
-/// lane: no null among them, and their least and greatest lengths
-/// compare with 0 as the conjunct asks (`proved::every`, RULES.md
-/// D1293). Not so of any other conjunct, nor of a group with no lane of
-/// the column.
+/// lane. That holds where there is no null among them and their least and
+/// greatest lengths compare with 0 as the conjunct asks (`proved::every`,
+/// RULES.md D1293). It is false of any other conjunct, and of a group
+/// with no lane of the column.
 pub(super) fn proved(group: &Group, pred: &Pred, (from, to): (u32, u32)) -> bool {
     let (Some(op), Some(lane)) = (emptied(pred), group.lane(pred.column)) else { return false };
     let none = Value::Exact(Decimal::new(0, 0));
     every_part(lane, (from, to), &|part| every(op, part, &none))
 }
 
-// Unit tests: the conjunct judged of lengths and what is held of a run,
-// and the fixture a scan's tests of octets share (RULES.md R-TEST-1,
-// R-TEST-10).
+// Unit tests of the conjunct judged of lengths and of what is held of a
+// run (RULES.md R-TEST-1).
 #[cfg(test)]
-pub(super) mod tests;
+mod tests;

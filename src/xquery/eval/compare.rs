@@ -1,8 +1,8 @@
-//! Comparisons evaluated [XQuery §3.5]: value comparisons of one atomic
-//! value each [XQuery §3.5.1], general comparisons of every pair of the
-//! atomized operands [XQuery §3.5.2], and node comparisons by identity and
-//! document order [XQuery §3.5.3]; the atomic values compared by the
-//! operator mapping [XQuery Appendix B.2], strings by the collation.
+//! Comparisons evaluated [XQuery §3.5]. They are value comparisons of one
+//! atomic value each [XQuery §3.5.1], general comparisons of every pair of
+//! the atomized operands [XQuery §3.5.2], and node comparisons by identity
+//! and document order [XQuery §3.5.3]. Atomic values are compared by the
+//! operator mapping [XQuery Appendix B.2], and strings by the collation.
 
 use std::cmp::Ordering;
 
@@ -50,8 +50,9 @@ impl Evaluator<'_> {
     }
 
     /// How `a` compares with `b` by the operator mapping [XQuery Appendix
-    /// B.2], for equality alone if `equality`: none if they are unordered,
-    /// a NaN; the library's operators (`library::value_comparison`).
+    /// B.2], for equality alone if `equality`, by the library's operators
+    /// (`library::value_comparison`). None if they are unordered, as a NaN
+    /// is.
     ///
     /// # Errors
     ///
@@ -60,9 +61,9 @@ impl Evaluator<'_> {
         value_comparison(a, b, collation, i32::from(self.context.timezone), equality)
     }
 
-    /// A general comparison of `left` and `right` [XQuery §3.5.2]: true if
-    /// a pair of their atomized values, the untyped converted by the
-    /// other's type, compares so.
+    /// A general comparison of `left` and `right` [XQuery §3.5.2]. It is
+    /// true if a pair of their atomized values, the untyped converted by
+    /// the other's type, compares so.
     fn general(&self, op: GeneralComp, left: &[Item], right: &[Item], collation: &Collator) -> Result<bool> {
         let value_op = match op {
             GeneralComp::Eq => ValueComp::Eq,
@@ -86,9 +87,9 @@ impl Evaluator<'_> {
     }
 }
 
-/// Whether a value of `p` is compared as a string [XQuery Appendix B.1]:
-/// a string, or a type derived from it, an untyped value cast to it, or an
-/// `xs:anyURI` promoted to it.
+/// Whether a value of `p` is compared as a string [XQuery Appendix B.1].
+/// So is a string, a type derived from it, an untyped value cast to it, and
+/// an `xs:anyURI` promoted to it.
 fn textual(p: Primitive) -> bool {
     p.textual() || p == Primitive::AnyUri
 }
@@ -111,9 +112,9 @@ fn untyped_as_string(a: Atomic) -> Atomic {
     if a.kind == AtomicType::UntypedAtomic { Atomic { kind: AtomicType::String, ..a } } else { a }
 }
 
-/// `a` and `b` as a general comparison compares them [XQuery §3.5.2]: an
-/// untyped value beside a number cast to `xs:double`, beside a string or
-/// another untyped value to `xs:string`, else to the other's type.
+/// `a` and `b` as a general comparison compares them [XQuery §3.5.2]. An
+/// untyped value beside a number is cast to `xs:double`, beside a string or
+/// another untyped value to `xs:string`, and else to the other's type.
 ///
 /// # Errors
 ///
@@ -135,8 +136,8 @@ fn converted(a: &Atomic, b: &Atomic) -> Result<(Atomic, Atomic)> {
     Ok((to(a, b)?, to(b, a)?))
 }
 
-/// A node comparison [XQuery §3.5.3]: each operand one node or none
-/// \[err:XPTY0004\]; none if either is none.
+/// A node comparison [XQuery §3.5.3]. Each operand is one node or none
+/// \[err:XPTY0004\], and the result is none if either is none.
 fn node_compare(op: NodeComp, left: &[Item], right: &[Item]) -> Result<Seq> {
     let one = |items: &[Item]| match items {
         [] => Ok(None),

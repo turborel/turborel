@@ -1,30 +1,32 @@
-//! \[DESIGN\] The layout of a full-text index's tree (RULES.md D86): every
+//! \[DESIGN\] The layout of a full-text index's tree (RULES.md D86). Every
 //! key begins with a tag byte naming what it records, so the kinds of
 //! entry share one B-link tree and each kind's entries are adjacent.
 //!
-//! * `C`: the documents indexed, their lengths summed, and the next
+//! * `C` holds the documents indexed, their lengths summed, and the next
 //!   document number to give.
-//! * `L` language name: nothing; a language of a document indexed other
-//!   than the index's, kept once one is (`languages.rs`).
-//! * `D` row, document hash: the versions of the row holding the document,
-//!   its number, and its length in words that are not stop words.
-//! * `H` document hash, row: nothing; it finds the rows of a document.
-//! * `N` document number: the row and document hash it numbers, and the
-//!   document's length, so ranking reads one entry.
-//! * `P` term, 0, document number: a block of the term's postings in up to
-//!   `MOST_BLOCK_DOCUMENTS` documents from that number on (`block.rs`).
-//! * `Q` term, 0, document number, chunk: places of the term in one
+//! * `L` language name holds nothing. It records a language of a document
+//!   indexed other than the index's, kept once one is (`languages.rs`).
+//! * `D` row, document hash holds the versions of the row holding the
+//!   document, its number, and its length in words that are not stop words.
+//! * `H` document hash, row holds nothing. It finds the rows of a document.
+//! * `N` document number holds the row and document hash it numbers, and
+//!   the document's length, so ranking reads one entry.
+//! * `P` term, 0, document number holds a block of the term's postings in
+//!   up to `MOST_BLOCK_DOCUMENTS` documents from that number on
+//!   (`block.rs`).
+//! * `Q` term, 0, document number, chunk holds places of the term in one
 //!   document too many for its block.
-//! * `S` term, 0: the documents holding the term, and the most times it
-//!   occurs in one.
-//! * `W` stem, 0, term, 0: the documents holding the term, found by its
-//!   stem.
+//! * `S` term, 0 holds the documents holding the term, and the most times
+//!   it occurs in one.
+//! * `W` stem, 0, term, 0 holds the documents holding the term, found by
+//!   its stem.
 //!
 //! A term never holds the byte 0 (`document.rs` cuts it there), so the 0
-//! after it ends it, and no key is a prefix of another of its kind: their
-//! bytes sort as the tree sorts their entries, and a bulk load's records
-//! do too (`load.rs`). Numbers in keys are big-endian, so rows and
-//! document numbers sort in order; in values, little-endian, as
+//! after it ends it, and no key is a prefix of another of its kind. So
+//! their bytes sort as the tree sorts their entries, and a bulk load's
+//! records do too (`load.rs`). Numbers in keys are big-endian, so rows and
+//! document numbers sort in order. A document number's value holds its
+//! row big-endian too. Other numbers in values are little-endian, as
 //! `crate::bytes` writes them, or variable-length.
 
 use crate::bytes::{Put, Reader};
@@ -65,22 +67,22 @@ const ROW_BYTES: usize = 8;
 const CHUNK_BYTES: usize = 2;
 /// Bytes of a document number.
 pub(super) const DOCNO_BYTES: usize = 8;
-/// Bytes of a block key besides its term: the tag, the 0 ending the term
+/// Bytes of a block key besides its term, the tag, the 0 ending the term
 /// and the first document number.
 pub(super) const BLOCK_OVERHEAD: usize = 2 + DOCNO_BYTES;
-/// Bytes of an overflow key besides its term: a block key's and a chunk's
+/// Bytes of an overflow key besides its term, a block key's and a chunk's
 /// number.
 pub(super) const OVERFLOW_OVERHEAD: usize = BLOCK_OVERHEAD + CHUNK_BYTES;
-/// Bytes of a document key, and of a hashed key: the tag, a row and a hash.
+/// Bytes of a document key, and of a hashed key, the tag, a row and a hash.
 pub(super) const DOCUMENT_KEY: usize = 1 + ROW_BYTES + HASH_BYTES;
-/// Bytes of a stem key besides its stem and term: the tag and two ends.
+/// Bytes of a stem key besides its stem and term, the tag and two ends.
 pub(super) const STEM_OVERHEAD: usize = 3;
 
 /// A document's hash.
 pub(super) type DocHash = [u8; HASH_BYTES];
 
-/// One document of one row: what a posting, a document entry and a search
-/// result name. Ordered by row, then hash, as their keys sort.
+/// One document of one row, as a posting, a document entry and a search
+/// result name it. Ordered by row, then hash, as their keys sort.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(super) struct Doc {
     /// The row.
@@ -94,7 +96,7 @@ pub(super) fn corrupt() -> SqlError {
     SqlError::new(Code::Corrupt, "[DESIGN] a full-text index entry is malformed")
 }
 
-/// The bytes a term's key begins with: the tag, the term, its end.
+/// The bytes a term's key begins with, the tag, the term and its end.
 fn term_prefix(tag: u8, term: &[u8], more: usize) -> Vec<u8> {
     let mut key = Vec::with_capacity(term.len().saturating_add(more).saturating_add(2));
     key.push(tag);
@@ -110,7 +112,7 @@ pub(super) fn block_key(term: &[u8], docno: u64) -> Vec<u8> {
     key
 }
 
-/// The bounds of every block key of `term`: from the term and its end, to
+/// The bounds of every block key of `term`, from the term and its end to
 /// below the byte after the end.
 pub(super) fn block_range(term: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let lower = term_prefix(POSTING, term, 0);
@@ -147,7 +149,8 @@ pub(super) fn number_key(docno: u64) -> Vec<u8> {
     key
 }
 
-/// The value of a document number's entry: the document's row and hash.
+/// The value of a document number's entry, the document's row, hash and
+/// length.
 pub(super) fn number_value(doc: Doc, length: u32) -> Vec<u8> {
     let mut out = doc.row.to_be_bytes().to_vec();
     out.extend_from_slice(&doc.hash);
@@ -216,9 +219,9 @@ pub(super) fn hashed_row(key: &[u8]) -> Result<RowId> {
     Ok(RowId::from_be_bytes(row.try_into().map_err(|_| corrupt())?))
 }
 
-/// The bounds of the hashed keys of `hash`: the tag and hash, to below the
-/// hash one greater, which is past them unless every byte is 0xFF, when
-/// the next tag bounds them.
+/// The bounds of the hashed keys of `hash`. They run from the tag and hash
+/// to the tag and hash followed by one more 0xFF byte than a row id has,
+/// which is past every row.
 pub(super) fn hashed_range(hash: &DocHash) -> (Vec<u8>, Vec<u8>) {
     let mut lower = vec![HASHED];
     lower.extend_from_slice(hash);
@@ -244,12 +247,12 @@ pub(super) fn stem_key(stem: &[u8], term: &[u8]) -> Vec<u8> {
     key
 }
 
-/// The bounds of every key of a tag: from it to below the next.
+/// The bounds of every key of a tag, from it to below the next.
 pub(super) fn tag_range(tag: u8) -> (Vec<u8>, Vec<u8>) {
     (vec![tag], vec![tag.saturating_add(1)])
 }
 
-/// A document entry's value: the versions holding it, its number, and
+/// A document entry's value, the versions holding it, its number, and
 /// its length in words that are not stop words, a variable-length
 /// integer each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -289,12 +292,12 @@ impl DocumentValue {
     }
 }
 
-/// A term's statistics: the documents holding it, and the most times it
-/// occurs in one. The most is an upper bound: a remove does not lower it,
-/// as finding the next greatest would read every posting of the term.
+/// A term's statistics, the documents holding it and the most times it
+/// occurs in one. The most is an upper bound. A remove does not lower it,
+/// because finding the next greatest would read every posting of the term.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct TermStatistics {
-    /// The documents holding the term: its document frequency.
+    /// The documents holding the term, its document frequency.
     pub documents: u64,
     /// At least the most times it occurs in one document.
     pub most: u32,
@@ -322,7 +325,7 @@ impl TermStatistics {
     }
 }
 
-/// The index's totals: its documents and their lengths summed, for the
+/// The index's totals, its documents and their lengths summed, for the
 /// average length ranking weighs a document's against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Totals {
@@ -332,8 +335,8 @@ pub struct Totals {
     pub length: u64,
 }
 
-/// The totals entry's value: the totals, and the next document number to
-/// give, which is never given again, so the entry stays once made.
+/// The totals entry's value, the totals and the next document number to
+/// give. A number is never given again, so the entry stays once made.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) struct Counts {
     /// The totals.
@@ -377,10 +380,10 @@ pub(super) fn count_value(count: u64) -> Vec<u8> {
 ///
 /// SQLCODE -916 if they are not one.
 pub(super) fn count_of(bytes: &[u8]) -> Result<u64> {
-    <[u8; ROW_BYTES]>::try_from(bytes).map(u64::from_le_bytes).map_err(|_| corrupt())
+    <[u8; size_of::<u64>()]>::try_from(bytes).map(u64::from_le_bytes).map_err(|_| corrupt())
 }
 
-/// Appends `value` to `out` as a variable-length integer: seven bits a
+/// Appends `value` to `out` as a variable-length integer, seven bits a
 /// byte, low first, the high bit set on every byte but the last.
 pub(super) fn put_varint(out: &mut Vec<u8>, mut value: u64) {
     while value >= VARINT_HIGH {
@@ -419,6 +422,6 @@ pub(super) fn take_varint(bytes: &[u8]) -> Result<(u64, &[u8])> {
     Err(corrupt())
 }
 
-// Unit tests: the entries' layout written and read (RULES.md R-TEST-1).
+// Unit tests of the entries' layout written and read (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

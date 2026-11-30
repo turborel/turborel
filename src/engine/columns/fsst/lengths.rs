@@ -42,11 +42,11 @@ mod tests {
     use super::super::Table;
     use super::*;
 
-    /// Verifies: [DESIGN] RULES.md D1267, FSST: the octets counted of a
-    /// text's codes are the octets it decodes to, of texts the table was
-    /// chosen of, of one it was not, of one all escapes, of characters of
-    /// many octets and of the empty text; codes that end in an escape or
-    /// name no symbol count as none, as they decode to none.
+    /// Verifies: [DESIGN] RULES.md D1267, FSST. The octets counted of a
+    /// text's codes are the octets it decodes to. That holds of texts the
+    /// table was chosen of, of one it was not, of one all escapes, of
+    /// characters of many octets and of the empty text. Codes that end in
+    /// an escape or name no symbol count as none, as they decode to none.
     #[test]
     fn a_texts_codes_count_the_octets_it_decodes_to() {
         let texts: Vec<String> = (0..300_u32).map(|k| format!("https://www.example{}.org/catalog/item-{k}.html", k % 40)).collect();

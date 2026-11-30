@@ -1,5 +1,5 @@
 //! \[EXTENSION\] Indexes of many columns of an extension's index method
-//! (RULES.md D226, D227), SORTED of the example: probes of a prefix of
+//! (RULES.md D226, D227), SORTED of the example. It covers probes of a prefix of
 //! the key, with the next column equal, compared or between bounds.
 
 use super::kinds;
@@ -17,7 +17,7 @@ fn keyed(s: &turborel::db::Session, n: u32) {
     s.commit().unwrap();
 }
 
-/// Verifies: [EXTENSION] RULES.md D226: an index of two columns of a
+/// Verifies: [EXTENSION] RULES.md D226. An index of two columns of a
 /// method that SUPPORTS EQUALITY and RANGE serves a probe of its first
 /// column equal, alone, with the second equal, compared, or between
 /// bounds, each giving the rows a read of the table gives.

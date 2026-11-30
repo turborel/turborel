@@ -1,6 +1,6 @@
 //! \[DESIGN\] A json index's entries written and taken back (RULES.md
-//! D34): a document's count changes in one descent, under its leaf's lock
-//! (`BLinkTree::update`); the insert that finds none posts the document's
+//! D34). A document's count changes in one descent, under its leaf's lock
+//! (`BLinkTree::update`). The insert that finds none posts the document's
 //! terms and its hash's key, and the remove that takes its last count
 //! takes them back. Both run under the row's stripe's lock, so an insert
 //! of a row's document never meets the remove of its last count half done,
@@ -18,7 +18,7 @@ use crate::index::Key;
 use crate::storage::RowId;
 
 impl JsonIndex {
-    /// Adds an entry of `row` under `key`: one more version of its
+    /// Adds an entry of `row` under `key`, one more version of its
     /// document, posted if it is the first.
     ///
     /// # Errors
@@ -46,7 +46,7 @@ impl JsonIndex {
         Ok(())
     }
 
-    /// Takes back one entry of `row` under `key`, if there is one: its
+    /// Takes back one entry of `row` under `key`, if there is one, and its
     /// document's postings with its last.
     ///
     /// # Errors

@@ -1,7 +1,7 @@
 //! \[DESIGN\] The commands of a Snowball program that test or change the
-//! string (RULES.md D320): matching a string or grouping at the cursor,
-//! and replacing, inserting and copying characters, the cursor, limits
-//! and slice moved as the runtime's `replace_s`, `slice_from` and
+//! string (RULES.md D320). They match a string or grouping at the cursor,
+//! and replace, insert and copy characters. The cursor, limits and slice
+//! move as the runtime's `replace_s`, `slice_from` and
 //! `insert` move them (`python/snowballstemmer/basestemmer.py`).
 
 use std::borrow::Cow;
@@ -56,9 +56,9 @@ impl<'p> Machine<'p> {
         true
     }
 
-    /// The characters from `bra` to `ket` replaced by `chars`, the limit
-    /// and cursor moved: the cursor after them moved with them, one inside
-    /// them to their start.
+    /// The characters from `bra` to `ket` replaced by `chars`. The limit
+    /// moves with them. A cursor after them moves with them, and one inside
+    /// them moves to their start.
     fn replace(&mut self, bra: usize, ket: usize, chars: &[char]) -> Result<(), Halt> {
         let env = &mut self.env;
         if bra > ket || ket > env.s.len() {
@@ -81,7 +81,7 @@ impl<'p> Machine<'p> {
         env.bra <= env.ket && env.ket <= env.l && env.l <= env.s.len()
     }
 
-    /// `<- S`: the slice replaced by S, the slice then S.
+    /// `<- S`. The slice is replaced by S, and the slice is then S.
     pub(super) fn slice_from(&mut self, text: &'p Text) -> Signal {
         if !self.slice_valid() {
             return Err(Halt);
@@ -93,7 +93,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `-> s`: the slice copied to `s`.
+    /// `-> s`. The slice is copied to `s`.
     pub(super) fn slice_to(&mut self, variable: usize) -> Signal {
         if !self.slice_valid() {
             return Err(Halt);
@@ -103,7 +103,7 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `=> s`: the string to the limit copied to `s`.
+    /// `=> s`. The string up to the limit is copied to `s`.
     pub(super) fn assign_to(&mut self, variable: usize) -> Signal {
         let start = self.env.s.get(..self.env.l).ok_or(Halt)?.to_vec();
         *self.strings.get_mut(variable).ok_or(Halt)? = start;
@@ -124,8 +124,8 @@ impl<'p> Machine<'p> {
         Ok(())
     }
 
-    /// `insert S`, or `attach S`: S put in at the cursor, the cursor left
-    /// before it if `keep`, else moved past it.
+    /// `insert S`, or `attach S`. S is put in at the cursor. The cursor
+    /// stays before it if `keep`, else it moves past it.
     pub(super) fn insert(&mut self, text: &'p Text, keep: bool) -> Signal {
         let chars = self.chars(text);
         let c = self.env.c;
@@ -136,8 +136,8 @@ impl<'p> Machine<'p> {
         Ok(true)
     }
 
-    /// `= S`: the string from the cursor to the limit, or backward from
-    /// the backward limit to the cursor, replaced by S.
+    /// `= S`. The string from the cursor to the limit is replaced by S.
+    /// Backward it is the string from the backward limit to the cursor.
     pub(super) fn assign(&mut self, text: &'p Text) -> Signal {
         let chars = self.chars(text);
         let c = self.env.c;

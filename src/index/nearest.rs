@@ -17,12 +17,12 @@ use crate::value::Value;
 pub enum NearestSupport {
     /// It does not.
     No,
-    /// Under [`NeighbourEntries`]' certified contract: its candidates
+    /// Under [`NeighbourEntries`]' certified contract. Its candidates
     /// are every nearest row, so any query may read them.
     Exact,
-    /// Under the relaxed contract of [`Approximation`]: it may miss rows,
+    /// Under the relaxed contract of [`Approximation`]. It may miss rows,
     /// so only a query asking for an approximate search reads it (FETCH
-    /// APPROX, VECTOR_SEARCH, or VECTOR.APPROX_DEFAULT ON; the vector
+    /// APPROX, VECTOR_SEARCH, or VECTOR.APPROX_DEFAULT ON, the vector
     /// design document R13.1), and only of a call of its own metric.
     Approximate,
 }
@@ -41,7 +41,7 @@ pub struct NearestQuery {
     pub argument: usize,
     /// The other argument, including a later prepared parameter's value.
     pub value: Value,
-    /// Whether the greatest call comes first, of a score: the stream's
+    /// Whether the greatest call comes first, of a score. The stream's
     /// bounds are then the negated upper bounds of the calls, so they are
     /// lower bounds of the negated call, and the contract below holds of
     /// it.
@@ -51,12 +51,12 @@ pub struct NearestQuery {
     /// calls agree.
     pub statistics: Option<Arc<dyn Statistics>>,
     /// \[EXTENSION\] The metric the call measures by, upper case, of a
-    /// vector distance (`ScalarFunction::vector_metric`): an approximate
+    /// vector distance (`ScalarFunction::vector_metric`). An approximate
     /// index serves only a call of its own metric, EUCLIDEAN and
     /// EUCLIDEAN_SQUARED serving each other (R13.1, [`same_metric`]).
     pub metric: Option<String>,
-    /// \[EXTENSION\] Of an approximate search, what it asks; none of an
-    /// exact one, which only an index of `NearestSupport::Exact` serves.
+    /// \[EXTENSION\] What an approximate search asks. An exact one has
+    /// none, and only an index of `NearestSupport::Exact` serves it.
     pub approximate: Option<Approximation>,
 }
 
@@ -79,8 +79,8 @@ impl fmt::Debug for NearestQuery {
 /// `NearestSupport::Approximate` (the vector design document §9.2, R9.3,
 /// R9.4, R13.2). Each `Option` none leaves the index's own setting.
 ///
-/// The relaxed contract of its stream (`Index::approximate`): candidates
-/// `(distance, key, row)`, each pair at most once, in the order the index
+/// The relaxed contract of its stream (`Index::approximate`) follows. It
+/// gives candidates `(distance, key, row)`, each pair at most once, in the order the index
 /// ranks them, its `distance` the index's own measure of the key by its
 /// metric, which may be negative (DOT) and need bound nothing. It may
 /// miss nearest rows, and ends after its candidates. It still retains its
@@ -88,14 +88,14 @@ impl fmt::Debug for NearestQuery {
 /// error once, ending there. As of the certified stream, returning one
 /// certifies that the distance call cannot raise on any key the index
 /// holds (a vector of its own dimensions and format, and a query value of
-/// them, or null); else the index returns none before any candidate, and
+/// them, or null). Else the index returns none before any candidate, and
 /// the executor reads the table.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Approximation {
-    /// The rows asked for, OFFSET's and FETCH FIRST's: at least these the
-    /// search tries to give.
+    /// The rows asked for, OFFSET's and FETCH FIRST's. The search tries to
+    /// give at least these.
     pub first: usize,
-    /// The candidates a graph search keeps: HNSW's ef, DiskANN's L.
+    /// The candidates a graph search keeps, HNSW's ef and DiskANN's L.
     pub search_list: Option<u32>,
     /// DiskANN's beam width W.
     pub beam_width: Option<u32>,
@@ -103,13 +103,13 @@ pub struct Approximation {
     pub probes: Option<u32>,
     /// The share of the true nearest rows to find, a percentage (R9.4).
     pub accuracy: Option<u8>,
-    /// How many times wider than it would search this one searches: 1 at
-    /// first, doubled each time the rows found meet the condition too
+    /// How many times wider than it would search this one searches. It is
+    /// 1 at first, doubled each time the rows found meet the condition too
     /// seldom (R9.3). An index multiplies its search list and probes by
     /// it, the search list kept at least `first`.
     pub widen: u32,
     /// Of a range search (§9.4, R9.1), the distance no row the query keeps
-    /// reaches: the search may stop past it.
+    /// reaches. The search may stop past it.
     pub radius: Option<f64>,
     /// Where the query's WHERE condition is applied (R13.2).
     pub filter: FilterHint,
@@ -125,7 +125,7 @@ pub enum FilterHint {
     /// The index may ask of a candidate whether its row qualifies
     /// ([`RowFilter`]), passing over those that do not as it searches.
     InFilter,
-    /// The condition keeps about this share of the rows: the index may
+    /// The condition keeps about this share of the rows, so the index may
     /// search for `first` divided by it.
     PostFilter(f64),
 }
@@ -134,8 +134,8 @@ pub enum FilterHint {
 /// condition, as an approximate search asks of its candidates
 /// (`FilterHint::InFilter`).
 ///
-/// Contract (RULES.md R-SAFE-3): the index calls it only while
-/// `Index::approximate` runs, never from the stream it returns; and holds
+/// Its contract follows RULES.md R-SAFE-3. The index calls it only while
+/// `Index::approximate` runs, never from the stream it returns. It holds
 /// no lock or latch of its own while it does (R-ERR-4), since the call
 /// reads the table. An error ends the search, the index returning it.
 pub trait RowFilter {
@@ -147,16 +147,17 @@ pub trait RowFilter {
     fn admits(&mut self, key: &Key, row: RowId) -> Result<bool>;
 }
 
-/// The name EUCLIDEAN_SQUARED is matched under: EUCLIDEAN's, whose order
-/// it keeps; L2_SQUARED is its other name (the vector design document §6).
+/// The name a metric is matched under. EUCLIDEAN_SQUARED is matched as
+/// EUCLIDEAN, whose order it keeps, and L2_SQUARED is its other name (the
+/// vector design document §6.2).
 fn matched(metric: &str) -> &str {
     let squared = ["EUCLIDEAN_SQUARED", "L2_SQUARED"].iter().any(|m| metric.eq_ignore_ascii_case(m));
     if squared { "EUCLIDEAN" } else { metric }
 }
 
 /// \[EXTENSION\] Whether an index of metric `index` serves a call of
-/// metric `call` (R13.1): the same name in any case, EUCLIDEAN and
-/// EUCLIDEAN_SQUARED serving each other.
+/// metric `call` (R13.1). It does by the same name in any case, EUCLIDEAN
+/// and EUCLIDEAN_SQUARED serving each other.
 pub fn same_metric(index: &str, call: &str) -> bool {
     matched(index).eq_ignore_ascii_case(matched(call))
 }

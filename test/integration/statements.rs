@@ -82,7 +82,7 @@ fn insert_from_a_query_8_7() {
     assert_eq!(exec(&s, "INSERT INTO U SELECT NAME, NAME FROM T"), Err(Code::SyntaxRule), "SR6b");
     assert_eq!(exec(&s, "INSERT INTO U SELECT ID, NAME FROM T"), Err(Code::Constraint), "'ANN   ' fits CHAR(3) [§9.2 GR3b i], NULL not");
     // SR2, that the query not read U, is Intermediate SQL's [ISO/IEC
-    // 9075:1992 §13.8, Leveling Rules]: it is evaluated first [GR3].
+    // 9075:1992 §13.8, Leveling Rules]. It is evaluated first [GR3].
     let nested = "INSERT INTO U SELECT ID, 'X' FROM T WHERE EXISTS (SELECT * FROM U WHERE U.ID = T.ID)";
     assert_eq!(exec(&s, nested), Ok(Completion::Success), "SR2");
     assert_eq!(rows(&s, "SELECT ID FROM U WHERE CODE = 'X' ORDER BY ID"), Ok(vec!["1".into()]));
@@ -94,10 +94,9 @@ fn insert_from_a_query_8_7() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.8, §7.1] an inserted value
-/// is a `<value expression>`: SQL-86's `<insert value>`, a `<value
-/// specification>` or NULL, so
-/// that "- 9" is none [X3.135-1986 §8.7], is Entry SQL's alone [§13.8,
-/// Leveling Rules].
+/// is a `<value expression>`. SQL-86's `<insert value>`, a `<value
+/// specification>` or NULL, so that "- 9" is none [X3.135-1986 §8.7], is
+/// Entry SQL's alone [§13.8, Leveling Rules].
 #[test]
 fn insert_values_are_value_expressions_13_8() {
     let db = setup();
@@ -180,7 +179,7 @@ fn column_names_in_a_table_must_differ_6_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §11.7 GR2, §8.9], which takes
-/// priority over X3.135-1986 §6.4 SR3: a UNIQUE column may be null, in a
+/// priority over X3.135-1986 §6.4 SR3. A UNIQUE column may be null, in a
 /// table constraint or a column definition, and rows null there do not
 /// conflict; two rows of one value do.
 #[test]
@@ -234,8 +233,8 @@ fn a_failed_schema_has_no_effect_6_1() {
 /// only its own rows; [DESIGN] a constraint index name already taken through
 /// `create_index` fails the `<schema>` before anything is created.
 ///
-/// Regression test: `A_B.C` and `A.B_C`
-/// were given the same index, so inserting K = 1 into both failed.
+/// Regression test. `A_B.C` and `A.B_C` were once given the same index, so
+/// inserting K = 1 into both failed.
 #[test]
 fn unique_constraints_of_different_tables_never_share_an_index() {
     let db = Database::new();
@@ -254,8 +253,8 @@ fn unique_constraints_of_different_tables_never_share_an_index() {
 /// a CHARACTER column of the maximum length stores values padded to it, and a
 /// longer one gets SQLCODE -900 before anything is allocated.
 ///
-/// Regression test: CHARACTER(4000000000)
-/// was accepted, and storing one value padded it to that length.
+/// Regression test. CHARACTER(4000000000) was once accepted, and storing
+/// one value padded it to that length.
 #[test]
 fn character_length_is_bounded() {
     let db = Database::new();
@@ -273,7 +272,7 @@ fn character_length_is_bounded() {
 
 /// Verifies: [X3.135-1986 §5.5 SR6, SR7, SR10]; [DESIGN] the standard sets no
 /// maximum precision, so a type beyond this implementation's maximum is valid
-/// SQL-86 it does not process: SQLCODE -900, while the maximum itself is accepted.
+/// SQL-86 it does not process. It is SQLCODE -900, while the maximum itself is accepted.
 #[test]
 fn data_type_limits_are_not_syntax_errors() {
     let db = Database::new();
@@ -297,11 +296,11 @@ fn data_type_limits_are_not_syntax_errors() {
 }
 
 /// Verifies: [X3.135-1986 §5.5 SR10, SR11, SR12, §8.7 GR7d]; [EXTENSION]
-/// [ISO/IEC 9075:1992 §6.1 SR21, §9.2 GR3k]: FLOAT(p) has "binary
+/// [ISO/IEC 9075:1992 §6.1 SR21, §9.2 GR3k]. FLOAT(p) has "binary
 /// precision equal to or greater than" p, so up to REAL's 24 binary digits
 /// it is REAL (FLOAT(24) the boundary), and from 25 DOUBLE PRECISION's 53;
 /// a value assigned to such a column, by INSERT or UPDATE, is set to "the
-/// approximate value" in that precision: 0.1 rounded to the nearest single
+/// approximate value" in that precision, 0.1 rounded to the nearest single
 /// in a REAL, kept as the nearest double in a DOUBLE PRECISION.
 #[test]
 fn float_up_to_24_digits_is_real_and_rounds_on_assignment_5_5() {
@@ -312,7 +311,7 @@ fn float_up_to_24_digits_is_real_and_rounds_on_assignment_5_5() {
     let precision =
         "SELECT ORDINAL_POSITION, COLUMN_NAME, NUMERIC_PRECISION FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'T' ORDER BY 1";
     assert_eq!(rows(&s, precision), Ok(vec!["1,R,24".into(), "2,A,24".into(), "3,B,24".into(), "4,C,53".into(), "5,D,53".into()]));
-    // 0.1 has no exact binary value: its single and double approximations differ.
+    // 0.1 has no exact binary value, so its single and double approximations differ.
     let single = f64::from(0.1_f32);
     assert_ne!(single, 0.1_f64);
     let at = |column: &str| format!("SELECT {column} FROM T");
@@ -375,8 +374,8 @@ fn catalog_with_table(engine: &str) -> MemoryCatalog {
 /// indexes gives each its storage and index structure; one naming an engine
 /// that is not built in is refused with SQLCODE -910.
 ///
-/// Regression test: the first statement
-/// on such a table panicked, because the table had no storage.
+/// Regression test. The first statement on such a table once panicked,
+/// because the table had no storage.
 #[test]
 fn a_database_over_an_existing_catalog_can_use_its_tables() {
     let db = Database::with_catalog(Box::new(catalog_with_table("rowstore"))).unwrap();
@@ -388,7 +387,7 @@ fn a_database_over_an_existing_catalog_can_use_its_tables() {
 }
 
 /// Verifies: [EXTENSION] `create_index` does not wait for the open
-/// transactions that wrote its table (RULES.md D27): such a transaction is
+/// transactions that wrote its table (RULES.md D27). Such a transaction is
 /// refused (SQLCODE -911) at its next statement, and runs again; one that
 /// wrote another table goes on; the index holds the rows committed.
 #[test]
@@ -455,7 +454,7 @@ fn delete_names_an_existing_table_5_4() {
 fn update_computes_set_values_from_the_old_row_8_12() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §8.12 GR2] every SET value is computed from the row before it changes: a swap.
+    // [X3.135-1986 §8.12 GR2] every SET value is computed from the row before it changes, as in a swap.
     exec(&s, "UPDATE T SET AMT = ID, ID = 0 - ID WHERE ID < 3").unwrap();
     assert_eq!(rows(&s, "SELECT ID, AMT FROM T ORDER BY 1"), Ok(vec!["-2,2.00".into(), "-1,1.00".into(), "3,NULL".into()]));
 }
@@ -465,14 +464,14 @@ fn update_computes_set_values_from_the_old_row_8_12() {
 fn update_and_delete_of_no_rows_give_sqlcode_100_7_3() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §7.3 GR3a iv] no object rows: SQLCODE 100.
+    // [X3.135-1986 §7.3 GR3a iv] With no object rows, SQLCODE 100.
     assert_eq!(exec(&s, "UPDATE T SET AMT = 1 WHERE ID > 99"), Ok(Completion::NoData));
     assert_eq!(exec(&s, "DELETE FROM T WHERE ID > 99"), Ok(Completion::NoData));
     assert_eq!(Completion::NoData.sqlcode(), 100);
 }
 
 /// Verifies: [X3.135-1986 §8.12 SR6] a SET value must suit its column; as
-/// SQL-92 has it [ISO/IEC 9075:1992 §13.10 SR5, GR8, §9.2]: a number for a
+/// SQL-92 has it [ISO/IEC 9075:1992 §13.10 SR5, GR8, §9.2]. A number for a
 /// number, a string for a string [SR2]; a null for a NOT NULL column
 /// violates its constraint [§11.4 SR9a]; a string too long but for spaces
 /// is cut to the length [GR3b i], else a data exception [GR3b ii]; an
@@ -530,7 +529,7 @@ fn an_updated_value_must_keep_its_leading_digits_8_12() {
 fn delete_without_where_deletes_every_row_8_5() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §8.5 GR1a] no WHERE: every row.
+    // [X3.135-1986 §8.5 GR1a] With no WHERE, every row is deleted.
     assert_eq!(exec(&s, "DELETE FROM T"), Ok(Completion::Success));
     assert_eq!(count(&s, "SELECT ID FROM T"), 0);
 }
@@ -546,7 +545,7 @@ fn statements_that_cannot_run() {
     let s = db.session("APP");
     assert_eq!(exec(&s, "INSERT INTO T (ID, NOPE) VALUES (9, 1)"), Err(Code::SyntaxRule));
     // [X3.135-1986 §8.7 SR2] is Intermediate SQL's [ISO/IEC 9075:1992
-    // §13.8, Leveling Rules]: T's own rows duplicate its keys.
+    // §13.8, Leveling Rules]. T's own rows duplicate its keys.
     assert_eq!(exec(&s, "INSERT INTO T SELECT ID, NAME, AMT, F FROM T"), Err(Code::Constraint));
     assert_eq!(exec(&s, "DECLARE C CURSOR FOR SELECT ID FROM T"), Err(Code::Syntax));
     assert_eq!(exec(&s, "ID"), Err(Code::Syntax));

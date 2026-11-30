@@ -5,14 +5,14 @@
 //! A column added or dropped gives each instance that holds rows a
 //! successor of the new generation, its rows copied there by the altering
 //! transaction, each with the column added, of its default [§11.11 GR2],
-//! or removed [§11.15 GR4], as `db/ddl.rs` copies a persistent table's.
-//! Each session takes its successor once the transaction commits
-//! (`Uses::published`). Any other action changes no row: the table's one
-//! definition is every session's at once; a constraint added is checked
-//! of each session's rows [§11.16 GR2].
+//! or removed [§11.15 GR4], as `db/ddl/copied.rs` copies a persistent
+//! table's. Each session takes its successor once the transaction commits
+//! (`Uses::published`). Any other action changes no row. The table's one
+//! definition is every session's at once, and a constraint added is
+//! checked against each session's rows [§11.16 GR2].
 //!
 //! Each session's rows are checked as that session sees the database
-//! (`Session::seen_by`): each temporary table its own instance, as its
+//! (`Session::seen_by`), with each temporary table its own instance, as its
 //! constraints read them. No other transaction writes them meanwhile
 //! (`Uses::alter`), so another session's rows are checked at once.
 
@@ -32,14 +32,14 @@ use crate::txn::Txn;
 impl Session {
     /// [ISO/IEC 9075:1992 §11.10] Transaction `tx`'s ALTER TABLE `action`
     /// of temporary table `name`, its rows to change as `reshape` says,
-    /// from `st` to `next`: each instance's rows, of every session, copied
-    /// to a successor.
+    /// from `st` to `next`. The rows of each instance, of every session,
+    /// are copied to a successor.
     ///
     /// # Errors
     ///
     /// SQLCODE -201 if a row breaks a constraint; -911 if another
-    /// transaction has the rows of an instance a constraint reads open; the
-    /// copy's.
+    /// transaction has the rows of an instance a constraint reads open; any
+    /// error of the copy.
     pub(in crate::db) fn reshape_instances(
         &self,
         (st, next): (&Arc<State>, &Arc<State>),
@@ -71,8 +71,8 @@ impl Session {
             }
             made.push((session, successor, mine));
         }
-        // Each made once every copy is: a refusal leaves the successors an
-        // earlier ALTER TABLE of the transaction made.
+        // The successors take over only once every copy is made, so a
+        // refusal leaves those an earlier ALTER TABLE of the transaction made.
         for (session, successor, mine) in made {
             st.temporaries.succeed(name, &session, successor.clone());
             if mine {
@@ -84,17 +84,18 @@ impl Session {
 
     /// [ISO/IEC 9075:1992 §11.16 GR2] Transaction `tx`'s ALTER TABLE
     /// `action` of temporary table `name`, from `st` to `next`, which
-    /// changes no row: the session's own rows satisfy the table's
-    /// constraints, as `validate_rows` checks a persistent table's; and,
-    /// for a constraint added, each other session's rows, at once, as it
-    /// sees the database. Each instance checked is given entries of each
-    /// index added, of its rows (`Rows_::entries_for`).
+    /// changes no row. The session's own rows are checked against the
+    /// table's constraints, as `validate_rows` checks a persistent table's.
+    /// For a constraint added, each other session's rows are checked too, at
+    /// once, as that session sees the database. Each instance checked is
+    /// given entries of each index added, made of its rows
+    /// (`Rows_::entries_for`).
     ///
     /// # Errors
     ///
     /// SQLCODE -201 if a row breaks a constraint; -911 if another
-    /// transaction has the rows of an instance a constraint reads open; the
-    /// reads'.
+    /// transaction has the rows of an instance a constraint reads open; any
+    /// error of the reads.
     pub(in crate::db) fn validate_instances(
         &self,
         (st, next): (&Arc<State>, &Arc<State>),
@@ -107,8 +108,8 @@ impl Session {
         let own = Arc::downgrade(&self.temporaries.made);
         let mine = self.seen_by(next, &own, (&added, tx))?;
         validate_rows(&mine, tx, name, self.effects(&mine))?;
-        // As for a copy: rows of ON COMMIT DELETE ROWS are another session's
-        // only while its transaction is open, which none is.
+        // As for a copy, rows of ON COMMIT DELETE ROWS are another session's
+        // only while its transaction is open, and none is.
         let delete_rows = next.catalog.table(name).is_some_and(|t| t.temporary.is_some_and(|k| k.delete_rows));
         if delete_rows || !matches!(action, AlterAction::AddConstraint(_)) {
             return Ok(());
@@ -123,17 +124,17 @@ impl Session {
         Ok(())
     }
 
-    /// `st` as `session` sees it, for transaction `tx` to check its rows:
-    /// each global and created local temporary table its instance, the
-    /// successor `tx` made of it if any, with its entries of each index
-    /// `st` gives the table, those of `added` made of the rows `tx` sees
-    /// (`Rows_::entries_for`); empty if it has none.
-    /// Its constraints read no declared local temporary table [§11.8 SR4,
-    /// §11.9 SR3].
+    /// `st` as `session` sees it, for transaction `tx` to check its rows.
+    /// Each global and created local temporary table is the session's
+    /// instance of it, or the successor `tx` made of that. The instance has
+    /// its entries of each index `st` gives the table, and those of `added`
+    /// are made of the rows `tx` sees (`Rows_::entries_for`). A table the
+    /// session has no instance of is empty. Its constraints read no declared
+    /// local temporary table [§11.8 SR4, §11.9 SR3].
     ///
     /// # Errors
     ///
-    /// The reads' and index's, making entries.
+    /// Any error of the reads and indexes as entries are made.
     fn seen_by(&self, st: &Arc<State>, session: &Weak<Instances>, (added, tx): (&[String], &Txn)) -> Result<Arc<State>> {
         let place = self.instance_place(st);
         let temporary: Vec<TableDesc> =
@@ -151,9 +152,9 @@ impl Session {
         Ok(Arc::new(copy))
     }
 
-    /// `run`'s, given what a statement of another session does in `st`: the
-    /// constraints checked at once, none deferred to this session's commit,
-    /// which reads its own instances.
+    /// The result of `run`, given the effects a statement of another
+    /// session has in `st`. Its constraints are checked at once. None is
+    /// deferred to this session's commit, which reads its own instances.
     fn at_once<T>(&self, st: &State, run: impl FnOnce(Effects<'_>) -> Result<T>) -> Result<T> {
         let deferral = RefCell::new(Deferral { all: Some(false), ..Deferral::default() });
         let conflict = RefCell::new(None);

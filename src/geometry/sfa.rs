@@ -1,9 +1,9 @@
 //! [OGC 06-104r4 §7.2] The "SQL with Geometry Types" environment of
 //! Simple feature access, SQL option, where it differs from SQL/MM
-//! Spatial's routines, whose it otherwise takes (RULES.md D136).
+//! Spatial's routines. Elsewhere it takes SQL/MM's (RULES.md D136).
 //!
-//! * Its type names drop the prefix ST_ [§7.2.2.2 Note]: POINT names
-//!   ST_POINT, and PolyhedSurface ST_PolyhdrlSurface (`TYPE_NAMES`).
+//! * Its type names drop the prefix ST_ [§7.2.2.2 Note]. POINT names
+//!   ST_POINT, and PolyhedSurface names ST_PolyhdrlSurface (`TYPE_NAMES`).
 //! * Its routines are called by those names too (`SUBJECT_ROUTINES`,
 //!   `CONSTRUCTORS`), as its tests call them [Annex C.3.3.3].
 //! * A polyhedral surface's NumSurfaces, SURFACE and ST_Geometries, and
@@ -43,8 +43,8 @@ pub const TYPE_NAMES: [(&str, Kind); 12] = [
 ];
 
 /// [§7.2.8 to §7.2.19, Annex C.3.3.3] The routines of a geometry value
-/// named without the prefix: each the method of SQL/MM of the name with
-/// it, of the value as SELF.
+/// named without the prefix. Each is the SQL/MM method of the name with
+/// the prefix, of the value as SELF.
 pub const SUBJECT_ROUTINES: [&str; 51] = [
     "AREA",
     "BOUNDARY",
@@ -140,9 +140,9 @@ pub fn constructor(name: &str) -> Option<&'static str> {
 }
 
 /// [§7.2.14] The method of a polyhedral surface or TIN, of declared type
-/// `kind`, that the method `name` is: NumSurfaces and ST_NumGeometries
-/// ST_NumPatches, SURFACE and ST_GeometryN ST_PatchN, ST_Geometries
-/// ST_Patches; none of another name or type.
+/// `kind`, that the method `name` is. NumSurfaces and ST_NumGeometries are
+/// ST_NumPatches, SURFACE and ST_GeometryN are ST_PatchN, and
+/// ST_Geometries is ST_Patches. None of another name or type.
 pub fn patch_method(kind: Kind, name: &str) -> Option<&'static str> {
     if !kind.is_subtype_of(Kind::PolyhdrlSurface) {
         return None;
@@ -156,8 +156,8 @@ pub fn patch_method(kind: Kind, name: &str) -> Option<&'static str> {
 }
 
 /// [§7.2.2.2, Annex C.3.3.3 T7] The name GeometryType gives a value of
-/// most specific type `kind`: its SQL type name without the prefix,
-/// POLYHEDSURFACE of a polyhedral surface.
+/// most specific type `kind`. It is the SQL type name without the prefix,
+/// and POLYHEDSURFACE of a polyhedral surface.
 pub fn type_name(kind: Kind) -> &'static str {
     if kind == Kind::PolyhdrlSurface {
         return "POLYHEDSURFACE";
@@ -166,8 +166,9 @@ pub fn type_name(kind: Kind) -> &'static str {
 }
 
 /// [§7.1.3.3 Table 4; OGC 06-103r4 §8.2.3 Table 7] The GEOMETRY_TYPE
-/// code of a column of declared type `kind` before the 1000s of Z and M:
-/// Table 7's of a type it lists, none of another.
+/// code of a column of declared type `kind`, before the 1000s of Z and M
+/// are added. It is Table 7's code of a type the table lists, and none of
+/// another.
 pub const fn type_code(kind: Kind) -> Option<i64> {
     match kind {
         Kind::Geometry => Some(0),
@@ -204,11 +205,11 @@ pub const fn type_code(kind: Kind) -> Option<i64> {
 /// whose result differs from SQL/MM's of the name with the prefix.
 #[derive(Clone, Copy, Debug)]
 pub enum SimpleFunction {
-    /// GeometryType(g): the name `type_name` gives.
+    /// GeometryType(g), the name `type_name` gives.
     GeometryType,
-    /// AsText(g): the text of OGC 06-103r4 §7.
+    /// AsText(g), the text of OGC 06-103r4 §7.
     AsText,
-    /// AsBinary(g): the representation of OGC 06-103r4 §8.
+    /// AsBinary(g), the representation of OGC 06-103r4 §8.
     AsBinary,
 }
 

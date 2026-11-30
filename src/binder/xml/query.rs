@@ -366,7 +366,11 @@ impl Binder<'_> {
             Typing::Schema(named) => {
                 let name = QualifiedName { auth: named.schema.clone(), ident: named.name.clone() };
                 let read = self.db.catalog.xml_schema(&name).and_then(|d| d.schema.clone());
-                let permanent = || PERMANENT.iter().find(|p| p.qualified() == name).and_then(|p| components(p.target_namespace));
+                // One whose documents do not read is typed ANY, as a
+                // registered one not read is; validating by it raises the
+                // error (`components`).
+                let permanent =
+                    || PERMANENT.iter().find(|p| p.qualified() == name).and_then(|p| components(p.target_namespace).ok().flatten());
                 match read.or_else(permanent) {
                     Some(schema) => Typed::Schema(schema, named.namespace.clone(), named.element.clone()),
                     None => Typed::Any,

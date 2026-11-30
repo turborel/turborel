@@ -1,4 +1,4 @@
-//! Requirements of the map projections: each method forward and inverse
+//! Requirements of the map projections. Each method is checked forward and inverse
 //! against its published worked example (EPSG Guidance Note 7-2, 2019, and
 //! Snyder 1987), and round trips to a tenth of a millimetre.
 

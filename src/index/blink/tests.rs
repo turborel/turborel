@@ -1,7 +1,7 @@
-//! Unit tests of the B-link index: probes of every operator with values of
-//! the column's type and not, many entries in key order, estimates, counts
-//! changed by threads at once, entries too long, and malformed entries,
-//! and the pages its probes miss (RULES.md R-TEST-1, R-TEST-2).
+//! Unit tests of the B-link index (RULES.md R-TEST-1, R-TEST-2). They cover
+//! probes of every operator with values of the column's type and not, many
+//! entries in key order, estimates, counts changed by threads at once,
+//! entries too long, malformed entries, and the pages its probes miss.
 
 use std::path::Path;
 use std::thread;
@@ -37,11 +37,11 @@ fn found(index: &Arc<BLinkIndex>, op: CompOp, value: Value) -> Vec<RowId> {
     searched(index, &Probe::Compare { op, value }).unwrap().into_iter().map(|(_, row)| row).collect()
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR2, GR3]; [DESIGN] RULES.md D31, probes:
-/// on a DECIMAL(6,2) column, a value of a finer scale (10.555), one beyond
+/// Verifies: [X3.135-1986 §5.11 GR2, GR3]; [DESIGN] RULES.md D31, probes.
+/// On a DECIMAL(6,2) column, a value of a finer scale (10.555), one beyond
 /// the column's range, and an approximate one find exactly the keys SQL
-/// compares as asked, in key order; `<>` finds every key on either side;
-/// a comparison with NULL finds none, whatever the operator.
+/// compares as asked, in key order. `<>` finds every key on either side.
+/// A comparison with NULL finds none, whatever the operator.
 #[test]
 fn probes_find_what_sql_compares() {
     let index = index(&[MONEY]);
@@ -64,9 +64,9 @@ fn probes_find_what_sql_compares() {
     }
 }
 
-/// Verifies: [X3.135-1986 §5.11 GR5]; [DESIGN] RULES.md D31, probes: on a
+/// Verifies: [X3.135-1986 §5.11 GR5]; [DESIGN] RULES.md D31, probes. On a
 /// CHAR(3) column, a string longer than the column is compared padded, so
-/// 'ab ' equals 'ab' and 'abcd' is above 'abc'; keys come back padded.
+/// 'ab ' equals 'ab' and 'abcd' is above 'abc'. Keys come back padded.
 #[test]
 fn strings_longer_than_the_column_are_compared_padded() {
     let index = index(&[DataType::character(3)]);
@@ -82,10 +82,11 @@ fn strings_longer_than_the_column_are_compared_padded() {
     assert_eq!(format!("{:?}", key.0), "[Char(\"ab \")]");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, the index as a tree: 20,000 entries,
-/// many under one key, split it into many nodes and come back in key order,
-/// a key's rows in row order; an estimate of a range past 128 entries is
-/// its share of the tree, near its count; entries removed are gone.
+/// Verifies: [DESIGN] RULES.md D31, the index as a tree. 20,000 entries,
+/// many under one key, split it into many nodes and come back in key
+/// order, a key's rows in row order. An estimate of a range past 128
+/// entries is its share of the tree, near its count. Entries removed are
+/// gone.
 #[test]
 fn many_entries_stay_in_key_order() {
     let index = index(&[MONEY]);
@@ -109,10 +110,10 @@ fn many_entries_stay_in_key_order() {
     assert_eq!(index.rows(&Key(vec![exact(7, 0)])).unwrap(), Vec::<RowId>::new());
 }
 
-/// Verifies: [DESIGN] RULES.md D34, `Index::search`: a search reads a leaf
-/// at a time as its entries are taken, forward or backward, so a key
+/// Verifies: [DESIGN] RULES.md D34, `Index::search`. A search reads a leaf
+/// at a time as its entries are taken, forward or backward. So a key
 /// inserted at the far end of a tree of many leaves after its first entry
-/// is taken is found as it reaches that leaf; the search holds its index,
+/// is taken is found as it reaches that leaf. The search holds its index,
 /// outliving the reference it was asked through. Regression test
 /// (R-TEST-7): a search read every entry before giving the first.
 #[test]
@@ -132,8 +133,8 @@ fn a_search_reads_as_its_entries_are_taken() {
     assert_eq!(down.map(|e| e.unwrap().1).last(), Some(0), "and descending");
 }
 
-/// Verifies: [DESIGN] RULES.md D31, counts: threads inserting and removing
-/// the same entry at once lose no change; an entry inserted 300 times
+/// Verifies: [DESIGN] RULES.md D31, counts. Threads inserting and removing
+/// the same entry at once lose no change. An entry inserted 300 times
 /// stays until removed 300 times.
 #[test]
 fn counts_survive_threads() {
@@ -159,10 +160,10 @@ fn counts_survive_threads() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D31, refusals: an entry longer than a node
-/// holds is refused with SQLCODE -900 and nothing is added; an entry whose
-/// key is not a key of the index's columns, or whose count is malformed,
-/// is reported with SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D31, refusals. An entry longer than a node
+/// holds is refused with SQLCODE -900 and nothing is added. An entry whose
+/// count is malformed is reported with SQLCODE -916, and a key not of the
+/// index's columns with SQLCODE -910.
 #[test]
 fn long_and_malformed_entries_are_refused() {
     let most = index(&[MONEY]).tree.max_key();
@@ -182,9 +183,9 @@ fn long_and_malformed_entries_are_refused() {
     assert_eq!(numbers.rows(&Key(vec![Value::Char("a".into())])).err().map(|e| e.code), Some(Code::Api), "a key of another type");
 }
 
-/// Verifies: [DESIGN] CONFORMANCE.md, Limits: an entry an index takes
-/// fits its tree, and one past the longest it takes is SQLCODE -900, the
-/// tree counting a value as 8 bytes never refusing what the index took.
+/// Verifies: [DESIGN] CONFORMANCE.md, Limits. An entry an index takes fits
+/// its tree, and one past the longest it takes is SQLCODE -900. The tree
+/// counts a value as 8 bytes and never refuses what the index took.
 #[test]
 fn the_longest_entry_fits_its_tree() {
     let most = index(&[MONEY]).tree.max_key();
@@ -202,8 +203,8 @@ fn the_longest_entry_fits_its_tree() {
     assert!(taken && refused);
 }
 
-/// Verifies: [EXTENSION] the method: "btree", ordered, every operator but
-/// `<>`; indexes made in memory share one file, made once.
+/// Verifies: [EXTENSION] the method is "btree", ordered, of every operator
+/// but `<>`. Indexes made in memory are each their own tree.
 #[test]
 fn the_method_makes_indexes() {
     let method = BTreeMethod::in_memory();
@@ -215,10 +216,10 @@ fn the_method_makes_indexes() {
     assert_eq!(searched(&a, &Probe::All).unwrap().len(), 1);
 }
 
-/// Verifies: [EXTENSION] RULES.md D34, a dropped index: its pages, every
-/// level's and its meta page, are freed when the last reference to it goes,
-/// not when it is discarded, and a new index reuses them; an index not
-/// discarded keeps its pages when it goes, as when the database closes.
+/// Verifies: [EXTENSION] RULES.md D34, a dropped index. Its pages, every
+/// level's and its meta page, are freed when the last reference to it
+/// goes, not when it is discarded, and a new index reuses them. An index
+/// not discarded keeps its pages when it goes, as when the database closes.
 #[test]
 fn a_discarded_index_frees_its_pages_when_it_goes() {
     let fs = MemoryFileSystem::new();
@@ -254,11 +255,11 @@ fn a_discarded_index_frees_its_pages_when_it_goes() {
 }
 
 /// Verifies: [X3.135-1986 §5.11 GR2, GR4, GR5]; [EXTENSION] RULES.md D34,
-/// prefix probes of an index on two columns: the keys whose first value
-/// equals the probe's, and whose second then compares by each operator,
-/// exactly those SQL compares so and in key order, also for values not of
-/// their column's type (10.555 against a scale of 2, a string padded past
-/// its column); none with a NULL value.
+/// prefix probes of an index on two columns. A probe finds the keys whose
+/// first value equals the probe's and whose second then compares by each
+/// operator, exactly those SQL compares so, in key order. That holds also
+/// for values not of their column's type, such as 10.555 against a scale
+/// of 2 or a string padded past its column. A NULL value finds none.
 #[test]
 fn prefix_probes_find_what_sql_compares() {
     const CODE: DataType = DataType::character(3);
@@ -292,12 +293,11 @@ fn prefix_probes_find_what_sql_compares() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D34, `Index::insert_alone`: inserting
-/// entries of keys, many repeated, in an order that spreads them over many
-/// leaves, the index never says an entry is its key's only one when an
-/// entry of another row holds the key; it says so of most that are; an
-/// entry of the same row again, another version's, leaves it alone; and
-/// the method's default, of `insert` and `rows`, says what the truth is.
+/// Verifies: [DESIGN] RULES.md D34, `Index::insert_alone`. Entries of keys,
+/// many repeated, are inserted in an order that spreads them over many
+/// leaves. The index never says an entry is its key's only one when an
+/// entry of another row holds the key, and it says so of most that are.
+/// An entry of the same row again, another version's, leaves it alone.
 #[test]
 fn an_entry_alone_is_its_keys_only_one() {
     let text = DataType::varying(40);
@@ -324,8 +324,8 @@ fn an_entry_alone_is_its_keys_only_one() {
 }
 
 /// Verifies: [DESIGN] RULES.md D35, `Index::maintenance_due`,
-/// `Index::maintain`: an index opened by a locator without key counts has
-/// no distinct keys, and asking makes its count due, with no pass; its
+/// `Index::maintain`. An index opened by a locator without key counts has
+/// no distinct keys, and asking makes its count due, with no pass. Its
 /// maintenance then counts them, once. Regression test (R-TEST-7): the
 /// first to ask counted them in a pass over every entry, inside planning.
 #[test]
@@ -348,11 +348,12 @@ fn an_index_opened_without_counts_counts_its_keys_in_maintenance() {
     assert_eq!(again.maintain().ok(), Some(false), "once");
 }
 
-/// Verifies: [DESIGN] RULES.md D35, `Index::probe_missed`: an index tells
-/// the pages its probes miss: before its tree has counted `LEAST_LOOKUPS`
-/// lookups, its leaf, as the pool has no frames for its file's pages, none
-/// of a pool that holds it and some of one of 16 frames; then as its
-/// searches missed, a scattered key at a time.
+/// Verifies: [DESIGN] RULES.md D35, `Index::probe_missed`. An index tells
+/// the pages its probes miss. Before its tree has counted `LEAST_LOOKUPS`
+/// lookups, that is its leaf, as the pool has no frames for its file's
+/// pages. So it is none of a pool that holds the file and some of one of
+/// 16 frames. After, it is as its searches missed, a scattered key at a
+/// time.
 #[test]
 fn an_index_tells_the_pages_its_probes_miss() {
     let held = index(&[MONEY]);
@@ -377,12 +378,12 @@ fn an_index_tells_the_pages_its_probes_miss() {
     assert!(missed > 0.0_f64 && (missed - unheld).abs() > 1e-9_f64, "as its searches missed: {missed}");
 }
 
-/// Verifies: [DESIGN] RULES.md D500, an entry's hint: an entry takes the
-/// leaf noted for its row as it is written; a second version's entry
-/// counts it and takes the newer leaf, and a removal keeps it; a read
-/// notes each entry's hint for the row's read; a leaf past what a hint
-/// holds is kept as none; and a load gives each entry the leaf noted as
-/// its row was read, its versions counted as one entry.
+/// Verifies: [DESIGN] RULES.md D500, an entry's hint. An entry takes the
+/// leaf noted for its row as it is written. A second version's entry
+/// counts it and takes the newer leaf, and a removal keeps it. A read
+/// notes each entry's hint for the row's read. A leaf past what a hint
+/// holds is kept as none. A load gives each entry the leaf noted as its
+/// row was read, its versions counted as one entry.
 #[test]
 fn entries_carry_the_leaf_noted_for_their_row() {
     let index = index(&[MONEY]);
@@ -414,14 +415,15 @@ fn entries_carry_the_leaf_noted_for_their_row() {
     assert_eq!(held, [(501, 1), (502, 2), (503, 1)]);
 }
 
-/// Verifies: [DESIGN] RULES.md D501, D786: a search decodes a key once
-/// for the entries of one key past its second, and again for each other
-/// key, each decoded whole; a key is kept only once a second entry has its
+/// Verifies: [DESIGN] RULES.md D501, D786. A search decodes a key once for
+/// the entries of one key past its second, and again for each other key,
+/// each decoded whole. A key is kept only once a second entry has its
 /// bytes, so a key whose entry is alone is never copied.
 ///
-/// Decisions: the bytes are the last decoded's or not; a key is kept or
-/// not. Each changes the outcome alone: a new key keeps none; its second
-/// entry keeps it; its third takes the one kept; another key drops it.
+/// The decisions are whether the bytes are the last decoded's and whether
+/// a key is kept. Each changes the outcome alone. A new key keeps none.
+/// Its second entry keeps it. Its third takes the one kept. Another key
+/// drops it.
 #[test]
 fn a_key_is_decoded_once_for_its_entries() {
     let types = [MONEY, DataType::character(4)];
@@ -442,9 +444,9 @@ fn a_key_is_decoded_once_for_its_entries() {
     assert_eq!(found(&index, CompOp::Eq, exact(100, 2)), [1, 2, 3, 4, 5]);
 }
 
-/// Verifies: [DESIGN] RULES.md D821: an encoded search gives each entry
+/// Verifies: [DESIGN] RULES.md D821. An encoded search gives each entry
 /// `search` gives, in key order and reversed, its key the bytes of its
-/// values over the index's types; a probe each key of which is checked,
+/// values over the index's types. A probe each key of which is checked,
 /// by a value of a finer scale than its column's, is not searched so.
 #[test]
 fn an_encoded_search_gives_the_keys_search_finds() {
@@ -470,13 +472,13 @@ fn an_encoded_search_gives_the_keys_search_finds() {
     assert!(Arc::clone(&index).search_encoded(&finer, KeyOrder::Ascending).is_none());
 }
 
-/// Verifies: [DESIGN] RULES.md D381, range estimates: of a tree of
-/// 100,000 entries inserted in key order and in an order shuffled from a
-/// fixed seed, a range of any size past 128 entries is estimated by its
-/// share of the tree within 1.5 times the entries it holds, counted; one
-/// of fewer is counted exactly; the estimate is never fewer than the
-/// entries counted before it stopped (D302). MC/DC of the choice: a range
-/// within `SMALL_COUNT` (counted) against one past it (its share).
+/// Verifies: [DESIGN] RULES.md D381, range estimates. The tree holds
+/// 100,000 entries, inserted in key order and in an order shuffled from a
+/// fixed seed. A range of any size past 128 entries is estimated by its
+/// share of the tree within 1.5 times the entries it holds, counted. One
+/// of fewer is counted exactly. The estimate is never fewer than the
+/// entries counted before it stopped (D302). MC/DC of the choice is a
+/// range within `SMALL_COUNT` (counted) against one past it (its share).
 #[test]
 fn a_range_is_estimated_by_its_share_of_the_tree() {
     for shuffled in [false, true] {
@@ -512,11 +514,11 @@ fn a_range_is_estimated_by_its_share_of_the_tree() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D383: statistics read with a table's
+/// Verifies: [DESIGN] RULES.md D383. Statistics read with a table's
 /// indexes give, of columns exactly an index's key, its distinct keys,
-/// correlated columns counted once, in any order the columns are asked;
-/// of a column alone in a key, its index's count; of columns holding a
-/// unique key's, the rows; of other columns, none.
+/// correlated columns counted once, in any order the columns are asked.
+/// Of a column alone in a key they give its index's count. Of columns
+/// holding a unique key's they give the rows, and of other columns none.
 #[test]
 fn an_indexs_columns_are_as_distinct_as_its_keys() {
     use crate::stats::StatsBuilder;
@@ -545,11 +547,11 @@ fn an_indexs_columns_are_as_distinct_as_its_keys() {
 }
 
 /// Verifies: [DESIGN] RULES.md D881, `KeyProbe::whole_key` and
-/// `KeyProbe::entries_of`: a value of each key column, each placed exactly,
-/// has a whole key, whose entries are those an equality on every column
+/// `KeyProbe::entries_of`. A value of each key column, each placed exactly,
+/// has a whole key. Its entries are those an equality on every column
 /// finds, lent in the search's order and no further than the callback
-/// asks; a value of a finer scale than its column's, a null, or fewer
-/// values than columns has none. MC/DC of a whole key: every value exact
+/// asks. A value of a finer scale than its column's, a null, or fewer
+/// values than columns has none. MC/DC of a whole key is every value exact
 /// (given) against one not (none), and as many values as columns (given)
 /// against fewer (none).
 #[test]
@@ -586,10 +588,13 @@ fn a_whole_key_finds_its_entries_and_no_others() {
     let searched: Vec<RowId> =
         searched(&index, &Probe::Prefix { equal: key(100, 2).0, then: None }).unwrap().into_iter().map(|(_, row)| row).collect();
     assert_eq!(lent(&key(100, 2).0, 9), Some(searched), "as the search of the equality");
-    // More entries of one key than a probe takes at once: the rest by a scan.
+    // More entries of one key than a probe takes at once, so the rest come by a scan.
     for row in 10..30 {
         index.insert(key(300, 3), row).unwrap();
     }
     assert_eq!(lent(&key(300, 3).0, 99), Some((10..30).collect()), "past those taken at once");
     assert_eq!(lent(&key(300, 3).0, 12), Some((10..22).collect()), "no further than asked, past them");
 }
+
+// Unit tests of the probes a btree refuses (RULES.md R-TEST-1).
+mod refused;

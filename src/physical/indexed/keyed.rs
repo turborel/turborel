@@ -3,8 +3,8 @@
 //! table's indexes. Of each index, the columns the joins equate are taken
 //! in the order of its key, and each first run of them is one probe,
 //! priced as `probing` prices a probe of those columns, with the constants
-//! of the relation's filter beside them as a point path takes them: a key
-//! wholly covered finds one row, a prefix the rows of the prefix. Each
+//! of the relation's filter beside them as a point path takes them. A key
+//! wholly covered finds one row, and a prefix the rows of the prefix. Each
 //! column is a probe alone too, as an index may be probed by a column
 //! after its key's first (`indexed/expand.rs`). A join probes by the
 //! cheapest of those whose columns are all among its keys
@@ -22,8 +22,8 @@ pub(in crate::physical) type KeyProbe = (Vec<usize>, f64);
 
 impl PhysicalPlanner<'_> {
     /// The probes of `right` by its columns `keyed`, each a column of the
-    /// chain and its place in `right`: each alone, and of each index of its
-    /// table, each first run of those its key holds, in its key's order.
+    /// chain and its place in `right`. Each is a probe alone, and so is each
+    /// first run of those an index of its table holds, in its key's order.
     pub(in crate::physical) fn key_probes(&self, right: &LogicalPlan, keyed: &[(usize, usize)]) -> Vec<KeyProbe> {
         let any = |_: usize, _: &DataType| true;
         let priced = |run: &[(usize, usize)]| {
@@ -45,9 +45,9 @@ impl PhysicalPlanner<'_> {
 
 /// \[DESIGN\] (RULES.md D1297) The values of the columns `probed` of a
 /// table of `rows` rows together, as `known`'s statistics count them,
-/// else each column's multiplied: of two or more, whose guesses multiply
-/// past any table, at most the rows; one column's guess stands, as a probe
-/// of one value may find no row.
+/// else each column's multiplied. Guesses of two or more columns multiply
+/// past any table, so their product is at most the rows. One column's
+/// guess stands, as a probe of one value may find no row.
 pub(super) fn joint(known: &Known<'_>, probed: &[usize], rows: f64) -> f64 {
     let distinct = |c: &usize| known.stats.and_then(|s| s.distinct(*c)).map_or(1.0_f64 / known.cost.equal_selectivity, |d| d.max(1.0_f64));
     let product = || {

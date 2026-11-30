@@ -1,11 +1,11 @@
-//! \[EXTENSION\] Lookups of a json index (RULES.md D34): a conjunct that is
-//! JSON_EXISTS of the indexed column, JSON_VALUE of it compared equal to a
+//! \[EXTENSION\] Lookups of a json index (RULES.md D34). A lookup is of a
+//! conjunct that is JSON_EXISTS of the indexed column, JSON_VALUE of it compared equal to a
 //! constant or `?`, or JSON_CONTAINS of it and one, each of whose other
 //! arguments is a constant or `?`. Its PASSING arguments' values, then the
 //! value compared or contained, make the probe's ROW, a slot for each `?`.
 //!
 //! Such a call raises of a document only where the index finds the row
-//! anyway: it raises nothing of a document it reads with NULL ON ERROR,
+//! anyway. It raises nothing of a document it reads with NULL ON ERROR,
 //! and a document the index cannot read it finds by every probe. So with
 //! the WHERE check of each row found, a probe raises what a scan would
 //! (D15), and such a conjunct is no reason not to probe the index.
@@ -37,8 +37,8 @@ fn constant(expr: &Expr) -> bool {
 }
 
 /// The column `c` looks up and its call's other arguments, with the value
-/// it compares with: of a call whose errors are only of documents the
-/// index finds anyway (module comment).
+/// it compares with. It is only of a call whose errors are only of
+/// documents the index finds anyway (module comment).
 fn lookup(c: &Cond) -> Option<(usize, &ScalarRef, Vec<&Expr>)> {
     let (function, args, compared) = json_call(c)?;
     let probe = function.0.json_probe()?;
@@ -56,13 +56,13 @@ fn lookup(c: &Cond) -> Option<(usize, &ScalarRef, Vec<&Expr>)> {
 }
 
 /// Whether `c` is a lookup of index `ix` whose errors its probe raises as
-/// a scan would (module comment): of a json index on its column.
+/// a scan would (module comment), as of a json index on its column.
 pub(super) fn rechecked(c: &Cond, ix: &IndexDesc) -> bool {
     ix.method == JSON_METHOD && lookup(c).is_some_and(|(column, _, _)| ix.columns == [column])
 }
 
-/// The lookups of json index `ix` answering conjuncts of `conds`: none
-/// if a conjunct can raise where a probe would not (RULES.md D15), unless
+/// The lookups of json index `ix` answering conjuncts of `conds`. There
+/// are none if a conjunct can raise where a probe would not (RULES.md D15), unless
 /// a probe raises what a scan would of it, as of a call it rechecks.
 pub(super) fn candidates(conds: &[Cond], ix: &IndexDesc, types: &[DataType], values: Option<&[Value]>, all: f64) -> Vec<Candidate> {
     let unanswerable = conds.iter().any(|c| c.can_raise() && !predicate::rechecked_lookup(c) && !rechecked(c, ix));
@@ -86,7 +86,7 @@ pub(super) fn candidates(conds: &[Cond], ix: &IndexDesc, types: &[DataType], val
             }
             let predicate = Box::new(Predicate { function: function.clone(), column: 0, argument: None });
             let probe = Probe::Predicate { predicate, value: Value::Row(row.into()) };
-            // D34: every row found is checked by the whole WHERE condition.
+            // Every row found is checked by the whole WHERE condition (D34).
             Some(Candidate { slots, ..Candidate::one(probe, (vec![at], 0, all, true)) })
         })
         .collect()

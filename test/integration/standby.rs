@@ -1,4 +1,4 @@
-//! The standby seam (RULES.md D57): a database following another's log
+//! The standby seam (RULES.md D57). A database following another's log
 //! replays it as recovery does, holds a transaction until it ends,
 //! spilling what it holds past its budget, serves once promoted, ending
 //! the transactions left open, and writes nothing once deposed; an export
@@ -20,7 +20,7 @@ use turborel::value::types::TypeRegistry;
 use crate::common::{Counted, Kept, Scratch, Watched, exec, number, os, rows};
 use crate::replicated_state::committed;
 
-/// Schema APP of the standby's tests: T with a UNIQUE key and an index on
+/// Schema APP of the standby's tests, with T of a UNIQUE key and an index on
 /// V, logged to `log`; rows 1 and 2 committed, 1 updated, a row rolled
 /// back.
 fn primary(log: &Arc<MemoryLog>) -> Database {
@@ -43,10 +43,10 @@ fn following() -> Database {
     db
 }
 
-/// What the standby's tests compare: T's rows, a query by index V, and the
+/// What the standby's tests compare, T's rows, a query by index V, and the
 /// entries of each index named.
 fn answers(db: &Database, indexes: &[&str]) -> (Vec<String>, Vec<String>, Vec<usize>) {
-    // What a batch left collected (RULES.md D920): one entry a row.
+    // What a batch left collected (RULES.md D920). One entry a row.
     db.maintain().unwrap();
     let s = db.session("APP");
     let all = rows(&s, "SELECT K, V FROM T ORDER BY K").unwrap();
@@ -54,7 +54,7 @@ fn answers(db: &Database, indexes: &[&str]) -> (Vec<String>, Vec<String>, Vec<us
     (all, by_v, indexes.iter().map(|ix| db.index_entries(ix).unwrap()).collect())
 }
 
-/// Verifies: [DESIGN] RULES.md D57, the standby seam: a database given the
+/// Verifies: [DESIGN] RULES.md D57 (the standby seam). A database given the
 /// records of another's log (`Standby::replay`) holds what the other
 /// committed, its rows and index entries, and nothing of a transaction
 /// rolled back; given the records after those in a second call, it holds
@@ -85,7 +85,7 @@ fn a_standby_replays_what_its_primary_logged() {
     assert_eq!(Database::new().replay(&mut malformed.into_iter()).err().map(|e| e.code), Some(Code::Corrupt));
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D25, the standby seam: a standby
+/// Verifies: [DESIGN] RULES.md D57, D25 (the standby seam). A standby
 /// promoted over a log of its own takes changes again, writing them to
 /// that log, its transactions numbered past those it replayed; deposed, it
 /// takes none (SQLCODE -917), a writer open then cannot commit (-913), and
@@ -131,8 +131,8 @@ fn replay_one_by_one(standby: &Database, log: &dyn Log, from: Lsn) {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, the standby seam's continuous replay:
-/// given its primary's log one record per call, a standby holds the
+/// Verifies: [DESIGN] RULES.md D57, the standby seam's continuous replay.
+/// Given its primary's log one record per call, a standby holds the
 /// records of each transaction until the record that ends it, so it shows
 /// nothing of a transaction still open, all of one committed across calls
 /// (a statement undone among them left out), and nothing of one rolled
@@ -149,7 +149,7 @@ fn a_standby_holds_a_transaction_until_it_ends() {
     let mark = log.end();
     let open = primary.session("APP");
     exec(&open, "INSERT INTO T VALUES (5, 'five')").unwrap();
-    assert!(open.run("INSERT INTO T VALUES (1, 'again')").is_err(), "UNIQUE: the statement undone");
+    assert_eq!(exec(&open, "INSERT INTO T VALUES (1, 'again')").err(), Some(Code::Constraint), "UNIQUE: the statement undone");
     let rolled_back = primary.session("APP");
     exec(&rolled_back, "INSERT INTO T VALUES (8, 'eight')").unwrap();
     committed(&primary, &["INSERT INTO T VALUES (6, 'six')"]);
@@ -172,7 +172,7 @@ fn aborted(log: &dyn Log) -> Vec<u64> {
     decoded.filter(|r| matches!(r.change, turborel::log::record::Change::Abort)).map(|r| r.tx).collect()
 }
 
-/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2], the standby seam: promoted,
+/// Verifies: [DESIGN] RULES.md D57 [VRR §4.2] (the standby seam). Promoted,
 /// a standby ends each transaction its log left open, appending its abort
 /// record to its new log and syncing it before it serves, so a standby
 /// following that log after the first ends it too, holding nothing of it;
@@ -205,7 +205,7 @@ fn a_promoted_standby_ends_the_transactions_left_open() {
     s.commit().unwrap();
     assert_eq!(answers(&standby, &[]).0, ["1,uno       ", "2,two       ", "4,four      "]);
 
-    // A standby of the group: the first log, then the new primary's after it.
+    // A standby of the group, following the first log, then the new primary's after it.
     let next = following();
     Standby::replay(&next, &mut log.read_from(Lsn(0))).unwrap();
     let after = log.end().0;
@@ -217,11 +217,11 @@ fn a_promoted_standby_ends_the_transactions_left_open() {
     assert_eq!(last.end(), Lsn(1), "nothing left open to end");
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D25, the standby seam: deposed, a
+/// Verifies: [DESIGN] RULES.md D57, D25 (the standby seam). Deposed, a
 /// database writes nothing more to the log it served over, which its
 /// replica may serve again in a later view, for the database opened
-/// again: a writer's rollback, and a writer's commit refused (SQLCODE
-/// -913), leave the log as they found it. Regression test (R-TEST-7): the
+/// again. A writer's rollback, and a writer's commit refused (SQLCODE
+/// -913), leave the log as they found it. Regression test (R-TEST-7). The
 /// rollback of a deposed database's transaction wrote its abort record.
 #[test]
 fn a_deposed_database_writes_nothing_to_its_log() {
@@ -239,13 +239,13 @@ fn a_deposed_database_writes_nothing_to_its_log() {
     assert_eq!(own.end(), end, "nothing written once deposed");
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D38, the standby seam: the records a
+/// Verifies: [DESIGN] RULES.md D57, D38 (the standby seam). The records a
 /// standby holds of a transaction not yet ended past MEMORY.WORK_BYTES are
 /// written to a spill area, not kept in memory, and read back, merged in
 /// position order with those of a transaction committed among them, as
-/// the transaction ends: committed, the standby holds what its primary
+/// the transaction ends. Committed, the standby holds what its primary
 /// holds, rows and index entries; left open, promotion ends it, the
-/// standby holding nothing of it. Regression test (R-TEST-7): a standby
+/// standby holding nothing of it. Regression test (R-TEST-7). A standby
 /// held every record of an open transaction in memory, however many.
 #[test]
 fn a_standby_spills_the_records_it_holds() {
@@ -303,10 +303,10 @@ impl turborel::spill::Spill for Refusing {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D38, D40, the standby seam: a standby
+/// Verifies: [DESIGN] RULES.md D57, D38, D40 (the standby seam). A standby
 /// whose spill area for the records it holds is refused (SQLCODE -918)
 /// tells it as an event and holds them in memory all the same, never
-/// losing one: its replay succeeds, and once the transaction commits it
+/// losing one. Its replay succeeds, and once the transaction commits it
 /// holds what its primary holds.
 #[test]
 fn a_standby_holds_its_records_when_they_cannot_spill() {
@@ -331,11 +331,11 @@ fn a_standby_holds_its_records_when_they_cannot_spill() {
     assert_eq!(answers(&standby, &["T_V"]), answers(&primary, &["T_V"]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D57: a database's export is its last
+/// Verifies: [EXTENSION] RULES.md D57. A database's export is its last
 /// checkpoint's image and its durable files, the data file among them,
 /// read while it lives, during which it takes no checkpoint (SQLCODE
-/// -910); a database following installs it in place of its own state:
-/// its files replaced, the image its catalog's, and itself opened again
+/// -910); a database following installs it in place of its own state.
+/// Its files are replaced, the image its catalog's, and itself opened again
 /// from it, holding the log through the position the image does, with
 /// the exporter's rows and schemata, following still, so it takes no
 /// change (-917); the export dropped, checkpoints go on. A database
@@ -372,7 +372,44 @@ fn an_export_is_installed_by_a_following_database() {
     source.close().unwrap();
 }
 
-/// An export of nothing: an image of no bytes, no file.
+/// The export of a database in `dir`, of schema APP with sequence
+/// generator Q, from which `drawn` values were drawn before a checkpoint.
+fn exported_sequence(dir: &Path, drawn: usize) -> (Database, Box<dyn turborel::db::StateSource>) {
+    let db = Database::new();
+    db.open_files(&os(), dir, &OpenOptions::default()).unwrap();
+    db.schema("CREATE SCHEMA AUTHORIZATION APP CREATE SEQUENCE Q").unwrap();
+    let s = db.session("APP");
+    for _ in 0..drawn {
+        rows(&s, "SELECT NEXT VALUE FOR Q FROM (VALUES (0)) AS X (Z)").unwrap();
+    }
+    s.commit().unwrap();
+    drop(s);
+    db.checkpoint().unwrap();
+    let export = db.export().unwrap();
+    (db, export)
+}
+
+/// Verifies: [EXTENSION] RULES.md D57, D62. A regression test. An export
+/// installed starts its sequences' counters anew, as opening again in
+/// place does, so a counter of the state replaced is not carried over. It
+/// failed when import kept the counters of the export installed before.
+#[test]
+fn an_export_installed_starts_its_counters_anew() {
+    let scratch = Scratch::new("replicated-export-counters");
+    let (drawn, first) = exported_sequence(&scratch.path("drawn"), 50);
+    let (fresh, second) = exported_sequence(&scratch.path("fresh"), 0);
+    let follower = Database::new();
+    follower.open_following(&os(), &scratch.path("follower"), &OpenOptions::default()).unwrap();
+    Standby::import(&follower, first).unwrap();
+    Standby::import(&follower, second).unwrap();
+    follower.promote(Arc::new(MemoryLog::new())).unwrap();
+    assert_eq!(rows(&follower.session("APP"), "SELECT NEXT VALUE FOR Q FROM (VALUES (0)) AS X (Z)"), Ok(vec!["1".into()]));
+    follower.close().unwrap();
+    drawn.close().unwrap();
+    fresh.close().unwrap();
+}
+
+/// An export of nothing, an image of no bytes, no file.
 struct Nothing;
 
 impl turborel::db::StateSource for Nothing {
@@ -412,7 +449,7 @@ fn loaded_groups(dir: &Path) -> Vec<String> {
     held
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D1146: the groups a load wrote to its
+/// Verifies: [DESIGN] RULES.md D57, D1146. The groups a load wrote to its
 /// table's segments, logged as group records, are made again from the log
 /// alone by a standby, of files or in memory, which holds the rows the
 /// primary held.

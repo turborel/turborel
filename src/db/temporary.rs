@@ -1,24 +1,26 @@
-//! \[EXTENSION\] Temporary tables [ISO/IEC 9075:1992 §4.9, §11.3]: each
-//! session's own instance of each.
+//! \[EXTENSION\] Temporary tables [ISO/IEC 9075:1992 §4.9, §11.3]. Each
+//! session has its own instance of each.
 //!
-//! A temporary table is defined in a schema, as a persistent one is, and
-//! its definition is logged and kept by checkpoints; but its rows are each
+//! A temporary table is defined in a schema as a persistent one is. Its
+//! definition is logged and kept by checkpoints. Its rows are each
 //! session's, "effectively empty at the start of an SQL-session" and gone
 //! at its end [§4.9]. So the definitions a session's statements see
 //! (`Session::with_temporaries`) give each temporary table the session's
-//! own instance: its rows, its indexes and its lock, in place of those of
-//! the definition, which stay empty. An instance's rows are made when a
-//! transaction of the session first reads or writes it, its entries of
-//! each index when its session first sees the index (`Rows_::entries`),
-//! both in its pages, with the older versions its transactions keep
-//! (`db/temporary/undo.rs`): a buffer pool of the session's MEMORY.WORK_BYTES,
-//! of the database's budget, over a scratch file among the database's
-//! temporary files (`db/temporary/pages.rs`). No change to it is logged:
-//! none is recovered [§4.9]. A table of ON COMMIT DELETE ROWS is emptied
-//! as each transaction ends [§14.3 GR3]: committed, it is as the DELETE
-//! GR3 runs leaves it; rolled back, as it was before the transaction,
-//! empty too. One of ON COMMIT PRESERVE ROWS is collected then, by its
-//! session (`Instance::collect`). ALTER TABLE of one changes each
+//! own instance, with its rows, indexes and lock. Those of the definition
+//! stay empty.
+//!
+//! An instance's rows are made when a transaction of the session first
+//! reads or writes it. Its entries of each index are made when its session
+//! first sees the index (`Rows_::entries`). Both live in its pages, with
+//! the older versions its transactions keep (`db/temporary/undo.rs`), as
+//! `db/temporary/pages.rs` says (RULES.md D49). No change to an instance is
+//! logged, because none is recovered [§4.9].
+//!
+//! A table of ON COMMIT DELETE ROWS is emptied as each transaction ends
+//! [§14.3 GR3]. After a commit it is as the DELETE of GR3 leaves it. After a
+//! rollback it is as it was before the transaction, which is empty too. One
+//! of ON COMMIT PRESERVE ROWS is collected then by its session
+//! (`Instance::collect`). ALTER TABLE of a temporary table changes each
 //! session's instance (`db/temporary/uses.rs`, `db/temporary/reshape.rs`).
 
 mod pages;
@@ -47,7 +49,7 @@ use storage::{Entries, Rows_};
 /// the generation of its definition.
 type Instances = Mutex<HashMap<(QualifiedName, u32), Instance>>;
 
-/// A session's instances of the temporary tables (`Uses` notes them); and
+/// A session's instances of the temporary tables, which `Uses` notes, and
 /// its declared local temporary tables (`db/declared.rs`).
 #[derive(Default)]
 pub(super) struct Temporaries {
@@ -55,7 +57,7 @@ pub(super) struct Temporaries {
     pub(super) declared: Mutex<super::declared::Declared>,
 }
 
-/// One instance: its rows, with its entries of each index, and its lock.
+/// One instance, with its rows, its entries of each index, and its lock.
 #[derive(Clone)]
 struct Instance {
     rows: Arc<Rows_>,
@@ -64,13 +66,14 @@ struct Instance {
 
 impl Session {
     /// [ISO/IEC 9075:1992 §4.9] `published`, with the session's declared
-    /// local temporary tables (`db/declared.rs`), each temporary table in it
-    /// this session's own instance: one made for it the first time it is
-    /// seen, with its entries of each index of the table (`Rows_::entries`);
-    /// forgotten once its definition is gone or of an earlier generation,
-    /// unless a transaction is altering it, which may roll back. Pages an
-    /// instance makes from then on take the session's MEMORY.WORK_BYTES as
-    /// it is now (`Session::instance_place`).
+    /// local temporary tables (`db/declared.rs`), and each temporary table
+    /// in it as this session's own instance. An instance is made the first
+    /// time its table is seen, with its entries of each index of the table
+    /// (`Rows_::entries`). It is forgotten once its definition is gone or of
+    /// an earlier generation, unless a transaction is altering the table,
+    /// since that may roll back. Pages an instance makes from then on take
+    /// the session's MEMORY.WORK_BYTES as it is now
+    /// (`Session::instance_place`).
     pub(super) fn with_temporaries(&self, published: Arc<State>) -> Arc<State> {
         let st = self.with_declared(published);
         let temporary: Vec<TableDesc> = st.catalog.temporary_tables().into_iter().cloned().collect();
@@ -110,9 +113,9 @@ impl Session {
     }
 
     /// [ISO/IEC 9075:1992 §14.3 GR3] Its transaction, `tx` if it had one,
-    /// ended: each instance of ON COMMIT DELETE ROWS emptied, each other
-    /// collected (`Instance::collect`), and what it altered of `st`'s
-    /// temporary tables used again.
+    /// has ended. Each instance of ON COMMIT DELETE ROWS is emptied, and
+    /// each other is collected (`Instance::collect`). The temporary tables
+    /// of `st` the transaction altered are used again.
     pub(super) fn temporaries_ended(&self, st: &State, tx: Option<TxId>) {
         if let Some(tx) = tx {
             st.temporaries.ended(tx);
@@ -128,8 +131,8 @@ impl Session {
     }
 
     /// \[DESIGN\] Where an instance it makes of `st`'s tables keeps its
-    /// pages (RULES.md D49): a pool of its MEMORY.WORK_BYTES, its own
-    /// setting if it has one, of `st`'s budget, over a file of `st`'s
+    /// pages (RULES.md D49). That is a pool of its MEMORY.WORK_BYTES, its
+    /// own setting if it has one, of `st`'s budget, over a file of `st`'s
     /// temporary files.
     pub(super) fn instance_place(&self, st: &State) -> Place {
         let bytes = held_bytes(st.settings.effective(MEMORY_WORK_BYTES, &self.own.borrow()).0);
@@ -137,12 +140,13 @@ impl Session {
     }
 }
 
-/// [ISO/IEC 9075:1992 §11.8 SR4, SR5; §11.9 SR3, SR4] That `from` may
-/// refer to `to`, as a foreign key or a CHECK does, the Syntax Rules
-/// `kinds` and `rows` cited: a persistent table to persistent ones alone;
-/// a global temporary table to global ones; a created local one to those,
-/// or created local ones; a declared one to any temporary one; and one
-/// whose rows a commit keeps to none whose rows it deletes.
+/// [ISO/IEC 9075:1992 §11.8 SR4, SR5; §11.9 SR3, SR4] Checks that `from`
+/// may refer to `to`, as a foreign key or a CHECK does, citing the Syntax
+/// Rules `kinds` and `rows`. A persistent table refers to persistent ones
+/// alone. A global temporary table refers to global ones. A created local
+/// one refers to those or to created local ones. A declared one refers to
+/// any temporary one. One whose rows a commit keeps refers to none whose
+/// rows it deletes.
 ///
 /// # Errors
 ///
@@ -174,7 +178,7 @@ pub(super) fn may_refer(from: &TableDesc, to: &TableDesc, (kinds, rows): (&str, 
     Ok(())
 }
 
-/// How a table of `kind` (none: persistent) is called.
+/// How a table of `kind` is called, `None` being a persistent one.
 fn kind_of(kind: Option<TemporaryKind>) -> &'static str {
     match kind {
         None => "persistent base",
@@ -186,15 +190,15 @@ fn kind_of(kind: Option<TemporaryKind>) -> &'static str {
 
 impl Instance {
     /// \[DESIGN\] Removes every version of its rows superseded or deleted,
-    /// their index entries with them, as its session's transaction has
-    /// ended: no transaction of another session reads an instance, and none
-    /// of its own is open, so none can read them, whatever the database's
+    /// and their index entries with them, as its session's transaction has
+    /// ended. No transaction of another session reads an instance, and none
+    /// of its own is open. So none can read them, whatever the database's
     /// horizon (RULES.md D49). A failure leaves them for its next end.
     fn collect(&self) {
         let Some(rows) = self.rows.made() else { return };
         let entries = self.rows.all_entries();
-        // Each version's entries its own: no write of an instance notes
-        // the columns it kept (RULES.md D443).
+        // Each version has entries of its own, because no write of an
+        // instance notes the columns it kept (RULES.md D443).
         let indexes: Vec<(&dyn Index, &IndexDesc, Sharing)> = entries
             .iter()
             .map(|entries| {
@@ -202,8 +206,8 @@ impl Instance {
                 (index, &entries.index, Sharing::NONE)
             })
             .collect();
-        // An entry not taken back is left: an instance is read by no
-        // index-only scan, so its readers check the rows of its entries.
+        // An entry not taken back is left. No index-only scan reads an
+        // instance, so its readers check the rows of its entries.
         let _ = rows.gc(Timestamp::MAX, &mut |id, row, kept| remove_entries(&indexes, id, &row, kept).is_empty());
     }
 
@@ -213,8 +217,9 @@ impl Instance {
         Instance { rows: Arc::new(Rows_::new(desc, place, uses)), lock: Arc::default() }
     }
 
-    /// `st`, with this instance as table `name`'s: its rows and lock, and,
-    /// if `written`, its entries of each index `st` gives the table.
+    /// `st`, with this instance as table `name`'s. It gives its rows and
+    /// lock and, if `written`, its entries of each index `st` gives the
+    /// table.
     fn on(&self, st: &State, name: &QualifiedName, written: bool) -> Arc<State> {
         let mut copy = State::clone(st);
         let entries = if written {
@@ -227,8 +232,8 @@ impl Instance {
         Arc::new(copy)
     }
 
-    /// Makes it table `name`'s in `st`: its rows and lock, and `entries`,
-    /// its entries of indexes, by name.
+    /// Makes it table `name`'s in `st`, with its rows and lock, and
+    /// `entries`, its entries of indexes by name.
     fn put(&self, st: &mut State, name: &QualifiedName, entries: Vec<(String, Arc<Entries>)>) {
         for (index, of) in entries {
             let of: Arc<dyn Index> = of;
@@ -240,6 +245,6 @@ impl Instance {
     }
 }
 
-// Unit tests: an instance's collection (RULES.md R-TEST-1).
+// Unit tests of an instance's collection (RULES.md R-TEST-1).
 #[cfg(test)]
 mod tests;

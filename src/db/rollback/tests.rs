@@ -14,8 +14,8 @@ use crate::log::{Log, Lsn, MemoryLog};
 use crate::txn::Held;
 use crate::value::{Decimal, Value};
 
-/// The database in `dir` of `fs`, its log in segments of 16 KiB, no
-/// checkpoint taken but those asked for.
+/// The database in `dir` of `fs`, its log in segments of 16 KiB. No
+/// checkpoint is taken but those asked for.
 fn open(fs: &Arc<dyn FileSystem>, dir: &Path) -> (Database, Opened) {
     let number = |n: i64| Value::Exact(Decimal::new(i128::from(n), 0));
     let db = Database::new();
@@ -41,18 +41,18 @@ fn starts_at_its_end(db: &Database) -> bool {
     image.start == image.through
 }
 
-/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470, D1250,
-/// a transaction that updated a row and rolled back, kept after as its
-/// session keeps it until the rollback's call ends, a checkpoint taken
-/// then, another transaction updating the row and committing, a second
-/// checkpoint, a crash: each checkpoint's image has recovery read the log
-/// from its own position, no record of the transaction rolled back
-/// holding it, so the second leaves the segments before it go; and
-/// recovery undoes nothing and reads the row as the second transaction
-/// committed it, by its key and through its index. Regression test
-/// (R-TEST-7): the first checkpoint wrote the records the transaction
-/// still held, with no abort record after, the log was kept from them,
-/// and recovery put the row back as they found it, over the commit.
+/// Verifies: [X3.135-1986 §8.2, §8.9]; [DESIGN] RULES.md D25, D470, D1250.
+/// A transaction updates a row and rolls back, and is kept after, as its
+/// session keeps it until the rollback's call ends. A checkpoint is taken.
+/// Another transaction updates the row and commits, a second checkpoint is
+/// taken, and the database crashes. Each checkpoint's image has recovery
+/// read the log from its own position, because no record of the
+/// transaction rolled back holds it. So the second lets the segments before
+/// it go. Recovery undoes nothing and reads the row as the second
+/// transaction committed it, by its key and through its index. Regression
+/// test (R-TEST-7). The first checkpoint wrote the records the transaction
+/// still held, with no abort record after them. The log was kept from them,
+/// and recovery put the row back as they had it, over the commit.
 #[test]
 fn a_row_rolled_back_keeps_what_was_committed_after_through_a_crash() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -87,20 +87,20 @@ fn a_row_rolled_back_keeps_what_was_committed_after_through_a_crash() {
     assert_eq!(one(&db, "SELECT COUNT(*) FROM T WHERE V = 'base' OR V = 'rolled'"), "0");
 }
 
-/// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D1259, a session
-/// dropped with no call to enter, a panic in a call's entry having left
-/// it busy, its transaction open with a row updated and one inserted: its
-/// transaction is rolled back as it is dropped, so the row reads as
-/// committed before, another session updates it and commits, refused
-/// nothing, the database takes changes still, a checkpoint's image starts
-/// at its own position, and after a crash recovery undoes nothing and the
-/// row reads as the second session committed it, by its key and through
-/// its index, the row inserted absent. Regression test (R-TEST-7): the
-/// session's drop returned with its transaction not ended, whose versions
-/// stayed open in the engine with its locks gone, so the next writer of
-/// the row was refused (SQLCODE -911) for the life of the process, or
-/// waited for good, and a checkpoint captured them with no record of
-/// them in the log.
+/// Verifies: [X3.135-1986 §8.9]; [DESIGN] RULES.md D25, D1259. A session is
+/// dropped with no call to enter, because a panic in a call's entry left it
+/// busy. Its transaction is open with a row updated and one inserted. The
+/// transaction is rolled back as the session is dropped, so the row reads
+/// as committed before. Another session updates it and commits, and is
+/// refused nothing. The database still takes changes, and a checkpoint's
+/// image starts at its own position. After a crash, recovery undoes
+/// nothing. The row reads as the second session committed it, by its key
+/// and through its index, and the row inserted is absent. Regression test
+/// (R-TEST-7). The session's drop returned with its transaction not ended.
+/// Its versions stayed open in the engine with its locks gone. So the next
+/// writer of the row was refused (SQLCODE -911) for the life of the
+/// process, or waited for good, and a checkpoint captured them with no
+/// record of them in the log.
 #[test]
 fn a_session_dropped_with_no_call_to_enter_ends_its_transaction() {
     let fs: Arc<dyn FileSystem> = Arc::new(MemoryFileSystem::new());
@@ -135,11 +135,11 @@ fn a_session_dropped_with_no_call_to_enter_ends_its_transaction() {
     assert_eq!(one(&db, "SELECT COUNT(*) FROM T WHERE V = 'lost'"), "0");
 }
 
-/// Verifies: [DESIGN] RULES.md D57, D1259, a session dropped once its
-/// database is retired, which serves no call: its transaction is rolled
-/// back in memory all the same, and nothing of it is written to the log,
-/// which is its replica's; taking calls again, the database reads the row
-/// as committed before and takes an update of it.
+/// Verifies: [DESIGN] RULES.md D57, D1259. A session is dropped once its
+/// database is retired and serves no call. Its transaction is rolled back
+/// in memory all the same, and nothing of it is written to the log, which
+/// is its replica's. Taking calls again, the database reads the row as
+/// committed before and takes an update of it.
 #[test]
 fn a_session_dropped_of_a_database_retired_ends_its_transaction() {
     let db = Database::new();

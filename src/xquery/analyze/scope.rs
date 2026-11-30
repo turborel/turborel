@@ -1,10 +1,10 @@
 //! The static context as a query is analysed [XQuery §2.1.1, Appendix
-//! C.1]: its statically known namespaces and default namespaces, which a
-//! direct element constructor's namespace declaration attributes change
-//! within it [XQuery §3.7.1.2], and its in-scope variables, which an
-//! expression binding one extends within the expression [XQuery §3.1.2];
-//! and the resolution of a lexical QName to an expanded QName by them
-//! [XQuery §2].
+//! C.1]. It holds the statically known namespaces and default namespaces.
+//! A direct element constructor's namespace declaration attributes change
+//! them within it [XQuery §3.7.1.2]. It holds the in-scope variables. An
+//! expression binding one extends them within the expression [XQuery
+//! §3.1.2]. This module also resolves a lexical QName to an expanded QName
+//! by them [XQuery §2].
 
 use std::collections::BTreeSet;
 
@@ -21,7 +21,7 @@ use crate::xml::{
 const FN_PREFIX: &str = "fn";
 /// [XQuery §2] The prefix `xdt`.
 const XDT_PREFIX: &str = "xdt";
-/// [XQuery §2] The prefix `local`, and its namespace.
+/// [XQuery §2] The prefix `local`.
 const LOCAL_PREFIX: &str = "local";
 /// The namespace `local` is bound to [XQuery §4.15].
 pub(super) const LOCAL_NAMESPACE: &str = "http://www.w3.org/2005/xquery-local-functions";
@@ -38,7 +38,7 @@ pub(super) const PREDECLARED: [(&str, &str); 7] = [
     (SQLXML_PREFIX, SQLXML_NAMESPACE),
 ];
 
-/// A variable in scope: a slot of the frame being compiled, or a global.
+/// A variable in scope, a slot of the frame being compiled or a global.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Var {
     /// A slot of the frame.
@@ -82,16 +82,16 @@ impl Namespaces {
 /// How an unprefixed name is resolved [XQuery §2].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Unprefixed {
-    /// In the default element/type namespace: of an element or a type.
+    /// In the default element/type namespace, of an element or a type.
     Element,
     /// In the default function namespace.
     Function,
-    /// In no namespace: of an attribute, a variable or an option.
+    /// In no namespace, of an attribute, a variable or an option.
     None,
 }
 
-/// The analysis of a query: its static context as it is now, and what the
-/// frame being compiled has bound.
+/// The analysis of a query. It holds its static context as it is now, and
+/// what the frame being compiled has bound.
 #[derive(Debug)]
 pub(super) struct Scope {
     /// The namespaces.
@@ -112,9 +112,10 @@ impl Scope {
         Scope { names, variables: Vec::new(), slots: 0, globals_read: BTreeSet::new(), functions_called: BTreeSet::new() }
     }
 
-    /// The expanded QName of `name` [XQuery §2]: its prefix's namespace,
-    /// else as `unprefixed` says; `code` if its prefix is bound to none,
-    /// err:XPST0081 but of a name test's [XQuery §3.2.1.2].
+    /// The expanded QName of `name` [XQuery §2]. It is its prefix's
+    /// namespace, else as `unprefixed` says. The error is `code` if its
+    /// prefix is bound to none. That is err:XPST0081 but of a name test's
+    /// [XQuery §3.2.1.2].
     pub(super) fn expand(&self, name: &Lexical, unprefixed: Unprefixed, code: ErrorCode) -> Result<QName> {
         let uri = match &name.prefix {
             Some(prefix) => {
@@ -132,8 +133,8 @@ impl Scope {
         Ok(QName { prefix: name.prefix.as_deref().map(Into::into), uri, local: name.local.as_str().into() })
     }
 
-    /// As `expand`, of a name in an expression: err:XPST0081 if its prefix
-    /// is bound to none.
+    /// As `expand`, of a name in an expression. The error is err:XPST0081 if
+    /// its prefix is bound to none.
     pub(super) fn name(&self, name: &Lexical, unprefixed: Unprefixed) -> Result<QName> {
         self.expand(name, unprefixed, ErrorCode::XPST0081)
     }
@@ -151,12 +152,18 @@ impl Scope {
         self.variables.push((name, var));
     }
 
-    /// The last `n` variables bound, unbound: their scope ends.
-    pub(super) fn unbind(&mut self, n: usize) {
-        self.variables.truncate(self.variables.len().saturating_sub(n));
+    /// How many variables are bound, a mark for `unbind_to`.
+    pub(super) fn bound(&self) -> usize {
+        self.variables.len()
     }
 
-    /// The variable `name` refers to: the innermost bound so [XQuery
+    /// The variables bound since `bound` gave `mark` unbound. Their scope
+    /// ends.
+    pub(super) fn unbind_to(&mut self, mark: usize) {
+        self.variables.truncate(mark);
+    }
+
+    /// The variable `name` refers to, the innermost bound so [XQuery
     /// §3.1.2].
     ///
     /// # Errors
@@ -172,20 +179,20 @@ impl Scope {
         Ok(var)
     }
 
-    /// A new frame begun, of no slot, its globals and calls not yet noted,
-    /// and its variables `variables`; the frame's slot count, globals read
-    /// and functions called are what `end_frame` gives of it.
-    pub(super) fn begin_frame(&mut self, variables: Vec<(QName, Var)>) -> Frame {
+    /// A new frame begun, of no slot and no variable, its globals and calls
+    /// not yet noted. The frame's slot count, globals read and functions
+    /// called are what `end_frame` gives of it.
+    pub(super) fn begin_frame(&mut self) -> Frame {
         Frame {
-            variables: std::mem::replace(&mut self.variables, variables),
+            variables: std::mem::take(&mut self.variables),
             slots: std::mem::take(&mut self.slots),
             globals_read: std::mem::take(&mut self.globals_read),
             functions_called: std::mem::take(&mut self.functions_called),
         }
     }
 
-    /// The frame begun ended, the one before it back; what it bound and
-    /// referenced.
+    /// The frame begun ended, the one before it back. Gives what it bound
+    /// and referenced.
     pub(super) fn end_frame(&mut self, saved: Frame) -> Frame {
         Frame {
             variables: std::mem::replace(&mut self.variables, saved.variables),
@@ -196,8 +203,8 @@ impl Scope {
     }
 }
 
-/// A frame's analysis: its variables, slot count, and the globals and
-/// declared functions it references.
+/// A frame's analysis. It holds its variables, slot count, and the globals
+/// and declared functions it references.
 #[derive(Debug, Default)]
 pub(super) struct Frame {
     /// The variables in scope.

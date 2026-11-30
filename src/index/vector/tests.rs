@@ -1,6 +1,6 @@
-//! The vector index methods through `Index`, apart from SQL: counted
-//! entries, nulls, rows once each, filters, radii, a refused budget and
-//! locators, each of the three methods.
+//! Tests of the vector index methods through `Index`, apart from SQL. They
+//! check counted entries, nulls, rows once each, filters, radii, a refused
+//! budget and locators, of each of the three methods.
 
 use std::sync::Arc;
 
@@ -102,9 +102,9 @@ fn found(index: &Arc<dyn Index>, q: &NearestQuery, filter: Option<&mut dyn RowFi
     Ok(Some(entries.map(|e| e.map(|(_, _, row)| row)).collect::<Result<Vec<_>>>()?))
 }
 
-/// Verifies: [DESIGN] RULES.md D29, the vector design document R10.6: an
-/// entry is counted, a row with two entries answered once, at its nearer;
-/// a null is not indexed, and every entry is listed by `Probe::All`.
+/// Verifies: [DESIGN] RULES.md D29, the vector design document R10.6. An
+/// entry is counted, a row with two entries answered once, at its nearer; a
+/// null is not indexed, and every entry is listed by `Probe::All`.
 #[test]
 fn entries_are_counted_and_rows_answered_once() {
     for method in methods() {
@@ -152,10 +152,10 @@ impl RowFilter for Failing {
     }
 }
 
-/// Verifies: [EXTENSION] RULES.md D94: an in-filter is asked of the
+/// Verifies: [EXTENSION] RULES.md D94. An in-filter is asked of the
 /// candidates and only rows it admits are answered, as many as asked, of
-/// one in twenty, past the list the search was asked for; its
-/// first error is the search's.
+/// one in twenty, past the list the search was asked for; its first error
+/// is the search's.
 #[test]
 fn an_in_filter_admits_rows_and_its_error_ends_the_search() {
     for method in methods() {
@@ -170,7 +170,7 @@ fn an_in_filter_admits_rows_and_its_error_ends_the_search() {
     }
 }
 
-/// Verifies: [EXTENSION] the vector design document R13.1: an index
+/// Verifies: [EXTENSION] the vector design document R13.1. An index
 /// declines a call of another metric, and a search whose candidates the
 /// budget refuses declines too (RULES.md D38), never failing.
 #[test]
@@ -184,9 +184,8 @@ fn another_metric_or_a_refused_budget_declines() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D95: a locator names
-/// its version, its column's format and dimensions; another of each is
-/// SQLCODE -916.
+/// Verifies: [DESIGN] RULES.md D95. A locator names its version, its
+/// column's format and dimensions; another of each is SQLCODE -916.
 #[test]
 fn a_locator_names_its_version_and_column() {
     let column = Column { dims: DIMS, element: Element::Float32 };
@@ -206,9 +205,9 @@ fn a_locator_names_its_version_and_column() {
     }
 }
 
-/// Verifies: [EXTENSION] the vector design document R10.3, R3.11: a
-/// method refuses a column that is no fixed dense VECTOR, two columns, and
-/// FLOAT64 (SQLCODE -900); it answers no comparison.
+/// Verifies: [EXTENSION] the vector design document R10.3, R3.11. A method
+/// refuses a column that is no fixed dense VECTOR, two columns, and FLOAT64
+/// (SQLCODE -900); it answers no comparison.
 #[test]
 fn a_method_refuses_columns_it_cannot_index() {
     let open = crate::vector::data_type();
@@ -222,7 +221,7 @@ fn a_method_refuses_columns_it_cannot_index() {
     }
 }
 
-/// Verifies: [EXTENSION] vector_standard R7.1, §10.2 RERANK: DiskANN's
+/// Verifies: [EXTENSION] vector_standard R7.1, §10.2 RERANK. DiskANN's
 /// RERANK ON gives the whole search list to be ordered again by the exact
 /// distance, and OFF the rows asked alone, as ALTER INDEX sets it.
 #[test]
@@ -258,8 +257,8 @@ fn diskann_rerank_gives_the_whole_list_or_the_rows_asked() {
     assert_eq!(found(&index, &q, None).unwrap().unwrap().len(), K);
 }
 
-/// COSINE of `a` and `b` summed by three separate folds, as the engines
-/// measured it before they kept norms.
+/// COSINE of `a` and `b` summed by three separate folds, the reference the
+/// distances measured by kept norms must match.
 fn folded_cosine(a: &[f32], b: &[f32]) -> f32 {
     use crate::kernels::DistanceTerm::Dot;
     use crate::kernels::portable::distance::distance_f32;
@@ -267,9 +266,9 @@ fn folded_cosine(a: &[f32], b: &[f32]) -> f32 {
     if scale > 0.0 { 1.0 - distance_f32(a, b, Dot) / scale } else { 1.0 }
 }
 
-/// Verifies: [DESIGN] RULES.md D95: each method measures COSINE by the
-/// norms it keeps with its vectors and works out once for a query, and
-/// its distances are bit for bit those of the three folds, a zero vector's
+/// Verifies: [DESIGN] RULES.md D95. Each method measures COSINE by the
+/// norms it keeps with its vectors and works out once for a query, and its
+/// distances are bit for bit those of the three folds, a zero vector's
 /// among them.
 #[test]
 fn cosine_by_kept_norms_is_bit_for_bit() {
@@ -287,9 +286,9 @@ fn cosine_by_kept_norms_is_bit_for_bit() {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D95: the adapters' COSINE given kept
-/// squared norms is bit for bit the folded COSINE, of a zero vector too,
-/// and only COSINE is measured by norms.
+/// Verifies: [DESIGN] RULES.md D95. The adapters' COSINE given kept squared
+/// norms is bit for bit the folded COSINE, of a zero vector too, and only
+/// COSINE is measured by norms.
 #[test]
 fn normed_cosine_is_the_folded_one_bit_for_bit() {
     use crate::vector::kernels::squared_norm;
@@ -311,12 +310,12 @@ fn normed_cosine_is_the_folded_one_bit_for_bit() {
     assert!(super::normed(&metric_named(&metrics, "EUCLIDEAN").unwrap()).is_none());
 }
 
-/// Verifies: [EXTENSION] the vector design document R3.11, R10.6: an
-/// insert alone never finds a duplicate, as no UNIQUE vector index is
-/// made; every entry is estimated and counted as a distinct key, no
-/// comparison; a search by comparison and a key of two columns are
-/// refused; a load skips nulls and fails with its entries' first error;
-/// a dropped index frees its pages once its last reader lets it go.
+/// Verifies: [EXTENSION] the vector design document R3.11, R10.6. An insert
+/// alone never finds a duplicate, as no UNIQUE vector index is made; every
+/// entry is estimated and counted as a distinct key, no comparison; a
+/// search by comparison and a key of two columns are refused; a load skips
+/// nulls and fails with its entries' first error; a dropped index frees its
+/// pages once its last reader lets it go.
 #[test]
 fn every_method_answers_counts_and_refuses_comparisons() {
     for method in methods() {

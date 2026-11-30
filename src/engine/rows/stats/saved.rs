@@ -1,19 +1,19 @@
 //! \[DESIGN\] A row store table's statistics kept with its pages (RULES.md
-//! D1093): saved at the checkpoint after each pass that gathered them, on
-//! a page of their own the table's meta page names, and read as the table
-//! is opened, so a table opened plans its first statement by the
+//! D1093). They are saved at the checkpoint after each pass that gathered
+//! them, on a page of their own the table's meta page names, and read as
+//! the table is opened. A table opened so plans its first statement by the
 //! statistics it was closed with, and gathers none until it has changed
 //! enough (`rows/stats.rs`). A table that never had a pass saved has no
-//! such page, and gathers its first as it always did (RULES.md D1092).
+//! such page, and gathers its first when asked (RULES.md D1092).
 //!
 //! The page is of any length (the pager's overflow) and holds what
 //! `image.rs` describes. A sample of the table's rows is among it, so it
 //! is sealed as the table's rows are, its page number the context, and
 //! freed with the table's other pages when the table is dropped. What
 //! cannot be sealed, its encodings not registered, or cannot be written
-//! as records, is saved empty; and a page empty, or one that cannot be
-//! opened or read, is read as no statistics, which the table then gathers
-//! again. No failure of statistics fails a table's opening.
+//! as records, is saved empty. A page empty, or one that cannot be opened
+//! or read, is read as no statistics, which the table then gathers again.
+//! No failure of statistics fails a table's opening.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
@@ -46,7 +46,7 @@ pub(in crate::engine::rows) struct Kept {
     format: RecordFormat,
     /// How the table's rows are sealed.
     sealing: Mutex<Arc<Sealing>>,
-    /// The statistics page, 0 while none is made; none once the table is
+    /// The statistics page, 0 while none is made. None once the table is
     /// dropped and the page freed.
     place: Mutex<Option<u64>>,
     /// The statistics page as the meta page names it, 0 for none.
@@ -62,7 +62,7 @@ impl TableFiles {
     ///
     /// # Errors
     ///
-    /// The buffer pool's: the checkpoint fails, and the statistics not
+    /// The buffer pool's. The checkpoint then fails, and the statistics not
     /// saved are saved by the next.
     pub(in crate::engine::rows) fn save_statistics(&self) -> Result<()> {
         let open: Vec<Arc<Kept>> = {
@@ -83,8 +83,8 @@ impl TableFiles {
 
 impl Kept {
     /// The place of the statistics of the table of meta page `meta` in
-    /// `files`, its records of `format`, its count of rows `counted`:
-    /// no page yet, sealed plainly until told (`seal_with`).
+    /// `files`, its records of `format`, its count of rows `counted`. It
+    /// has no page yet, and seals plainly until told (`seal_with`).
     pub(in crate::engine::rows) fn new(files: &TableFiles, meta: PageId, counted: &Arc<Counted>, format: &RecordFormat) -> Kept {
         Kept {
             pool: Arc::clone(&files.pool),
@@ -115,8 +115,8 @@ impl Kept {
     }
 
     /// The statistics page `page` holds, as the table's meta page names
-    /// it, of a table opened: none if it names none, or the page is
-    /// empty, or cannot be opened or read.
+    /// it, of a table opened. None if it names none, or the page is empty,
+    /// or cannot be opened or read.
     pub(in crate::engine::rows) fn load(&self, page: u64) -> Option<TableStats> {
         *lock_builtin(&self.place) = Some(page);
         self.named.store(page, Ordering::Release);
@@ -143,7 +143,7 @@ impl Kept {
         saved
     }
 
-    /// `save`'s work, of `stats`: nothing of a table dropped.
+    /// `save`'s work, of `stats`. Nothing of a table dropped.
     fn save_of(&self, stats: &TableStats) -> Result<()> {
         let mut place = lock(&self.place)?;
         let Some(at) = place.as_mut() else { return Ok(()) };
@@ -180,8 +180,8 @@ impl Kept {
         named.map(|()| page.0)
     }
 
-    /// Frees the page its statistics are saved in, of a table dropped;
-    /// saved no more.
+    /// Frees the page its statistics are saved in, of a table dropped,
+    /// whose statistics are saved no more.
     ///
     /// # Errors
     ///

@@ -1,4 +1,4 @@
-//! Row goals (RULES.md D552, `physical/goals.rs`): the first rows a FETCH
+//! Row goals (RULES.md D552, `physical/goals.rs`). The first rows a FETCH
 //! FIRST reads, passed through filters, joins that keep their left
 //! operand's order and streamed groupings to an ordered read below, which
 //! is then priced by the share of it read; and the rows each plan gives,
@@ -44,14 +44,14 @@ fn plan(g: &Session, sql: &str) -> String {
     shown.split("-- physical:").nth(1).unwrap_or(&shown).to_owned()
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7] [DESIGN] RULES.md D552: of
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7] [DESIGN] RULES.md D552. Of
 /// FETCH FIRST over ORDER BY of the key and a filter, the key's index is
 /// read in its order when the filter keeps most rows, so few are read
 /// before the first are found, and the rows are sorted when it keeps few;
 /// the rows are those the query asks either way.
 ///
-/// Decision: the goal divided by the filter's share of rows. The
-/// pair: a filter keeping all rows but one value's (the index, no sort)
+/// MC/DC of the decision, the goal divided by the filter's share of rows. The
+/// pair is a filter keeping all rows but one value's (the index, no sort)
 /// against one keeping a rare value's (a sort).
 #[test]
 fn a_goal_passes_through_a_filter() {
@@ -64,7 +64,7 @@ fn a_goal_passes_through_a_filter() {
     assert_eq!(rows(&g, "SELECT K FROM R WHERE X = 70 ORDER BY K FETCH FIRST 3 ROWS ONLY").unwrap(), ["70"]);
 }
 
-/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7] [DESIGN] RULES.md D552: of
+/// Verifies: [ISO/IEC 9075-2:2023 §7.17 GR7] [DESIGN] RULES.md D552. Of
 /// FETCH FIRST over ORDER BY of a join's left key, the goal passes to the
 /// left operand divided by the rows each of its rows is estimated to give,
 /// so it is read in the key's order and not sorted; and over a filter of

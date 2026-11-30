@@ -1,9 +1,9 @@
 //! \[EXTENSION\] The sums distances are made of, for two vectors of one
-//! element format: dense pairs through the database's kernels (FLOAT32,
-//! FLOAT16 and INT8, RULES.md D571) or the vector module's (`kernels.rs`,
-//! FLOAT64 and BINARY), and a
-//! sparse vector beside a dense or a sparse one by merging their indexes
-//! in `O(stored_a + stored_b)` (design document R4.2, R6.4), in `f64`.
+//! element format. Dense pairs are summed by the database's kernels for
+//! FLOAT32, FLOAT16 and INT8 (RULES.md D571), and by the vector module's
+//! (`kernels.rs`) for FLOAT64 and BINARY. A sparse vector beside a dense or
+//! a sparse one is summed in `f64` by merging their indexes in
+//! `O(stored_a + stored_b)` (design document R4.2, R6.4).
 
 use std::cmp::Ordering;
 
@@ -145,8 +145,8 @@ fn merged(term: Term, a: VectorRef<'_>, b: VectorRef<'_>) -> f64 {
     }
 }
 
-/// The L2 norm of `v`: the image's, but for FLOAT64, whose norm the
-/// image holds only to `f32` precision; summed on `kernels`.
+/// The L2 norm of `v`. It is the image's, but for FLOAT64, whose norm the
+/// image holds only to `f32` precision. That one is summed on `kernels`.
 pub(crate) fn norm(kernels: &dyn Kernels, v: VectorRef<'_>) -> f64 {
     match (v.element, v.norm) {
         (Element::Float64, _) | (_, None) => sum(kernels, Term::Dot, v, v).sqrt(),

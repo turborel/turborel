@@ -32,7 +32,7 @@ fn distinct_removes_duplicate_rows_5_25() {
     let db = setup();
     let s = db.session("APP");
     assert_eq!(rows(&s, "SELECT DISTINCT ID FROM U"), Ok(vec!["1".into()]));
-    assert_eq!(rows(&s, "SELECT ALL ID FROM U").map(|r| r.len()), Ok(2));
+    assert_eq!(rows(&s, "SELECT ALL ID FROM U"), Ok(vec!["1".into(), "1".into()]));
 }
 
 /// Verifies: [X3.135-1986 §5.11 GR7] for DISTINCT, nulls are duplicates of each other.
@@ -40,7 +40,7 @@ fn distinct_removes_duplicate_rows_5_25() {
 fn distinct_treats_nulls_as_duplicates_5_11() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §5.11 GR7] nulls are duplicates of each other for DISTINCT: rows 3 and 4 give one.
+    // [X3.135-1986 §5.11 GR7] nulls are duplicates of each other for DISTINCT, so rows 3 and 4 give one.
     s.run("INSERT INTO T (ID) VALUES (4)").unwrap();
     assert_eq!(rows(&s, "SELECT DISTINCT NAME FROM T WHERE ID > 2"), Ok(vec!["NULL".into()]));
 }
@@ -82,7 +82,7 @@ fn sum_keeps_the_scale_and_avg_adds_extra_scale_5_8() {
     let db = setup();
     let s = db.session("APP");
     // [X3.135-1986 §5.8 SR9b] SUM keeps the scale. AVG's scale is implementor-defined
-    // [SR9c]: the argument's plus AVG_EXTRA_SCALE.
+    // [SR9c], the argument's plus AVG_EXTRA_SCALE.
     let avg = |value: f64, scale: u32| format!("{value:.*}", usize::try_from(scale + AVG_EXTRA_SCALE).unwrap());
     assert_eq!(rows(&s, "SELECT AVG(AMT), AVG(ID), AVG(F) FROM T"), Ok(vec![format!("{},{},1.75E0", avg(3.75, 2), avg(2.0, 0))]));
 }
@@ -97,9 +97,9 @@ fn set_functions_of_no_rows_are_null_except_count_5_8() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 GR1a i, §6.5 GR2]; [X3.135-1986
-/// §5.25 GR1]: over a table that is not grouped and has no rows, a select
+/// §5.25 GR1]. Over a table that is not grouped and has no rows, a select
 /// list of set functions gives "a table consisting of 1 row", with DISTINCT
-/// before it or inside the set functions: a COUNT of the empty set 0, and
+/// before it or inside the set functions. A COUNT of the empty set is 0, and
 /// any other null. An empty base table, and rows WHERE removes; read by
 /// batches and row by row, alike.
 #[test]
@@ -120,7 +120,7 @@ fn distinct_set_functions_of_no_rows_give_one_row_7_9() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.5 F, SR1] a set function
-/// takes DISTINCT or ALL, or neither, before any value expression: COUNT of
+/// takes DISTINCT or ALL, or neither, before any value expression. COUNT of
 /// one counts its values not null, which SQL-86 does not allow
 /// [X3.135-1986 §5.8 F]; only COUNT takes *.
 #[test]
@@ -165,7 +165,7 @@ fn where_has_no_set_function_5_21() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §6.11, §7.9] a DISTINCT set
 /// function may have dyadic operators around it, and a query specification
-/// any number of DISTINCTs: restrictions of SQL-86 [X3.135-1986 §5.9 SR1,
+/// any number of DISTINCTs. These are restrictions of SQL-86 [X3.135-1986 §5.9 SR1,
 /// §5.25 SR5] that SQL-92 keeps for Intermediate SQL alone [§7.9,
 /// Leveling Rules].
 #[test]
@@ -231,7 +231,7 @@ fn a_grouped_select_list_has_only_grouping_columns_5_25() {
 fn rows_group_only_when_every_grouping_column_agrees_5_22() {
     let db = grouping_rows();
     let s = db.session("APP");
-    // Two grouping columns: rows group only when both agree (nulls together).
+    // With two grouping columns, rows group only when both agree (nulls together).
     assert_eq!(rows(&s, "SELECT NAME, AMT, COUNT(*) FROM T WHERE NAME IS NULL GROUP BY NAME, AMT"), Ok(vec!["NULL,NULL,2".into()]));
     let mut ann = rows(&s, "SELECT NAME, AMT, COUNT(*) FROM T WHERE NAME = 'ANN' GROUP BY NAME, AMT").unwrap();
     ann.sort();
@@ -251,22 +251,22 @@ fn a_grouping_column_must_exist_5_22() {
 fn having_without_group_by_makes_one_group_5_23() {
     let db = grouping_rows();
     let s = db.session("APP");
-    // HAVING without GROUP BY: all of R is one group [X3.135-1986 §5.23 GR1].
+    // Under HAVING without GROUP BY, all of R is one group [X3.135-1986 §5.23 GR1].
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T HAVING COUNT(*) > 3"), Ok(vec!["5".into()]));
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §7.9 GR1b i, §7.8 GR1-GR2, §7.7 GR1]
 /// a grouped table of 0 groups gives an empty table, even when the select
-/// list has only set functions: HAVING that removes the single group
+/// list has only set functions. HAVING that removes the single group
 /// HAVING alone makes, and GROUP BY of no rows, give no row; the single
 /// group of no rows that HAVING keeps gives its row.
-/// Regression test (R-TEST-7): each of these once gave one row of the set
+/// Regression test (R-TEST-7). Each of these once gave one row of the set
 /// functions' values of no rows, by SQL-86's §5.25 GR3 read literally.
 #[test]
 fn zero_groups_give_no_row_7_9() {
     let db = grouping_rows();
     let s = db.session("APP");
-    // [ISO/IEC 9075:1992 §7.8 GR1-GR2] T is one group, which HAVING removes: 0 groups.
+    // [ISO/IEC 9075:1992 §7.8 GR1-GR2] T is one group, which HAVING removes, leaving 0 groups.
     assert_eq!(rows(&s, "SELECT COUNT(*) FROM T HAVING COUNT(*) > 99"), Ok(vec![]));
     // [ISO/IEC 9075:1992 §7.7 GR1] no rows partition into no groups.
     assert_eq!(rows(&s, "SELECT COUNT(*), MAX(ID) FROM T WHERE ID > 99 GROUP BY NAME"), Ok(vec![]));
@@ -305,7 +305,7 @@ fn order_by_sorts_by_its_keys_8_3() {
 fn nulls_sort_on_one_side_8_3() {
     let db = setup();
     let s = db.session("APP");
-    // [X3.135-1986 §8.3 GR3b vii] where nulls sort is implementor-defined: NULLS_SORT_HIGH.
+    // [X3.135-1986 §8.3 GR3b vii] where nulls sort is implementor-defined, and is NULLS_SORT_HIGH.
     let ascending: Vec<String> = if NULLS_SORT_HIGH {
         vec!["ANN   ".into(), "BOB   ".into(), "NULL".into()]
     } else {
@@ -361,8 +361,9 @@ fn union_removes_duplicates_and_union_all_keeps_them_8_3() {
     let db = setup();
     let s = db.session("APP");
     // [X3.135-1986 §8.3 GR2b] UNION removes duplicates, UNION ALL keeps them.
-    assert_eq!(rows(&s, "SELECT ID FROM T UNION SELECT ID FROM T").map(|r| r.len()), Ok(3));
-    assert_eq!(rows(&s, "SELECT ID FROM T UNION ALL SELECT ID FROM T").map(|r| r.len()), Ok(6));
+    assert_eq!(rows(&s, "SELECT ID FROM T UNION SELECT ID FROM T ORDER BY ID"), Ok(["1", "2", "3"].map(String::from).to_vec()));
+    let all = rows(&s, "SELECT ID FROM T UNION ALL SELECT ID FROM T ORDER BY ID");
+    assert_eq!(all, Ok(["1", "1", "2", "2", "3", "3"].map(String::from).to_vec()));
     assert_eq!(
         rows(&s, "SELECT ID FROM T WHERE ID = 1 UNION (SELECT ID FROM U UNION ALL SELECT ID FROM T WHERE ID > 2) ORDER BY 1 DESC"),
         Ok(vec!["3".into(), "1".into()])

@@ -1,8 +1,8 @@
 //! The well-known text representation of a spatial reference system, the
 //! `<spatial reference system>` of ISO/IEC 13249-3:2016 (DIS, SC32 N2593)
-//! §14.1.9: reading it into a [`CoordinateSystem`] and writing one back
-//! in canonical form, the pair the ST_WellKnownText transform group of
-//! §14.1.8 is made of.
+//! §14.1.9. This module reads it into a [`CoordinateSystem`] and writes
+//! one back in canonical form, the pair the ST_WellKnownText transform
+//! group of §14.1.8 is made of.
 //!
 //! Reading goes in two steps. The text is first read as a tree of items,
 //! each a keyword and its delimited, comma-separated arguments, so the
@@ -19,7 +19,7 @@ use super::number;
 
 pub use write::write;
 
-// The key words of §14.1.9 Description 1c, then the \[EXTENSION\] items.
+// The key words of §14.1.9 Description 1c, then the [EXTENSION] items.
 
 /// PROJCS, a `<projected cs>`.
 pub const PROJCS: &str = "PROJCS";
@@ -57,8 +57,9 @@ pub(crate) const DIRECTIONS: [(&str, Direction); 7] = [
     ("OTHER", Direction::Other),
 ];
 
-/// The deepest nesting of items the grammar produces is PROJCS, GEOGCS,
-/// DATUM, SPHEROID, AUTHORITY; a deeper text is refused before any
+/// The bound on the depth of nested items. The deepest nesting the grammar
+/// produces is five items, PROJCS, GEOGCS, DATUM, SPHEROID and AUTHORITY,
+/// and one more level is allowed. A deeper text is refused before any
 /// recursion can exhaust the stack (RULES.md R-CF-6).
 const MAX_DEPTH: usize = 6;
 
@@ -100,7 +101,7 @@ enum Token {
     Comma,
 }
 
-/// An item: its key word, upper case, and its arguments.
+/// An item, of its key word, upper case, and its arguments.
 #[derive(Debug)]
 struct Node {
     keyword: String,
@@ -172,8 +173,8 @@ struct Reader {
 }
 
 impl Reader {
-    /// An item: a key word, a `<left delimiter>`, arguments separated by
-    /// `<comma>`s and the matching `<right delimiter>`.
+    /// An item. It is a key word, a `<left delimiter>`, arguments separated
+    /// by `<comma>`s and the matching `<right delimiter>`.
     fn node(&mut self, depth: usize) -> Outcome<Node> {
         let Some(Token::Word(keyword)) = self.tokens.next() else {
             return Err(Fault::text("[ISO/IEC 13249-3:2016 §14.1.9] a key word was expected"));

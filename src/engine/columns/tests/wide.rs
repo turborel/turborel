@@ -49,11 +49,11 @@ fn shown(values: &[Value]) -> Vec<String> {
 }
 
 /// Verifies: [DESIGN] RULES.md D1287, a chunk of 16-byte fields read as
-/// integers: fixed fields, a constant, a constant of nulls only and a
-/// dictionary, each of values 64 bits hold, the least and the greatest of
-/// them among them, give of a range of positions, whole and in part, and
-/// of each position alone, the values read one at a time, nulls as nulls;
-/// and a constant gives where its run ends.
+/// integers. Fixed fields, a constant, a constant of nulls only and a
+/// dictionary are each of values 64 bits hold, the least and the greatest
+/// of them among them. Each gives of a range of positions, whole and in
+/// part, and of each position alone, the values read one at a time, nulls
+/// as nulls. A constant gives where its run ends.
 #[test]
 fn chunks_of_wide_fields_give_their_integers() {
     let (least, most) = (i128::from(i64::MIN), i128::from(i64::MAX));
@@ -85,13 +85,13 @@ fn chunks_of_wide_fields_give_their_integers() {
 }
 
 /// Verifies: [DESIGN] RULES.md D1287, what a chunk of 16-byte fields
-/// refuses: one value past 64 bits, the first past the greatest, the first
-/// below the least, and one whose low 64 bits are 0 or a small number,
-/// keeps fixed fields, a dictionary and a constant from being read as
-/// integers, in a range, alone and as a run, so none is cut to 64 bits;
-/// the values still read one at a time. MC/DC of the fit, the high half
-/// being the low half's sign: a value 64 bits hold (read) against each of
-/// these (refused).
+/// refuses. One value past 64 bits keeps fixed fields, a dictionary and a
+/// constant from being read as integers, in a range, alone and as a run,
+/// so none is cut to 64 bits. That value is the first past the greatest,
+/// the first below the least, or one whose low 64 bits are 0 or a small
+/// number. The values still read one at a time. MC/DC of the fit, the high
+/// half being the low half's sign, is a value 64 bits hold (read) against
+/// each of these (refused).
 #[test]
 fn a_value_past_64_bits_is_not_read_as_an_integer() {
     let (least, most) = (i128::from(i64::MIN), i128::from(i64::MAX));

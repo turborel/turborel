@@ -1,8 +1,8 @@
 //! [ISO/IEC 13249-3:2016 (DIS, SC32 N2593) §8.7.2 and §9.2.2 Description
 //! 1 to 8] The constructors of a compound surface and a B-rep solid of a
 //! representation. A CHARACTER LARGE OBJECT is read as GML if it holds an
-//! XML element, the text beginning with `<`, and as well-known text else;
-//! a BINARY LARGE OBJECT as well-known binary. Each is the type's
+//! XML element, the text beginning with `<`, and as well-known text else.
+//! A BINARY LARGE OBJECT is read as well-known binary. Each is the type's
 //! FromText, FromWKB or FromGML function, given the reference systems
 //! last where the text may be GML.
 
@@ -62,7 +62,7 @@ fn is_gml(v: &Value) -> Result<bool> {
 }
 
 /// The value of type `target` the representation first of `args` gives,
-/// the SRID after it if given; none if the first argument is no
+/// with the SRID after it if given. It is none if the first argument is no
 /// representation.
 ///
 /// # Errors
@@ -79,7 +79,7 @@ pub fn read(target: Kind, args: &[Value]) -> Result<Option<Value>> {
     } else {
         Format::Text
     };
-    // A text's call is given the reference systems last; only GML reads them.
+    // A text's call is given the reference systems last. Only GML reads them.
     let given = if format == Format::Text { args.split_last().map_or(args, |(_, rest)| rest) } else { args };
     let all = CONSTRUCTORS.iter().chain(&MORE_CONSTRUCTORS);
     let Some(f) = all.into_iter().find(|c| c.target == target && c.format == format) else { return Ok(None) };

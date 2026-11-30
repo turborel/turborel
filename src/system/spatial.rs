@@ -247,7 +247,6 @@ fn linear_referencing_sizings() -> [(&'static str, Option<i64>, &'static str); 1
     use crate::spatial::lr::sql::{CONSTRAINT_LENGTH, FEATURE_ID_LENGTH, LRM_NAME_LENGTH, MAX_ARRAY, TOPO_OR_NET_NAME_LENGTH};
     let text = i64::try_from(crate::spatial::lr::MAX_TEXT).unwrap_or(0);
     let topology = i64::try_from(crate::spatial::topology::sql::MAX_TOPOLOGY_NAME).unwrap_or(0);
-    let position_exps = i64::try_from(crate::spatial::lr::MAX_POSITION_EXPS).unwrap_or(0);
     [
         ("ST_MaxConstraintArrayElements", Some(i64::from(MAX_ARRAY)), "the constraints of an LRM"),
         ("ST_MaxConstraintLength", Some(i64::from(CONSTRAINT_LENGTH)), "the characters of an LRM's constraint"),
@@ -255,7 +254,7 @@ fn linear_referencing_sizings() -> [(&'static str, Option<i64>, &'static str); 1
         ("ST_MaxLRAsGML", Some(text), "the characters of a linear referencing value's GML"),
         ("ST_MaxLRAsText", Some(text), "the characters of a linear referencing value's well-known text"),
         ("ST_MaxLRMNameLength", Some(i64::from(LRM_NAME_LENGTH)), "the characters of an LRM's name"),
-        ("ST_MaxPositionExpArrayElements", Some(position_exps), "the position expressions ST_TranslateToInstance returns"),
+        ("ST_MaxPositionExpArrayElements", Some(i64::from(MAX_ARRAY)), "the position expressions ST_TranslateToInstance returns"),
         ("ST_MaxReferentArrayElements", Some(i64::from(MAX_ARRAY)), "the referents of a feature"),
         ("ST_MaxStartValueArrayElements", Some(i64::from(MAX_ARRAY)), "the start values of a linear element"),
         ("ST_MaxTopologyName", Some(topology), "the characters of a topology's name"),

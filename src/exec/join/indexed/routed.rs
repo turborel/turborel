@@ -46,7 +46,7 @@ pub(super) fn opened(db: &Db, table: &QualifiedName, index: &str) -> Result<Opti
     if !p.is_partitioned(table) {
         return Ok(None);
     }
-    let storage: Arc<dyn TableStorage> = Arc::new(Dispatched::of(db, table));
+    let storage: Arc<dyn TableStorage> = Arc::new(Dispatched::of(db, table)?);
     if is_global_index(index) {
         let ix = db.catalog.index(index).ok_or_else(|| missing(index))?;
         return Ok(Some((storage, Arc::clone(db.index_of(index)?), ix.key_shape(), None)));

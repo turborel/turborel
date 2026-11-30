@@ -727,6 +727,15 @@ the standard say which columns are, and Turborel knows these:
   NATURAL or USING join's common column is one of them.
 - A view, a derived table and a WITH query keep what their query decides,
   and EXCEPT keeps its first operand's, INTERSECT both's, UNION nothing.
+- A column such a query computes is decided by the columns its expression
+  reads, if the expression is deterministic. A subquery is, unless it
+  holds a potential source of non-determinism, something whose value may
+  depend on which rows are read first. Those are OFFSET and FETCH FIRST,
+  ANY_VALUE, ARRAY_AGG and LISTAGG, ROW_NUMBER, NTILE, LEAD, LAG,
+  FIRST_VALUE, LAST_VALUE, NTH_VALUE and a window of ROWS, MAX and MIN of
+  a character string, a user-defined type or a datetime with time zone,
+  DISTINCT, UNION, EXCEPT, INTERSECT and grouping of one, a function NOT
+  DETERMINISTIC, and a view or WITH query that holds one.
 
 A column grouped with COLLATE decides nothing. Of grouping sets, a column
 must be dependent on each set's columns. DEPT is the key of DEPT, so it
@@ -748,6 +757,28 @@ SELECT ID, NAME, SALARY FROM STAFF GROUP BY ID HAVING SALARY > 6000;
             1 | Ada                            |     7200.00
             2 | Grace                          |     8100.00
 (2 rows)
+```
+
+Of a derived table, the title of each row's department, read by a
+subquery, is decided by DEPT, which ID decides. The greatest title is
+not, as MAX of a character string chooses one of strings equal but for
+their trailing spaces:
+
+```sql
+SELECT T.ID, T.TITLE FROM (SELECT ID, (SELECT D.TITLE FROM DEPT D WHERE D.DEPT = S.DEPT) AS TITLE FROM STAFF S) AS T
+    GROUP BY T.ID ORDER BY T.ID;
+SELECT T.ID, T.TITLE FROM (SELECT ID, (SELECT MAX(TITLE) FROM DEPT) AS TITLE FROM STAFF) AS T GROUP BY T.ID;
+```
+
+```
+           ID | TITLE
+--------------+----------------------
+            1 | Engineering
+            2 | Engineering
+            3 | NULL
+            4 | NULL
+(4 rows)
+turborel: SQLCODE -103 (SQLSTATE 42000): outside a set function, a grouped query may only reference grouping columns and columns functionally dependent on them (found T.TITLE) [X3.135-1986 §5.25 SR7; ISO/IEC 9075-2:2023 §6.7 SR8] (at character 13)
 ```
 
 A grouping column that the other grouping columns decide adds nothing to

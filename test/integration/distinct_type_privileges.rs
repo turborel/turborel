@@ -1,7 +1,7 @@
 //! USAGE on a distinct type and EXECUTE on its functions [ISO/IEC
-//! 9075-2:2023 §12.2, §12.3, §12.7, §10.6; RULES.md D69]: granted, with
-//! and without the grant option, and revoked, RESTRICT refusing what would
-//! be abandoned (2B000) and CASCADE dropping it.
+//! 9075-2:2023 §12.2, §12.3, §12.7, §10.6; RULES.md D69]. They are granted,
+//! with and without the grant option, and revoked. RESTRICT refuses what
+//! would be abandoned (2B000), and CASCADE drops it.
 
 use turborel::db::{Database, Session};
 use turborel::error::Code;
@@ -37,9 +37,9 @@ fn granted() -> (Database, Session, Session) {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.3 SR4a, SR4c, SR4d; §10.6 SR1,
 /// SR3c; §6.1 AR1] USAGE is granted on a type and EXECUTE on a function,
-/// by its specific name or its name and parameters' types; the type is
-/// then named, and the function invoked, by the grantee. Refused: a type
-/// or specific name not there, a name designating more than one function,
+/// by its specific name or its name and parameters' types. The grantee then
+/// names the type and invokes the function. A type or specific name not
+/// there is refused. So are a name designating more than one function,
 /// UNDER on a distinct type, another privilege on a type, and EXECUTE on a
 /// table.
 #[test]
@@ -74,9 +74,9 @@ fn usage_and_execute_granted_12_3() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.2 GR, §12.3] a privilege is granted
-/// on by one who holds it grantably alone: B, holding USAGE and EXECUTE
-/// with no grant option, grants nothing (01007); holding them WITH GRANT
-/// OPTION, grants them to C.
+/// on by one who holds it grantably alone. B, holding USAGE and EXECUTE
+/// with no grant option, grants nothing (01007). Holding them WITH GRANT
+/// OPTION, B grants them to C.
 #[test]
 fn granted_on_with_the_grant_option_12_2() {
     let (db, a, b) = granted();
@@ -128,8 +128,8 @@ fn revoke_restrict_and_cascade_12_7() {
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12z, §11.23 SR4] a REVOKE or a
 /// DROP TYPE with CASCADE that would drop every column of a table is
 /// refused before it drops any, the transaction left as it was.
-/// Regression: the other columns were dropped first and the transaction
-/// doomed, a query in it reading no rows of their table.
+/// Regression test (R-TEST-7). The other columns were dropped first and
+/// the transaction doomed, so a query in it read no rows of their table.
 #[test]
 fn every_column_of_a_table_is_not_dropped_11_23() {
     let (_db, a, b) = granted();
@@ -148,10 +148,10 @@ fn every_column_of_a_table_is_not_dropped_11_23() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §12.7 GR12, GR12h ii] REVOKE CASCADE
-/// takes what was granted on with the privilege revoked: B's grant to C,
-/// and C's column of the type. MC/DC of the grant option: of GRANT OPTION
-/// FOR alone, B keeps USAGE and C loses it; of the privilege, B loses it
-/// too.
+/// takes what was granted on with the privilege revoked. That is B's grant
+/// to C, and C's column of the type. MC/DC of the grant option follows. Of
+/// GRANT OPTION FOR alone, B keeps USAGE and C loses it. Of the privilege,
+/// B loses it too.
 #[test]
 fn revoke_takes_what_was_granted_on_12_7() {
     let (db, a, b) = granted();

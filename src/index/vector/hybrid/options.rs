@@ -1,7 +1,7 @@
 //! \[EXTENSION\] A hybrid index's options (RULES.md D41) and locator, and
 //! the descriptors of its two parts. HYBRID.VECTOR_METHOD names the
 //! method of its vector part, HNSW by default (the vector design document
-//! R10.2), or IVF, DISKANN or INVERTED; each other option is a full-text
+//! R10.2), or IVF, DISKANN or INVERTED. Each other option is a full-text
 //! or vector method's own, read by its part as that method reads it.
 
 use crate::bytes::{Put, Reader};
@@ -26,22 +26,30 @@ const MODES: [&str; 2] = ["SYNC", "ASYNC"];
 /// \[EXTENSION\] The option of where an index that embeds its text is in
 /// making or dropping what it keeps beside it, which it sets itself.
 pub const STATE_OPTION: &str = "HYBRID.STATE";
-/// Its states: READY, the default, then being made and being dropped.
-pub const STATES: [&str; 3] = ["READY", "BUILDING", "DROPPING"];
-/// The suffixes of the names of what such an index keeps beside it, in
-/// its table's schema: its table of chunks, the pipeline that fills it,
-/// and the vector index of the chunks' embeddings.
+/// The state of such an index whose chunks are made, the default.
+pub const READY: &str = "READY";
+/// The state of such an index while it makes its chunks.
+pub const BUILDING: &str = "BUILDING";
+/// The state of such an index while it drops what it keeps.
+pub const DROPPING: &str = "DROPPING";
+/// Its states, READY first.
+pub const STATES: [&str; 3] = [READY, BUILDING, DROPPING];
+/// The suffix of the name of the table of chunks such an index keeps
+/// beside it, in its table's schema.
 pub const CHUNKS_SUFFIX: &str = "_CHUNKS";
+/// The suffix of the name of the pipeline that fills the table of chunks.
 pub const PIPELINE_SUFFIX: &str = "_PIPELINE";
+/// The suffix of the name of the vector index of the chunks' embeddings.
 pub const VECTORS_SUFFIX: &str = "_VECTORS";
 /// The most characters of a model's name or a chunking.
 const MOST_TEXT: usize = 1024;
 /// The methods the vector part may be of, as the option names them.
 const VECTOR_METHODS: [&str; 4] = ["HNSW", "IVF", "DISKANN", "INVERTED"];
-/// [R10.2] The vector part's method by default: HNSW.
+/// The vector part's method by default, HNSW (R10.2).
 const DEFAULT_VECTOR_METHOD: &str = "HNSW";
-/// The format of a locator: the format, the text part's locator's length,
-/// then the text part's locator and the vector part's.
+/// The version of a locator's format. A locator is the version, the text
+/// part's locator's length, then the text part's locator and the vector
+/// part's.
 const LOCATOR_VERSION: u8 = 1;
 
 /// The option the method declares of its own.
@@ -53,8 +61,8 @@ fn own() -> TableOption {
     )
 }
 
-/// The options the method declares: its vector part's method, and those
-/// of an index that embeds its text
+/// The options the method declares. They are its vector part's method, and
+/// those of an index that embeds its text
 /// (`db/index_statements/hybrid_embedded.rs`).
 pub(super) fn declared() -> Vec<TableOption> {
     let text = |name: &'static str, help: &'static str| {
@@ -70,7 +78,7 @@ pub(super) fn declared() -> Vec<TableOption> {
             "SYNC to embed a chunk as it is written, ASYNC after commit, if the index embeds its text (R12.6).",
         ),
         TableOption::new(
-            (STATE_OPTION, Kind::Choice(&STATES), Value::Char(STATES[0].into())),
+            (STATE_OPTION, Kind::Choice(&STATES), Value::Char(READY.into())),
             Rebuild::No,
             "READY, or BUILDING or DROPPING while an index that embeds its text makes or drops its chunks; set by the index alone.",
         ),
@@ -104,8 +112,8 @@ pub(super) fn vector_method(desc: &IndexDesc) -> &'static str {
 }
 
 /// The descriptor of the part of `desc` on its key column `at`, of
-/// `method`: the options of the method's group, no nulls held, as each
-/// part holds the keys of its own column alone.
+/// `method`. It takes the options of the method's group and holds no
+/// nulls, as each part holds the keys of its own column alone.
 fn part(desc: &IndexDesc, at: usize, method: &str) -> IndexDesc {
     let group = format!("{}.", method.to_ascii_uppercase());
     let options = desc.options.iter().filter(|(name, _)| name.starts_with(&group)).cloned().collect();
@@ -136,7 +144,7 @@ pub(super) fn locator(text: &[u8], vector: &[u8]) -> Vec<u8> {
     out
 }
 
-/// The parts' locators a locator holds: the text part's, the vector part's.
+/// The parts' locators a locator holds, the text part's and the vector part's.
 ///
 /// # Errors
 ///

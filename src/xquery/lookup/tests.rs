@@ -3,7 +3,7 @@
 use super::super::testing::compile_with;
 
 /// The lookup `text` reduces to, as EXPLAIN shows it, and whether it
-/// raises no error; none if it reduces to none.
+/// raises no error. It is none if the query reduces to none.
 fn reduced(text: &str) -> Option<(String, bool)> {
     let query = compile_with(text, &[]).unwrap();
     query.reduced().map(|r| (r.query.to_string(), r.raise_free))
@@ -13,7 +13,7 @@ fn reduced(text: &str) -> Option<(String, bool)> {
 /// §3.2, §3.2.4] RULES.md D106: paths of child, descendant and attribute
 /// steps over names and `*`, from the context item or `/`, `//` and
 /// `self::node()` among them, reduce to the lookup of their steps, which
-/// raises no error; a name in a namespace keeps it.
+/// raises no error. A name in a namespace keeps it.
 #[test]
 fn paths_reduce() {
     for (text, lookup) in [
@@ -35,11 +35,12 @@ fn paths_reduce() {
 
 /// Verifies: [EXTENSION] [XQuery §3.2.2, §3.5.1, §3.5.2] RULES.md D15,
 /// D106: a predicate of the last step, a relative path or its comparison
-/// with a literal, continues the lookup: a general comparison with a
-/// string is its comparison, raising no error; with a number too, which
-/// may raise; a value comparison, or one with another literal, leaves
-/// the path alone, and may raise; a string compared by another collation
-/// leaves the path alone, raising none.
+/// with a literal, continues the lookup. A general comparison with a
+/// string is the lookup's comparison and raises no error. One with a
+/// number is too, and it may raise. A value comparison leaves the path
+/// alone and may raise. A comparison with another literal reduces to none.
+/// A string compared by another collation leaves the path alone and raises
+/// none.
 #[test]
 fn predicates_reduce() {
     for (text, lookup, free) in [
@@ -69,8 +70,8 @@ fn predicates_reduce() {
 }
 
 /// The query `text` reduces to, whether it raises no error, whether it is
-/// exact, and the places of its lookups that may raise; none if it
-/// reduces to none.
+/// exact, and the places of its lookups that may raise. It is none if the
+/// query reduces to none.
 fn exactly(text: &str) -> Option<(String, bool, bool, Vec<usize>)> {
     let query = compile_with(text, &[]).unwrap();
     query.reduced().map(|r| (r.query.to_string(), r.raise_free, r.exact, r.raising))
@@ -78,13 +79,13 @@ fn exactly(text: &str) -> Option<(String, bool, bool, Vec<usize>)> {
 
 /// Verifies: [EXTENSION] [XQuery §3.2.2, §3.6] [Pal et al. §3.1.2]
 /// RULES.md D15, D106: a predicate of a step before the last, a relative
-/// path or its comparison, is a filter of that step's node, of any step,
-/// as many as there are, each conjunct of `and` one, and the reduction is
-/// exact if every comparison is kept, none raises, and each filter's
-/// anchor is fixed, of child steps after it or before it; a comparison
-/// with a number, or a value comparison, of a filter, is of a lookup that
-/// may raise; a predicate of `.` of a step before the last reduces to
-/// none.
+/// path or its comparison, is a filter of that step's node. Any step may
+/// have filters, as many as there are, and each conjunct of `and` is one.
+/// The reduction is exact if every comparison is kept, none raises, and
+/// each filter's anchor is fixed by child steps after it or before it. A
+/// comparison with a number, or a value comparison, in a filter makes its
+/// lookup one that may raise. A predicate of `.` of a step before the last
+/// reduces to none.
 #[test]
 fn predicates_of_steps_are_filters() {
     let unicode = "declare default collation 'urn:turborel:collation:UNICODE';";
@@ -128,10 +129,10 @@ fn a_querys_lookups_are_its_own_and_its_filters() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-14:2006 draft §8.4 GR2] RULES.md
-/// D106: a query of any other shape reduces to none: a comparison, whose
-/// value is never empty; a step of a kind test not last; a positional
-/// predicate, or one of `or`; a wildcard of a part of a name;
-/// a prolog's variable or function; `/` alone, `.`, or a path ending at
+/// D106: a query of any other shape reduces to none. Such shapes are a
+/// comparison, whose value is never empty, a step of a kind test not last,
+/// a positional predicate or one of `or`, a wildcard of a part of a name,
+/// a prolog's variable or function, `/` alone, `.`, and a path ending at
 /// `//`.
 #[test]
 fn other_queries_reduce_to_none() {
@@ -167,17 +168,17 @@ fn other_queries_reduce_to_none() {
 }
 
 /// Verifies: [EXTENSION] [XQuery §3.2.1.1, §3.2.1.2, §3.2.4] [Pal et al.
-/// §2.2, §3.1.2] RULES.md D106: steps of other axes reduce: `self` of a
-/// name narrows the step before's name, or from the item after `//` is
-/// `descendant`, as is `descendant-or-self` of a name from the item;
-/// `element()` and `attribute()` of a name are its name test; `parent`
-/// takes back a child or attribute step, a condition of the step before,
-/// and after a descendant step, last, is the path before; each exactly;
-/// a last `ancestor` or `ancestor-or-self` of a name a step reaches is
-/// the path, exactly, of another, the path and its relation, exactly, as
-/// are `following`, `preceding` and their siblings of a name, the last
-/// step's predicates then filters of its node; a last kind test is the
-/// path before, not exactly.
+/// §2.2, §3.1.2] RULES.md D106: steps of other axes reduce. `self` of a
+/// name narrows the step before's name, and from the item after `//` it is
+/// `descendant`, as is `descendant-or-self` of a name from the item.
+/// `element()` and `attribute()` of a name are its name test. `parent`
+/// takes back a child or attribute step as a condition of the step before.
+/// After a descendant step a last `parent` is the path before. Each of
+/// these is exact. A last `ancestor` or `ancestor-or-self` of a name a step
+/// reaches is the path, exactly. Of another name it is the path and its
+/// relation, exactly, as are `following`, `preceding` and their siblings
+/// of a name. The last step's predicates are then filters of its node. A
+/// last kind test is the path before, not exactly.
 #[test]
 fn steps_of_other_axes_reduce() {
     for (text, lookup, exact) in [

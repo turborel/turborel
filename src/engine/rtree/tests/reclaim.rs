@@ -1,5 +1,5 @@
-//! Reclamation: emptied and under-full leaves taken out or merged, their
-//! pages freed and reused, while scans neither miss nor repeat an entry.
+//! Reclamation. Emptied and under-full leaves are taken out or merged,
+//! their pages freed and reused, while scans neither miss nor repeat an entry.
 
 use super::*;
 
@@ -16,7 +16,7 @@ fn remove_left(tree: &RTree, range: std::ops::Range<u32>, x: f64) -> BTreeSet<u6
     removed
 }
 
-/// Verifies: [DESIGN] D139: deletes that empty leaves or leave them under
+/// Verifies: [DESIGN] D139. Deletes that empty leaves or leave them under
 /// two fifths full take them out or merge them; the leaf level then holds
 /// fewer nodes, every remaining entry is found once, and windows match an
 /// exhaustive search.
@@ -41,7 +41,7 @@ fn emptied_and_sparse_leaves_are_taken_out() {
     assert_eq!(ids(&tree, Some(window)), expected);
 }
 
-/// Verifies: [DESIGN] D139: pages of reclaimed leaves are freed once no
+/// Verifies: [DESIGN] D139. Pages of reclaimed leaves are freed once no
 /// operation holds them, and inserts afterwards reuse them, so refilling the
 /// tree allocates no more pages than it first took.
 #[test]
@@ -61,7 +61,7 @@ fn reclaimed_pages_are_reused() {
     assert_eq!(ids(&tree, None), (0..20_000).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: a scan paused partway while deletes empty and
+/// Verifies: [DESIGN] D139. A scan paused partway while deletes empty and
 /// merge leaves both behind and ahead of it returns every entry held
 /// throughout exactly once, and no entry twice. Its pin keeps the retired
 /// leaves' pages until it is dropped; freeing them at once would hand the
@@ -106,7 +106,7 @@ fn churn(tree: &RTree, writer: u32) {
     }
 }
 
-/// Verifies: [DESIGN] D139: scans on other threads, while writers remove
+/// Verifies: [DESIGN] D139. Scans on other threads, while writers remove
 /// and reinsert rows so leaves empty, merge and split again, return every
 /// row never removed exactly once each time; rows changed meanwhile are
 /// optional to a scan, however the threads are
@@ -143,8 +143,8 @@ fn concurrent_scans_neither_miss_nor_repeat_during_reclamation() {
     assert_eq!(ids(&tree, None), stable.into_iter().collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: a leaf retired by a merge refuses writers.
-/// an insert or remove that reaches it starts again from the root and
+/// Verifies: [DESIGN] D139. A leaf retired by a merge refuses writers.
+/// An insert or remove that reaches it starts again from the root and
 /// changes the merged leaf, so no change lands in an unreachable page.
 #[test]
 fn writers_never_change_a_retired_leaf() {
@@ -162,7 +162,7 @@ fn writers_never_change_a_retired_leaf() {
     assert_eq!(ids(&tree, None), (0..2_000).collect::<Vec<_>>());
 }
 
-/// Verifies: [DESIGN] D139: split stamps come from the meta page's
+/// Verifies: [DESIGN] D139. Split stamps come from the meta page's
 /// counter, so after splits, merges and freed pages allocated again no two
 /// live nodes share a stamp, and a tree opened again gives stamps past
 /// every one it holds. A stamp repeated would let a scan stop before

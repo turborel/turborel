@@ -1,16 +1,17 @@
-//! \[EXTENSION\] Assertions [ISO/IEC 9075:1992 §4.10.4, §11.34, §11.35]: a
-//! constraint of a schema, on no table, not satisfied if and only if its
-//! search condition is false.
+//! \[EXTENSION\] Assertions [ISO/IEC 9075:1992 §4.10.4, §11.34, §11.35]. An
+//! assertion is a constraint of a schema, on no table, not satisfied if and
+//! only if its search condition is false.
 //!
 //! An assertion is bound as the query `SELECT 1 FROM (VALUES (1)) AS
-//! ASSERTED (ONE) WHERE NOT (condition)`, as its schema's owner, as a constraint
-//! (`Purpose::Constraint`): REFERENCES on what it reads [AR2], no
-//! authorization identifier [SR6], nothing possibly non-deterministic
-//! [SR8]. A row of it is the assertion broken. It is checked at the end
-//! of each statement that changes a table it reads, as the constraints of
-//! a table are (`db/integrity.rs`), or at commit if deferred; and as it is
-//! defined. Checked at a statement's end, it is checked from the rows the
-//! statement changed where its form allows (`assertions/changes.rs`).
+//! ASSERTED (ONE) WHERE NOT (condition)`, as its schema's owner, as a
+//! constraint (`Purpose::Constraint`). So it needs REFERENCES on what it
+//! reads [AR2], and holds no authorization identifier [SR6] and nothing
+//! possibly non-deterministic [SR8]. A row of it is the assertion broken.
+//! It is checked as it is defined, and at the end of each statement that
+//! changes a table it reads, as the constraints of a table are
+//! (`db/integrity.rs`), or at commit if deferred. At a statement's end it
+//! is checked from the rows the statement changed where its form allows
+//! (`assertions/changes.rs`).
 
 mod changes;
 mod delta;
@@ -48,17 +49,17 @@ fn broken(name: &QualifiedName) -> SqlError {
 
 impl State {
     /// [ISO/IEC 9075:1992 §11.34] CREATE ASSERTION `a`, its names in schema
-    /// `schema`: to be checked as its statement ends (`Defined::asserted`).
+    /// `schema`, to be checked as its statement ends (`Defined::asserted`).
     /// If it keeps totals, their table is made, of what `made` holds for
     /// it, if given, and the tables it reads are held exclusive, so none
     /// changes uncounted before it is published (`assertions/kept.rs`).
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 for a Syntax Rule it breaks: no schema, a constraint of
-    /// its name [SR2, SR7], a temporary table read [SR5], or a CHECK's
-    /// rules [SR4, SR6, SR8]; -104 for REFERENCES its schema's owner lacks
-    /// [AR2].
+    /// SQLCODE -103 for a Syntax Rule it breaks, such as no schema, a
+    /// constraint of its name [SR2, SR7], a temporary table read [SR5], or a
+    /// CHECK's rules [SR4, SR6, SR8]. SQLCODE -104 for REFERENCES its
+    /// schema's owner lacks [AR2].
     pub(super) fn create_assertion(&mut self, schema: &str, a: &AssertionDefinition, made: Option<&Made>) -> Result<Defined> {
         let name = qualify(&a.name, schema);
         if !self.catalog.schema_exists(&name.auth) {
@@ -74,15 +75,15 @@ impl State {
         let mut desc = ConstraintDesc { name: name.clone(), kind, attributes: a.attributes, domain: None };
         let (invoked, uses) = (Invoked::default(), Uses::default());
         let plan = self.bind_assertion(&desc, (Some(&uses), Some(&invoked))).or_at(a.name.at)?;
-        // [ISO/IEC 9075-2:2023 §11.47 SR5] no system-time period column of a
+        // [ISO/IEC 9075-2:2023 §11.47 SR5] No system-time period column of a
         // system-versioned table.
         self.no_system_time(&binder::once_each(uses.into_inner()), (&format!("assertion {name}"), "§11.47 SR5"), true).or_at(a.name.at)?;
         let reads = plan.tables();
-        // The columns it sees of each: those of now, as a CHECK's; and
-        // [ISO/IEC 9075-2:2023 §4.35.2] its subject routines from now on.
+        // The columns it sees of each are those of now, as a CHECK's are.
+        // [ISO/IEC 9075-2:2023 §4.35.2] Its subject routines are those of now.
         let seen =
             Horizon::of(&*self.catalog, &reads).invoking(invoked.take()).indicating(invoked.take_indicated()).typing(invoked.take_typed());
-        // [SR5] no temporary table.
+        // [SR5] No temporary table.
         if let Some(t) = reads.iter().find(|t| self.catalog.table(t).is_some_and(|d| d.temporary.is_some())) {
             return Err(rule(format!("[ISO/IEC 9075:1992 §11.34 SR5] assertion {name} reads {t}, a temporary table")));
         }
@@ -100,13 +101,13 @@ impl State {
     }
 
     /// The assertions of `<schema>` `s`, made once its tables and views
-    /// are, each of what `made` holds for its kept totals' table, if given,
-    /// what they make added to `built`: their names.
+    /// are, each of what `made` holds for its kept totals' table, if given.
+    /// What they make is added to `built`. Returns their names.
     ///
     /// # Errors
     ///
-    /// SQLCODE -103 if one is named in another schema [§11.34 SR1], or as
-    /// `create_assertion` says.
+    /// SQLCODE -103 if one is named in another schema [§11.34 SR1], and as
+    /// `create_assertion` fails.
     pub(super) fn schema_assertions(&mut self, s: &Schema, (made, built): (Option<&Made>, &mut Made)) -> Result<Vec<QualifiedName>> {
         let mut names = Vec::new();
         for a in &s.assertions {
@@ -204,16 +205,16 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.1, §11.34 GR2] That the assertions `names`
-    /// of a `<schema definition>` just made are not false: outside any
-    /// session's transaction, in one of their own that reads the newest
-    /// committed rows, which writes the totals they keep (`kept.rs`): it,
-    /// to be committed once the schema is logged, so recovery makes their
-    /// tables before it reads their rows.
+    /// of a `<schema definition>` just made are not false. They are checked
+    /// outside any session's transaction, in one of their own that reads the
+    /// newest committed rows and writes the totals they keep (`kept.rs`).
+    /// Returns that transaction, to be committed once the schema is logged,
+    /// so recovery makes their tables before it reads their rows.
     ///
     /// # Errors
     ///
-    /// SQLCODE -201, SQLSTATE 23000, about the first that is; the totals'
-    /// reads' and writes'.
+    /// SQLCODE -201, SQLSTATE 23000, about the first that is, and as the
+    /// totals' reads and writes fail.
     pub(super) fn check_new_assertions(&self, names: &[QualifiedName]) -> Result<Option<(Arc<State>, Txn)>> {
         if names.is_empty() {
             return Ok(None);
@@ -243,8 +244,8 @@ impl State {
     }
 
     /// The assertions that read any of `gone`, dropped with them if
-    /// `cascade` [§11.37 GR5], with the tables of their kept totals: what
-    /// was taken away.
+    /// `cascade` [§11.37 GR5], with the tables of their kept totals. Returns
+    /// what was taken away.
     ///
     /// # Errors
     ///
@@ -270,10 +271,10 @@ impl State {
     }
 
     /// [ISO/IEC 9075:1992 §11.15 SR4] The assertions that refer to the
-    /// column `at` of `desc`, a column dropped: those that bind no more
-    /// without it, dropped if `cascade` [§11.37 GR5], with the tables of
-    /// their kept totals, what was taken away; the others that read the
-    /// table seeing one column fewer of it.
+    /// column `at` of `desc`, a column dropped. Those that bind no more
+    /// without it are dropped if `cascade` [§11.37 GR5], with the tables of
+    /// their kept totals. The others that read the table see one column fewer
+    /// of it. Returns what was taken away.
     ///
     /// # Errors
     ///

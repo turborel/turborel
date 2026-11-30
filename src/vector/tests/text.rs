@@ -8,9 +8,9 @@ fn read(text: &str, params: &[u32]) -> Result<Value> {
     VECTOR.cast(Value::Char(text.into()), &typed_of(params))
 }
 
-/// Verifies: [EXTENSION] §5.1's text forms: a JSON array with exponents,
-/// a sparse `[dims, [indexes], [values]]`, the JSON object with members
-/// in any order, and BINARY as a byte per 8 dimensions.
+/// Verifies: [EXTENSION] §5.1's text forms. They are a JSON array with
+/// exponents, a sparse `[dims, [indexes], [values]]`, the JSON object
+/// with members in any order, and BINARY as a byte per 8 dimensions.
 #[test]
 fn text_forms_are_read() {
     assert_eq!(parse(" [0.12, -0.5, 3.0E-2] ").unwrap(), Parsed::Dense(vec![0.12_f64, -0.5_f64, 0.03_f64]));
@@ -31,10 +31,10 @@ fn text_forms_are_read() {
 }
 
 /// Verifies: [EXTENSION] VEC-0005, VEC-0007, VEC-0003, VEC-0006 and
-/// VEC-0016 on input. Malformed text is SQLCODE -301 SQLSTATE 22018;
-/// NaN as a word is malformed; a number past the range is 22003; a
-/// dimension count not the column's is 22000; INT8 out of range or not
-/// an integer is 22003; sparse indexes out of order are 22018.
+/// VEC-0016 on input. Malformed text is SQLCODE -301 SQLSTATE 22018, and
+/// NaN as a word is malformed. A number past the range is 22003. A
+/// dimension count not the column's is 22000. INT8 out of range or not an
+/// integer is 22003. Sparse indexes out of order are 22018.
 #[test]
 fn bad_text_is_refused_with_its_sqlstate() {
     let state = |text: &str, params: &[u32]| {
@@ -55,9 +55,9 @@ fn bad_text_is_refused_with_its_sqlstate() {
     assert_eq!(state("[70000]", &[1, 2]), "22003");
 }
 
-/// Verifies: [EXTENSION] R5.6: numbers are written with the fewest digits
-/// that read back as the same element of the vector's format, exponents
-/// only for very small or large magnitudes.
+/// Verifies: [EXTENSION] R5.6. Numbers are written with the fewest digits
+/// that read back as the same element of the vector's format, with
+/// exponents only for very small or large magnitudes.
 #[test]
 fn text_output_is_shortest_round_trip() {
     assert_eq!(number(0.1, Element::Float32), "0.1");
@@ -75,8 +75,8 @@ fn text_output_is_shortest_round_trip() {
     }
 }
 
-/// Verifies: [EXTENSION] R5.6 a vector's text: a dense JSON array, a
-/// sparse `[dims,[indexes],[values]]`, either written in the other
+/// Verifies: [EXTENSION] R5.6 a vector's text. A dense JSON array and a
+/// sparse `[dims,[indexes],[values]]` are written, each also in the other
 /// layout's form, and read back.
 #[test]
 fn vectors_are_written_as_text() {
@@ -85,7 +85,22 @@ fn vectors_are_written_as_text() {
     let s = sparse(Element::Int8, 6, &[(0, 3.0_f64), (5, -1.0_f64)]);
     assert_eq!(VECTOR.text(&s), "[6,[0,5],[3,-1]]");
     let view = vector_of(&s).unwrap();
-    assert_eq!(write_as(view, Layout::Dense), "[3,0,0,0,0,-1]");
-    assert_eq!(write_as(vector_of(&dense(Element::Float32, &[0.0_f64, 2.0_f64])).unwrap(), Layout::Sparse), "[2,[1],[2]]");
+    assert_eq!(write_as(view, Layout::Dense).unwrap(), "[3,0,0,0,0,-1]");
+    assert_eq!(write_as(vector_of(&dense(Element::Float32, &[0.0_f64, 2.0_f64])).unwrap(), Layout::Sparse).unwrap(), "[2,[1],[2]]");
     assert_eq!(read(&VECTOR.text(&v), &[]).unwrap().kind_name(), NAME);
+}
+
+/// Verifies: [EXTENSION] §5.1, R4.1 a sparse JSON object that gives a
+/// member twice is malformed, SQLCODE -301 SQLSTATE 22018. Regression
+/// test: the last value of the member was silently kept.
+#[test]
+fn a_member_given_twice_is_refused() {
+    for object in [
+        r#"{"dims": 10, "dims": 12, "indices": [3], "values": [0.4]}"#,
+        r#"{"dims": 10, "indices": [3], "indices": [4], "values": [0.4]}"#,
+        r#"{"dims": 10, "indices": [3], "values": [0.4], "values": [0.5]}"#,
+    ] {
+        let error = parse(object).unwrap_err();
+        assert_eq!((error.sqlcode(), error.sqlstate().as_str()), (-301_i32, "22018"), "{object}");
+    }
 }

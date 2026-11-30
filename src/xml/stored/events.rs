@@ -1,6 +1,6 @@
-//! \[DESIGN\] RULES.md D106: the stored form read as events, one at a time,
-//! in document order, building no tree: what an XML index derives its keys
-//! from in one pass (`index/xml.rs`). Its text is borrowed from the
+//! \[DESIGN\] The stored form read as events, one at a time, in document
+//! order, building no tree (RULES.md D106). An XML index derives its keys
+//! from them in one pass (`index/xml.rs`). Their text is borrowed from the
 //! stored bytes, and only the names of the item read are held.
 
 use super::{
@@ -11,7 +11,7 @@ use crate::bytes::Reader;
 use crate::error::Result;
 use crate::xml::tree::QName;
 
-/// An event of the stored form: a node opened, closed or met, or an item
+/// An event of the stored form, a node opened, closed or met, or an item
 /// begun.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Event<'a> {
@@ -21,8 +21,8 @@ pub enum Event<'a> {
     Atomic,
     /// A document node, opened.
     Document,
-    /// An element, opened: its name's number among the item's names, and
-    /// its attributes', each with its value.
+    /// An element, opened, with its name's number among the item's names,
+    /// and its attributes', each with its value.
     Element {
         /// The number of its name.
         name: u32,
@@ -79,13 +79,13 @@ impl<'a> Events<'a> {
         &self.names
     }
 
-    /// The next event; none after the last item.
+    /// The next event, or none after the last item.
     ///
     /// # Errors
     ///
-    /// SQLCODE -916 if the bytes are no stored form: a field past the end
-    /// or malformed, an unknown tag, an end closing no node, or bytes after
-    /// the last item.
+    /// SQLCODE -916 if the bytes are no stored form. That is so of a field
+    /// past the end or malformed, an unknown tag, an end closing no node,
+    /// or bytes after the last item.
     pub fn next_event(&mut self) -> Result<Option<Event<'a>>> {
         if self.within {
             return self.node_event().map(Some);
@@ -153,8 +153,8 @@ impl<'a> Events<'a> {
         std::str::from_utf8(bytes).map_err(|_| self.reader.corrupt("a string is not UTF-8"))
     }
 
-    /// An element's event after its tag: its name, its annotation, flags
-    /// and bindings passed over, and its attributes.
+    /// An element's event after its tag. It is its name and its attributes,
+    /// with its annotation, flags and bindings passed over.
     fn element(&mut self) -> Result<Event<'a>> {
         let name = self.reader.u32()?;
         self.reader.u32()?;
@@ -172,7 +172,7 @@ impl<'a> Events<'a> {
         Ok(Event::Element { name, attributes })
     }
 
-    /// An attribute: its name's number and its value, its flags and
+    /// An attribute, as its name's number and its value, with its flags and
     /// annotation passed over.
     fn attribute(&mut self) -> Result<(u32, &'a str)> {
         let name = self.reader.u32()?;

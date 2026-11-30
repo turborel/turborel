@@ -1,7 +1,7 @@
-//! \[DESIGN\] RobustPrune(p, V, α, R) [DiskANN, NeurIPS 2019 Algorithm 2]:
-//! of the candidates V ∪ N_out(p) \ {p}, repeatedly keep the nearest p*
-//! and drop each p′ with α · d(p*, p′) ≤ d(p, p′), until R are kept. With
-//! α > 1 a kept edge must be α times nearer than any it shadows, which
+//! \[DESIGN\] RobustPrune(p, V, α, R) [DiskANN, NeurIPS 2019 Algorithm 2].
+//! Of the candidates V ∪ N_out(p) \ {p}, it keeps the nearest p* and drops
+//! each p′ with α · d(p*, p′) ≤ d(p, p′), and repeats until R are kept.
+//! With α > 1 a kept edge must be α times nearer than any it shadows. That
 //! keeps long edges and makes the search path logarithmic [§2.2].
 
 use crate::error::Result;
@@ -9,8 +9,8 @@ use crate::error::Result;
 use super::node::corrupt;
 use super::{Metric, finite};
 
-/// A candidate: its distance to p, its node, its vector's row in a
-/// flat array of vectors.
+/// A candidate, with its distance to p, its node, and its vector's row in
+/// a flat array of vectors.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Candidate {
     pub(super) distance: f32,
@@ -33,7 +33,7 @@ impl<'a> Vectors<'a> {
     }
 }
 
-/// What a prune keeps: α and R.
+/// What a prune keeps, α and R.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Bound {
     pub(super) alpha: f64,

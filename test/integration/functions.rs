@@ -4,11 +4,12 @@ use turborel::db::Database;
 use turborel::error::{Code, Result, fail};
 use turborel::functions::{Accumulator, AggregateFunction, ScalarFunction};
 use turborel::params::Params;
-use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Value};
+use turborel::value::{DataType, Decimal, MAX_EXACT_PRECISION, Spelled, Value};
 
 use crate::common::{code, rows, setup};
-use turborel::value::Spelled;
 
+/// The scalar function TWICE, of one exact number, whose value is twice
+/// it, of its scale; the null value of any other value.
 struct Twice;
 impl ScalarFunction for Twice {
     fn name(&self) -> &'static str {
@@ -23,17 +24,19 @@ impl ScalarFunction for Twice {
         }
     }
     fn call(&self, args: &[Value]) -> Result<Value> {
-        Ok(match &args[0] {
-            Value::Exact(d) => Value::Exact(d.checked_add(*d)?),
-            _ => Value::Null,
-        })
+        if let Value::Exact(d) = &args[0] {
+            return Ok(Value::Exact(d.checked_add(*d)?));
+        }
+        Ok(Value::Null)
     }
 }
 
-/// Replaces the standard COUNT, to show set functions are plugins too;
-/// and that an assertion of COUNT so replaced is checked whole
-/// (`assertion_changes.rs`).
+/// Replaces the standard COUNT, to show that set functions are plug-ins
+/// too. `assertion_changes.rs` uses it to show that an assertion of COUNT
+/// so replaced is checked whole.
 pub(crate) struct CountTimesTen;
+
+/// `CountTimesTen`'s accumulator, ten more for each row.
 struct Acc(i128);
 impl AggregateFunction for CountTimesTen {
     fn name(&self) -> &'static str {
@@ -63,12 +66,12 @@ fn with_twice() -> Database {
     db
 }
 
-/// Verifies: [EXTENSION] RULES.md D36, D45: a call of a registered
+/// Verifies: [EXTENSION] RULES.md D36, D45. A call of a registered
 /// function is taken while SQL.FUNCTION_CALLS is ON, as it is by default,
-/// and is a syntax error while it is OFF: a session's own value, set in
-/// SQL, for it alone; the database's for every session that sets none; a
-/// prepared statement is parsed again once the value it was prepared
-/// under changes.
+/// and is a syntax error while it is OFF. A session's own value, set in
+/// SQL, holds for it alone. The database's value holds for every session
+/// that sets none. A prepared statement is parsed again once the value it
+/// was prepared under changes.
 #[test]
 fn function_calls_are_a_setting() {
     let db = with_twice();
@@ -111,9 +114,9 @@ fn a_scalar_plug_in_checks_its_argument_types() {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075-2:2023 §9.18 SR10b; §11.51 GR2b]; [DESIGN]
-/// RULES.md D53, D69: a routine on the SQL-path is invoked before a plug-in
-/// of its name, with function calls taken or not; in a schema whose path
-/// has none, the plug-in is called; a name qualified by a schema is never
+/// RULES.md D53, D69. A routine on the SQL-path is invoked before a plug-in
+/// of its name, with function calls taken or not. In a schema whose path
+/// has none, the plug-in is called. A name qualified by a schema is never
 /// a plug-in's.
 #[test]
 fn a_routine_is_found_before_a_plug_in() {
@@ -166,7 +169,7 @@ impl ScalarFunction for NonDeterministicConstant {
     }
 }
 
-/// Verifies: [DESIGN] only deterministic functions are folded
+/// Verifies: [DESIGN] only deterministic functions are folded.
 #[test]
 fn only_deterministic_functions_are_folded() {
     let db = setup();
@@ -208,11 +211,11 @@ impl AggregateFunction for NamedAggregate {
 }
 
 /// Verifies: [EXTENSION] one name cannot be both a scalar and an aggregate
-/// function: the second registration is refused with SQLCODE -910, in either
+/// function. The second registration is refused with SQLCODE -910, in either
 /// order, and for the built-in set functions too.
 ///
-/// Regression test: with F registered as
-/// both, `SELECT F(X)` bound F as a scalar but counted it as an aggregate.
+/// Regression test (R-TEST-7). With F registered as both, `SELECT F(X)`
+/// bound F as a scalar but counted it as an aggregate.
 #[test]
 fn a_name_is_either_scalar_or_aggregate() {
     let db = setup();
@@ -226,12 +229,12 @@ fn a_name_is_either_scalar_or_aggregate() {
     assert_eq!(rows(&s, "SELECT F(ID) FROM T WHERE ID = 1"), Ok(vec!["NULL".to_owned()]));
 }
 
-/// Verifies: [EXTENSION] RULES.md D53: one scalar function for each name: a
-/// second registration of a name is refused with SQLCODE -910, a standard
-/// function's name too, and the first goes on being called.
+/// Verifies: [EXTENSION] RULES.md D53. There is one scalar function for each
+/// name. A second registration of a name is refused with SQLCODE -910, a
+/// standard function's name too, and the first goes on being called.
 ///
-/// Regression test (R-TEST-7): a second registration replaced the first
-/// silently, on a running database too, the standard UPPER as well.
+/// Regression test (R-TEST-7). A second registration replaced the first
+/// silently, on a running database too, and the standard UPPER as well.
 #[test]
 fn a_scalar_function_is_not_replaced() {
     let db = with_twice();
@@ -242,7 +245,7 @@ fn a_scalar_function_is_not_replaced() {
     assert_eq!(rows(&s, "SELECT TWICE(ID), UPPER('ab') FROM T WHERE ID = 1"), Ok(vec!["2,AB".to_owned()]));
 }
 
-/// A function that breaks its contract: it declares CHARACTER(6) and returns
+/// A function that breaks its contract. It declares CHARACTER(6) and returns
 /// ten characters.
 struct TooLong;
 impl ScalarFunction for TooLong {
@@ -261,8 +264,8 @@ impl ScalarFunction for TooLong {
 /// value is longer than its declared type gets a data exception, not a panic,
 /// and the failed statement has no effect.
 ///
-/// Regression test: padding the value
-/// subtracted past zero and panicked.
+/// Regression test (R-TEST-7). Padding the value subtracted past zero and
+/// panicked.
 #[test]
 fn a_value_longer_than_its_declared_type_is_a_data_exception() {
     let db = setup();
@@ -308,7 +311,7 @@ impl ScalarFunction for Tick {
     }
 }
 
-/// Verifies: [DESIGN] RULES.md D1041: a filter over a derived table's
+/// Verifies: [DESIGN] RULES.md D1041. A filter over a derived table's
 /// column that is a call of a function not deterministic judges the
 /// value the table gave, the call made once a row. Of three rows numbered
 /// by their calls, the row whose number is 2 is given as 2. The function

@@ -1,12 +1,12 @@
-//! Unit tests of a cursor's position: FETCH's every orientation over rows
-//! some of which are gone (RULES.md R-TEST-1).
+//! Unit tests of a cursor's position. They run FETCH's every orientation
+//! over rows some of which are gone (RULES.md R-TEST-1).
 
 use super::*;
 use crate::error::{Code, SqlError};
 use crate::value::{Decimal, Value};
 
 /// Places of rows `1..`, `None` where one is gone, `Err` where reading it
-/// fails; counting what it read.
+/// fails. It counts what it read.
 struct Listed {
     rows: Vec<std::result::Result<Option<i128>, ()>>,
     read: usize,
@@ -44,9 +44,9 @@ fn moved(at: Position, to: Move) -> (Position, Option<String>) {
 }
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3 GR2, GR3, GR4, GR5a] each orientation
-/// reaches its row, counting rows, not the places gone between them:
-/// NEXT, PRIOR, FIRST, LAST, ABSOLUTE from either end, RELATIVE either
-/// way, and RELATIVE 0 on a row.
+/// reaches its row, counting rows, not the places gone between them. This
+/// holds of NEXT, PRIOR, FIRST, LAST, ABSOLUTE from either end, RELATIVE
+/// either way, and RELATIVE 0 on a row.
 #[test]
 fn each_orientation_reaches_its_row() {
     let on = |i: usize, n: &str| (Position::On(i), Some(n.to_owned()));
@@ -68,8 +68,9 @@ fn each_orientation_reaches_its_row() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3 GR5b] with no data, the cursor is
 /// left after the last row by NEXT, LAST, and ABSOLUTE or RELATIVE past
-/// it; before the first by PRIOR, FIRST, and ABSOLUTE 0 or before it; and
-/// where it was by RELATIVE 0 off a row, or on a row gone.
+/// it. It is left before the first by PRIOR, FIRST, and ABSOLUTE 0 or
+/// before it. It is left where it was by RELATIVE 0 off a row, or on a
+/// row gone.
 #[test]
 fn no_data_leaves_the_cursor_where_the_rules_say() {
     let none = |at: Position| (at, None);
@@ -91,7 +92,7 @@ fn no_data_leaves_the_cursor_where_the_rules_say() {
 
 /// Verifies: [EXTENSION] [ISO/IEC 9075:1992 §13.3 GR7] a row that cannot be read
 /// fails the FETCH, and the cursor stays where it was, for the caller
-/// keeps its position; NEXT reads no further than its row.
+/// keeps its position. NEXT reads no further than its row.
 #[test]
 fn a_failed_fetch_moves_nothing() {
     let mut failing = Listed { rows: vec![Ok(Some(1)), Err(()), Ok(Some(3))], read: 0 };
