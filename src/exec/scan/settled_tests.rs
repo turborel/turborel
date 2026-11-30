@@ -14,10 +14,14 @@ use crate::storage::{Row, TableStorage};
 use crate::threads::JobPolicy;
 use crate::txn::NO_TRANSACTION;
 
-/// The rows of `S.T`, K from 0 with Q its last digit, and the rows a
-/// third of them leave below 10 once their Q is made 42.
-const ROWS: i32 = 600;
-const LEFT: usize = 400;
+/// The rows of `S.T`, K from 0 with Q its last two digits.
+const ROWS: i32 = 3_000;
+
+/// The rows the scan gives, Q below 3, once those whose K is a multiple
+/// of 3 have Q made 42.
+fn left() -> usize {
+    (0_i32..ROWS).filter(|k| k % 100_i32 < 3_i32 && k % 3_i32 != 0_i32).count()
+}
 
 /// Whether some row of `storage` is visible to every reader now.
 fn settled(storage: &dyn TableStorage) -> bool {
@@ -39,18 +43,19 @@ fn a_covering_scan_makes_no_row_of_an_entry_taken_back_since_it_began() {
     db.set_job_policy(JobPolicy::Manual).unwrap();
     db.schema("CREATE SCHEMA AUTHORIZATION S CREATE TABLE T (K INTEGER NOT NULL PRIMARY KEY, Q INTEGER)").unwrap();
     let s = db.session("S");
-    let values: Vec<String> = (0_i32..ROWS).map(|k| format!("({k}, {})", k % 10_i32)).collect();
+    let values: Vec<String> = (0_i32..ROWS).map(|k| format!("({k}, {})", k % 100_i32)).collect();
     s.run(&format!("INSERT INTO T VALUES {}", values.join(", "))).unwrap();
     s.commit().unwrap();
     db.create_index("T_Q", "S.T", &["Q"], crate::index::BTREE_METHOD).unwrap();
-    let sql = "SELECT Q FROM T WHERE Q < 10";
+    db.analyze("S.T").unwrap();
+    let sql = "SELECT Q FROM T WHERE Q < 3";
     let scan = || {
         let (st, optimized) = s.optimized(sql).unwrap();
         let plan = PhysicalPlanner::new(&st).plan(&optimized);
         assert!(format!("{plan:?}").contains("covering: true"), "a covering index scan: {plan:?}");
         execute(plan, &st, NO_TRANSACTION)
     };
-    assert_eq!(scan().count(), usize::try_from(ROWS).unwrap());
+    assert_eq!(scan().count(), 90);
     db.maintain().unwrap();
     let table = QualifiedName { auth: "S".into(), ident: "T".into() };
     let storage = Arc::clone(db.snapshot().unwrap().storage_of(&table).unwrap());
@@ -63,6 +68,6 @@ fn a_covering_scan_makes_no_row_of_an_entry_taken_back_since_it_began() {
     db.maintain().unwrap();
     assert!(!storage.uncollected() && settled(&*storage), "collected, and settled visible again");
     let rest = rows.collect::<Result<Vec<Row>>>().unwrap();
-    assert_eq!(first.len() + rest.len(), LEFT, "no row of an entry taken back");
-    assert_eq!(scan().count(), LEFT);
+    assert_eq!(first.len() + rest.len(), left(), "no row of an entry taken back");
+    assert_eq!(scan().count(), left());
 }
