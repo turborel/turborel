@@ -952,7 +952,7 @@ as the core of its verification approach (§8).
 | D1496 | A table opened reads its saved zones a segment at a time, as a zone of each is first asked for |
 | D1497 | A database closed cleanly opens reading as much however much it holds |
 | D1498 | A DiskANN index reopens with its last code page holding the codes of its nodes alone |
-| D1499 | The time a cleanly closed database takes to open is measured by a benchmark of its own, its reads counted by kind of file |
+| D1499 | The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none |
 
 ### The project
 
@@ -31020,6 +31020,17 @@ the other, closes each cleanly and opens it over a file system that
 counts its reads. It holds that the larger's open makes no more than a
 few reads more than the smaller's.
 
+The open is measured by `server/examples/open_time`, a benchmark of its
+own. It makes, or grows, a database of a realistic mix, a row table keyed
+and indexed three ways, a column store table loaded in groups, a table indexed by
+text and two tables of vectors indexed by each method, to a size it is
+told. It closes it cleanly and times its open embedded, cold from the
+disk and warm, and the server's start to its first accepted login, by
+its phases, the first diagnostic, the open, the listen and the login.
+It counts the open's reads by kind of file, catalog, data, shadow, log,
+groups, undo and plug-ins, so a step that reads more as a database
+grows shows in the count. It asserts no time (R-BENCH-2).
+
 #### D1498. A DiskANN index reopens with its last code page holding the codes of its nodes alone
 
 A DiskANN index trained by a load writes each code page as long as its
@@ -31037,19 +31048,26 @@ A unit test loads an index whose codes fill a page and part of the next,
 reopens it with no write between, and holds that it finds what the
 first did.
 
-#### D1499. The time a cleanly closed database takes to open is measured by a benchmark of its own, its reads counted by kind of file
+#### D1499. The decoy a server checks a password of an unknown user against is random, made of no password, so a start derives none
 
-The time a start takes depends on what a database holds, so it is
-measured over databases made for it. `server/examples/open_time` makes,
-or grows, a database of a realistic mix, a row table keyed and indexed
-three ways, a column store table loaded in groups, a table indexed by
-text and two tables of vectors indexed by each method, to a size it is
-told. It closes it cleanly and times its open embedded, cold from the
-disk and warm, and the server's start to its first accepted login, by
-its phases, the first diagnostic, the open, the listen and the login.
-It counts the open's reads by kind of file, catalog, data, shadow, log,
-groups, undo and plug-ins, so a step that reads more as a database
-grows shows in the count. It measures and asserts no time (R-BENCH-2).
+The mechanism `password` checks a password for a user not there against
+a decoy verifier, so the refusal takes as long as one of a wrong password
+(D43). The decoy was the verifier of the empty password, made as the
+server started. Making it salts a password SERVER.PASSWORD_ITERATIONS
+times, as long as a check, so every start spent that long before it
+listened, whatever the database held.
+
+Now the decoy is a verifier whose salt and keys are random
+(`Pbkdf2::decoy`), of the iterations verifiers are made of. A check
+against it salts the password given as many times, so a refusal takes
+as long as before, and no password matches it but by chance, once in
+2^256. The empty password no longer matches it, which mattered nothing
+since a user not there is refused whatever matches. It derives nothing,
+so a start no longer waits for it.
+
+A unit test makes the decoy of a billion iterations, which a derivation
+would take minutes over, and holds that it names its iterations, that no
+password checks against it and that each is another.
 
 ## 2. Project layout
 

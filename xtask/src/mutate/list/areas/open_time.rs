@@ -3,7 +3,8 @@
 //! index reopened is opened on first use or by the maintenance job, once,
 //! and tried again after a failed open. A table opened reads its zones'
 //! segments as each is first asked for. A DiskANN index loaded alone
-//! reopens with its last code page short.
+//! reopens with its last code page short. A server's decoy verifier is
+//! random, derived from no password (D1499).
 
 use super::super::{Mutation, Package};
 
@@ -13,7 +14,7 @@ const DEFERRED: &str = "src/index/vector/deferred.rs";
 const UNREAD: &str = "src/engine/rows/zones/unread.rs";
 
 /// Each mechanism taken away, which its test must then fail.
-pub const OPEN_TIME: [Mutation; 8] = [
+pub const OPEN_TIME: [Mutation; 9] = [
     Mutation {
         name: "vector-opened-at-once",
         package: Package::Core,
@@ -93,5 +94,15 @@ pub const OPEN_TIME: [Mutation; 8] = [
         replacement: "let want = per.saturating_mul(width);",
         integration: &[],
         unit: &["engine::diskann::tests::an_index_built_by_a_load_alone_reopens"],
+    },
+    Mutation {
+        name: "decoy-derived",
+        package: Package::Server,
+        breaks: "a server's decoy is the verifier of the empty password, derived as it starts",
+        file: "server/src/password.rs",
+        original: "Ok(format!(\"${SCHEME}$i={}${}${}${}\", self.iterations(), hex(salt), hex(stored), hex(server)))",
+        replacement: "self.make(\"\")",
+        integration: &[],
+        unit: &["password::tests::a_decoy_checks_no_password_and_derives_nothing"],
     },
 ];
