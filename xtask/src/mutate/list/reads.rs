@@ -8,13 +8,13 @@
 use super::{Mutation, Package};
 
 /// The mutations of the reads, in the order they run.
-pub const READS: [Mutation; 48] = [
+pub const READS: [Mutation; 49] = [
     Mutation {
         name: "zone-write-visible",
         package: Package::Core,
         breaks: "a write leaves its zone marked visible to every reader of an index-only scan",
         file: "src/engine/rows/zones.rs",
-        original: "            flag.store(false, AtomicOrdering::Release);",
+        original: "            flag.store(0, AtomicOrdering::Release);",
         replacement: "            let _ = flag;",
         integration: &["index_only::rows_written_are_read_until_settled_again"],
         unit: &[],
@@ -34,10 +34,20 @@ pub const READS: [Mutation; 48] = [
         package: Package::Core,
         breaks: "a zone is settled visible to index-only scans with superseded versions, and their entries, uncollected",
         file: "src/engine/rows/zones/visible.rs",
-        original: "flag.store(seen == Seen::Visible && collected, AtomicOrdering::Release);",
-        replacement: "flag.store(seen == Seen::Visible || collected, AtomicOrdering::Release);",
+        original: "let settled = if seen == Seen::Visible && collected {",
+        replacement: "let settled = if seen == Seen::Visible || collected {",
         integration: &["index_only::entries_not_taken_back_keep_their_zone_read"],
         unit: &[],
+    },
+    Mutation {
+        name: "zone-settled-since-mark",
+        package: Package::Core,
+        breaks: "a scan makes a row of an entry it copied before collection took it back, its zone settled visible since",
+        file: "src/engine/rows/zones/visible.rs",
+        original: "settled != 0 && settled <= mark",
+        replacement: "settled != 0",
+        integration: &[],
+        unit: &["exec::scan::settled_tests::a_covering_scan_makes_no_row_of_an_entry_taken_back_since_it_began"],
     },
     Mutation {
         name: "owed-removals",

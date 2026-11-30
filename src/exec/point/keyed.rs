@@ -153,6 +153,9 @@ pub(super) struct Probing<'s> {
     held: &'s mut Row,
     /// The entries read and the rows fetched.
     counts: [usize; 2],
+    /// What the table said before the index was read, which a row is asked
+    /// visible to every reader with (`TableStorage::visible_mark`).
+    mark: u64,
 }
 
 impl Probing<'_> {
@@ -205,7 +208,7 @@ impl Probing<'_> {
     /// fetched, of the columns read.
     fn row(&mut self, entry: &EncodedEntry<'_>) -> Result<Option<Row>> {
         if let Some(width) = self.keyed.width
-            && self.storage.visible_to_all(entry.row)
+            && self.storage.visible_to_all(entry.row, self.mark)
         {
             self.counts[0] = self.counts[0].saturating_add(1);
             let mut row = vec![Value::Null; width];
@@ -285,12 +288,13 @@ impl PointRead {
         let key = key_of(&told.probe).unwrap_or_default();
         let stop = st.tx.stop_of(tx);
         looked(stop.as_deref())?;
-        let notes = noted::noting();
+        // The mark is taken before the index is read (RULES.md D34).
+        let (notes, mark) = (noted::noting(), storage.visible_mark());
         let listed = match asked {
             Asked::Given => keyed.listed.as_ref(),
             Asked::Whole | Asked::Of(_) => None,
         };
-        let mut probing = Probing { st, keyed, storage: &**storage, index, key, tx, near, held, counts: [0; 2] };
+        let mut probing = Probing { st, keyed, storage: &**storage, index, key, tx, near, held, counts: [0; 2], mark };
         let (mut found, mut entries) = (None, 0_u64);
         // Each entry is counted and looked to for a cancel as the search's
         // are (RULES.md D44, D521).

@@ -30,7 +30,7 @@ pub const COUNT: [Mutation; 19] = [
         package: Package::Core,
         breaks: "a zone's rows are counted whether or not every reader sees them alone",
         file: "src/engine/rows/zones/visible.rs",
-        original: "            if slot.visible.load(AtomicOrdering::Acquire) {",
+        original: "            if slot.visible.load(AtomicOrdering::Acquire) != 0 {",
         replacement: "            if zone.known {",
         integration: &[LEVELS],
         unit: &[COUNTED],

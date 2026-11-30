@@ -456,9 +456,15 @@ impl TableStorage for RowTable {
         self.preserving_of(tx)
     }
 
-    /// Of its zone, as the maintenance thread settles it (`rows/zones.rs`).
-    fn visible_to_all(&self, id: RowId) -> bool {
-        self.zones.visible(id)
+    /// Of its zone, as the maintenance thread settles it, if it did by
+    /// `mark` (`rows/zones/visible.rs`).
+    fn visible_to_all(&self, id: RowId, mark: u64) -> bool {
+        self.zones.visible_since(id, mark)
+    }
+
+    /// The zones' count of settlings (`rows/zones/visible.rs`).
+    fn visible_mark(&self) -> u64 {
+        self.zones.mark()
     }
 
     /// \[DESIGN\] (RULES.md D1233) All of them, because each zone is settled
