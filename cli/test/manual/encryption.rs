@@ -1,15 +1,17 @@
 //! The examples of the Operator's Guide's chapter on encryption, run as
 //! printed. The database is kept in a directory, its files encrypted by
 //! the key MASTER of a key directory that holds SPARE too, as `turboreld`
-//! makes it with `--keys` and `--checksum-key MASTER`. What the job of
-//! rewriting the files has left behind is a count of pages, which depends
-//! on the files' sizes, so its numbers stand for those printed.
+//! makes it with `--keys` and `--checksum-key MASTER`. The job of
+//! rewriting the files is paused, STORAGE.REKEY_BYTES_PER_SECOND 0, so
+//! the files are still behind as the page shows them. What it has left
+//! is a count of pages, which depends on the files' sizes, so its numbers
+//! stand for those printed.
 
 use std::sync::Arc;
 
 use turborel::db::{Database, OpenOptions};
 use turborel::disk::io::{FileSystem, OsFileSystem};
-use turborel::value::Value;
+use turborel::value::{Decimal, Value};
 use turborel_aes::{AesGcm, ChaCha20Poly1305, HmacSha256, KeyDirectory, Keyring};
 use turborel_lz4::Lz4;
 
@@ -43,6 +45,7 @@ fn encrypted(scratch: &Scratch) -> Database {
     {
         db.set_setting(name, &Value::Char(value.into())).unwrap();
     }
+    db.set_setting("STORAGE.REKEY_BYTES_PER_SECOND", &Value::Exact(Decimal::new(0, 0))).unwrap();
     let fs: Arc<dyn FileSystem> = Arc::new(OsFileSystem);
     db.open_files(&fs, &scratch.path("db"), &OpenOptions::default()).unwrap();
     db.create_user("ANN", b"x").unwrap();

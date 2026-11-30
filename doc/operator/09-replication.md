@@ -192,10 +192,12 @@ The group's members are changed while it runs, by the owner, on the
 primary ([ALTER DATABASE](../sql/statements/alter-database.md)).
 
 ```sql
+COMMIT;
 ALTER DATABASE REPLICATION MEMBERS '1=db1.example.com:7423,2=db2.example.com:7423,4=db4.example.com:7423';
 ```
 
 ```
+OK
 OK
 ```
 
