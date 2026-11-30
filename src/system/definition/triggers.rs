@@ -20,14 +20,19 @@
 //! ACTION_CONDITION and ACTION_STATEMENT are as written, or null if longer
 //! than CHARACTER_DATA holds [§11.49 GR4]. So ACTION_STATEMENT is not NOT
 //! NULL, as the draft has it. ACTION_TIMING is INSTEAD OF too, for a
-//! trigger on a view [§11.49 SR15].
+//! trigger on a view [§11.49 SR15]. \[EXTENSION\] TRIGGER_TEXT, last, is
+//! the whole text of its definition as written, a character large object
+//! shown to a user who may debug the trigger and null to any other
+//! (RULES.md D1475, `routines::debugged_text`).
 
 use std::sync::Arc;
 
+use super::routines::debugged_text;
 use super::usage::named_once;
 use super::{Columns, defined, ids, long};
 use crate::catalog::{ActionTime, ColumnDesc, QualifiedName, TriggerDesc, TriggerEvent, TriggerLevel};
 use crate::db::trigger_texts;
+use crate::debugger::{Kind, Origin};
 use crate::error::Result;
 use crate::storage::Row;
 use crate::system::{Rows, Seen, SystemTable, catalog_name, number, text};
@@ -76,6 +81,7 @@ fn triggers_columns() -> Vec<ColumnDesc> {
         .id("ACTION_REFERENCE_OLD_ROW", false)
         .id("ACTION_REFERENCE_NEW_ROW", false)
         .time_stamp("CREATED")
+        .large("TRIGGER_TEXT")
         .done()
 }
 
@@ -109,6 +115,7 @@ fn triggers(seen: &Seen<'_>) -> Result<Vec<Row>> {
         let (condition, statement) = trigger_texts(t)?;
         let names = &t.names;
         let referenced = [&names.old_table, &names.new_table, &names.old_row, &names.new_row];
+        let origin = Origin { kind: Kind::Trigger, name: t.name.clone(), shown: t.name.clone() };
         rows.push(
             [
                 ids(&catalog, &t.name).to_vec(),
@@ -117,7 +124,7 @@ fn triggers(seen: &Seen<'_>) -> Result<Vec<Row>> {
                 vec![number(action_order(&all, t)), condition.as_deref().map_or(Value::Null, long), long(&statement)],
                 vec![text(orientation(t.level)), text(timing(t.time))],
                 referenced.iter().map(|n| n.as_deref().map_or(Value::Null, text)).collect(),
-                vec![stamped(t.created_at)],
+                vec![stamped(t.created_at), debugged_text(seen, &origin, &t.text)],
             ]
             .concat(),
         );

@@ -28,6 +28,13 @@
 //! draft §21.2 and §21.3 append (`xml_columns`). They hold the associated
 //! string type and XML option of an external routine's parameter or
 //! result, and the XML passing mechanism of an SQL routine's.
+//!
+//! \[EXTENSION\] ROUTINES ends with ROUTINE_TEXT, the whole text of the
+//! routine's definition as written, a character large object of no bound
+//! (RULES.md D1475). A debugger's lines and places count in it. It is
+//! shown to a user who may debug the routine, as its owner or a holder of
+//! DEBUG on it, by the debugger's own rule (`debugger::may_debug`), and is
+//! null to any other and of a routine a type's definition makes.
 
 use std::sync::Arc;
 
@@ -38,9 +45,11 @@ use super::user_types::RESULT_DTD;
 use super::{Columns, catalog_name, defined, ids, long, number, text};
 use crate::ast::MethodKind;
 use crate::catalog::{ColumnDesc, DataAccess, GenericParameter, QualifiedName, SqlRoutineDesc, Stamps, routine_path};
+use crate::debugger::{Kind, Origin, may_debug};
 use crate::storage::Row;
 use crate::system::{Rows, Seen, SystemTable, holders, owned, yes};
-use crate::value::{DataType, Value};
+use crate::value::lob::{Lob, LobKind, MAX_LOB_LENGTH};
+use crate::value::{CharUnits, DataType, Value};
 
 /// [ISO/IEC 9075-14:2006 draft §12.7 SR8b i, iii] The `<XML passing
 /// mechanism>` implicit of a parameter or result of an XML type, or a
@@ -151,6 +160,30 @@ fn xml_values(t: Option<&DataType>) -> Vec<Value> {
 }
 
 // ---------------------------------------------------------------------------
+// [EXTENSION] The text a debugger counts in (RULES.md D1475)
+// ---------------------------------------------------------------------------
+
+impl Columns {
+    /// Then a column `name` of CHARACTER LARGE OBJECT, which may be null,
+    /// of a text no length bounds.
+    pub(super) fn large(self, name: &str) -> Columns {
+        let units = CharUnits::Characters;
+        let mut columns = self.data(name, false).done();
+        if let Some(c) = columns.last_mut() {
+            c.data_type = DataType::Lob { kind: LobKind::Character, length: MAX_LOB_LENGTH, units };
+        }
+        Columns(columns)
+    }
+}
+
+/// The text of the definition of the routine or trigger `origin` names,
+/// `text`, as `seen`'s user is shown it. It is shown if that user may
+/// debug it, and is null otherwise.
+pub(super) fn debugged_text(seen: &Seen<'_>, origin: &Origin, text: &str) -> Value {
+    if may_debug(&*seen.state.catalog, seen.auth, Some(origin)) { Value::Lob(Lob::of_text(text)) } else { Value::Null }
+}
+
+// ---------------------------------------------------------------------------
 // ROUTINES
 // ---------------------------------------------------------------------------
 
@@ -173,7 +206,7 @@ fn routines_columns() -> Vec<ColumnDesc> {
         .data("IS_IMPLICITLY_INVOCABLE", false)
         .data("SECURITY_TYPE", true)
         .data("NEW_SAVEPOINT_LEVEL", false);
-    xml_columns(external_columns(columns), "XML_RETURN_MECHANISM").done()
+    xml_columns(external_columns(columns), "XML_RETURN_MECHANISM").large("ROUTINE_TEXT").done()
 }
 
 /// Then [ISO/IEC 9075-11:2006 draft §6.40] what else a routine's
@@ -256,7 +289,7 @@ fn implicit_routine(catalog: &Value, r: &Implicit<'_>) -> Row {
     // it is of, so dependent on that type.
     let external = external_values(&sql_path(catalog, &[r.schema.to_owned()]), (locator(true), r.stamps), true);
     let tail = [traits, cast_values(r.cast, true).to_vec(), vec![text("DEFINER"), yes(true)], external, xml_values(Some(&r.result))];
-    [head.concat(), data_type(catalog, &r.result, None), tail.concat()].concat()
+    [head.concat(), data_type(catalog, &r.result, None), tail.concat(), vec![Value::Null]].concat()
 }
 
 /// [§11.60 GR3] The row of the SQL-invoked routine `r`. A method's row has
@@ -284,7 +317,10 @@ fn routine(seen: &Seen<'_>, catalog: &Value, r: &SqlRoutineDesc) -> Row {
     let path = if path.is_empty() { vec![r.name.auth.clone()] } else { path };
     let external = external_values(&sql_path(catalog, &path), (locator(function), r.stamps), false);
     let security = vec![text("DEFINER"), new_savepoint_level(r)];
-    [head, described, traits, cast.to_vec(), security, external, xml_values(r.returns.as_ref())].concat()
+    let kind = if function { Kind::Function } else { Kind::Procedure };
+    let origin = Origin { kind, name: r.specific.clone(), shown: r.name.clone() };
+    let shown = vec![debugged_text(seen, &origin, &r.text)];
+    [head, described, traits, cast.to_vec(), security, external, xml_values(r.returns.as_ref()), shown].concat()
 }
 
 /// [ISO/IEC 9075-11:2006 draft §6.40 Description 21] Whether invoking `r`

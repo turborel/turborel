@@ -15,11 +15,11 @@ use turborel::error::{Code, SqlState};
 use turborel::value::{Decimal, Value};
 
 /// How long a test waits for an event that comes.
-const COMES: Duration = Duration::from_secs(20);
+pub(crate) const COMES: Duration = Duration::from_secs(20);
 
 /// Schema A, owned by A, with T (K), procedures P and Q, and function F.
 /// P's lines are numbered from its CREATE's.
-fn defined() -> Database {
+pub(crate) fn defined() -> Database {
     let db = Database::new();
     db.schema("CREATE SCHEMA AUTHORIZATION A CREATE TABLE T (K INTEGER)").unwrap();
     let a = db.session("A");
@@ -58,14 +58,14 @@ fn defined() -> Database {
 }
 
 /// The name `ident` of schema A.
-fn named(ident: &str) -> QualifiedName {
+pub(crate) fn named(ident: &str) -> QualifiedName {
     QualifiedName { auth: "A".to_owned(), ident: ident.to_owned() }
 }
 
 /// A target session of `user` on a thread of its own, its handle, and the
 /// word that has it run `sql` and commit. The thread returns the SQLCODE
 /// of the first of them that failed, if one did.
-fn target(db: &Database, user: &str, sql: &'static str) -> (DebugTarget, Sender<()>, JoinHandle<Option<i32>>) {
+pub(crate) fn target(db: &Database, user: &str, sql: &'static str) -> (DebugTarget, Sender<()>, JoinHandle<Option<i32>>) {
     let (db, user) = (db.clone(), user.to_owned());
     let (handle, held) = channel();
     let (go, word) = channel::<()>();
@@ -79,30 +79,37 @@ fn target(db: &Database, user: &str, sql: &'static str) -> (DebugTarget, Sender<
 }
 
 /// The next pause `debugger` hears of.
-fn paused(debugger: &Debugger, s: &Session) -> Paused {
-    match debugger.wait(s, COMES).unwrap() {
+pub(crate) fn paused(debugger: &Debugger) -> Paused {
+    match debugger.wait(COMES).unwrap() {
         Some(Event::Paused(p)) => p,
         other => panic!("not a pause: {other:?}"),
     }
 }
 
+/// The paused target of `debugger` told to go on as `action` says, from
+/// the pause it is in (RULES.md D1478).
+pub(crate) fn resumed(debugger: &Debugger, action: Action) {
+    let pause = debugger.paused().unwrap().unwrap().number;
+    debugger.resume(pause, action).unwrap();
+}
+
 /// The frame paused in.
-fn top(p: &Paused) -> &Frame {
+pub(crate) fn top(p: &Paused) -> &Frame {
     p.frames.last().unwrap()
 }
 
 /// The value of `name` among the frame's parameters and variables.
-fn value(f: &Frame, name: &str) -> String {
+pub(crate) fn value(f: &Frame, name: &str) -> String {
     f.parameters.iter().chain(&f.variables).find(|n| n.name == name).map(|n| n.value.to_string().trim().to_owned()).unwrap()
 }
 
 /// The exact number `n`.
-fn int(n: i128) -> Value {
+pub(crate) fn int(n: i128) -> Value {
     Value::Exact(Decimal::new(n, 0))
 }
 
 /// The keys of T, in order.
-fn keys(s: &Session) -> Vec<String> {
+pub(crate) fn keys(s: &Session) -> Vec<String> {
     let mut c = s.open_cursor("SELECT K FROM T ORDER BY K").unwrap();
     let mut out = Vec::new();
     while let Some(row) = c.fetch().unwrap() {
@@ -124,7 +131,7 @@ fn a_breakpoint_pauses_and_shows_the_frame() {
     let point = debugger.break_at(&a, (Kind::Procedure, &named("P")), 8, None).unwrap();
     assert_eq!((point.number, point.line), (1, 8));
     go.send(()).unwrap();
-    let p = paused(&debugger, &a);
+    let p = paused(&debugger);
     assert_eq!(p.reason, Reason::Breakpoint(1));
     assert_eq!(p.frames.len(), 1, "Q has returned");
     let f = top(&p);
@@ -133,7 +140,7 @@ fn a_breakpoint_pauses_and_shows_the_frame() {
     assert_eq!((value(f, "X"), value(f, "Y")), ("5".to_owned(), "10".to_owned()));
     assert_eq!(f.cursors.iter().map(|c| (c.name.as_str(), c.open)).collect::<Vec<_>>(), [("C", true)]);
     assert!(debugger.paused().unwrap().is_some());
-    debugger.resume(Action::Continue).unwrap();
+    resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
     assert_eq!(keys(&a), ["11", "12", "110"]);
 }
@@ -150,23 +157,23 @@ fn steps_go_into_over_and_out_of_calls() {
     let debugger = a.attach(&t).unwrap();
     debugger.break_at(&a, (Kind::Procedure, &named("P")), 6, None).unwrap();
     go.send(()).unwrap();
-    assert_eq!(top(&paused(&debugger, &a)).line.map(|l| l.0), Some(6));
-    debugger.resume(Action::Into).unwrap();
-    let p = paused(&debugger, &a);
+    assert_eq!(top(&paused(&debugger)).line.map(|l| l.0), Some(6));
+    resumed(&debugger, Action::Into);
+    let p = paused(&debugger);
     let names: Vec<_> = p.frames.iter().map(|f| f.origin.as_ref().map(|o| o.shown.ident.clone()).unwrap_or_default()).collect();
     assert_eq!(names, ["P", "Q"]);
     assert_eq!((p.reason, top(&p).line.map(|l| l.0), value(top(&p), "Z")), (Reason::Step, Some(3), "10".to_owned()));
-    debugger.resume(Action::Out).unwrap();
-    let p = paused(&debugger, &a);
+    resumed(&debugger, Action::Out);
+    let p = paused(&debugger);
     assert_eq!((p.frames.len(), top(&p).line.map(|l| l.0)), (1, Some(7)), "OPEN C, next in P");
-    debugger.resume(Action::Over).unwrap();
-    assert_eq!(top(&paused(&debugger, &a)).line.map(|l| l.0), Some(8));
-    debugger.resume(Action::Into).unwrap();
-    let p = paused(&debugger, &a);
+    resumed(&debugger, Action::Over);
+    assert_eq!(top(&paused(&debugger)).line.map(|l| l.0), Some(8));
+    resumed(&debugger, Action::Into);
+    let p = paused(&debugger);
     let f = top(&p);
     assert_eq!((p.frames.len(), f.origin.as_ref().map(|o| o.kind)), (2, Some(Kind::Function)));
     assert_eq!((f.line.map(|l| l.0), value(f, "V")), (Some(4), "10".to_owned()));
-    debugger.resume(Action::Continue).unwrap();
+    resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
     assert_eq!(keys(&a), ["11", "12", "110"]);
 }
@@ -181,11 +188,11 @@ fn a_step_over_a_call_runs_it_whole() {
     let debugger = a.attach(&t).unwrap();
     debugger.break_at(&a, (Kind::Procedure, &named("P")), 6, None).unwrap();
     go.send(()).unwrap();
-    paused(&debugger, &a);
-    debugger.resume(Action::Over).unwrap();
-    let p = paused(&debugger, &a);
+    paused(&debugger);
+    resumed(&debugger, Action::Over);
+    let p = paused(&debugger);
     assert_eq!((p.frames.len(), top(&p).line.map(|l| l.0)), (1, Some(7)), "OPEN C, Q run whole");
-    debugger.resume(Action::Continue).unwrap();
+    resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
 }
 
@@ -213,7 +220,7 @@ fn a_compiled_call_pauses_interpreted() {
     let debugger = a.attach(&held.recv().unwrap()).unwrap();
     debugger.break_at(&a, (Kind::Procedure, &named("Q")), 4, None).unwrap();
     go.send(()).unwrap();
-    let p = paused(&debugger, &a);
+    let p = paused(&debugger);
     assert_eq!((top(&p).line.map(|l| l.0), value(top(&p), "Z")), (Some(4), "10".to_owned()));
     debugger.detach();
     go.send(()).unwrap();
@@ -231,9 +238,9 @@ fn a_conditional_breakpoint_pauses_where_it_holds() {
     let debugger = a.attach(&t).unwrap();
     debugger.break_at(&a, (Kind::Procedure, &named("Q")), 3, Some("Z > 5")).unwrap();
     go.send(()).unwrap();
-    let p = paused(&debugger, &a);
+    let p = paused(&debugger);
     assert_eq!(value(top(&p), "Z"), "7".to_owned(), "Z = 1 passed by");
-    debugger.resume(Action::Continue).unwrap();
+    resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
 }
 
@@ -248,11 +255,11 @@ fn a_pause_times_out() {
     let debugger = a.attach(&t).unwrap();
     debugger.break_at(&a, (Kind::Procedure, &named("Q")), 3, None).unwrap();
     go.send(()).unwrap();
-    paused(&debugger, &a);
-    assert!(matches!(debugger.wait(&a, COMES).unwrap(), Some(Event::TimedOut)));
+    paused(&debugger);
+    assert!(matches!(debugger.wait(COMES).unwrap(), Some(Event::TimedOut)));
     assert_eq!(thread.join().unwrap(), None);
     assert_eq!(keys(&a), ["2", "3"]);
-    assert_eq!(debugger.resume(Action::Continue).unwrap_err().sqlstate(), SqlState::DEBUGGER, "no longer paused");
+    assert_eq!(debugger.resume(1, Action::Continue).unwrap_err().sqlstate(), SqlState::DEBUGGER, "no longer paused");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1010. A debugger detached, or dropped
@@ -267,7 +274,7 @@ fn detaching_or_dropping_lets_the_target_go_on() {
         let debugger = a.attach(&t).unwrap();
         debugger.break_at(&a, (Kind::Procedure, &named("Q")), 3, None).unwrap();
         go.send(()).unwrap();
-        paused(&debugger, &a);
+        paused(&debugger);
         if dropped {
             drop(debugger);
         } else {
@@ -290,9 +297,9 @@ fn the_target_ending_ends_the_debugger() {
     let debugger = a.attach(&t).unwrap();
     go.send(()).unwrap();
     assert_eq!(thread.join().unwrap(), None);
-    assert!(matches!(debugger.wait(&a, COMES).unwrap(), Some(Event::Ended)));
+    assert!(matches!(debugger.wait(COMES).unwrap(), Some(Event::Ended)));
     assert!(debugger.ended().unwrap());
-    assert!(debugger.wait(&a, COMES).unwrap().is_none(), "nothing more comes");
+    assert!(debugger.wait(COMES).unwrap().is_none(), "nothing more comes");
 }
 
 /// Verifies: [EXTENSION] RULES.md D1010. A paused statement canceled
@@ -305,9 +312,9 @@ fn a_paused_statement_is_cancelled() {
     let debugger = a.attach(&t).unwrap();
     debugger.break_at(&a, (Kind::Procedure, &named("Q")), 3, None).unwrap();
     go.send(()).unwrap();
-    paused(&debugger, &a);
+    paused(&debugger);
     t.cancel();
-    assert!(matches!(debugger.wait(&a, COMES).unwrap(), Some(Event::Cancelled)));
+    assert!(matches!(debugger.wait(COMES).unwrap(), Some(Event::Cancelled)));
     assert_eq!(thread.join().unwrap(), Some(-920));
 }
 
@@ -328,11 +335,11 @@ fn a_debugger_sees_into_what_it_may_debug() {
     assert_eq!(refusal.code, Code::Privilege);
     debugger.break_at(&b, (Kind::Procedure, &named("P")), 6, None).unwrap();
     go.send(()).unwrap();
-    paused(&debugger, &b);
-    debugger.resume(Action::Into).unwrap();
-    let p = paused(&debugger, &b);
+    paused(&debugger);
+    resumed(&debugger, Action::Into);
+    let p = paused(&debugger);
     assert_eq!((p.frames.len(), top(&p).line.map(|l| l.0)), (1, Some(7)), "Q is stepped over");
-    debugger.resume(Action::Continue).unwrap();
+    resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
 }
 
@@ -378,11 +385,11 @@ fn a_triggered_action_pauses() {
     let debugger = a.attach(&t).unwrap();
     debugger.break_at(&a, (Kind::Trigger, &named("TR")), 5, None).unwrap();
     go.send(()).unwrap();
-    let p = paused(&debugger, &a);
+    let p = paused(&debugger);
     let f = top(&p);
     assert_eq!(f.origin.as_ref().map(|o| (o.kind, o.name.ident.as_str())), Some((Kind::Trigger, "TR")));
     assert_eq!((f.line.map(|l| l.0), value(f, "N.K"), value(f, "V")), (Some(5), "4".to_owned(), "12".to_owned()));
-    debugger.resume(Action::Continue).unwrap();
+    resumed(&debugger, Action::Continue);
     assert_eq!(thread.join().unwrap(), None);
 }
 
@@ -410,14 +417,14 @@ fn a_plain_triggered_actions_statements_pause() {
     debugger.break_at(&a, (Kind::Trigger, &named("TP")), 3, None).unwrap();
     go.send(()).unwrap();
     for (k, action) in [("1", Action::Into), ("2", Action::Over)] {
-        let p = paused(&debugger, &a);
+        let p = paused(&debugger);
         assert_eq!((p.reason, top(&p).line.map(|l| l.0), value(top(&p), "N.K")), (Reason::Breakpoint(1), Some(3), k.to_owned()));
-        debugger.resume(action).unwrap();
-        let p = paused(&debugger, &a);
+        resumed(&debugger, action);
+        let p = paused(&debugger);
         let o = top(&p).origin.as_ref().map(|o| (o.kind, o.name.ident.clone()));
         assert_eq!((p.reason, p.frames.len(), o), (Reason::Step, 1, Some((Kind::Trigger, "TP".to_owned()))), "{action:?}");
         assert_eq!(top(&p).line.map(|l| l.0), Some(4), "{action:?}");
-        debugger.resume(Action::Continue).unwrap();
+        resumed(&debugger, Action::Continue);
     }
     assert_eq!(thread.join().unwrap(), None);
     let mut c = a.open_cursor("SELECT K FROM U ORDER BY K").unwrap();
@@ -440,7 +447,7 @@ fn a_debuggers_refusals() {
     let debugger = a.attach(&other.debug_target()).unwrap();
     let again = db.session("A").attach(&other.debug_target()).unwrap_err();
     assert_eq!(again.sqlstate(), SqlState::DEBUGGER, "attached already");
-    assert_eq!(debugger.resume(Action::Into).unwrap_err().sqlstate(), SqlState::DEBUGGER, "not paused");
+    assert_eq!(debugger.resume(1, Action::Into).unwrap_err().sqlstate(), SqlState::DEBUGGER, "not paused");
     assert_eq!(debugger.clear(1).unwrap_err().sqlstate(), SqlState::DEBUGGER, "no breakpoint 1");
     let none = debugger.break_at(&a, (Kind::Procedure, &named("NONE")), 1, None).unwrap_err();
     assert_eq!(none.code, Code::SyntaxRule, "no routine");

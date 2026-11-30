@@ -18,7 +18,7 @@ use turborel_protocol::{DebugRequest, Request};
 use crate::common::{Running, rows, set, start, state};
 
 /// A database whose owner is ANN, beside the user BOB.
-fn database() -> Database {
+pub(crate) fn database() -> Database {
     let db = Database::new();
     db.create_user("ANN", b"x").unwrap();
     db.create_user("BOB", b"x").unwrap();
@@ -114,13 +114,13 @@ fn a_debugger_attaches_only_where_it_may() {
 }
 
 /// How long a test waits for an event that comes.
-const COMES: Duration = Duration::from_secs(20);
+pub(crate) const COMES: Duration = Duration::from_secs(20);
 /// How long a test waits for an event that does not come.
 const NONE_COMES: Duration = Duration::from_millis(300);
 
 /// `database`, with ANN's schema holding T (K) and the procedure P, its
 /// lines numbered from its CREATE's. Line 4 sets Y, and line 5 inserts it.
-fn defined() -> Database {
+pub(crate) fn defined() -> Database {
     let db = database();
     db.schema("CREATE SCHEMA AUTHORIZATION ANN CREATE TABLE T (K INTEGER)").unwrap();
     let ann = db.session("ANN");
@@ -139,7 +139,7 @@ fn defined() -> Database {
 
 /// `connection` running `sql` on a thread of its own, a statement under
 /// autocommit. It gives its outcome's SQLCODE, once it ends.
-fn running(mut connection: Connection<TcpStream>, sql: &'static str) -> JoinHandle<(Connection<TcpStream>, i32)> {
+pub(crate) fn running(mut connection: Connection<TcpStream>, sql: &'static str) -> JoinHandle<(Connection<TcpStream>, i32)> {
     std::thread::spawn(move || {
         connection.set_autocommit(true);
         let code = connection.query(sql).map_or_else(|f| f.sqlcode, |_| 0);
@@ -148,7 +148,7 @@ fn running(mut connection: Connection<TcpStream>, sql: &'static str) -> JoinHand
 }
 
 /// The next pause `debugger` hears of.
-fn paused(debugger: &mut Connection<TcpStream>) -> Paused {
+pub(crate) fn paused(debugger: &mut Connection<TcpStream>) -> Paused {
     match debugger.debug_wait(Some(COMES)).unwrap() {
         Some(Event::Paused(p)) => p,
         other => panic!("not a pause: {other:?}"),
@@ -156,12 +156,12 @@ fn paused(debugger: &mut Connection<TcpStream>) -> Paused {
 }
 
 /// The value of `name` in the frame paused in, as text.
-fn value(p: &Paused, name: &str) -> String {
+pub(crate) fn value(p: &Paused, name: &str) -> String {
     let f = p.frames.last().unwrap();
     f.parameters.iter().chain(&f.variables).find(|n| n.name == name).map(|n| n.value.to_string()).unwrap()
 }
 
-/// Verifies: [EXTENSION] RULES.md D1030, D1032, D1033. Over two
+/// Verifies: [EXTENSION] RULES.md D1030, D1032, D1476, D1478. Over two
 /// connections, a debugger sets a breakpoint by line, hears its target
 /// pause there unasked, with the frame's place and values, reads the
 /// stack again, steps over to the next line, and continues, the target's
@@ -183,11 +183,11 @@ fn a_debugger_drives_another_connections_procedure() {
     assert_eq!((value(&at, "X"), value(&at, "Y")), ("3".to_owned(), "0".to_owned()));
     let again = debugger.debug_stack().unwrap().unwrap();
     assert_eq!(again.frames.len(), at.frames.len());
-    debugger.debug_resume(Action::Over).unwrap();
+    debugger.debug_resume(at.number, Action::Over).unwrap();
     let stepped = paused(&mut debugger);
     assert_eq!((stepped.reason, stepped.frames.last().unwrap().line.map(|(l, _)| l)), (Reason::Step, Some(5)));
     assert_eq!(value(&stepped, "Y"), "6");
-    debugger.debug_resume(Action::Continue).unwrap();
+    debugger.debug_resume(stepped.number, Action::Continue).unwrap();
     let code;
     (target, code) = call.join().unwrap();
     assert_eq!(code, 0);

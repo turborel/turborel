@@ -1,8 +1,8 @@
 //! The mutations of the routine debugger's protocol, client and
-//! command-line client (RULES.md R-TEST-9, D1030 to D1036) cover its
-//! capability, the attach rule, the connection's ID, the events sent and
-//! ended, the events a client keeps and the condition `\debug break`
-//! takes.
+//! command-line client (RULES.md R-TEST-9, D1030 to D1036, D1476, D1479)
+//! cover its capability, the attach rule, the connection's ID, the events
+//! sent at once and ended, the detach that lets go at once, the events a
+//! client keeps and the condition `\debug break` takes.
 
 use super::super::{Mutation, Package};
 
@@ -11,7 +11,7 @@ const DEBUGGED: &str = "server/src/native/requests/debugged.rs";
 
 /// Mechanisms whose removal must fail the debugger's protocol's
 /// requirements.
-pub const DEBUGGER_API: [Mutation; 8] = [
+pub const DEBUGGER_API: [Mutation; 10] = [
     Mutation {
         name: "debug-ungranted-taken",
         package: Package::Server,
@@ -60,6 +60,26 @@ pub const DEBUGGER_API: [Mutation; 8] = [
         original: "            held.debugging = None;\n            Event::Ended",
         replacement: "            Event::Ended",
         integration: &["debugging::a_debugger_hears_a_timeout_and_its_targets_end"],
+        unit: &[],
+    },
+    Mutation {
+        name: "debug-idle-debugger-home-waited",
+        package: Package::Server,
+        breaks: "a worker waits on a debugger's client, so an event waits for its read to end",
+        file: "server/src/native/lent.rs",
+        original: "(self.fast || self.homed) && self.direct && !self.debugging",
+        replacement: "(self.fast || self.homed) && self.direct && !(self.debugging && false)",
+        integration: &["debugged::an_event_reaches_an_idle_debugger_at_once"],
+        unit: &["native::lent::tests::a_worker_waits_on_a_fast_client_read_directly"],
+    },
+    Mutation {
+        name: "debug-detach-kept",
+        package: Package::Server,
+        breaks: "a Detach answered leaves the debugger attached, so the next Attach is refused",
+        file: DEBUGGED,
+        original: "return self.debugging.take().map(|_| done()).ok_or_else(not_attached);",
+        replacement: "return self.debugging.as_ref().map(|_| done()).ok_or_else(not_attached);",
+        integration: &["debugged::a_detach_lets_the_target_go_at_once"],
         unit: &[],
     },
     Mutation {

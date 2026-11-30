@@ -123,6 +123,8 @@ mod ddl;
 mod dead_entries;
 mod debug_privileges;
 mod debugger;
+mod debugger_conditions;
+mod debugger_texts;
 mod decfloat;
 mod decoded;
 mod decorrelation;

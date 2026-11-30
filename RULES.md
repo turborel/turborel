@@ -664,7 +664,7 @@ as the core of its verification approach (§8).
 | D1006 | A debugged session runs its procedures interpreted |
 | D1007 | Breakpoints are by line of a routine's text, and steps by the depth of the frame |
 | D1008 | A debugger sees into, and pauses in, only what its user may debug |
-| D1009 | A breakpoint's condition is evaluated by the debugger's session over the paused frame's values |
+| D1009 | A breakpoint's condition is evaluated over the frame's values where it is hit |
 | D1010 | Detaching, dropping the debugger and the target's end let the target go on, and a cancel ends the pause |
 | D1011 | A pause ends by itself after DEBUGGER.PAUSE_TIMEOUT_MS, a database setting |
 | D1012 | The stack is one thread's, and a function run on another thread is not debugged |
@@ -674,10 +674,15 @@ as the core of its verification approach (§8).
 | D1030 | The routine debugger's messages are one request and one reply behind the capability `debugger`, and an Event sent unasked |
 | D1031 | A debugger attaches by a connection's ID to a session of its own user, or of any if its user sees every session, and is told of no other |
 | D1032 | An Event is sent only while the debugger's connection waits for a request, and a client takes it wherever it reads a reply |
-| D1033 | The server waits on its debugger a slice at a time apart from the workers, the wait under way kept until its event is sent |
+| D1033 | The server waits on its debugger in the connection's task, apart from the workers |
 | D1034 | A connection learns its own ID by a Debug request, so Ready keeps its first form |
 | D1035 | The client's debugger is methods of its connection, the events kept in it until read |
 | D1036 | The command-line client drives the debugger by `\debug` and a word, one call each |
+| D1475 | ROUTINES.ROUTINE_TEXT and TRIGGERS.TRIGGER_TEXT give a definition's whole text to who may debug it, and a debugger reads it by a Debug request |
+| D1476 | No worker waits on a debugger's client, and its connection's task hears an event as it is told |
+| D1477 | A breakpoint's condition is judged by the target where it is hit, and one that cannot be judged pauses with its error |
+| D1478 | Each pause is numbered, and a resume names the pause it answers |
+| D1479 | Detaching lets the target go before Detach is answered |
 | **Defects a review of comments found** | |
 | D1040 | An index join is read direct as nested point reads only by a unique index |
 | D1041 | A filter goes below a projection only if each of its expressions is deterministic |
@@ -20571,15 +20576,14 @@ seen into only if the user owns the trigger's schema, as no privilege
 is granted on a trigger. A frame not seen into shows its name alone and
 never pauses. A step into it pauses at the next statement that may.
 
-#### D1009. A breakpoint's condition is evaluated by the debugger's session over the paused frame's values
+#### D1009. A breakpoint's condition is evaluated over the frame's values where it is hit
 
-The target, paused, should run nothing for the debugger, as it may be
-inside a statement. So the debugger's own session evaluates a
-breakpoint's condition. It is the search condition of a query of one
-row whose columns are the paused frame's parameters and variables,
-named as they are and cast to their types, given their values as
-dynamic parameters. Where it is not true the debugger tells the target
-to go on and the wait goes on, so the pause is never an event.
+A breakpoint's condition is a search condition over the frame's
+parameters, transition variables and SQL variables, named as the
+statement it is at names them. It is evaluated once each time the
+breakpoint is hit, over the values the frame then holds, and the
+target pauses only where it is true. Where and by whom it is
+evaluated is D1477.
 
 #### D1010. Detaching, dropping the debugger and the target's end let the target go on, and a cancel ends the pause
 
@@ -20705,7 +20709,8 @@ A request's replies come in a fixed order (D393), and an Event within
 them would break it. So the server sends an Event only from the
 connection's task as it waits for the client's next request
 (`native/debugging.rs`). A request that comes first is read, and the
-event waits until the request is answered.
+event waits until the request is answered. An event already told as a
+request comes is sent first (D1476).
 
 The client may have sent a request as the Event went, so it reads one
 wherever it reads a reply. It keeps the Event, as it keeps a Notice
@@ -20714,28 +20719,15 @@ request, so a reader that drains a request's replies (D393) reads past
 it. A debugger's requests are short, so an event waits at most for one
 of them.
 
-#### D1033. The server waits on its debugger a slice at a time apart from the workers, the wait under way kept until its event is sent
+#### D1033. The server waits on its debugger in the connection's task, apart from the workers
 
-The database's debugger is waited on by blocking (`Debugger::wait`). A
-worker held for the wait would take a worker from the statements of
-every connection while a debugger is attached. So the wait runs on a
-thread of the runtime's for blocking work, as the watch of a client
-gone does (D335).
-
-Each wait lasts at most a slice of 100 milliseconds (`SLICE`), the time
-after which a connection whose request runs is looked at again. A
-request that comes first drops the read of the wait, but not the wait.
-The wait is kept and looked at again once the connection next waits,
-so an event a wait took is never lost. The debugger is dropped once a
-Detach or the connection's end lets go of it and the wait under way
-ends. So its target hears of the detach within a slice.
-
-A wait judges a breakpoint's condition in a session (D1009). The
-connection's own session is lent to workers for its requests, so it
-cannot be lent to the wait as well. So the server opens a second
-session of the debugger's user as it attaches, and the wait holds it
-while it runs. A condition reads the frame's values, which are the same
-in either session.
+The database's debugger can be waited on by blocking (`Debugger::wait`).
+A worker held for that wait would take a worker from the statements of
+every connection while a debugger is attached. So the server waits for
+its debugger's events in the connection's own task, as it waits for the
+client's next request, and no thread blocks for either. How the task
+hears an event at once is D1476. The debugger is dropped as a Detach or
+the connection's end lets go of it, and its target goes at once (D1479).
 
 #### D1034. A connection learns its own ID by a Debug request, so Ready keeps its first form
 
@@ -20750,8 +20742,8 @@ capability.
 
 The client's `Connection` has the methods `debug_id`, `debug_attach`,
 `debug_detach`, `debug_break`, `debug_clear`, `debug_breakpoints`,
-`debug_resume`, `debug_interrupt`, `debug_stack` and `debug_wait`
-(`client/src/debug.rs`). Each is one request and its reply, as the
+`debug_resume`, `debug_interrupt`, `debug_stack`, `debug_text` and
+`debug_wait` (`client/src/debug.rs`). Each is one request and its reply, as the
 other calls are. A connection is blocking, so the events the server
 sends wait in it (`Told::events`). `debug_wait` gives the first kept,
 or waits for the next frame for at most the time it is given. Waiting
@@ -20774,6 +20766,91 @@ name is read as SQL reads an identifier, folded to upper case unless
 quoted. A breakpoint is shown by the specific name of the routine it is
 in, as the engine keeps it, so an overloaded name's breakpoints are
 told apart.
+
+#### D1475. ROUTINES.ROUTINE_TEXT and TRIGGERS.TRIGGER_TEXT give a definition's whole text to who may debug it, and a debugger reads it by a Debug request
+
+A breakpoint's line and a frame's place count in the text of the whole
+definition, its CREATE as written (D1007). A client that shows the
+statement paused at must read that text. ROUTINE_DEFINITION holds the
+body alone, null where it is longer than CHARACTER_DATA, and only for
+the owner of the schema [ISO/IEC 9075-11:2006 draft §5.49]. So ROUTINES has
+the column ROUTINE_TEXT and TRIGGERS the column TRIGGER_TEXT, each a
+CHARACTER LARGE OBJECT, so of no bound but the largest object's, last
+of its view's columns, so the standard's columns keep their places.
+
+Each is shown to the user who may debug the object and is null to any
+other, the rule a debugger sees into a frame by (D1008). Of a routine
+that is its owner and a holder of DEBUG on it, and of a trigger the
+owner of its schema. It is judged by the current user, inside the view
+too, as the views of the Information Schema judge every privilege.
+
+A debugger reads the text it is paused in as it reads the stack, by a
+request of its own, so no query runs in a transaction of its session to
+find it. So the Debug request Text names a
+routine or a trigger as Break does and is answered with its specific
+name and its text, refused as Break is where the debugger may not debug
+it (`Debugger::text`, `debug_text`).
+
+#### D1476. No worker waits on a debugger's client, and its connection's task hears an event as it is told
+
+A worker that waits on its client blocks in a read of the socket, a
+slice of `LOOKED` at a time, up to `HOME_WAITED` (D842). Nothing but the
+client wakes that read, so an event told meanwhile waited for the read
+to end, up to a second. A shorter slice would shorten the wait and not
+end it. So no worker waits on the client of a connection attached as a
+debugger (`MayWait::debugging`). Its next request is waited for by the
+connection's task, which waits for the debugger's next event at once.
+
+The event is a future, `Debugger::event`. Polled, it takes an event
+kept, or keeps the task's waker in the link, which the target wakes as
+it tells the next one, as it wakes a blocking wait. The task's wait
+looks at the event first, so an event told as a request comes is sent
+before the request is read. A request that comes first is read, and no
+event is taken from the link until it can be sent, so none is lost. A
+debugger's requests are short, and its connection is waited on as a
+slow client's is, so it gives up only the hand-over between threads.
+
+#### D1477. A breakpoint's condition is judged by the target where it is hit, and one that cannot be judged pauses with its error
+
+The debugger's session judged a condition as it was told of a pause
+(D1009). The target so paused at every hit, a pause the debugger
+resumed unasked. That pause was seen by `stack`, was counted by
+DEBUGGER.PAUSE_TIMEOUT_MS, and took a word meant for the next pause.
+
+So the target judges the condition on its own thread, at the hit, in
+its frame, before anything pauses. Where it is not true the target goes
+on, and nothing is told, shown or timed. It is bound as a value of the
+program is, over the names in scope where the statement is, and with
+the privileges of the debugger's user, who wrote it. While it is
+evaluated the link pushes no frame and pauses nothing, so a function it
+invokes runs as if not debugged. Its text is parsed as Break sets it,
+so one that is no search condition is refused then.
+
+A condition that cannot be judged, as it names nothing in scope there
+or its evaluation raises an exception, pauses the target as if it were
+true. The pause carries the error's text (`Paused::failed`). The target
+never fails for its debugger's mistake, and the debugger learns of it
+where it happened. Passing it by in silence would hide a wrong
+condition as one never true.
+
+#### D1478. Each pause is numbered, and a resume names the pause it answers
+
+A word sent to a pause that has ended, by a timeout or by a cancel,
+would let the next pause go, unseen. So each pause of a target is
+numbered, from 1, and the number is told with it (`Paused::number`). A
+resume names the pause it answers. One that names any other, or a pause
+already given its word, is refused (TBD01) and changes nothing. Resume
+carries the number as a u64 before its action, in version 1 of the
+protocol (D1030). The command-line client's `\debug continue` and
+`\debug step` read the stack first and resume the pause it shows.
+
+#### D1479. Detaching lets the target go before Detach is answered
+
+A detached debugger let its target go only once the wait on it under
+way ended, so an Attach right after was refused (TBD01). Now
+`Debugger::detach` detaches at once, as dropping the debugger does, and
+a wait on it ends. The server detaches as it answers Detach, so the
+target goes, and another may attach, before the reply is sent.
 
 ### Defects a review of comments found
 
