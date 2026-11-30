@@ -178,7 +178,7 @@ pub fn cases() -> Vec<Case> {
             create: owned(&["CREATE INDEX T_G ON T (G) USING rtree"]),
             indexes: &["T_G"],
             queries: {
-                [(5, 5), (60, 66), (13, 2)]
+                [(5, 5), (60, 60), (0, 0)]
                     .iter()
                     .map(|(x, y)| {
                         (format!("SELECT N FROM T WHERE ST_INTERSECTS(G, ST_POINT({x}, {y}, 4326)) = 1 ORDER BY N"), "T_G".to_owned())

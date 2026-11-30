@@ -2,7 +2,7 @@
 
 use super::cases::{Case, cases};
 use super::{WORKERS, answers, create, filled, number};
-use crate::common::{Counted, exec};
+use crate::common::{Counted, exec, rows};
 use crate::spilling::Cancelling;
 use turborel::db::Database;
 use turborel::error::Code;
@@ -64,8 +64,10 @@ fn a_build_in_parallel_is_canceled() {
         assert!(cancelling.fired(), "{}", case.method);
         exec(&s, "ROLLBACK").unwrap();
         for name in case.indexes {
-            assert_eq!(db.index_entries(name).map_err(|e| e.code), Err(Code::Api), "{}: no {name} left", case.method);
+            let left = rows(&s, &format!("SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES WHERE INDEX_NAME = '{name}'"));
+            assert_eq!(left, Ok(vec!["0".to_owned()]), "{}: no {name} left", case.method);
         }
+        exec(&s, "COMMIT").unwrap();
         create(&case, &s);
         assert_eq!(answers(&case, (&db, &s), true), in_memory(&case), "{}", case.method);
     }
