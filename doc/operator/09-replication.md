@@ -148,7 +148,11 @@ as it opens, before it takes a login. A login made while it is being
 opened, or one during which it was opened again, is refused with
 SQLSTATE 08004, never as a wrong password. A session begun before it was
 opened again fails its next request with SQLSTATE 08006, a connection
-lost, so its client connects again.
+lost, so its client connects again. So does a statement it had begun
+that changes the database outside a transaction, as CREATE USER, SET
+DATABASE or CREATE INDEX does, if the change is not yet made as the
+node begins to open the database again. The change is then made nowhere,
+and the client finds on the primary whether to run it again.
 
 The replica's life is told in the event log as `replica` events
 ([Diagnostics](08-diagnostics.md)). They tell the view entered and its
