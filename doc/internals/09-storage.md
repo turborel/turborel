@@ -327,8 +327,8 @@ acknowledged and a database whose local disk is lost is recovered from
 the store alone (D1533).
 
 A store tells no opener whether another runs, so the lock of a directory
-claims its space, and a claimant whose next manifest number was taken is
-fenced (D1534). A bounded cache of what was read, reserved of the
+claims its space, and a claimant that finds its next manifest number
+taken is fenced (D1534). A bounded cache of what is read, reserved of the
 budget, keeps the hot chunks (D1535), and the files never synced stay on
 the local file system (D1536). Because no object is ever changed, a kept
 checkpoint's manifest reads every page as that checkpoint wrote it,

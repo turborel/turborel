@@ -409,8 +409,8 @@ fn grouping() -> [&'static [Mutation]; 15] {
 }
 
 /// External plug-ins' areas, in order, then the routine debugger's
-/// protocol's, as `last` holds no more.
-fn plugins() -> [&'static [Mutation]; 10] {
+/// protocol's and the store's, as `last` holds no more.
+fn plugins() -> [&'static [Mutation]; 11] {
     [
         &super::plugins::PLUGINS,
         &super::plugins::PACKAGES,
@@ -422,12 +422,13 @@ fn plugins() -> [&'static [Mutation]; 10] {
         &super::plugins::settings::SETTINGS_PLUGINS,
         &super::plugins::planner::PLANNER,
         &debugger_api::DEBUGGER_API,
+        &stores::STORES,
     ]
 }
 
 /// The last areas, in order, from graph compatibility's to those of
-/// RULES.md D330 to D336, and the store's.
-fn last() -> [&'static [Mutation]; 49] {
+/// RULES.md D330 to D336.
+fn last() -> [&'static [Mutation]; 48] {
     [
         &super::graph_compat::GRAPH_COMPAT,
         &super::near::NEAR,
@@ -477,6 +478,5 @@ fn last() -> [&'static [Mutation]; 49] {
         &super::client::CLIENT,
         &joins::JOINS,
         &super::std_gaps::STD_GAPS,
-        &stores::STORES,
     ]
 }

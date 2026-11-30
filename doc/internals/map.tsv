@@ -382,6 +382,12 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	decision	D1235	53271643fc7be744	
 08-log	decision	D1250	3dab04c19f6eee43	
 08-log	decision	D1258	96b43bceeb6b476f	
+08-log	decision	D1537		
+08-log	decision	D1538		
+08-log	decision	D1539		
+08-log	decision	D1540		
+08-log	decision	D1542		
+08-log	decision	D1545		
 08-log	decision	D160	6ff48d4b58b01a1d	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 08-log	decision	D163	adb17dfb2a67567f	
 08-log	decision	D164	22c064d390b41356	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
@@ -419,8 +425,17 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
 09-storage	decision	D1146	84d1268ade12aa87	
+09-storage	decision	D1530		
+09-storage	decision	D1531		
+09-storage	decision	D1532		
+09-storage	decision	D1533		
+09-storage	decision	D1534		
+09-storage	decision	D1535		
+09-storage	decision	D1536		
+09-storage	decision	D1541		
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
+09-storage	decision	D166		
 09-storage	decision	D19	e3562c4d5bfc3b70	
 09-storage	decision	D246	81375788cc55419a	
 09-storage	decision	D25	fb05accf539590b7	
@@ -630,18 +645,3 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 13-plugins	tree	src/plugin	0ce6f9c216830a23	
 13-plugins	tree	src/plugin/bridge	565c74266789cfe2	
 13-plugins	tree	src/plugin/package	ba49dd7d9821e09a	
-08-log	decision	D1537		
-08-log	decision	D1538		
-08-log	decision	D1539		
-08-log	decision	D1540		
-08-log	decision	D1542		
-08-log	decision	D1545		
-09-storage	decision	D1530		
-09-storage	decision	D1531		
-09-storage	decision	D1532		
-09-storage	decision	D1533		
-09-storage	decision	D1534		
-09-storage	decision	D1535		
-09-storage	decision	D1536		
-09-storage	decision	D1541		
-09-storage	decision	D166		

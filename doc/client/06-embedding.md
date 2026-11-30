@@ -1502,7 +1502,8 @@ fn over(store: &Arc<MemoryTarget>) -> turborel::error::Result<Arc<dyn FileSystem
 
 /// The count of T's rows, as `db` shows them.
 fn count(db: &Database) -> turborel::error::Result<String> {
-    let mut rows = db.session("APP").open_cursor("SELECT COUNT(*) FROM T")?;
+    let app = db.session("APP");
+    let mut rows = app.open_cursor("SELECT COUNT(*) FROM T")?;
     Ok(rows.fetch()?.map(|r| r[0].to_string()).unwrap_or_default())
 }
 
