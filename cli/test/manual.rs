@@ -13,6 +13,7 @@ mod embedding;
 mod explain;
 mod extensions;
 mod graph;
+mod guide;
 mod hybrid;
 mod information;
 mod literals;
