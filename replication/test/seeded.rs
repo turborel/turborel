@@ -4,16 +4,24 @@
 //! against the primary's log. One that agrees takes only the records after
 //! and fetches no state. One whose records the primary's log no longer
 //! reaches, or reaches only at the last, fetches the state. One that holds
-//! a record otherwise is another group's, refused and retired.
+//! a record otherwise, or records past the primary's log, is another
+//! group's, refused and retired.
+
+use std::ops::Range;
+use std::sync::Arc;
 
 use turborel_replication::{Input, Lsn, Output, Recovered, ReplicaEvent, ReplicaId};
-use turborel_test_support::replication::Group;
+use turborel_test_support::replication::sim::{Report, plans, simulate};
+use turborel_test_support::replication::{Group, Make};
 
-use crate::common::{record, run, serving};
+use crate::common::{make_vr, record, run, serving};
 
 const ONE: ReplicaId = ReplicaId(1);
 const THREE: ReplicaId = ReplicaId(3);
 const ALL: [ReplicaId; 3] = [ONE, ReplicaId(2), THREE];
+
+/// The seeds of the seeding plan run.
+const SEEDS: Range<u64> = 0..20;
 
 /// A group of three whose first serves, holding `a`, `b` and `c`
 /// committed and delivered everywhere.
@@ -70,6 +78,22 @@ fn a_member_seeded_from_another_groups_backup_is_refused() {
     assert!(outputs.contains(&Output::Retire) && !fetched(&group, THREE, from), "{outputs:?}");
 }
 
+/// Verifies: [DESIGN] RULES.md D1493 [VRR §4.2]. A member seeded with more
+/// records than the group's log holds shares no position with the
+/// primary's log past its end. It is refused at the first position past
+/// that end, told `Foreign`, and retired, not left waiting. It takes no
+/// state. Regression test (R-TEST-7). It waited for the operator.
+#[test]
+fn a_member_seeded_past_the_primarys_log_is_refused() {
+    let mut group = holding_three();
+    let from = group.node(THREE).outputs.len();
+    group.seed(THREE, seeded(&["a", "b", "c", "d", "e"]));
+    run(&mut group, &ALL, 6, &[]);
+    let outputs = &group.node(THREE).outputs[from..];
+    assert!(outputs.contains(&Output::Event(ReplicaEvent::Foreign { at: Lsn(4) })), "{outputs:?}");
+    assert!(outputs.contains(&Output::Retire) && !fetched(&group, THREE, from), "{outputs:?}");
+}
+
 /// Verifies: [DESIGN] RULES.md D1492, D1493. A seed the primary's log no
 /// longer reaches, a gap between the archive and the live log, falls back
 /// to fetching the state, as a member behind does. So does one whose last
@@ -84,4 +108,28 @@ fn a_seed_the_live_log_does_not_reach_fetches_the_state() {
         run(&mut group, &ALL, 6, &[]);
         assert!(fetched(&group, THREE, from), "seeded with {texts:?}: {:?}", &group.node(THREE).outputs[from..]);
     }
+}
+
+/// Verifies: [DESIGN] RULES.md D1492, D1493, D57 [VRR §4.3] [VRR §8.1].
+/// Groups of three whose members' journals are lost at crashes, half of
+/// them seeded instead with the group's first records committed, as from
+/// a backup and the archive, while the primacy is handed over at random.
+/// Through lost and late frames, partitions and crashes, the checker
+/// finds at most one primary each view and no committed record lost, and
+/// after the calm every replica converges on the committed log, the
+/// seeded ones among them. Members were seeded.
+#[test]
+fn groups_whose_members_are_seeded_stay_safe_and_converge() {
+    let make: Make = Arc::new(make_vr);
+    let mut reports: Vec<Report> = Vec::new();
+    let mut failures = Vec::new();
+    for seed in SEEDS {
+        match simulate(seed, &plans::seeding(), &make) {
+            Ok(report) => reports.push(report),
+            Err(why) => failures.push(why),
+        }
+    }
+    assert!(failures.is_empty(), "{} seeds failed:\n{}", failures.len(), failures.join("\n"));
+    let seeded: u64 = reports.iter().map(|r| r.seeded).sum();
+    assert!(seeded > 0 && reports.iter().all(|r| r.committed > 0), "seeded {seeded}: {reports:?}");
 }

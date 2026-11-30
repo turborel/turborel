@@ -5,12 +5,14 @@
 //! and a record refused is a connection lost. A seed stops at a gap, and a
 //! replica recovering refuses another group's log and fetches the state
 //! where it cannot check its own. A plug-in's unknown answer is a refusal,
-//! and a hand-over's completion is told as its service ends after it.
+//! and a hand-over's completion is told as its service ends after it, of
+//! a statement that changed nothing. A seed past the primary's log is
+//! refused.
 
 use super::super::{Mutation, Package};
 
 /// Each mechanism taken away, which its test must then fail.
-pub const HAND_OVER: [Mutation; 9] = [
+pub const HAND_OVER: [Mutation; 11] = [
     Mutation {
         name: "hand-over-not-drained",
         package: Package::Replication,
@@ -94,11 +96,31 @@ pub const HAND_OVER: [Mutation; 9] = [
     Mutation {
         name: "hand-over-completion-told-of-any",
         package: Package::Server,
-        breaks: "a completion told in place of a commit's failure in a transaction open (RULES.md D1491)",
+        breaks: "a completion told in place of a commit's failure of a statement that wrote a commit record (RULES.md D1491)",
         file: "server/src/native/requests/ended.rs",
-        original: "    !open && matches!(last, Reply::Complete(_))",
-        replacement: "    matches!(last, Reply::Complete(_))",
+        original: "    !open && !wrote && matches!(last, Reply::Complete(_))",
+        replacement: "    !open && matches!(last, Reply::Complete(_))",
         integration: &[],
         unit: &["native::requests::ended::tests::a_completion_is_told_as_its_service_ends_after_it"],
+    },
+    Mutation {
+        name: "hand-over-completion-told-in-a-transaction",
+        package: Package::Server,
+        breaks: "a completion told in place of a commit's failure of a transaction open (RULES.md D1491)",
+        file: "server/src/native/requests/ended.rs",
+        original: "    !open && !wrote && matches!(last, Reply::Complete(_))",
+        replacement: "    !wrote && matches!(last, Reply::Complete(_))",
+        integration: &[],
+        unit: &["native::requests::ended::tests::a_completion_is_told_as_its_service_ends_after_it"],
+    },
+    Mutation {
+        name: "seed-past-the-log-waits",
+        package: Package::Replication,
+        breaks: "a replica whose database holds records past the primary's log waits, refused by none (RULES.md D1493)",
+        file: "replication/src/vr/recovery.rs",
+        original: "            return self.foreign(taken.op.saturating_add(1), out);",
+        replacement: "            return;",
+        integration: &["seeded::a_member_seeded_past_the_primarys_log_is_refused"],
+        unit: &[],
     },
 ];

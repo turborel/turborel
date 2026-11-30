@@ -158,18 +158,20 @@ impl Vr {
     }
 
     /// Recovers from the primary of `view`'s log, as the module's
-    /// documentation says. A log ending before what the database holds is
-    /// no state to recover from, so the recovery waits, for the operator.
-    /// \[DESIGN\] A log that holds otherwise a record this replica's
-    /// database holds committed is another group's history, and the
-    /// replica is refused (`foreign`, RULES.md D1493).
+    /// documentation says. \[DESIGN\] A log that holds otherwise a record
+    /// this replica's database holds committed is another group's history,
+    /// and the replica is refused (`foreign`, RULES.md D1493). So is a log
+    /// ending before what the database holds. The database holds only
+    /// records committed, and the primary of the latest view holds every
+    /// record committed [VRR §4.2], so records past its log's end are of no
+    /// history of this group's.
     fn recover_from(&mut self, view: u64, taken: PrimaryLog, out: &mut Vec<Output>) {
         let held = self.applied;
         if let Some(at) = self.disagreeing(&taken) {
             return self.foreign(at, out);
         }
         if held > taken.op {
-            return;
+            return self.foreign(taken.op.saturating_add(1), out);
         }
         self.view = view;
         self.lead = Lead::default();

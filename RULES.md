@@ -30992,9 +30992,13 @@ The statement that hands the view on runs outside a transaction, and the
 service of its database ends just after it completes. A request that
 ends its transaction with its statement commits after it, and that
 commit is refused as the service ended. A completion of a statement that
-held no transaction is so told as it is, not that refusal
-(`native/requests/ended.rs`), and the session's next request is refused
-as a connection lost.
+changed nothing, as it held no transaction and wrote no commit record,
+is so told as it is, not that refusal (`native/requests/ended.rs`), and
+the session's next request is refused as a connection lost. A statement
+that changed anything is told the refusal, so no client is told complete
+a change not known durable in the group, and it connects again. A
+commit record is noted for the session as it is written, before its
+sync, so one written and then refused counts as a change.
 
 The driver gated its reads at the end of each step of its consensus.
 A primary that gives its view up is deposed and sends its
@@ -31071,8 +31075,14 @@ positions (`vr/recovery.rs`, `disagreeing`).
   holds, the two share no record to compare, and the replica fetches
   the state too. A state transfer installs the primary's files whatever
   the replica held.
-- A replica whose log shares no position with the primary's waits, as
-  before, for the operator.
+- If the database holds records past the end of the primary's log, the
+  two share no position there, and the replica is refused as one holding
+  another group's records, at the first position past that end. The
+  database holds only records committed, and the primary of the latest
+  view holds every record committed [VRR §4.2], so those records are of
+  no history of the group. It waited before, for the operator, which
+  left a member seeded from another group's backup waiting with no word
+  of why.
 
 #### D1494. The consensus plug-ins carry a hand-over and a refusal of another group's log, in protocol 1 as it stands
 

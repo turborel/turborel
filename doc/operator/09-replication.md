@@ -333,7 +333,8 @@ as when the archive left a gap, it fetches the primary's database after
 all, taking only the pages that differ from its own.
 
 A node seeded from another group's backup holds changes the group's log
-holds otherwise. It is refused as it recovers, told as a `foreign`
+holds otherwise, or changes past the end of the group's log. It is
+refused as it recovers, told as a `foreign`
 event, and serves nothing until its server is stopped. Its directory is
 then removed and the node started again with the right backup.
 

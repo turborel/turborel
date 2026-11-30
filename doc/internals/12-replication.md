@@ -250,7 +250,9 @@ group's records are numbered by the group's log, so a backup of any
 member holds positions the group knows. The member then recovers as one
 whose journal holds no state, and recovery checks what it holds. The records
 its database holds are committed, so they must be the primary's at the
-same positions. A member holding another group's records is retired,
+same positions, and the primary of the latest view holds every record
+committed. A member holding another group's records, or records past the
+end of the primary's log, is retired,
 and one whose records the primary's log does not reach, or reaches only
 at the last, takes the state (D1493).
 

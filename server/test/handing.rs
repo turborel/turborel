@@ -2,10 +2,15 @@
 //! PRIMARY TO (RULES.md D1490), and a new member seeded from a backup and
 //! the archive (RULES.md D1492), on nodes over TCP in the clear.
 
+use std::net::{SocketAddr, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
 use turborel::error::{Code, SqlState};
+use turborel_client::connection::{self, Connection, Trust};
 use turborel_server::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 
-use crate::common::Scratch;
+use crate::common::{Running, Scratch};
 use crate::replication::{Node, eventually, on_primary, ports, primary, start, start_with};
 
 /// Node `node`'s member number.
@@ -139,6 +144,88 @@ fn a_member_seeded_from_a_backup_joins_without_a_copy() {
     }
     let events = nodes[3].kept.all();
     assert!(!events.iter().any(|e| e.contains("StateInstalled") || e.contains("Foreign")), "no copy taken: {events:?}");
+    for node in nodes {
+        node.stop();
+    }
+}
+
+/// What the writer of `write_until` was told: the rows told complete, and
+/// the SQLSTATE of each insert refused.
+type Told = (Vec<u32>, Vec<String>);
+
+/// Inserts rows of Y.T from 100 on, each by a request that ends its
+/// transaction with it, as a client in autocommit sends it, over the
+/// native protocol to the server of the node serving, each node's at its
+/// place in `servers`, until `done`. A connection refused or lost is made
+/// again to the node serving then.
+fn write_until(nodes: &[Node], servers: &[SocketAddr], done: &AtomicBool) -> Told {
+    let (mut told, mut refused) = (Vec::new(), Vec::new());
+    let mut open: Option<Connection<TcpStream>> = None;
+    let mut k = 100_u32;
+    while !done.load(Ordering::Acquire) {
+        if open.is_none() {
+            let serving = nodes.iter().position(Node::serves);
+            open = serving.and_then(|at| connection::connect(servers[at], "Y", &mut Trust).ok());
+            if let Some(c) = open.as_mut() {
+                c.set_autocommit(true);
+            }
+        }
+        let Some(c) = open.as_mut() else {
+            std::thread::sleep(Duration::from_millis(5));
+            continue;
+        };
+        k += 1;
+        match c.query(&format!("INSERT INTO T VALUES ({k})")) {
+            Ok(_) => told.push(k),
+            Err(f) => {
+                refused.push(f.sqlstate);
+                open = None;
+            }
+        }
+    }
+    (told, refused)
+}
+
+/// Verifies: [DESIGN] RULES.md D1491, D1413 [VRR §4.2]. A client in
+/// autocommit inserts rows over the native protocol, a request a row, as
+/// the owner hands the primacy to each member in turn. An insert racing a
+/// hand-over is told complete only once its commit is durable in the
+/// group, so every row told complete is held by every member after. Each
+/// other insert is refused as a connection lost (SQLSTATE class 08) or as
+/// of a node that takes no change (25000), and its client connects again.
+/// Rows were told complete. Regression test (R-TEST-7) of a completion
+/// told in place of a commit's failure.
+#[test]
+fn an_insert_told_complete_across_a_hand_over_is_never_lost() {
+    let scratch = Scratch::new("replication-hand-over-race");
+    let runtime = turborel_server::runtime::runtime(Some(2)).unwrap();
+    let ports = ports(3);
+    let nodes: Vec<Node> = (1..=3).map(|me| start(&scratch, (me, &ports), None, &runtime, true)).collect();
+    owned(&nodes);
+    let servers: Vec<Running> = nodes.iter().map(|n| crate::common::start(&n.db, &[])).collect();
+    let addresses: Vec<SocketAddr> = servers.iter().map(|s| s.address).collect();
+    let done = AtomicBool::new(false);
+    let (told, refused) = std::thread::scope(|scope| {
+        let writer = scope.spawn(|| write_until(&nodes, &addresses, &done));
+        for to in [2, 3, 1] {
+            hand_to(&nodes, to);
+            let member = nodes.iter().find(|n| me(n) == to).unwrap();
+            assert!(eventually(|| member.serves()), "member {to} serves: {:?}", member.kept.all());
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        done.store(true, Ordering::Release);
+        writer.join().unwrap()
+    });
+    assert!(!told.is_empty(), "rows told complete");
+    let wrong: Vec<&String> = refused.iter().filter(|s| !s.starts_with("08") && s.as_str() != "25000").collect();
+    assert!(wrong.is_empty(), "refused otherwise: {wrong:?}");
+    for node in &nodes {
+        let holds = |rows: &Vec<String>| told.iter().all(|k| rows.contains(&k.to_string()));
+        assert!(eventually(|| node.rows("SELECT K FROM T").is_ok_and(|rows| holds(&rows))), "{:?}", node.kept.all());
+    }
+    for server in servers {
+        server.stop();
+    }
     for node in nodes {
         node.stop();
     }

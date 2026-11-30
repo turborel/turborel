@@ -37,7 +37,11 @@ impl Held {
             }
         };
         let Err(e) = outcome else { return last };
-        if ended_after(open, &last, &e) {
+        // A commit record the statement wrote, its own or its
+        // transaction's, is noted before its sync, and taken only once the
+        // statement is told (`finished`).
+        let wrote = self.session.canceller().served().last_committed().is_some();
+        if ended_after((open, wrote), &last, &e) {
             return last;
         }
         Reply::Error(Failure::from(&e))
@@ -56,12 +60,15 @@ impl Held {
 }
 
 /// \[DESIGN\] Whether `last` is told though the commit after it failed
-/// with `failed`. A statement run outside a transaction, `open` false,
-/// completed, and the database's service ended after it, as a hand-over
-/// ends it (RULES.md D1413, D1491). Its completion is told, and the
-/// session's next request is refused as a connection lost.
-fn ended_after(open: bool, last: &Reply, failed: &SqlError) -> bool {
-    !open && matches!(last, Reply::Complete(_)) && failed.sqlstate() == SqlState::CONNECTION_FAILURE
+/// with `failed` (RULES.md D1413, D1491). It is of a statement that changed
+/// nothing, as it held no transaction, `open`, and wrote no commit record,
+/// `wrote`. It completed, and the database's service ended after it, as a
+/// hand-over ends it. Its completion is told, and the session's next
+/// request is refused as a connection lost. A statement that changed
+/// anything is told the failure, so no completion is told of a change
+/// not known durable in the group, and its client connects again.
+fn ended_after((open, wrote): (bool, bool), last: &Reply, failed: &SqlError) -> bool {
+    !open && !wrote && matches!(last, Reply::Complete(_)) && failed.sqlstate() == SqlState::CONNECTION_FAILURE
 }
 
 #[cfg(test)]
@@ -72,20 +79,22 @@ mod tests {
     use super::ended_after;
 
     /// Verifies: [DESIGN] RULES.md D1491. A completion is told in place of
-    /// the commit's failure only of a statement that held no transaction,
-    /// whose service ended after it. MC/DC of its three conditions, each
-    /// shown alone to decide against the first case. The transaction open,
-    /// the reply a failure, and the commit failing otherwise than as a
-    /// connection lost, each tell the failure.
+    /// the commit's failure only of a statement that changed nothing, whose
+    /// service ended after it. MC/DC of its four conditions, each shown
+    /// alone to decide against the first case. A transaction open, a
+    /// commit record written, the reply a failure, and the commit failing
+    /// otherwise than as a connection lost, each tell the failure.
     #[test]
     fn a_completion_is_told_as_its_service_ends_after_it() {
         let lost = SqlError::new(Code::Connection, "ended").with_state(SqlState::CONNECTION_FAILURE);
         let other = SqlError::new(Code::Api, "refused");
         let complete = Reply::Complete(Completed::default());
         let failure = Reply::Error(Failure::from(&other));
-        assert!(ended_after(false, &complete, &lost));
-        assert!(!ended_after(true, &complete, &lost), "a transaction open");
-        assert!(!ended_after(false, &failure, &lost), "a failure");
-        assert!(!ended_after(false, &complete, &other), "another failure");
+        let none = (false, false);
+        assert!(ended_after(none, &complete, &lost));
+        assert!(!ended_after((true, false), &complete, &lost), "a transaction open");
+        assert!(!ended_after((false, true), &complete, &lost), "a commit record written");
+        assert!(!ended_after(none, &failure, &lost), "a failure");
+        assert!(!ended_after(none, &complete, &other), "another failure");
     }
 }

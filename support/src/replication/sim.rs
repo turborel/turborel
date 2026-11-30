@@ -25,6 +25,7 @@ mod parts;
 pub mod plans;
 mod plugged;
 mod rng;
+mod seeding;
 mod world;
 
 use std::path::PathBuf;
@@ -71,6 +72,10 @@ pub struct Faults {
     /// Per mille of crashes in which the replica's journal is lost, one
     /// replica at a time. Made again, it recovers from the group.
     pub lose_journal: u32,
+    /// Per mille of the journals lost whose replica is made again seeded
+    /// from a backup of the group and the archive, where its database is
+    /// modelled (`sim/seeding.rs`, RULES.md D1492).
+    pub seed: u32,
     /// The most moments a journal write takes to be durable.
     pub write_moments: u64,
     /// Per mille, at each moment, that the primary's database is asked a
@@ -151,6 +156,8 @@ pub struct Report {
     pub restarts: u64,
     /// Hand-overs of the primacy begun (RULES.md D1490).
     pub handed_over: u64,
+    /// Members made again seeded from a backup (RULES.md D1492).
+    pub seeded: u64,
 }
 
 /// A database modelled as the records it holds, in order. It follows by
@@ -185,6 +192,13 @@ impl Model {
         let mut replayed = self.replayed.lock().unwrap();
         *replayed = held.max(*replayed);
         Lsn(u64::try_from(*replayed).unwrap())
+    }
+
+    /// Made anew holding `records`, all replayed, as a seed makes a
+    /// member's database from a backup (RULES.md D1492).
+    fn seed(&self, records: &[Vec<u8>]) {
+        *self.held.lock().unwrap() = records.to_vec();
+        *self.replayed.lock().unwrap() = records.len();
     }
 
     /// Whether its replica was removed from the group.
@@ -312,6 +326,16 @@ impl Host for Models {
     /// A crash keeps what its checkpoints hold, as `reopen` does.
     fn crashed(&mut self, index: usize) {
         self.0.lock().unwrap()[index].up = false;
+    }
+
+    fn seeds(&self) -> bool {
+        true
+    }
+
+    fn seeded(&mut self, index: usize, records: &[Vec<u8>]) {
+        if let Some(kept) = self.0.lock().unwrap().get(index) {
+            kept.model.seed(records);
+        }
     }
 
     fn transfer(&mut self, _index: usize) -> Arc<dyn StateTransfer> {
