@@ -199,7 +199,7 @@ fn a_promoted_backup_enforces_the_users_limits() {
     assert_ne!(primary, 0, "a backup serves the next view");
     let serving = group.database(primary).unwrap();
     let bob = serving.session("BOB");
-    assert_eq!(bob.run("VALUES 1").unwrap_err().code, Code::Resources, "past its STATEMENT LIMIT");
+    assert_eq!(bob.open_cursor("VALUES 1").err().map(|e| e.code), Some(Code::Resources), "past its STATEMENT LIMIT");
     serving.session("OWNER").run("ALTER USER BOB NO STATEMENT LIMIT").unwrap();
     assert_eq!(rows(&bob, "VALUES 1").unwrap(), ["1"]);
     group.moments(300).unwrap();
