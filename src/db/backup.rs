@@ -5,7 +5,8 @@
 //! * `take.rs` takes an online backup, full or incremental (D160).
 //! * `restore.rs` and `chain.rs` restore from a backup and the archive, to
 //!   a recovery target (D162, D164, D165). `assemble.rs` makes a restored
-//!   file of a backup's chain.
+//!   file of a backup's chain. `seed.rs` seeds a replica group's new member
+//!   from them (D1492).
 //! * `verify.rs` checks a backup's objects without restoring it (D161).
 //! * `archive.rs` is the job archiving the log, and the floor below which a
 //!   checkpoint keeps the log until it is archived (D163).
@@ -20,6 +21,7 @@ mod history;
 mod points;
 mod restore;
 mod round;
+mod seed;
 mod statements;
 mod take;
 mod verify;
@@ -32,6 +34,7 @@ pub(super) use self::archive::archived;
 pub(crate) use self::history::history_entries;
 pub use self::points::Rescanned;
 pub use self::restore::{RestoreOptions, RestoreReport, STAGING};
+pub use self::seed::{SeedJournal, SeedOptions, SeedReport};
 pub use self::take::{BackupOptions, BackupReport};
 pub use self::verify::Verified;
 use super::formats::FileFormats;

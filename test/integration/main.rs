@@ -401,6 +401,7 @@ mod schema_statements;
 mod schema_transactions;
 mod scroll_cursors;
 mod search_cycle;
+mod seeding;
 mod select_into;
 mod sequences;
 mod serializable_stress;

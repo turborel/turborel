@@ -23,7 +23,8 @@
 //! one behind by more by a state transfer staged in the directory's
 //! `transfer/`. A replica whose journal holds nothing recovers from the
 //! group (`Vr::restart`), and a reconfiguration changes the members linked
-//! (`Links::reconfigured`).
+//! (`Links::reconfigured`). A new member may be seeded from a backup and
+//! the archive first (`seed`, RULES.md D1492).
 
 mod net;
 mod shown;
@@ -36,6 +37,7 @@ use std::time::Duration;
 
 use tokio::runtime::Handle;
 use tokio_rustls::{TlsAcceptor, TlsConnector};
+use turborel::db::backup::SeedOptions;
 use turborel::db::{Database, LogStorage, OpenedLog, Standby, StorePlace};
 use turborel::diagnostics::{Event, ReplicaChange};
 use turborel::disk::io::OsFileSystem;
@@ -46,12 +48,13 @@ use turborel_replication::driver::{Blocking, Inbox, Ticks, Watch};
 use turborel_replication::plugin::{Plugged, plugged};
 use turborel_replication::{
     Configuration, Driver, DriverJob, GroupLogs, Joined, Make, Member, PageDifferences, ReplicaEvent, ReplicaId, StateTransfer, Vr,
-    VrOptions, nonce,
+    VrOptions, nonce, seed_member,
 };
 
 use self::net::Security;
 pub use self::net::{TcpTransport, members_of};
 pub use self::shown::{Links, Replicas};
+use crate::settings::seeding::{SEED_ARCHIVE, SEED_BACKUP};
 use crate::settings::{self, LISTEN, MEMBERS, REPLICA, REPLICATION_CA, REPLICATION_TLS, RETAIN_BYTES, TICK_MS, TLS_CERTIFICATE, TLS_KEY};
 
 /// An error of the node's own (SQLCODE -910).
@@ -142,6 +145,7 @@ impl Watch for Telling {
                 ReplicaChange::EpochEntered { epoch: *epoch, members: members_text(configuration) }
             }
             ReplicaEvent::Removed => ReplicaChange::Removed,
+            ReplicaEvent::Foreign { at } => ReplicaChange::Foreign { position: at.0 },
         };
         self.db.tell(&Event::Replica { change });
     }
@@ -187,7 +191,9 @@ fn security(db: &Database) -> Result<Option<Security>> {
 /// storage becomes the group's, with a state transfer staged in `dir`'s
 /// `transfer/`. A replica of a `new_group` is made normal at once if the
 /// database is created in `dir`, and otherwise made from its journal
-/// (`GroupLogs::in_files`). It is none if `db` is not replicated.
+/// (`GroupLogs::in_files`). A new member's `dir` is first seeded from a
+/// backup, if its settings say (`seed`). It is none if `db` is not
+/// replicated.
 ///
 /// # Errors
 ///
@@ -221,6 +227,7 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
     });
     let configuration: Vec<Member> = members.iter().map(|(&id, address)| Member { id, address: address.clone() }).collect();
     let plugs = plugged(db, dir, (&configuration, me))?;
+    seed(db, dir, (new_group, plugs.journal.is_some()))?;
     let (sending, transfer) = parts_of(&plugs, &transport, dir);
     let joined = Joined {
         transport: sending,
@@ -239,6 +246,26 @@ pub fn prepare(db: &Database, dir: &Path, new_group: bool) -> Result<Option<Prep
     });
     db.set_log_storage(Box::new(Shared(Arc::clone(&logs))))?;
     Ok(Some(Prepared { logs, transport, links, tick, plugged: (plugs, inbox) }))
+}
+
+/// \[EXTENSION\] Seeds a new member's directory `dir` from the backup and
+/// archive REPLICATION.SEED_BACKUP and REPLICATION.SEED_ARCHIVE name, if
+/// the first is set and `dir` is not there yet (RULES.md D1492). It is
+/// refused for a node making a new group, or whose journal a host plug-in
+/// serves, which the seed does not reach.
+fn seed(db: &Database, dir: &Path, (new_group, plugin_journal): (bool, bool)) -> Result<()> {
+    let backup = settings::text(db, SEED_BACKUP);
+    if backup.is_empty() || db.file_system()?.exists(dir)? {
+        return Ok(());
+    }
+    if new_group || plugin_journal {
+        return Err(refused("REPLICATION.SEED_BACKUP seeds a member joining a group that runs, its journal in its directory"));
+    }
+    let archive = Some(settings::text(db, SEED_ARCHIVE)).filter(|a| !a.is_empty());
+    let options = SeedOptions { dir: dir.to_path_buf(), location: backup, archive };
+    let report = seed_member(db, &options, FileLogOptions::default())?;
+    db.tell(&Event::Replica { change: ReplicaChange::Seeded { backup: report.backup, position: report.last.0 } });
+    Ok(())
 }
 
 /// \[EXTENSION\] The transport and state transfer of a node. They are its

@@ -36,6 +36,7 @@ fn calm_plan() -> Plan {
         lose_journal: 0,
         write_moments: 2,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };

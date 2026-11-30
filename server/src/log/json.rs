@@ -202,6 +202,14 @@ fn replica(json: &mut Json, change: &ReplicaChange) {
             json.text("change", "state_installed");
             json.number("position", *position);
         }
+        ReplicaChange::Seeded { backup, position } => {
+            json.texts(&[("change", "seeded"), ("backup", backup)]);
+            json.number("position", *position);
+        }
+        ReplicaChange::Foreign { position } => {
+            json.text("change", "foreign");
+            json.number("position", *position);
+        }
     }
 }
 

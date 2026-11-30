@@ -46,6 +46,7 @@ mod declared;
 mod diagnostics;
 mod ending;
 mod exports;
+mod handing;
 mod homes;
 mod host_plugins;
 mod imported;

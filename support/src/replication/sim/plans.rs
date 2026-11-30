@@ -7,7 +7,8 @@
 //! and fail. Journals are lost. Some plans keep little of the log, so
 //! replicas fetch state. One reconfigures the group, with spares joining
 //! as members leave. One fills the disks of a minority a while, and their
-//! replicas are started again in place.
+//! replicas are started again in place. One hands the primacy over to a
+//! member at random, through partitions and crashes.
 
 use super::{Faults, Plan, Weather};
 
@@ -15,7 +16,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 8] = [
+pub const PLANS: [Named; 9] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -24,6 +25,7 @@ pub const PLANS: [Named; 8] = [
     ("databases", databases),
     ("reconfiguring", reconfiguring),
     ("filling", filling),
+    ("handing", handing),
 ];
 
 /// The plan named `name`, if one is.
@@ -50,6 +52,7 @@ fn of(replicas: u32) -> Plan {
         lose_journal: 0,
         write_moments: 6,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -81,6 +84,7 @@ pub fn storm() -> Plan {
         lose_journal: 0,
         write_moments: 20,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -102,6 +106,7 @@ pub fn retaining() -> Plan {
         lose_journal: 0,
         write_moments: 3,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -122,6 +127,7 @@ pub fn losing() -> Plan {
         lose_journal: 500,
         write_moments: 3,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -144,6 +150,7 @@ pub fn databases() -> Plan {
         lose_journal: 250,
         write_moments: 6,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -184,8 +191,19 @@ pub fn filling() -> Plan {
         lose_journal: 0,
         write_moments: 4,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 3,
         full_moments: 500,
     };
     Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
+}
+
+/// Three replicas with the faults of `databases`, whose primary is asked
+/// to hand its primacy to a member at random at 5 moments in a thousand
+/// (RULES.md D1490). The member may be the primary, or behind, and the
+/// hand-over is refused. Partitions and crashes meet hand-overs midway.
+pub fn handing() -> Plan {
+    let mut plan = databases();
+    plan.faults.hand_over = 5;
+    plan
 }

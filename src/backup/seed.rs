@@ -130,7 +130,7 @@ fn step(stop: &RecoveryTarget, at: Lsn, bytes: &[u8]) -> Step {
 }
 
 /// The records of a seed from `from` on.
-pub(super) struct SeedRecords {
+pub(crate) struct SeedRecords {
     seed: Arc<Seed>,
     from: Lsn,
     part: usize,
@@ -141,7 +141,7 @@ pub(super) struct SeedRecords {
 
 impl SeedRecords {
     /// The records of `seed` from `from` on.
-    pub(super) fn new(seed: Arc<Seed>, from: Lsn) -> SeedRecords {
+    pub(crate) fn new(seed: Arc<Seed>, from: Lsn) -> SeedRecords {
         SeedRecords { seed, from, part: 0, current: None, done: false, reached: Reached::default() }
     }
 

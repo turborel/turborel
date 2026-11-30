@@ -51,6 +51,7 @@ fn consensus_inputs_and_outputs_read_back() {
         Input::Retain(8),
         Input::Reconfigure(vec![9], members.clone()),
         Input::Opened(10),
+        Input::HandOver(11),
     ];
     for i in &inputs {
         let mut out = Vec::new();
@@ -65,6 +66,7 @@ fn consensus_inputs_and_outputs_read_back() {
         Event::Recovered(4, 5),
         Event::Reconfigured(6, members.clone()),
         Event::Removed,
+        Event::Foreign(19),
     ];
     let mut all = vec![
         Output::Assigned(1),
@@ -85,6 +87,8 @@ fn consensus_inputs_and_outputs_read_back() {
         Output::Reach(members.clone()),
         Output::Epoch(18, members.clone()),
         Output::Retire,
+        Output::Handed(0, 20),
+        Output::Handed(4, 0),
     ];
     all.extend(events.into_iter().map(Output::Event));
     let mut out = Vec::new();

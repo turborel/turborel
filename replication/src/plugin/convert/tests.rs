@@ -23,6 +23,7 @@ fn each_input_crosses_and_comes_back() {
         Input::Retain(Lsn(8)),
         Input::Reconfigure { record: vec![9], configuration: members() },
         Input::Opened(Lsn(10)),
+        Input::HandOver(ReplicaId(2)),
     ];
     for i in inputs {
         assert_eq!(input_from(input_to(i.clone())), i);
@@ -43,6 +44,7 @@ fn each_output_crosses_and_comes_back() {
         ReplicaEvent::Recovered { view: 4, from: ReplicaId(2) },
         ReplicaEvent::Reconfigured { epoch: 5, configuration: members() },
         ReplicaEvent::Removed,
+        ReplicaEvent::Foreign { at: Lsn(6) },
     ];
     let mut outputs = vec![
         Output::Assigned(Lsn(1)),
@@ -63,6 +65,11 @@ fn each_output_crosses_and_comes_back() {
         Output::Epoch { epoch: 14, configuration: members() },
         Output::Retire,
         Output::Lease { ticks: 5 },
+        Output::HandOver(HandOver::Begun { view: 4 }),
+        Output::HandOver(HandOver::NotServing),
+        Output::HandOver(HandOver::NoMember),
+        Output::HandOver(HandOver::Primary),
+        Output::HandOver(HandOver::Behind),
     ];
     outputs.extend(events.into_iter().map(Output::Event));
     for o in outputs {
