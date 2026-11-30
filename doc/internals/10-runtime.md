@@ -1,0 +1,243 @@
+# 10. Threads, Memory and Time
+
+Some services are used by every layer of Turborel and owned by none of
+them. This chapter covers how threads start and background work runs,
+how memory is bounded, what the database takes as time, how it reports
+what it does, how a running statement is stopped, and what a panic in a
+plug-in leaves behind.
+
+## 10.1 Threads and jobs
+
+Threads start only in a short list of places (D55, R-SAFE-5). The
+database's own start through its thread manager, and the rest are the
+graph algorithms' scoped workers, the server's runtime, and the threads
+of the command-line client and of the plug-in SDK. Threads
+started ad hoc are invisible to operators, outlive their purpose,
+swallow errors and make tests depend on timing. A check in the build
+reads every production source for anything that starts a thread, scoped
+threads included, and refuses it outside that list (D972). Each thread
+is named by its kind, as `turborel-<kind>` for the jobs, the workers and
+the server, with a number where there are several, so an operator's
+tools tell them apart.
+
+Background work is a job, a function of the database that something asks
+for as it comes due (D55). Checkpoints, maintenance, the log's syncs,
+read-ahead, the sweep that writes old pages in new formats and the
+archive are all jobs, and a plug-in adds its own through the
+`BackgroundJob` contract. JOBS.POLICY decides how jobs run.
+
+```text
+asked for            a session, the buffer pool, a plug-in's thread
+     |
+job marked due
+     +-- AUTOMATIC   on a thread of its own, started the first time
+     +-- MANUAL      when the program runs what is due
+     +-- PAUSED      kept until the policy changes
+```
+
+Under MANUAL the program, or a test, runs every due job on its own
+thread, so no test waits on a timer. A job's run says when to run again,
+at once, after a while, or when asked. A failure is told as an event, and
+a panic is caught, counted and told, and the thread goes on (D40, D55).
+
+A part below the database that knows no database asks for a job through
+a handle that holds the database weakly. The buffer pool asks for
+read-ahead this way. A job's own thread also holds its database weakly
+between runs. So no background thread keeps a database open, and the
+program's last handle dropped closes it. As a database closes, its jobs'
+threads are stopped and joined before its files and lock are released
+(D55).
+
+Work that must not run twice at once takes a turn. A turn refuses the
+thread that already holds it, so a plug-in that calls back into the
+database inside such work fails at once instead of waiting for itself
+(R-ERR-4). A turn may also be held shared, as an export holds the
+checkpoints' turn for its whole life (D57).
+
+INFORMATION_SCHEMA.JOBS shows the database's owner each job, its state,
+whether a thread of its own runs it, how often it ran and panicked, and
+its last error.
+
+## 10.2 Workers for statements
+
+A statement starts no threads. Each database has one pool of workers,
+shared by all its statements and sized by EXECUTOR.WORKERS (D290). A
+part of a plan run in parallel offers its morsels to the pool, and the
+statement's own thread takes morsels too (Leis, Boncz, Kemper and
+Neumann 2014). A part therefore never waits for a free worker, and a full
+pool slows a query without stopping it (D1246). The pool knows nothing of
+sockets or memory nodes, because the core reads no system's topology
+(D3). The rest is told in 4.5.
+
+A few kinds of work are scoped to the call that needs them, the graph
+algorithms and parallel path search among them. Their threads are named,
+joined before the call returns, and look for a cancel as they take each
+morsel. The readers of a plug-in process's pipes are never joined, so
+a pipe a plug-in's child holds open never holds up the database, and a
+worker numbered past a pool made smaller ends on its own. Neither holds
+anything of a database.
+
+## 10.3 The memory budget
+
+Each database has one memory budget, MEMORY.BUDGET_BYTES (D38). Its
+caches, operators' grants and spill areas reserve shares of it, and a
+reservation that would pass it is refused, as is a page wanted from a
+pool with every frame held. A server must bound its memory, and one
+budget over every cache bounds it without tying plug-ins to one page
+cache. Plug-ins are given the budget as they are registered, so their
+caches draw on the same limit. INFORMATION_SCHEMA.MEMORY_RESERVATIONS
+shows the owner what holds each share.
+
+The data file's buffer pool and the undo store of older row versions hold
+standing reservations while the database is open (D746). Operators'
+grants share half of what those leave, and the other half stays for
+spill areas (D683, D298). Each grant takes half of the grants' share
+still free, so all of them together never pass it however many sessions
+run.
+
+```text
+budget
+  standing     buffer pools, the undo store's kept batches
+  what they leave   half for grants      half for spill areas and others
+  one operator      its grant -> past it, a spill area of its own (4.6)
+```
+
+The planner costs a plan at the grant a statement running alone would
+get, so a plan depends on the settings and not on its neighbors (D1159).
+Beside other statements an operator may then spill more than its plan
+costs. The budget changes how fast a statement runs, never its
+result or its plan.
+
+Undo is never refused by the budget (D19, D38). A refused undo would
+leave a table half undone, which no transaction produced. While a thread
+undoes a statement or a transaction, what it reserves may pass the limit
+until it gives the memory back.
+
+The budget is an account of reservations, not a count of every byte. An
+operator too small for a grant, and the rows a cursor reads ahead, hold
+small areas of their own that take no grant (D298). Plans and
+definitions lie outside it, and a server bounds each connection's memory
+by settings of its own (D233). The core installs no allocator of its
+own, so it could not count at the allocator if it wanted to.
+
+## 10.4 The program's allocator
+
+Which allocator serves the process is the program's choice, not the
+core's (D765). The server program allocates through jemalloc wherever it
+builds, through a crate of Turborel's own over jemalloc's released source
+kept in the tree, so nothing the build needs can be withdrawn by another
+party. Analytical work allocates and frees many buffers from many
+threads, and an allocator that serves each thread from its own caches
+hands what a thread frees to its next request with no lock. An operator
+may build the program on the system's allocator instead. The library
+crates set none and leave the choice to whoever links them.
+
+That crate is one of two allowed unsafe code, each block one call of
+jemalloc (R-SAFE-1). An allocator only makes allocation cheaper, and the
+core cuts its own allocations in the paths that make them, which every
+build gains (D765).
+
+## 10.5 Time
+
+Turborel keeps three kinds of time apart.
+
+| Time | Orders or measures | Comes from |
+|---|---|---|
+| logical | transactions and versions | counters that never go back |
+| the clock | datetimes, a commit's wall time | the `Clock` contract |
+| monotonic | timeouts and waits | the process's steady clock |
+
+Transaction ids and commit timestamps come from counters, never the wall
+clock (D29). A clock can be set back, and an order of commits must never
+follow it.
+
+The clock is a contract, the system's by default (D54). It gives
+CURRENT_DATE, CURRENT_TIME and CURRENT_TIMESTAMP, read once at the start
+of a statement so every one of them in it is the same instant. It also
+gives each commit its wall time, by which a recovery to a point in time
+finds its target (D164). Results must not depend on the machine, and
+tests give a clock that stands still. A host plug-in's clock is never
+called inside a commit. A job asks the program its time from time to
+time and keeps the largest answer, which commits read, so that time
+never goes back (D247).
+
+Timeouts and waits use the process's steady clock instead. A clock that
+stands still does not stop a statement's timeout, and a clock set back
+does not stretch one.
+
+## 10.6 Diagnostics
+
+The database reports what it does as typed events to a sink, a
+`Diagnostics` plug-in, and by default drops them (D40). Operators and
+the programs that embed Turborel want events a program can route and
+filter, not text to parse.
+DIAGNOSTICS.LEVEL drops the less severe events before any sink sees them.
+
+An event tells of the database's life, its checkpoints, settings and
+plug-ins, the threads of its jobs, failures beyond a statement's own
+making, and statements slower than DIAGNOSTICS.SLOW_STATEMENT_MS. A
+server tells its own through the database it serves. A failure of a
+statement's own SQL belongs to its client and is no event. What is
+counted stays in counters and is read when wanted.
+
+Events carry no wall-clock time, since the sink stamps them as it takes
+them. They carry no row data except a slow statement's text, and not
+that while anything is encrypted (D56). Anything that could flood is
+told at a bounded rate, with a count. No lock is held while a sink runs,
+and a sink never calls back into the database (R-ERR-4). A plug-in's
+sink only queues, and a thread of its own hands events to its process in
+batches, so no event waits on a process (D222).
+
+## 10.7 Cancellation
+
+A running statement can be canceled from any other thread, through a
+handle its session gives (D44). A server needs to stop a statement its
+client gave up on without ending the session, and never stop the wrong
+one. So each call into a session and each fetch of a cursor opens a
+window with a generation of its own, and a cancel marks only the
+generation running then.
+
+```text
+window 7 opens    a statement runs
+cancel            marks generation 7
+window 7 closes   the statement fails, its changes undone
+window 8 opens    the next statement runs, untouched
+```
+
+A statement looks for a cancel as it reads rows or batches, as an
+operator reads back what it spilled, as a parallel worker takes a
+morsel, and while it waits for a lock. A canceled statement fails, is
+undone as any failed statement is, and its transaction goes on (D44).
+STATEMENT.TIMEOUT_MS cancels one that runs too long.
+
+The same handle carries what else a statement must reach from whichever
+thread pulls its rows, such as the warnings it raises and what a server
+sends back with its reply.
+
+## 10.8 What a panic leaves
+
+Production code does not panic (R-ERR-1), so a lock poisoned by a panic
+means a plug-in panicked while the database held it. Taking such a lock
+is an SQL error, never an unwrap, so the database refuses to go on with
+state it cannot trust (R-ERR-4). The locks of built-in parts that run no
+plug-in code while held cannot be poisoned that way.
+
+No lock or borrow is held across a call into a plug-in, or into anything
+that may take it again (R-ERR-4). The turns of 10.1, the sinks of 10.6
+and the pool's calls into its eviction policy all keep that rule.
+
+## See also
+
+- Decisions D3, D19, D29, D38, D40, D44, D54, D55, D56, D57, D164, D222,
+  D233, D247, D290, D298, D683, D746, D765, D972, D1159 and D1246, and
+  rules R-ERR-1, R-ERR-4, R-SAFE-1 and R-SAFE-5, in RULES.md.
+- The contracts `BackgroundJob`, `Clock`, `Diagnostics` and `Spill`.
+- The modules `src/threads`, `src/memory`, `src/clock`,
+  `src/diagnostics`, `src/db`, `src/txn`, `jemalloc/` and `turboreld/`.
+- Settings and Diagnostics in the Operator's Guide, for JOBS.POLICY, the
+  memory settings and the events as an operator sees them.
+- Chapter 2 for the rules of memory, threads and time, 4.5 and 4.6 for
+  parallel execution and spilling, 9.3 and 9.7 for the file manager and
+  the buffer pool.
+
+Previous, [The Storage Foundation](09-storage.md). Next, [The Server](11-server.md).

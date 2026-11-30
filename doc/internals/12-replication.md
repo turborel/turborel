@@ -1,0 +1,353 @@
+# 12. Replication
+
+A Turborel database can be kept on a group of replicas, one of them the
+primary that takes changes and the others backup replicas that follow
+it. This chapter says what is replicated, the contracts replication is
+built from, the consensus protocol and where Turborel departs from it,
+how a database follows a log another replica writes, how a replica far
+behind catches up, how reads are kept honest, and why the whole can be
+tested by simulation.
+
+## 12.1 What is replicated
+
+All durable state of a database is in three places. These are the log,
+the catalog store, and the files the file manager knows as durable
+(D57, D56). Replication orders, stores and moves these and nothing
+else, and it never decodes them. What a record means, and how it is
+applied, is decided only by the core's one replay, the same replay
+recovery runs (8.9).
+
+The reason is that the language keeps growing. A new statement, type or
+record kind should need no change to replication, and with opaque bytes
+it needs none. The checks hold the line. Replay matches on a record's
+kind with no catch-all arm, so a new kind does not compile until it is
+replayed, and every durable file is either in the export's manifest or
+carried by the log or the catalog (D57). Every file in a database's
+directory is of a kind the file manager knows, so nothing is left behind
+when a replica takes the primary's state.
+
+A table whose engine keeps state outside the database's directory and
+log says so through its storage contract (`TableStorage::kept_elsewhere`).
+No engine can give such state to an export, and the contract has no hook
+through which one could. So a database a group keeps refuses to make
+such a table, and a database that holds one is refused as it would be
+exported, opened to follow, given a group's records or promoted (D57).
+An export also refuses a file of no kind the file manager knows.
+
+This rules out replication that understands rows, and it rules out a
+second path that applies records. A replica holds exactly what recovery
+of the same log would hold.
+
+## 12.2 The contracts and the driver
+
+Replication lives in a crate of its own, which depends on the core and
+on nothing else. The core never depends on it (D57). The crate is built
+from four contracts, each with contract tests every implementation runs.
+
+- `Consensus` orders records. It is a deterministic state machine that
+  does no I/O, reads no clock and starts no thread. It is given inputs,
+  such as a record appended, a frame arrived, a tick or a write made
+  durable, and it answers outputs for its driver to carry out in order.
+- `Journal` keeps what the consensus has it persist, the records of its
+  log and the protocol's own state. A crash keeps a prefix of its
+  writes, and its state is durable before the next output is carried out.
+- `Transport` moves frames between replicas. A frame may be lost,
+  delayed, duplicated or reordered, and the consensus sends again what
+  it needs.
+- `StateTransfer` moves a copy of a database's state to a replica the
+  log alone cannot bring up to date (12.5).
+
+The core's side is one more contract, `Standby`, which is what
+replication may ask of a database. It may give it records to replay,
+promote it to serve, depose it, open it again in place, export its
+state, import another's, and retire it (D57).
+
+A driver joins these. It knows nothing of what records say. It takes
+the frames arrived, the ticks due and the journal writes made durable,
+steps the consensus with each, and carries out what the consensus asks.
+Two jobs of the thread manager run it. One moves the inputs on, and the
+other carries out what the database is asked (D1425, D55). A replay, a
+promotion or an opening again can take longer than the consensus may go
+quiet, and the consensus must still hear its primary and, as primary,
+send its heartbeats meanwhile.
+
+```text
+database --append, sync--> replicated Log --+
+    ^   Standby: replay, promote, depose    |
+    |                                       v
+ apply job  <----------  driver  ------>  Consensus
+                           |  ---------->  Journal
+                           |  ---------->  Transport
+                           +------------>  StateTransfer
+```
+
+The database writes to its log as it always does. On a replica that log
+is the driver's. An append hands the record to the consensus, whose
+position for it is the log's position, and a sync returns once the
+consensus has committed that position (D25, D57). Commit, and the rule
+that the log reaches disk before the data, stay the core's exactly as
+8.1 and 8.8 tell them. A record appended in a service of the database
+that ends before it is committed is a commit in doubt, which the
+consensus resolves or the node is deposed (D57). The work the driver
+asks of the database runs with no lock of the driver's held, since the
+database calls back through its log (R-ERR-4).
+
+This rules out a replication layer that decides commits apart from the
+log. It also lets one database code path serve a single node and a
+group.
+
+## 12.3 Viewstamped Replication, and where Turborel departs
+
+The consensus built in is Viewstamped Replication, in the form of Liskov
+and Cowling, "Viewstamped Replication Revisited" (2012), after Oki and
+Liskov (1988). A primary orders requests, and the backup replicas accept
+its order. Here the one client is the primary's database, its requests
+are log records, and a record's position is its op-number. When the
+primary fails, a view change chooses the next one, and every committed
+record survives into the new view in its order.
+
+Turborel departs from the paper in four places, each for durability
+(D57).
+
+- A backup replica acknowledges a record only once it is durable in its
+  journal, and a primary counts itself toward a quorum only once its own
+  copy is. The paper needs no disk writes. With this rule a commit means
+  a quorum holds the record durably, and the group survives losing power
+  on every member at once.
+- The view number is written before a replica acts on a view, as the
+  original protocol had it.
+- A replica that is made again from its journal after serving as primary
+  does not serve in its old view, since its backup replicas may have
+  committed records its own copy lost. One whose journal holds no state
+  recovers from the group first.
+- A new primary serves only once the log it took over is committed and
+  delivered, so its database has replayed every record before it writes
+  its own.
+
+The cost is a sync on every member for every acknowledgement. What it
+rules out is a group that loses committed records to a power failure
+across the site.
+
+The members change by SQL on the primary (D57). The primary appends the
+database's own record of the change as the last record of its epoch,
+marked with the next epoch's members, and takes no record after it. Once
+the mark is committed, the members of the new epoch begin it, newcomers
+join by the recovery protocol, and a member leaving serves nothing more
+once a record of the new epoch has committed (D1421, D1431). A member's
+number is never given again, so a number names one member for the
+group's whole life (D1421).
+
+## 12.4 A database that follows
+
+A replica's database stands as its replica stands (D57).
+
+- Serving, it takes changes and writes them to its log.
+- Following, it takes no change and serves reads.
+- Deposed, it takes no change until it is opened again in place, and
+  then it follows.
+
+The changes a database that follows refuses are those it would log, as
+a failed sync refuses them (8.7). Reads and rollbacks go on.
+
+A group commits its log a record at a time, so the records a following
+database is given may end in the middle of a transaction. The database
+holds each open transaction's records, in memory up to MEMORY.WORK_BYTES
+and then in a spill area, and replays them with the record that ends the
+transaction (D57, D38). Other records, such as a setting or a user,
+replay at once. So after each delivery the database holds what recovery
+of the whole log so far would make of it, with the open transactions
+undone. Which records wait is decided by a match on the kind with no
+catch-all arm, as replay is.
+
+```text
+log      T1 insert | T2 insert | T1 commit | T2 insert ...
+held     T2's records, in memory, then spilled
+at T1's commit   T1's records replayed, in position order
+promoted         T2 rolled back, its abort appended and synced
+```
+
+A view change may keep records that never committed, the first records
+of a transaction whose commit the deposed primary never appended. So a
+database promoted ends every transaction it holds open, appending and
+syncing an abort record for each before it serves, and every replica
+following the new log ends them too (D57).
+
+A database opened to follow, or opened again in place, recovers from its
+last checkpoint alone, because the records after it in its own log may
+not be committed and a view change may replace them. It then follows at
+once the records its journal says are committed and given to it, since
+no view change replaces a committed record (D1413). So a replica opened
+again holds what it held before, not an older state. Its sessions of
+the earlier service are refused as connections lost (11.6).
+
+A following database's checkpoint logs nothing, since the log is its
+replica's and not its own. It collects every table's garbage first, so no
+stale index entry needs logging, and it is refused while a reader still
+holds a version waiting to be collected (D57). As it replays, it mends
+the stale entries its image's checkpoint logged, and it collects what
+its replays leave as a primary collects what its commits leave (D926).
+
+If a replica's log lacks any record before its checkpoint's
+position, its files are of no use, since the transactions open at that
+checkpoint cannot be undone. The database is then made again from
+nothing and takes the group's state (D57).
+
+## 12.5 Catching up
+
+A replica keeps a window of the group's log, bounded by a setting, and
+lets go of records its database already holds in its files (D57). A
+backup replica behind by less than the window catches up from the log. A
+backup replica behind by more takes the primary's state, by state
+transfer.
+
+The state is an export of the primary's database. It holds the last
+checkpoint's image, its durable files as that checkpoint left them, and
+the log records recovery from that checkpoint reads. The records are
+needed because the checkpoint may hold changes of transactions open at
+it, and their older versions live in an undo store no export carries.
+With the records, the replica recovers from the checkpoint as the
+primary would. The checkpoints' turn is held shared while an export
+lives, so several replicas may fetch at once and no checkpoint changes
+the files meanwhile (D57).
+
+The replica stages what it fetches in a directory of its own and
+installs it only once all of it is there. Its old files are replaced,
+and the catalog's image is written last, so a crash midway leaves no
+state that looks whole, and the next start fetches again. Its journal is
+made durable before the database installs anything.
+
+The built-in transfer takes the export's files in pieces, a request at a
+time. The node's transfer goes further. It hashes the export's files in
+blocks and fetches only the blocks that differ from the replica's own,
+after the paper's suggestion of a Merkle tree. It works in blocks, not
+the database's pages, because the page size is the database's to choose
+and replication must not know it.
+
+## 12.6 Reads
+
+A backup replica serves stale reads. Its snapshot is of what it has
+applied, which may lag the primary. A session that must read its own
+write names its commit's log position and waits until the backup replica
+has applied that far (D194, 11.6).
+
+A primary must not serve reads of a state a newer view has already
+changed. A primary cut off from every other member would otherwise go
+on calling itself primary while another took over. So a primary serves
+reads only within a lease (D1417). Each heartbeat carries the tick of its
+sending, each backup replica following the view echoes it, and the latest
+tick a quorum has echoed is a moment at which a quorum follows the
+view. Reads stay confirmed for a lease from that moment.
+
+The lease holds because a backup replica that heard from its primary
+within a view timeout takes no part in a view change another member
+starts. A later view needs a quorum, that quorum shares a member with
+the one that echoed the tick, and that member joins only a view timeout
+after it heard the tick. The lease is at most half the view timeout, and
+the consensus refuses options that give a longer one, so the lease
+lapses first even when the primary's clock runs at half the rate of its
+backup replicas' (D1417). Every statement asks before it begins, the
+asking takes no lock, and ticks that fall due while the process stands
+paused count, so a primary resumed past its lease serves nothing until a
+quorum answers it again. An unconfirmed statement fails as a connection
+lost, so its client reconnects and finds the new primary.
+
+The lease follows Gray and Cheriton, "Leases" (1989), and the quorum
+check of Ongaro's thesis (2014). The other way, asking the group before
+each read, costs a round trip on every read, and the lease costs none.
+
+## 12.7 Failures
+
+Each part either works or stops the replica, so nothing half done is
+taken as done.
+
+A write or sync of the journal that fails, as a full disk makes it,
+halts the driver, since the consensus counted on what failed. For a
+failure of I/O, the replica's job starts it again in place from its
+files, the journal opened as a crash would leave it and the consensus
+made again from that, waiting longer between tries while the disk still
+fails (D1429). A defect stays a halt. A node being stopped first lets the
+driver's turn in flight end, so nothing the driver does changes the
+database after the stop (D1225).
+
+Each of the four parts, and the archive, may be served by a host plug-in
+in a process of its own (D270, 13.6). Such a part is fail-stop. Its
+first failure halts the driver and stops the node, which recovers from
+its files and journal at the next start (D270). A replica that went on
+over a part that may have half acted could diverge, and one stopped
+cannot. A consensus can cross the process boundary because it is
+deterministic. One call gives every output of an input, so the driver
+carries out all of a step or none of it (D273). The driver calls these
+parts under its lock, as it calls the built-in ones. A host plug-in's
+call runs no SQL, so it cannot call back into the driver, and its time
+limit bounds how long the lock is held (D270).
+
+A replica must count its primary's silence from the last frame it heard,
+not from a stall of its own thread. So a turn steps the ticks due before
+each frame arrived, then the frame (D1423). A replica that did not run
+for a while, but heard its primary throughout, does not start a view
+change.
+
+SQL clients get no at-most-once guarantee (D57). A client that loses its
+connection while committing may not know whether its commit took
+effect.
+
+## 12.8 Row and column storage on a replica
+
+Replication is logical because the log is (8.2). Records speak of
+tables, generations and row ids, never of pages, so each replica makes
+its own pages.
+
+The column store's freezing writes no record. A following database runs
+the same maintenance as any database, so it freezes its trees' rows
+into groups on its own schedule, and its groups need not be cut where
+the primary's are. That is harmless, because a group holds only rows
+every snapshot sees, and it is one more reason replication moves records
+and not pages. A load written straight to groups is the one record that
+carries layout. Its record holds the group's extent, the bytes its
+segment holds, so a backup replica makes the group from the log alone and
+places it in any segment of its table (D1146).
+
+A plug-in engine whose tables the log and the database's files carry is
+replicated as any engine is, by the same replay. An extension's engine
+keeps its rows in its program's care, outside the directory, and its log
+holds only what came after the program's checkpoint. So a database a
+group keeps makes no table of it, as 12.1 says (D225). An extension
+itself is made on a replica from its logged statement, which carries
+what the replica needs to find and check it (D168).
+
+## 12.9 Why it can be simulated
+
+The consensus has no I/O, no clock and no thread, and the driver is
+stepped without threads of its own. So a simulator can own time, the
+network and the disks. From a seed, it delays, drops, duplicates and
+reorders frames, partitions the group, crashes replicas and makes them
+again from their journals, loses writes not yet durable, fails disks
+and changes the members, while the primary's database appends records
+(D57).
+
+Every replica runs the real driver. Its database is either a model or a
+real Turborel database following through `Standby` and serving SQL as
+primary. A checker looks at every step. Committed records survive view
+changes in order, at most one primary serves a view, no primary
+confirming reads has a later view served (D1417), and once the faults
+stop the group converges. A failure names its seed, so the run can be
+made again exactly. Tests in real time could not reach most of these
+orders of events, and a seed reaches each of them again at will.
+
+## See also
+
+- Decisions D25, D38, D55, D56, D57, D168, D194, D225, D270, D273,
+  D926, D1146, D1225, D1413, D1417, D1421, D1423, D1425, D1429 and
+  D1431 in RULES.md, and R-ERR-4.
+- The contracts `Consensus`, `Journal`, `Transport`, `StateTransfer`,
+  `Standby` and `Log`.
+- The modules `replication/`, `src/db/standby`, `src/db`, `src/files`,
+  `server/` for the node and its network, and `support/` for the
+  simulator.
+- Replication in the Operator's Guide, for replication as an operator
+  runs it, and Replication and Archive Plug-ins in the Client Reference,
+  for replication's host kinds.
+- Chapter 2 for the rule of one replay, chapter 8 for the log and its
+  replay, 11.6 for services and reconnects, 13.6 for host plug-ins.
+
+Previous, [The Server](11-server.md). Next, [Plug-ins](13-plugins.md).

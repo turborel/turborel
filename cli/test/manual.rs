@@ -16,6 +16,7 @@ mod encryption;
 mod explain;
 mod extensions;
 mod graph;
+mod guide;
 mod hybrid;
 mod indexes;
 mod information;

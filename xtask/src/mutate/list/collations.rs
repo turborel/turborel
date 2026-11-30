@@ -222,7 +222,7 @@ pub const COLLATIONS: [Mutation; 54] = [
         name: "unpadded-scan-padded",
         package: Package::Core,
         breaks: "a column store's scan judges a conjunct unpadded as padded, of texts and entries (D1183)",
-        file: "src/engine/columns/judged.rs",
+        file: "src/engine/columns/judged/texts.rs",
         original: "        Against::Unpadded(octets) => text.as_bytes().cmp(octets),",
         replacement: "        Against::Unpadded(octets) => compare_strings(text, std::str::from_utf8(octets).unwrap_or_default()),",
         integration: &["unpadded_collations::a_filter_compares_octets_unpadded_8_2"],

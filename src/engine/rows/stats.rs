@@ -222,11 +222,15 @@ impl Gathered {
     }
 
     /// Whether a table opened was asked for them, or the table has changed
-    /// enough to gather them again, past the share of its rows.
+    /// enough to gather them again, past the share of its rows. A table
+    /// whose last pass, if any, saw no row is due once a row is written, so
+    /// a table of fewer rows than the refresh's own is gathered at all
+    /// (RULES.md D1464).
     fn due(&self) -> bool {
         let Refresh { fraction, rows: more, .. } = self.refresh();
-        let rows = count(self.rows.load(Ordering::Relaxed));
-        self.asked.load(Ordering::Acquire) || count(self.changes.load(Ordering::Relaxed)) > rows * fraction + count(more)
+        let (seen, changes) = (self.rows.load(Ordering::Relaxed), self.changes.load(Ordering::Relaxed));
+        let first = seen == 0 && changes > 0;
+        self.asked.load(Ordering::Acquire) || first || count(changes) > count(seen) * fraction + count(more)
     }
 
     /// Whether a plan read them since the last pass began, or a table

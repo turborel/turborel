@@ -111,12 +111,14 @@ fn as_the_row_store(db: &Database, predicate: &str) -> usize {
 }
 
 /// Conjuncts of every kind a scan is told, alone and together, and some it
-/// is not told beside them, a comparison of two columns among them. They
-/// are comparisons of exact and approximate numbers, dates, truth values
-/// and strings, padded and by octets; IS NULL and IS NOT NULL; IN and NOT
-/// IN, short and long; ORs of them; LIKE and NOT LIKE that keep few rows,
-/// and that keep most, which the scan stops judging part way through a run.
-const PREDICATES: [&str; 48] = [
+/// is not told beside them. They are comparisons of two columns, of
+/// integers of one scale, of exact numbers of two scales and of exact and
+/// approximate ones (RULES.md D1461); comparisons of exact and approximate
+/// numbers, dates, truth values and strings with constants, padded and by
+/// octets; IS NULL and IS NOT NULL; IN and NOT IN, short and long; ORs of
+/// them; LIKE and NOT LIKE that keep few rows, and that keep most, which
+/// the scan stops judging part way through a run.
+const PREDICATES: [&str; 51] = [
     "N < 50",
     "N = 7",
     "N <> 3",
@@ -165,6 +167,9 @@ const PREDICATES: [&str; 48] = [
     "D < F AND U LIKE 'http://%' AND N IS NOT NULL",
     "U LIKE '%http%'",
     "U LIKE '%site1%'",
+    "K > N",
+    "N <= K AND W <> 'red'",
+    "D >= N",
 ];
 
 /// Verifies: [X3.135-1986 §5.11, §5.13, §5.14, §5.15, §5.18] (RULES.md
@@ -204,11 +209,12 @@ fn a_filter_that_passes_over_what_the_scan_judged_gives_the_same_rows() {
 /// holds. Of such a LIKE alone, of which nothing is judged exactly, and of
 /// a conjunct it does not judge, it gives every row, as of a condition that
 /// can raise an error (RULES.md D15), which is told nothing and sees every
-/// row its scan gives.
+/// row its scan gives. A comparison of two columns is judged exactly
+/// (RULES.md D1461).
 #[test]
 fn the_filter_is_given_only_the_rows_the_scan_kept() {
     let (db, _) = tables();
-    let exactly = ["N < 50", "N IS NOT NULL", "N NOT IN (1, 2, 3)", "W <> 'green'", "DT >= DATE '1998-03-01' AND F > 2.5E-1"];
+    let exactly = ["N < 50", "N IS NOT NULL", "N NOT IN (1, 2, 3)", "W <> 'green'", "DT >= DATE '1998-03-01' AND F > 2.5E-1", "N <= K"];
     for (set, predicate) in [WAYS[0], WAYS[2]].into_iter().flat_map(|set| exactly.map(|p| (set, p))) {
         let a = session(&db, set);
         let kept = rows(&a, &format!("SELECT K FROM C WHERE {predicate}")).unwrap().len();

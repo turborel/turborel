@@ -130,3 +130,27 @@ fn a_window_split_by_row_cancelled_anywhere_leaves_nothing_held() {
     }
     assert!(cancelled > 0, "canceled at least once");
 }
+
+/// The rows each scan of W gave as EXPLAIN ANALYZE ran `sql`, and its text.
+fn scanned(s: &Session, sql: &str) -> (u64, String) {
+    let analyzed = s.analyzed(sql, &Params::new()).unwrap();
+    (analyzed.operators.iter().filter(|o| o.label.starts_with("SeqScan A.W")).map(|o| o.rows).sum(), analyzed.text)
+}
+
+/// Verifies: [DESIGN] (RULES.md D1463, D1150) a window split by row and a
+/// set operation, run in parallel at the smallest MEMORY.WORK_BYTES, read
+/// each row of their input once: a morsel whose rows outgrow the grant
+/// as they are split is read on by the statement's thread from where its
+/// thread stopped, so each scan gives no more rows than the table holds.
+#[test]
+fn rows_split_past_the_grant_are_read_once() {
+    let (db, a) = table();
+    db.set_setting("MEMORY.WORK_BYTES", &Value::Exact(Decimal::new(SMALL, 0))).unwrap();
+    // A row at a time, so the window's rows are split by morsels too.
+    exec(&a, "SET EXECUTOR.BATCHES = 'OFF'").unwrap();
+    for (q, scans) in [(QUERIES[2], 1), (QUERIES[3], 2), (QUERIES[4], 2)] {
+        parallel(&a, q);
+        let (given, text) = scanned(&a, q);
+        assert!(given <= scans * 48_000, "{q}: the scans gave {given} rows of a table of 48000:\n{text}");
+    }
+}

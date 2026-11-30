@@ -10,6 +10,7 @@ use crate::disk::buffer::{BufferPool, FileId};
 use crate::engine::columns::fixture::plain_pages;
 pub(super) use crate::engine::columns::fixture::{INTEGER, Plain, file};
 use crate::storage::Coded;
+use crate::value::compare_strings;
 use crate::value::datetime::Moment;
 
 const TEXT: DataType = DataType::varying(100);

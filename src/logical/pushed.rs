@@ -13,9 +13,9 @@ use crate::value::{CompOp, Value, constant_pattern, constant_prefix};
 /// error. Each compares a column with a constant, padded or unpadded
 /// (`compared_unpadded`), tests it IS NULL or IS NOT NULL, IN or NOT IN a
 /// list of constants, or LIKE a constant pattern, or is an OR of these of
-/// one column. A LIKE is told as the bounds of its prefix and, of a pattern
-/// of no `_`, as itself, as NOT LIKE is (RULES.md D1251). Every row `cond`
-/// keeps satisfies each. So the engine may leave out the rows they do not
+/// one column, or compares two columns (RULES.md D1461). A LIKE is told as
+/// the bounds of its prefix and, of a pattern of no `_`, as itself, as NOT
+/// LIKE is (RULES.md D1251). Every row `cond` keeps satisfies each. So the engine may leave out the rows they do not
 /// match, skip blocks no row of which can match, and count only the rows
 /// they all match as read (`TableStorage::scan_where`).
 pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
@@ -38,9 +38,10 @@ pub fn pushed_conjuncts(cond: &Cond) -> Option<Conjunction> {
 /// (`pushed_conjuncts`) of the one that is that conjunct itself. Such a
 /// conjunct is true of exactly the rows it is true of. It is a comparison
 /// with a constant, IS NULL or IS NOT NULL, IN or NOT IN constants, an OR of
-/// these of one column, or a LIKE or NOT LIKE of a constant pattern. A
-/// conjunct a scan is not told has none, and so do the bounds of a LIKE's
-/// prefix, which hold of strings the LIKE is false of. A condition that can
+/// these of one column, a LIKE or NOT LIKE of a constant pattern, or a
+/// comparison of two columns. A conjunct a scan is not told has none, and
+/// so do the bounds of a LIKE's prefix, which hold of strings the LIKE is
+/// false of. A condition that can
 /// raise an error has none at all. A scan that says it judged the conjunct
 /// at that place exactly has judged the filter's own conjunct, which the
 /// filter then need not judge again.
@@ -80,6 +81,9 @@ fn conjuncts<'c>(cond: &'c Cond, found: &mut Vec<Conjunct>, own: &mut Vec<(&'c C
             found.extend(prefixed(*c, pattern, escape.as_ref()));
             liked(cond, false)
         }
+        // A comparison of two columns, judged by the scan as the filter
+        // judges it (RULES.md D1461).
+        Cond::Compare(Expr::Column(left), op, Expr::Column(right)) => Some(Conjunct::Paired { left: *left, op: *op, right: *right }),
         Cond::Compare(..)
         | Cond::Distinct(..)
         | Cond::In(..)
@@ -390,11 +394,11 @@ mod tests {
     /// Verifies: [DESIGN] RULES.md D1266 each conjunct of a condition
     /// knows the place of the conjunct a scan is told that is it: a
     /// comparison, a LIKE after the two bounds of its prefix, which are
-    /// not it, NOT IN, an OR of one column, IS NULL and NOT LIKE, each
-    /// counted on from those told before; a LIKE with `_`, told as its
-    /// bounds alone, an OR of two columns and a comparison of two
-    /// columns have none; and of a condition that can raise an error,
-    /// which is told nothing, none has.
+    /// not it, NOT IN, an OR of one column, IS NULL, a comparison of two
+    /// columns (RULES.md D1461) and NOT LIKE, each counted on from those
+    /// told before; a LIKE with `_`, told as its bounds alone, and an OR
+    /// of two columns have none; and of a condition that can raise an
+    /// error, which is told nothing, none has.
     #[test]
     fn each_conjunct_knows_the_place_of_the_one_told_that_is_it() {
         let eq = |c: usize, v: i128| Cond::Compare(Expr::Column(c), CompOp::Eq, Expr::Const(int(v)));
@@ -415,13 +419,13 @@ mod tests {
         ];
         let cond = conjuncts.iter().cloned().reduce(and).unwrap();
         let places: Vec<Option<usize>> = told_conjuncts(&cond).into_iter().map(|(_, place)| place).collect();
-        assert_eq!(places, [Some(0), Some(3), None, Some(6), Some(7), None, Some(8), None, Some(9)]);
+        assert_eq!(places, [Some(0), Some(3), None, Some(6), Some(7), None, Some(8), Some(9), Some(10)]);
         let told = conjuncts_told(&cond);
-        assert_eq!(told.len(), 10, "{told:?}");
+        assert_eq!(told.len(), 11, "{told:?}");
         assert!(matches!((&told[1], &told[2], &told[3]), (Conjunct::Condition(_), Conjunct::Condition(_), Conjunct::Like { .. })));
         assert!(matches!((&told[4], &told[5]), (Conjunct::Condition(_), Conjunct::Condition(_))), "the bounds of `a_c%` alone");
         assert!(matches!((&told[6], &told[7], &told[8]), (Conjunct::NotIn { .. }, Conjunct::Any(_), Conjunct::Null { .. })));
-        let Conjunct::Like { like: negated, .. } = &told[9] else { panic!("a LIKE") };
+        let Conjunct::Like { like: negated, .. } = &told[10] else { panic!("a LIKE") };
         assert!(negated.not());
         let each: Vec<&Cond> = told_conjuncts(&cond).into_iter().map(|(conjunct, _)| conjunct).collect();
         assert_eq!(format!("{each:?}"), format!("{:?}", conjuncts.iter().collect::<Vec<_>>()), "every operand of the ANDs, in order");
@@ -464,5 +468,22 @@ mod tests {
         assert!(compared_unpadded(&of_expression).is_none() && pushed_conjuncts(&of_expression).is_none());
         let of_text = Cond::Compare(key(Expr::Column(0)), CompOp::Eq, Expr::Const(char_of("a")));
         assert!(compared_unpadded(&of_text).is_none());
+    }
+
+    /// Verifies: [X3.135-1986 §5.11] (RULES.md D1461) a comparison of two
+    /// columns is told a scan as itself, at its own place, so a scan that
+    /// judged it exactly has judged the filter's conjunct; one of an
+    /// expression and a column, or under an OR, is told nothing.
+    #[test]
+    fn a_comparison_of_two_columns_is_told_itself() {
+        let pair = Cond::Compare(Expr::Column(0), CompOp::Gt, Expr::Column(1));
+        assert!(matches!(conjuncts_told(&pair).as_slice(), [Conjunct::Paired { left: 0, op: CompOp::Gt, right: 1 }]));
+        let both = Cond::And(Box::new(Cond::Compare(Expr::Column(0), CompOp::Eq, Expr::Const(int(3)))), Box::new(pair.clone()));
+        let places: Vec<Option<usize>> = told_conjuncts(&both).into_iter().map(|(_, place)| place).collect();
+        assert_eq!(places, [Some(0), Some(1)]);
+        assert!(passes(&pair, int(1)) && !passes(&pair, int(0)) && !passes(&pair, Value::Null), "against column 1, which is 0");
+        let of_expression = Cond::Compare(Expr::Neg(Box::new(Expr::Column(0))), CompOp::Gt, Expr::Column(1));
+        assert!(pushed_conjuncts(&of_expression).is_none());
+        assert!(pushed_conjuncts(&Cond::Or(Box::new(pair.clone()), Box::new(pair))).is_none());
     }
 }

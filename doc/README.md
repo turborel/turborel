@@ -28,6 +28,7 @@ come with.
 | [III. Operator's Guide](operator/README.md) | Whoever installs and runs a server | Installing, running `turboreld`, databases, settings, users, connections |
 | [IV. Client Reference](client/README.md) | Users of the client, and programs that connect or embed | The `turborel` command, the client library, and the embedded library |
 | [V. Specialized Data](data/README.md) | SQL users working with full-text, spatial, JSON, vector, XML and graph data | Data models, practical queries, interchange and indexing, a guide each |
+| [VI. Internals](internals/README.md) | Contributors, reviewers and anyone who wants to know how Turborel works | The lasting design, part by part, and the reasons for it |
 | [Appendices](appendix/README.md) | Everyone | SQLSTATEs, key words, settings, limits, implementation-defined choices, versions, table options, a glossary |
 
 Read the User's Guide from the start to learn Turborel. Turn to the
