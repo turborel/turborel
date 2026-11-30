@@ -130,6 +130,19 @@ impl CutPart {
         Ok(Some((CutPart { pipeline: Arc::new(pipeline), db: db.clone(), tx, limit }, bytes)))
     }
 
+    /// \[DESIGN\] (RULES.md D1508) Where each branch of its pipeline is
+    /// cut, in order. None if a branch's cuts mean nothing elsewhere.
+    pub fn cuts(&self) -> Option<Vec<Cuts>> {
+        self.pipeline.cuts()
+    }
+
+    /// \[DESIGN\] (RULES.md D1510) The rows of each operand its pipeline
+    /// built, in the order `fragment::built` lists them. None of a hash
+    /// join built in parts.
+    pub fn built_rows(&self) -> Option<Vec<Vec<Row>>> {
+        self.pipeline.built_rows()
+    }
+
     /// How many morsels it has.
     pub fn morsels(&self) -> usize {
         self.pipeline.count()

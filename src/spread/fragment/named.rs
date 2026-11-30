@@ -79,7 +79,10 @@ impl Writer<'_> {
             return None;
         }
         for (at, g) in self.db.functions.scalars(name).iter().enumerate() {
-            let typed = f.0.typed_by().filter(|types| g.0.typed(types).is_some_and(|h| same(&h.0, &f.0)));
+            // A function `typed` gave is the one the first of its name
+            // that is given its types gives, as the binder asks them in
+            // order; not the same object where the state was copied.
+            let typed = f.0.typed_by().filter(|types| g.0.typed(types).is_some_and(|h| h.0.typed_by().as_ref() == Some(types)));
             if !same(&g.0, &f.0) && typed.is_none() {
                 continue;
             }

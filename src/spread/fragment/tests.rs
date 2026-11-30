@@ -569,11 +569,16 @@ fn built_operands_are_broadcast_in_order() {
 fn a_quiet_subquery_settled_is_sent() {
     let (db, a) = database();
     let (st, plan) = planned(&a, "SELECT K FROM T WHERE N > (SELECT MIN(K) FROM U) OR K < 0");
-    let filter = found(&plan, &|p| matches!(p, Plan::Filter { cond, .. } if format!("{cond:?}").contains("Subquery")))
-        .unwrap_or_else(|| panic!("a filter of a subquery: {plan:?}"));
+    let Some(Plan::Filter { cond, .. }) =
+        found(&plan, &|p| matches!(p, Plan::Filter { cond, .. } if format!("{cond:?}").contains("Subquery")))
+    else {
+        panic!("a filter of a subquery: {plan:?}")
+    };
+    let filter = Plan::Filter { cond, detail: String::new(), est: 1.0_f64, of_read: true, input: Box::new(scan("T", 3)) };
     assert!(encode(&filter, &st, &[]).is_none(), "its subquery not settled");
     let settled = settled(&filter, (&st, crate::txn::NO_TRANSACTION)).unwrap();
-    let fragment = decode(&encode(&settled, &st, &[]).unwrap(), &st).unwrap();
+    let bytes = encode(&settled, &st, &[]).unwrap_or_else(|| panic!("settled and sent: {settled:?}"));
+    let fragment = decode(&bytes, &st).unwrap();
     assert!(!format!("{:?}", fragment.plan).contains("Subquery"));
     drop(db);
 }
