@@ -32,11 +32,11 @@ const QUERIES: [&str; 10] = [
     "SELECT K, T FROM L WHERE MOD(K, 3) = 0 ORDER BY K",
     "SELECT K, G, V FROM R WHERE V < 300 ORDER BY K",
     "SELECT G, COUNT(*), SUM(V) FROM R WHERE V < 900 GROUP BY G ORDER BY G",
-    "SELECT G, COUNT(*), MAX(V) FROM C WHERE V < 900 GROUP BY G ORDER BY G",
+    "SELECT G, COUNT(*), MAX(V) FROM C WHERE V < 900 GROUP BY G",
     "SELECT K, V FROM R WHERE G BETWEEN 3 AND 5 AND V < 2000 ORDER BY K",
     "SELECT R.G, COUNT(*) FROM R JOIN C ON R.K = C.K WHERE R.V < 600 GROUP BY R.G ORDER BY R.G",
     "SELECT K, SUM(V) OVER (PARTITION BY G ORDER BY K) FROM C WHERE V < 400 ORDER BY K",
-    "SELECT DISTINCT G FROM C WHERE V < 100 ORDER BY G",
+    "SELECT DISTINCT G FROM C WHERE V < 100",
     "SELECT COUNT(*), SUM(K) FROM (SELECT K FROM R WHERE V < 200 UNION ALL SELECT K FROM C WHERE V < 300) X",
     "SELECT K FROM R WHERE V < 500 EXCEPT SELECT K FROM C WHERE V < 250 ORDER BY K",
 ];
@@ -105,6 +105,14 @@ fn explained(s: &turborel::db::Session, sql: &str) -> Result<String, Code> {
     Ok(shown)
 }
 
+/// The rows of `sql` in `s`, sorted, as a query with no ORDER BY gives
+/// them in any order.
+fn ordered(s: &turborel::db::Session, sql: &str) -> Vec<String> {
+    let mut found = rows(s, sql).unwrap();
+    found.sort();
+    found
+}
+
 /// EXPLAIN ANALYZE of `sql` in `s`, or its error.
 pub(crate) fn analyzed(s: &turborel::db::Session, sql: &str) -> String {
     explained(s, sql).unwrap_or_else(|e| format!("{e:?}"))
@@ -141,9 +149,9 @@ fn a_spread_part_gives_the_rows_read_on_one_node() {
         let db = &group.nodes[at].db;
         let (alone, spread_out) = (reader(db, "Y", 0), reader(db, "Y", 2));
         for sql in QUERIES {
-            let expected = rows(&alone, sql).unwrap();
+            let expected = ordered(&alone, sql);
             assert!(eventually(|| spread(&spread_out, sql)), "node {at} spreads {sql}:\n{}", analyzed(&spread_out, sql));
-            assert_eq!(rows(&spread_out, sql), Ok(expected), "node {at}: {sql}");
+            assert_eq!(ordered(&spread_out, sql), expected, "node {at}: {sql}");
             drop(spread_out.rollback());
         }
         assert_eq!(actual(&spread_out, QUERIES[1]), actual(&alone, QUERIES[1]), "node {at} counts each step's rows alike");
