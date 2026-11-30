@@ -82,15 +82,23 @@ CREATE ROLE AUDITOR;
 turborel: SQLCODE -104 (SQLSTATE 42000): BOB may not create a role, which the database's owner and each user it allows by ALTER USER ... CREATE ROLE may [ISO/IEC 9075-2:2023 §12.4 AR1] (at character 12)
 ```
 
-ANN allows it, and then BOB's CREATE ROLE AUDITOR succeeds:
+ANN allows it.
 
 ```sql
-ALTER USER BOB CREATE ROLE;  -- ANN
-CREATE ROLE AUDITOR;         -- BOB
+ALTER USER BOB CREATE ROLE;
 ```
 
 ```
 OK
+```
+
+Then BOB's CREATE ROLE AUDITOR succeeds.
+
+```sql
+CREATE ROLE AUDITOR;
+```
+
+```
 OK
 ```
 

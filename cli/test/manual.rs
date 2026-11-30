@@ -7,6 +7,7 @@
 mod altered;
 mod backup;
 mod commands;
+mod connections;
 mod debugging;
 mod delta;
 mod embedding;
@@ -17,8 +18,10 @@ mod hybrid;
 mod information;
 mod literals;
 mod monitoring;
+mod pages;
 mod partitioning;
 mod privileges;
+mod users;
 mod uuids;
 mod vector;
 mod xml;
