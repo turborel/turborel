@@ -28,6 +28,7 @@ use turborel_replication::{Driver, GroupLogs, PageDifferences, StateTransfer};
 mod actions;
 mod appends;
 mod report;
+mod settled;
 
 pub use appends::{AppendsReport, simulate_appends};
 pub use report::DatabaseReport;
@@ -487,7 +488,8 @@ impl Replicas {
         Ok(())
     }
 
-    /// The end. The primary's open transaction is rolled back. Every backup
+    /// The end, once its primary's reads are confirmed (`settle_reads`).
+    /// The primary's open transaction is rolled back. Every backup
     /// must hold the committed log and what the primary holds, its rows and
     /// its catalog. Both must hold what a database made from the committed
     /// log alone holds. Every database whose replica left the group must be
@@ -498,6 +500,7 @@ impl Replicas {
     ///
     /// The first violation found.
     pub fn compare(&mut self) -> Result<DatabaseReport, Violation> {
+        self.settle_reads()?;
         let Some(primary) = self.primary() else {
             let standings = self.standings();
             return Err(self.runner.world().fail(&format!("no database serves after the calm; the replicas: {standings}")));
