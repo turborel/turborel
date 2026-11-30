@@ -33,7 +33,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 01-system	tree	protocol/src	edd3d2bbef523f35	
 01-system	tree	replication/src	f99b2613e2b56799	
 01-system	tree	server/src	331d5e5eb9c53651	
-01-system	tree	src/db	fa9ab7d8b06cd1e5	
+01-system	tree	src/db	e67be76bb672e89b	the database gains its admission of changes and the count of its bytes, which the chapter does not describe, so it stays true
 01-system	tree	turboreld/src	f674d6c3e6fa78bb	
 02-invariants	chapter	-	c1b5a2f98be3d42d	
 02-invariants	decision	D15	523b7f4100a7ad72	
@@ -261,7 +261,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 05-catalog	rule	R-ERR-4	5a903bb24db0afcf	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 05-catalog	tree	src/catalog	a772dc8d99101004	
 05-catalog	tree	src/db/database	b89de63d6306da11	
-05-catalog	tree	src/settings	6f892dba1c2a2d20	
+05-catalog	tree	src/settings	750a050e96c6b94d	two settings are added to the list of built-in ones, which the chapter does not enumerate, so it stays true
 05-catalog	tree	src/system	c9100b5be275e846	
 06-tables	chapter	-	055abf0f828c44ce	
 06-tables	decision	D100	843615caa252f0ff	
@@ -414,13 +414,13 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 08-log	tree	src/db/recovery	46764cec1e65920b	
 08-log	tree	src/log	06cb68d34a79f700	
 08-log	tree	src/log/file	c0c6683e0cd72813	
-09-storage	chapter	-	c7c4964311e40144	
+09-storage	chapter	-	55af3e549f82f6d5	
 09-storage	decision	D1122	521a50a69d762520	
 09-storage	decision	D1136	9145eb52141596ee	
 09-storage	decision	D1139	6b48618d3c74da03	
 09-storage	decision	D1146	84d1268ade12aa87	
-09-storage	decision	D1480	0000000000000000	
-09-storage	decision	D1482	0000000000000000	
+09-storage	decision	D1480	25e5a14fbbf8b6b3	
+09-storage	decision	D1482	ecfeadd598d6e7f8	
 09-storage	decision	D161	f9d56370643b0ad3	
 09-storage	decision	D162	d9ac1a78194c82ed	
 09-storage	decision	D19	e3562c4d5bfc3b70	
@@ -454,7 +454,7 @@ CHAPTER	KIND	TARGET	SEAL	NOTE
 09-storage	tree	src/disk/buffer	404d9b83501d8e7f	
 09-storage	tree	src/disk/pager	183a73f9bbccc4fb	
 09-storage	tree	src/disk/shadow	2d3e306970aeb2bf	
-09-storage	tree	src/files	bd0ae1aca7b5ff08	
+09-storage	tree	src/files	c8c480df997cd8aa	
 09-storage	tree	src/hash	3e4c3bbc1dafa1ec	the decisions and trees it rests on moved by spelling, the capitalized name, files added and corrections that leave what it says true, read passage by passage
 10-runtime	chapter	-	af3ccfa5829979a7	
 10-runtime	decision	D1159	f300b252b1473303	
