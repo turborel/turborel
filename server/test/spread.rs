@@ -10,7 +10,7 @@
 mod faults;
 pub(crate) mod group;
 
-use turborel::db::Database;
+use turborel::db::{Database, Direct};
 use turborel::error::Code;
 use turborel_test_support::database::rows;
 
@@ -88,11 +88,26 @@ fn made(group: &Group) {
     }
 }
 
+/// The lines EXPLAIN ANALYZE of `sql` in `s` gives, a direct statement as
+/// a client sends it, or its error.
+fn explained(s: &turborel::db::Session, sql: &str) -> Result<String, Code> {
+    let shown = match s.direct(&format!("EXPLAIN ANALYZE {sql}")).map_err(|e| e.code)? {
+        Direct::Rows(mut c) => {
+            let mut lines = Vec::new();
+            while let Some(r) = c.fetch().map_err(|e| e.code)? {
+                lines.push(r.iter().map(ToString::to_string).collect::<String>());
+            }
+            lines.join("\n")
+        }
+        Direct::Done(done) => format!("SQLCODE {}", done.sqlcode()),
+    };
+    drop(s.rollback());
+    Ok(shown)
+}
+
 /// EXPLAIN ANALYZE of `sql` in `s`, or its error.
 pub(crate) fn analyzed(s: &turborel::db::Session, sql: &str) -> String {
-    let shown = rows(s, &format!("EXPLAIN ANALYZE {sql}")).map_or_else(|e| format!("{e:?}"), |r| r.join("\n"));
-    drop(s.rollback());
-    shown
+    explained(s, sql).unwrap_or_else(|e| format!("{e:?}"))
 }
 
 /// Whether EXPLAIN ANALYZE of `sql` in `s` notes morsels members gave.
@@ -102,8 +117,7 @@ pub(crate) fn spread(s: &turborel::db::Session, sql: &str) -> bool {
 
 /// The rows EXPLAIN ANALYZE of `sql` in `s` shows each step gave, in order.
 fn actual(s: &turborel::db::Session, sql: &str) -> Vec<String> {
-    let shown = rows(s, &format!("EXPLAIN ANALYZE {sql}")).unwrap().join("\n");
-    drop(s.rollback());
+    let shown = explained(s, sql).unwrap();
     shown.split("actual rows=").skip(1).map(|t| t.chars().take_while(char::is_ascii_digit).collect()).collect()
 }
 
