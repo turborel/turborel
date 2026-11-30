@@ -108,9 +108,9 @@ mod tests {
         assert_eq!(shown[&b], Lag { positions: 2, millis: 20 }, "behind from the second mark");
         assert_eq!(shown[&c], Lag { positions: 4, millis: 50 }, "not yet at the first mark");
         lags.measure(Some((Lsn(14), vec![(b, Lsn(12)), (c, Lsn(14))])), at(60));
-        let shown = lags.of((Lsn(14), vec![(b, Lsn(12)), (c, Lsn(14))]), at(70));
-        assert_eq!(shown[&b], Lag { positions: 2, millis: 10 }, "the mark reached, the next begun");
-        assert_eq!(shown[&c], Lag { positions: 0, millis: 0 }, "caught up");
+        let later = lags.of((Lsn(14), vec![(b, Lsn(12)), (c, Lsn(14))]), at(70));
+        assert_eq!(later[&b], Lag { positions: 2, millis: 10 }, "the mark reached, the next begun");
+        assert_eq!(later[&c], Lag { positions: 0, millis: 0 }, "caught up");
         lags.measure(None, at(80));
         assert!(lags.0.is_empty(), "forgotten");
     }
