@@ -1506,7 +1506,8 @@ fn main() -> Result<(), turborel::error::SqlError> {
         word.recv().ok();
         s.run("CALL ADD_ONE (1)")?;
         s.run("CALL ADD_ONE (7)")?;
-        s.run("COMMIT")
+        s.run("COMMIT")?;
+        Ok(())
     });
     let Ok(t) = heard.recv() else { return Ok(()) };
     let debugger = app.attach(&t)?;
