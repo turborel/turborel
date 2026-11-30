@@ -186,7 +186,8 @@ impl Driven {
             // recovered it from the log as it opened. None is let go, as
             // the log is kept whole and no other replica fetches it. Its
             // epoch's one member reconfigures to itself at most, and is
-            // never removed.
+            // never removed. It is asked no hand-over, and recovers from no
+            // other's log.
             Output::Send { .. }
             | Output::Deliver { .. }
             | Output::Outcome { .. }
@@ -196,11 +197,13 @@ impl Driven {
             | Output::Reach(_)
             | Output::Retire
             | Output::Lease { .. }
+            | Output::HandOver(_)
             | Output::Event(ReplicaEvent::ViewChanged { .. })
             | Output::Event(ReplicaEvent::Recovering)
             | Output::Event(ReplicaEvent::Recovered { .. })
             | Output::Event(ReplicaEvent::Reconfigured { .. })
             | Output::Event(ReplicaEvent::Removed)
+            | Output::Event(ReplicaEvent::Foreign { .. })
             | Output::Event(ReplicaEvent::FrameRefused { .. }) => {}
         }
         Ok(())

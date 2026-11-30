@@ -48,6 +48,17 @@ pub trait Host: Send {
     fn open(&mut self, index: usize, driver: &Arc<Driver>) -> std::result::Result<(Arc<dyn Standby>, Lsn), Violation>;
     /// Replica `index` crashed. Its database is lost, but for what it kept.
     fn crashed(&mut self, index: usize);
+    /// Whether a replica's database may be made anew from a seed
+    /// (`seeded`). By default none may.
+    fn seeds(&self) -> bool {
+        false
+    }
+    /// Replica `index`'s database made anew holding `records`, as a member
+    /// seeded from a backup and the archive is (RULES.md D1492). It is
+    /// asked only of a host that `seeds`.
+    fn seeded(&mut self, index: usize, records: &[Vec<u8>]) {
+        let _ = (index, records);
+    }
     /// How a state transfer crosses to replica `index`, staged where its
     /// database is kept.
     fn transfer(&mut self, index: usize) -> Arc<dyn StateTransfer>;
@@ -375,6 +386,12 @@ impl Ground {
         }
         self.databases.lock().unwrap()[index] = None;
         self.host.lock().unwrap().crashed(index);
+        // A journal lost and seeded has its database made anew from the
+        // seed (RULES.md D1492).
+        let seed = self.world().take_seed(index);
+        if let Some(records) = seed {
+            self.host.lock().unwrap().seeded(index, &records);
+        }
     }
 
     /// Replica `index` crashes now.
@@ -428,7 +445,8 @@ impl<H: Host + Clone + 'static> Runner<H> {
     ///
     /// The first violation found.
     pub fn plugged(seed: u64, plan: Plan, (make, host): (&Make, H), plug: Option<Arc<Plug>>) -> std::result::Result<Runner<H>, Violation> {
-        let world = World::new(seed, plan);
+        let mut world = World::new(seed, plan);
+        world.seeds = host.seeds();
         let count = world.replicas();
         let ground = Arc::new_cyclic(|me| Ground {
             me: Weak::clone(me),

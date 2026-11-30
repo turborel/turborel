@@ -4419,10 +4419,12 @@ transaction, by the database's owner.
 
 ```
 ALTER DATABASE REPLICATION MEMBERS 'members'
+ALTER DATABASE REPLICATION PRIMARY TO member
 ```
 
 A member added is numbered above every number the group has given
-(D1421). The view is INFORMATION_SCHEMA.REPLICAS, a server's.
+(D1421). The primary is handed to a member caught up by one view change
+(D1490). The view is INFORMATION_SCHEMA.REPLICAS, a server's.
 
 ### Backups and recovery to a point in time
 

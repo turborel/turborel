@@ -7,7 +7,9 @@
 //! and fail. Journals are lost. Some plans keep little of the log, so
 //! replicas fetch state. One reconfigures the group, with spares joining
 //! as members leave. One fills the disks of a minority a while, and their
-//! replicas are started again in place.
+//! replicas are started again in place. One hands the primacy over to a
+//! member at random, through partitions and crashes. One seeds members
+//! whose journals were lost from a backup of the group, as hand-overs go on.
 
 use super::{Faults, Plan, Weather};
 
@@ -15,7 +17,7 @@ use super::{Faults, Plan, Weather};
 pub type Named = (&'static str, fn() -> Plan);
 
 /// A plan by name, as `cargo xtask simulate --plan NAME` picks it.
-pub const PLANS: [Named; 8] = [
+pub const PLANS: [Named; 10] = [
     ("three", three),
     ("five", five),
     ("storm", storm),
@@ -24,6 +26,8 @@ pub const PLANS: [Named; 8] = [
     ("databases", databases),
     ("reconfiguring", reconfiguring),
     ("filling", filling),
+    ("handing", handing),
+    ("seeding", seeding),
 ];
 
 /// The plan named `name`, if one is.
@@ -48,8 +52,10 @@ fn of(replicas: u32) -> Plan {
         down_moments: 60,
         disk_error: 2,
         lose_journal: 0,
+        seed: 0,
         write_moments: 6,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -79,8 +85,10 @@ pub fn storm() -> Plan {
         down_moments: 100,
         disk_error: 10,
         lose_journal: 0,
+        seed: 0,
         write_moments: 20,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -100,8 +108,10 @@ pub fn retaining() -> Plan {
         down_moments: 400,
         disk_error: 0,
         lose_journal: 0,
+        seed: 0,
         write_moments: 3,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -120,8 +130,10 @@ pub fn losing() -> Plan {
         down_moments: 100,
         disk_error: 0,
         lose_journal: 500,
+        seed: 0,
         write_moments: 3,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -142,8 +154,10 @@ pub fn databases() -> Plan {
         down_moments: 60,
         disk_error: 2,
         lose_journal: 250,
+        seed: 0,
         write_moments: 6,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 0,
         full_moments: 1,
     };
@@ -182,10 +196,35 @@ pub fn filling() -> Plan {
         down_moments: 1,
         disk_error: 0,
         lose_journal: 0,
+        seed: 0,
         write_moments: 4,
         reconfigure: 0,
+        hand_over: 0,
         disk_full: 3,
         full_moments: 500,
     };
     Plan { replicas: 5, spares: 0, faulty: 2000, calm: 2500, append: 100, tick_moments: 5, retain_bytes: u64::MAX, faults }
+}
+
+/// Three replicas with the faults of `databases`, whose primary is asked
+/// to hand its primacy to a member at random at 5 moments in a thousand
+/// (RULES.md D1490). The member may be the primary, or behind, and the
+/// hand-over is refused. Partitions and crashes meet hand-overs midway.
+pub fn handing() -> Plan {
+    let mut plan = databases();
+    plan.faults.hand_over = 5;
+    plan
+}
+
+/// The faults of `losing`, half of the journals lost seeded instead with
+/// the group's first records committed, as a member seeded from a backup
+/// and the archive is (RULES.md D1492). The primary is asked to hand its
+/// primacy over at 3 moments in a thousand. A seed the primary's log
+/// reaches takes the rest of the log, and one it does not reach fetches
+/// the state.
+pub fn seeding() -> Plan {
+    let mut plan = losing();
+    plan.faults.seed = 500;
+    plan.faults.hand_over = 3;
+    plan
 }
